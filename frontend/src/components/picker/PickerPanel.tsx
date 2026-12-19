@@ -26,6 +26,7 @@ import type { FollowupBlock, PickerController } from "@/lib/picker/controller";
 import { FALLBACK_TARGET_LANG } from "@/lib/picker/model";
 import type { PickerSpeech } from "@/hooks/usePickerSpeech";
 import { cn } from "@/lib/utils";
+import { TasteSelect } from "@/components/ui/TasteSelect";
 
 import { FollowupOverlay } from "./FollowupOverlay";
 import { SkillIcon } from "./SkillIcon";
@@ -282,30 +283,27 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
         >
           <span className="pk-lang-auto panel-lang-auto">{t("picker.lang.auto")}</span>
           <ArrowRight size={12} aria-hidden="true" className="pk-lang-arrow" />
-          <div className="pk-select-wrap">
-            <select
-              id="panel-target-lang"
-              className="pk-select panel-target-lang"
-              data-testid="picker-target-lang"
-              aria-label={t("picker.aria.targetLanguage")}
-              value={targetValue}
-              onChange={(event) => controller.onTargetLanguageChange(event.target.value)}
-            >
-              {state.pendingImageTarget ? (
-                <option key="pending" value="" disabled data-pending-target="1">
-                  {t("picker.lang.recognizing")}
-                </option>
-              ) : null}
-              {LANGUAGES.map((language) => (
-                <option key={language.value} value={language.value}>
-                  {t(`language.${language.value}`) === `language.${language.value}`
+          <TasteSelect
+            id="panel-target-lang"
+            label={t("picker.aria.targetLanguage")}
+            value={targetValue}
+            testId="picker-target-lang"
+            className="pk-select-wrap"
+            triggerClassName="pk-select panel-target-lang"
+            options={[
+              ...(state.pendingImageTarget
+                ? [{ value: "", label: t("picker.lang.recognizing"), disabled: true, pending: true }]
+                : []),
+              ...LANGUAGES.map((language) => ({
+                value: language.value,
+                label:
+                  t(`language.${language.value}`) === `language.${language.value}`
                     ? language.label
-                    : t(`language.${language.value}`)}
-                </option>
-              ))}
-            </select>
-            <ArrowRight size={11} aria-hidden="true" className="pk-select-chevron" />
-          </div>
+                    : t(`language.${language.value}`),
+              })),
+            ]}
+            onChange={(value) => controller.onTargetLanguageChange(value)}
+          />
         </div>
 
         <div className="pk-panel-actions panel-head-actions">

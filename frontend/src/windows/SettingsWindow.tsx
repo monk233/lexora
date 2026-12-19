@@ -58,18 +58,21 @@ const NAV_GROUPS: NavGroup[] = [
     items: [{ id: "overview", labelKey: "settings.nav.overview", icon: LayoutDashboard }],
   },
   {
-    labelKey: "settings.about.engine",
-    items: [{ id: "provider", labelKey: "settings.card.services.title", icon: Server }],
+    labelKey: "settings.nav.groupTranslate",
+    items: [
+      { id: "provider", labelKey: "settings.card.services.title", icon: Server },
+      { id: "quick", labelKey: "settings.quick.title", icon: Zap },
+    ],
   },
   {
-    labelKey: "settings.page.subtitle",
+    labelKey: "settings.nav.groupSelection",
     items: [
       { id: "picker", labelKey: "settings.card.picker.title", icon: MousePointer2 },
-      { id: "quick", labelKey: "settings.quick.title", icon: Zap },
       { id: "hotkey", labelKey: "settings.card.shortcuts.title", icon: Keyboard },
     ],
   },
   {
+    labelKey: "settings.nav.groupApp",
     items: [
       { id: "app", labelKey: "settings.card.app.title", icon: SlidersHorizontal },
       { id: "about", labelKey: "settings.card.about.title", icon: Info },
@@ -85,7 +88,7 @@ function BrandMark() {
         <path
           d="M9.5 13.5v-4h4M18.5 9.5h4v4M22.5 18.5v4h-4M13.5 22.5h-4v-4"
           fill="none"
-          stroke="var(--lx-accent-ink)"
+          stroke="#fffaf5"
           strokeWidth="2.2"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -93,7 +96,7 @@ function BrandMark() {
         <path
           d="M16 12.4 19.6 16 16 19.6 12.4 16Z"
           fill="none"
-          stroke="var(--lx-accent-ink)"
+          stroke="#fffaf5"
           strokeWidth="2.2"
           strokeLinejoin="round"
         />

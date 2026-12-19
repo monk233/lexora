@@ -52,7 +52,7 @@ html body .qt-history-drawer h2 {
 }
 
 html body :focus-visible {
-  outline: 2px solid var(--lx-ring);
+  outline: 1.5px solid color-mix(in srgb, var(--lx-ring) 72%, transparent);
   outline-offset: 2px;
   box-shadow: none !important;
 }
@@ -1459,4 +1459,452 @@ html body .st-link-btn:hover {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ==========================================================================
+ * Taste 2.6 doc pass: lower boundaries, clearer task groups, fixed brand,
+ * one scrollbar language and a symmetrical quick-translate spread.
+ * ======================================================================== */
+
+/* Brand mark keeps its own vermilion regardless of the active palette. */
+html body .st-brand-mark {
+  color: #d81e1e !important;
+}
+
+/* One scrollbar language across every window, menu and scroll container. */
+html body * {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--lx-ink) 24%, transparent) transparent;
+}
+
+html body *::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+html body *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html body *::-webkit-scrollbar-thumb {
+  min-height: 32px;
+  border: 3px solid transparent;
+  border-radius: 999px !important;
+  background: color-mix(in srgb, var(--lx-ink) 24%, transparent) !important;
+  background-clip: padding-box !important;
+}
+
+html body *::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--lx-ink) 38%, transparent) !important;
+  background-clip: padding-box !important;
+}
+
+html body *::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Custom combobox: native mirror stays for automation, visible menu is themed. */
+html body .taste-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+html body .taste-select-native {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+}
+
+html body .taste-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+html body .taste-select-trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+html body .taste-select-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html body .taste-select-chevron {
+  flex: 0 0 auto;
+  opacity: 0.64;
+  pointer-events: none;
+}
+
+html body .qt-select-wrap .qt-select {
+  width: 142px;
+  padding: 0 10px 0 12px;
+}
+
+html body .pk-select-wrap .taste-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  border: 0 !important;
+  border-radius: calc(var(--taste-radius) * 0.7) !important;
+  background: var(--lx-surface-muted);
+  color: var(--lx-ink);
+  font-family: var(--taste-font-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+html body .pk-select-wrap .taste-select-trigger:hover {
+  background: var(--lx-accent-soft);
+  color: var(--lx-accent);
+}
+
+html body .taste-select-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 288px;
+  padding: 6px !important;
+  overflow-y: auto;
+  border: 0 !important;
+  border-radius: var(--taste-radius) !important;
+  background: var(--lx-surface) !important;
+  color: var(--lx-ink);
+  box-shadow: var(--lx-shadow-float) !important;
+}
+
+html body .taste-select-option {
+  display: block;
+  width: 100%;
+  flex: 0 0 auto;
+  padding: 7px 10px !important;
+  border: 0 !important;
+  border-radius: calc(var(--taste-radius) * 0.55) !important;
+  background: transparent;
+  color: var(--lx-ink);
+  font-family: var(--taste-font-text);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+html body .taste-select-option.is-active,
+html body .taste-select-option:hover:not(:disabled) {
+  background: var(--lx-surface-muted);
+  color: var(--lx-ink);
+}
+
+html body .taste-select-option.is-selected {
+  background: var(--lx-accent-soft);
+  color: var(--lx-accent);
+  font-weight: 600;
+}
+
+html body .taste-select-option:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Settings: spacing and tonal surfaces replace the boxed-edge feeling. */
+html body .st-side {
+  border-right: 0 !important;
+  background: transparent !important;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+html body .st-topbar {
+  border-bottom: 0 !important;
+  padding-bottom: 10px;
+}
+
+html body .st-content {
+  padding-top: 12px;
+}
+
+html body .st-nav-group + .st-nav-group {
+  margin-top: 10px;
+  padding-top: 6px;
+  border-top: 0 !important;
+}
+
+html body .st-card,
+html body .st-hero {
+  border: 0 !important;
+  background-color: var(--lx-surface) !important;
+}
+
+html body .st-field {
+  border-bottom: 0 !important;
+  padding: calc(11px * var(--taste-space)) 0;
+}
+
+html body .st-card-body {
+  padding-bottom: 16px;
+}
+
+html body .st-theme-open,
+html body .st-btn-secondary,
+html body .st-segmented,
+html body .st-badge,
+html body .st-pill,
+html body .st-tag,
+html body .st-chip,
+html body .st-kbd-value,
+html body kbd,
+html body .st-toast {
+  border: 0 !important;
+}
+
+html body .st-theme-open,
+html body .st-btn-secondary,
+html body .st-segmented {
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .st-theme-open:hover,
+html body .st-btn-secondary:hover,
+html body .st-tag:hover {
+  background: var(--lx-accent-soft) !important;
+  color: var(--lx-ink) !important;
+}
+
+html body .st-btn-primary {
+  border: 0 !important;
+}
+
+html body .st-save-pill {
+  padding-left: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--lx-ink-muted) !important;
+}
+
+html body .st-input,
+html body .st-select,
+html body .st-textarea,
+html body .st-prompt-input,
+html body .st-colored-input {
+  border: 0 !important;
+  background: var(--lx-surface-muted) !important;
+  box-shadow: none !important;
+}
+
+html body .st-input:focus-visible,
+html body .st-select:focus-visible,
+html body .st-textarea:focus-visible,
+html body .st-prompt-input:focus-visible,
+html body .st-colored-input:focus-visible {
+  outline: none !important;
+  box-shadow: inset 0 0 0 1.5px var(--lx-accent) !important;
+}
+
+html body .st-skill-row,
+html body .st-custom-skill {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+html body .st-skill-row:hover {
+  border: 0 !important;
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .st-engine-row,
+html body .st-model-row,
+html body .st-catalog-row,
+html body .st-info-row {
+  border: 0 !important;
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .st-tabs,
+html body .st-tab-list {
+  border-bottom: 0 !important;
+}
+
+html body .st-tab,
+html body .st-tabs button {
+  border: 0 !important;
+}
+
+html body .st-tab.is-active,
+html body .st-tab[aria-selected="true"],
+html body .st-tabs button[aria-selected="true"] {
+  border: 0 !important;
+  background: var(--lx-accent-soft) !important;
+  color: var(--lx-accent) !important;
+}
+
+/* Floating surfaces: no outlines, only a quiet depth shadow. */
+html body .pk-toolbar,
+html body .pk-panel,
+html body .pk-menu,
+html body .pk-source-card,
+html body .pk-user-bubble,
+html body .pk-panel-menu,
+html body .pk-composer,
+html body .pk-followup-bar,
+html body .pk-toast,
+html body .pk-panel-head,
+html body .pk-menu-item {
+  border: 0 !important;
+}
+
+html body .pk-panel-head,
+html body .pk-menu-item {
+  border-bottom: 0 !important;
+}
+
+html body .pk-result code,
+html body .pk-result pre {
+  border: 0 !important;
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .qt-shell,
+html body .qt-history-drawer,
+html body .qt-topbar,
+html body .qt-result-inner,
+html body .qt-markdown code,
+html body .qt-markdown pre {
+  border: 0 !important;
+}
+
+html body .qt-topbar {
+  background: transparent !important;
+}
+
+html body .qt-win .qt-result-pane {
+  border-left: 0 !important;
+  background: transparent !important;
+}
+
+html body .qt-win section.qt-result-pane {
+  border-left: 0 !important;
+  background: transparent !important;
+}
+
+html body .qt-source-box,
+html body .qt-result-scroll {
+  padding: 16px !important;
+  border: 0 !important;
+  border-radius: var(--taste-radius) !important;
+  background: var(--lx-surface) !important;
+}
+
+html body .qt-result-scroll {
+  overflow-y: auto;
+}
+
+html body .qt-result-inner {
+  min-height: 100% !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+html body .qt-result-inner[data-state="empty"],
+html body .qt-result-inner[data-state="loading"] {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+html body .qt-source-box textarea {
+  padding: 0 !important;
+  background: transparent !important;
+}
+
+html body .qt-select {
+  border: 0 !important;
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .qt-select:hover:not(:disabled) {
+  background: var(--lx-accent-soft) !important;
+}
+
+html body .pin-bar,
+html body .pin-palette,
+html body .capture-bar,
+html body .capture-palette,
+html body .pin-actions,
+html body .pin-color-popover,
+html body .pin-custom-color,
+html body .capture-palette .palette-color-popover,
+html body .capture-palette .palette-custom-color,
+html body .pin-color-button,
+html body .capture-palette .palette-color-button,
+html body .capture-toast,
+html body .pin-toast,
+html body .ls-bar,
+html body .ls-segmented,
+html body .ls-auto,
+html body .ls-action {
+  border: 0 !important;
+}
+
+html body .ls-action-finish {
+  border: 0 !important;
+}
+
+html body .pin-actions {
+  background: var(--lx-surface) !important;
+}
+
+/* Theme gallery: lighter separation, soft active state instead of boxes. */
+html body .tg-dialog,
+html body .tg-head,
+html body .tg-style-card,
+html body .tg-palette-swatch {
+  border: 0 !important;
+}
+
+html body .tg-dialog {
+  box-shadow: 0 24px 64px rgba(12, 20, 24, 0.18) !important;
+}
+
+html body .tg-palette-pane {
+  border-left: 0 !important;
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .tg-style-card {
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .tg-style-card:hover {
+  border: 0 !important;
+  background: var(--lx-accent-soft) !important;
+  transform: none;
+}
+
+html body .tg-style-card.is-active {
+  box-shadow: 0 0 0 2px var(--lx-accent) !important;
+}
+
+html body .tg-palette.is-active {
+  border: 0 !important;
 }

@@ -63,8 +63,9 @@ describe("settings window: boot and shell", () => {
     }
     /* Navigation is grouped with visible labels. */
     const nav = screen.getByRole("navigation");
-    expect(within(nav).getByText(zh("settings.about.engine"))).toBeInTheDocument();
-    expect(within(nav).getByText(zh("settings.page.subtitle"))).toBeInTheDocument();
+    expect(within(nav).getByText(zh("settings.nav.groupTranslate"))).toBeInTheDocument();
+    expect(within(nav).getByText(zh("settings.nav.groupSelection"))).toBeInTheDocument();
+    expect(within(nav).getByText(zh("settings.nav.groupApp"))).toBeInTheDocument();
 
     /* Only the active workspace panel is exposed; the rest stay mounted hidden. */
     expect(visiblePanel("overview")).not.toHaveAttribute("hidden");

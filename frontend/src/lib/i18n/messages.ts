@@ -876,6 +876,9 @@ export const zh: MessageCatalog = {
   "settings.overview.modelsTitle": "已安装模型",
   "settings.overview.modelsCount": "{count} 个 · {name}",
   "settings.overview.modelsNone": "未安装",
+  "settings.nav.groupTranslate": "翻译",
+  "settings.nav.groupSelection": "划词与截图",
+  "settings.nav.groupApp": "应用",
 };
 
 export const en: MessageCatalog = {
@@ -1750,6 +1753,9 @@ export const en: MessageCatalog = {
   "settings.overview.modelsTitle": "Installed models",
   "settings.overview.modelsCount": "{count} installed · {name}",
   "settings.overview.modelsNone": "None installed",
+  "settings.nav.groupTranslate": "Translate",
+  "settings.nav.groupSelection": "Selection & capture",
+  "settings.nav.groupApp": "Application",
 };
 
 export const MESSAGES: Record<MessageLocale, MessageCatalog> = { zh, en };

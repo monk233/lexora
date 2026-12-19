@@ -418,7 +418,7 @@ async function main() {
           lang: document.documentElement.lang,
           surface: document.querySelector('[data-testid="picker-root"]')?.dataset.surface,
           legacyApiSurface: window.pickerAPI?.surface,
-          hintText: toolbar?.querySelector('[data-skill="translate"]')?.getAttribute("title") || "",
+        hintText: toolbar?.querySelector('[data-skill="translate"]')?.getAttribute("aria-label") || "",
         });
       })()`)
     );
@@ -428,7 +428,7 @@ async function main() {
     assert(/^(rgba\(0, 0, 0, 0\)|transparent)$/.test(info.bodyBg), `body 背景不透明: ${info.bodyBg}`);
     assert(info.toolbarBg && info.toolbarBg !== "rgba(0, 0, 0, 0)", "工具条没有绘制表面");
     assert(info.toolbarButtons >= 1 && info.more, "工具条技能/更多按钮缺失");
-    assert(info.translateLabel.length > 0 && info.hintText.length > 0, "翻译按钮缺少可见标签或 title");
+    assert(info.translateLabel.length > 0 && info.hintText.length > 0, "翻译按钮缺少可见标签或可访问名称");
     assert(info.panelExists === true && info.panelHidden === true, "初始结果面板应存在且隐藏");
     assert(info.toastHidden === true, "初始 toast 应隐藏");
     assert(info.lang === "zh-CN", `初始语言错误: ${info.lang}`);
@@ -477,13 +477,13 @@ async function main() {
         return JSON.stringify({
           compact: t.dataset.compact, width: window.innerWidth, height: window.innerHeight,
           labelDisplay: style.display,
-          title: t.querySelector('[data-skill="translate"]').getAttribute("title"),
+        title: t.querySelector('[data-skill="translate"]').getAttribute("aria-label"),
         });
       })()`)
     );
     assert(en.compact === "true" && en.labelDisplay === "none", "紧凑模式应只显示图标");
     assert(en.width <= 420 && en.width < expanded.w || en.width <= 420, `紧凑工具条宽度越界: ${en.width}`);
-    assert(/Translate|Translate|翻译|translat/i.test(en.title) || en.title.length > 0, "按钮 title 缺失");
+    assert(/Translate|Translate|翻译|translat/i.test(en.title) || en.title.length > 0, "按钮可访问名称缺失");
 
     // Back to zh expanded for the remaining checks.
     await emitTo(cdp, "picker", "picker-data", pickerData("这是中文原文"));
@@ -678,7 +678,7 @@ async function main() {
     await click(cdp, "picker-pin");
     await waitFor(cdp, "pin persisted", `window.__TAURI__.core.invoke("get_state", {}).then(r => r.settings.picker.panelPinned === true)`);
     assert((await evalOn(cdp, `document.querySelector('[data-testid="picker-pin"]').getAttribute("aria-pressed")`)) === "true", "Pin aria-pressed 未变 true");
-    assert((await evalOn(cdp, `document.querySelector('[data-testid="picker-pin"]').getAttribute("title")`)) === "取消固定", "固定后 title 未切换");
+    assert((await evalOn(cdp, `document.querySelector('[data-testid="picker-pin"]').getAttribute("aria-label")`)) === "取消固定", "固定后 aria-label 未切换");
     await click(cdp, "picker-pin");
     await waitFor(cdp, "unpin persisted", `window.__TAURI__.core.invoke("get_state", {}).then(r => r.settings.picker.panelPinned === false)`);
     assert((await evalOn(cdp, `document.querySelector('[data-testid="picker-pin"]').getAttribute("aria-pressed")`)) === "false", "取消固定后 aria-pressed 未恢复");

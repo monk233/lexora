@@ -284,7 +284,10 @@ export function paletteVariables(palette: TastePalette): Record<string, string> 
     "--lx-danger-ink": "#fffaf7",
     "--lx-danger-soft": dangerSoft,
     "--lx-ring": accent,
-    "--lx-shadow-float": "none",
+    "--lx-shadow-float":
+      mode === "dark"
+        ? "0 12px 32px rgba(0, 0, 0, 0.45)"
+        : "0 10px 28px rgba(22, 32, 36, 0.12)",
     "--rare-bg": bg,
     "--rare-bg-secondary": surface,
     "--rare-bg-tertiary": surfaceMuted,

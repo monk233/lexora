@@ -10,6 +10,8 @@
 - 新增「主题库」：设置顶栏 **主题** 入口打开全屏画廊，内置 Taste `styles.json` 全部 **76 种风格方向** 与 `palettes.json` 全部 **64 套配色**（76 × 64 = 4864 种组合）。风格控制圆角、字体、字重、字距、尺度、密度与动效；配色控制 ground/surface/ink/accent 并同步 Rare UI 组件。
 - 默认主题为 **Horizon + Signal red, white**；主题选择保存在 localStorage，通过 BroadcastChannel/storage 事件即时同步到 settings、picker、picker-toolbar、quicktranslate、capture、longshot、longshot-bar、pin 全部窗口。设置顶栏原有的浅色/深色/跟随系统切换已移除，全部窗口只跟随 Taste 主题的配色明暗；「恢复默认主题」会回到 Horizon + Signal red, white。
 - 概览页去重与排版统一：侧栏只保留品牌图标，导航项改为「概览」，内容区只显示一次页面标题；移除重复的 hero 大标题和四张卡片上的重复「打开」文字（保留 aria-label）；「本地模型」不再同时作为模式值和卡片标题/值重复出现，统一为「已安装模型」+「{count} 个 · {name}」；所有概览卡片主值统一 15px、标签统一 13px。
+- 参考 Taste docs 的 kind 与工具界面原则重组任务分类：侧栏分为「翻译」（翻译服务、快捷翻译）、「划词与截图」（划词行为、快捷键）、「应用」（应用与启动、关于），概览独立置顶。移除设置侧栏/顶栏/卡片/输入框/picker/quick/截图/长截图等常驻硬边框，改用留白、浅色表面和柔和浮动阴影区分层次；品牌 Logo 固定朱红不随主题变色。
+- 全局统一细滚动条样式（隐藏原先生硬的原生粗滚动条）；Picker 目标语言和快捷翻译源/目标语言改为主题化 `TasteSelect` 自定义下拉（保留隐藏原生 select 镜像以兼容自动化）。快捷翻译重排为等宽 50/50 双栏、等高内容区与对齐的标题/底部栏，移除中缝线。
 - 离线打包 Taste 自带字体 Instrument Sans、Figtree、Familjen Grotesk、Public Sans（含 OFL 许可证）；新增 `scripts/generate-taste-data.mjs` 用于从本地 Taste skill 刷新主题目录。
 
 ### R2 前端重设计

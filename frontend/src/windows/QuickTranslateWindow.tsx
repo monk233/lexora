@@ -249,7 +249,7 @@ function QuickTranslateBody({
           ref={topbarRef}
           data-testid="quick-topbar"
           className={cn(
-            "flex h-14 shrink-0 select-none items-center justify-between gap-2 border-b border-border px-3.5",
+            "flex h-14 shrink-0 select-none items-center justify-between gap-2 px-5",
             drag.dragging ? "cursor-grabbing" : "cursor-grab"
           )}
           onMouseDown={drag.onMouseDown}
@@ -337,9 +337,9 @@ function QuickTranslateBody({
           </div>
         </header>
 
-        <div className="grid min-h-[320px] flex-1 grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] overflow-hidden">
+        <div className="grid min-h-[320px] flex-1 grid-cols-2 overflow-hidden">
           <section
-            className="flex min-h-0 min-w-0 flex-col px-4 pb-4 pt-4 sm:px-5"
+            className="qt-source-pane flex min-h-0 min-w-0 flex-col px-5 pb-4 pt-4"
             aria-labelledby="quick-source-title"
           >
             <div className="flex h-8 shrink-0 items-center justify-between gap-2">
@@ -373,7 +373,7 @@ function QuickTranslateBody({
               </div>
             </div>
 
-            <div className="mt-3 flex min-h-0 flex-1 flex-col rounded-2xl border border-border bg-card px-3 py-2.5 transition-colors focus-within:border-border-strong focus-within:ring-2 focus-within:ring-accent">
+            <div className="qt-source-box mt-3 flex min-h-0 flex-1 flex-col transition-colors">
               <textarea
                 ref={sourceRef}
                 data-testid="quick-source"
@@ -388,8 +388,8 @@ function QuickTranslateBody({
               />
             </div>
 
-            <div className="mt-3 flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-2">
-              <div className="ml-auto flex items-center gap-2">
+            <div className="mt-3 flex h-9 shrink-0 items-center justify-between gap-2">
+              <div className="ml-auto flex h-9 items-center gap-2">
                 <Button
                   type="button"
                   data-testid="quick-translate"
@@ -421,7 +421,7 @@ function QuickTranslateBody({
 
           <section
             ref={resultPaneRef}
-            className="flex min-h-0 min-w-0 flex-col border-l border-border bg-background px-4 pb-4 pt-4 sm:px-5"
+            className="qt-result-pane flex min-h-0 min-w-0 flex-col px-5 pb-4 pt-4"
             aria-labelledby="quick-result-title"
           >
             <div
@@ -484,7 +484,7 @@ function QuickTranslateBody({
                 data-state={resultState}
                 aria-live="polite"
                 aria-busy={translating}
-                className="qt-result-inner min-h-[168px] rounded-2xl border border-border bg-card px-4 py-4"
+                className="qt-result-inner min-h-full"
               >
                 {resultState === "loading" ? (
                   <div className="flex min-h-[136px] items-center justify-center gap-2 text-xs text-ink-muted">
@@ -542,7 +542,7 @@ function QuickTranslateBody({
 
             <div
               ref={resultFootRef}
-              className="mt-3 flex h-6 shrink-0 items-center justify-between gap-2 text-[11px] text-ink-muted"
+              className="mt-3 flex h-9 shrink-0 items-center justify-between gap-2 text-[11px] text-ink-muted"
             >
               <span className="flex items-center gap-2">
                 <span

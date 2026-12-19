@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import { TasteSelect } from "@/components/ui/TasteSelect";
 
 import type { LanguageOption } from "@/lib/quick/model";
 
@@ -12,11 +12,7 @@ interface Props {
   onChange: (value: string) => void;
 }
 
-/**
- * Native select styled for the workbench. Keeping the OS control preserves
- * keyboard search/selection and makes 67 source languages practical in a
- * compact floating window.
- */
+/** Theme-aware language combobox with a styled, consistent scrollbar. */
 export function QuickSelect({
   label,
   value,
@@ -27,28 +23,15 @@ export function QuickSelect({
   onChange,
 }: Props) {
   return (
-    <span className={`qt-select-wrap ${className || ""}`}>
-      <select
-        className="qt-select"
-        aria-label={label}
-        
-        value={value}
-        disabled={disabled}
-        data-testid={testId}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-      <ChevronDown
-        size={12}
-        strokeWidth={2}
-        aria-hidden="true"
-        className="pointer-events-none absolute right-2 text-ink-muted"
-      />
-    </span>
+    <TasteSelect
+      label={label}
+      value={value}
+      options={options}
+      disabled={disabled}
+      testId={testId}
+      className={`qt-select-wrap ${className || ""}`}
+      triggerClassName="qt-select"
+      onChange={onChange}
+    />
   );
 }
