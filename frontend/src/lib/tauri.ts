@@ -72,10 +72,10 @@ export async function invokeSafe<T extends object = Record<string, unknown>>(
  * Subscribes only to events emitted to the quicktranslate webview. The
  * default Any target leaks events addressed to other windows (contract §10.1).
  */
-export function subscribeQuickEvent<T>(
+export function subscribeWindowEvent<T>(
   eventName: string,
-  handler: (payload: T) => void,
-  label = "quicktranslate"
+  label: string,
+  handler: (payload: T) => void
 ): () => void {
   const eventApi = window.__TAURI__?.event;
   if (typeof eventApi?.listen !== "function") return () => undefined;
@@ -123,4 +123,12 @@ export function subscribeQuickEvent<T>(
       unlisten = undefined;
     }
   };
+}
+
+export function subscribeQuickEvent<T>(
+  eventName: string,
+  handler: (payload: T) => void,
+  label = "quicktranslate"
+): () => void {
+  return subscribeWindowEvent(eventName, label, handler);
 }

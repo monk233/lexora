@@ -844,6 +844,9 @@ export const zh: MessageCatalog = {
   "quick.history.delete": "删除这条",
   "quick.history.deleteAria": "删除这条翻译历史",
   "quick.history.emptyText": "（空）",
+  "pin.textBg.none": "无背景",
+  "pin.hsv.saturation": "饱和度",
+  "pin.hsv.value": "明度",
 };
 
 export const en: MessageCatalog = {
@@ -1686,6 +1689,9 @@ export const en: MessageCatalog = {
   "quick.history.delete": "Delete this entry",
   "quick.history.deleteAria": "Delete this history entry",
   "quick.history.emptyText": "(empty)",
+  "pin.textBg.none": "No background",
+  "pin.hsv.saturation": "Saturation",
+  "pin.hsv.value": "Brightness",
 };
 
 export const MESSAGES: Record<MessageLocale, MessageCatalog> = { zh, en };
