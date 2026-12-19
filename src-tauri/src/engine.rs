@@ -2905,9 +2905,10 @@ mod tests {
                 expected
             );
         }
-        // A word routed to the dictionary prompt still honours the user limit.
+        // Single words use the unified translation prompt (the separate
+        // dictionary route was removed) and still honour the user limit.
         let word = prompts::resolve_text_prompt("translate", "crazy", "zh", "", "", "zh").unwrap();
-        assert_eq!(word.mode, "word_lookup");
+        assert_eq!(word.mode, "translate");
         assert_eq!(
             effective_max_tokens(8192, word.mode, word.prompt_source),
             8192
