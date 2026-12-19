@@ -42,6 +42,7 @@ export interface PickerSkillMeta {
 
 export interface PickerConfig {
   skills?: unknown;
+  captureSkills?: unknown;
   customSkills?: unknown;
   compact?: unknown;
   defaultTargetLang?: unknown;
@@ -146,6 +147,12 @@ export interface PickerApi {
     history: PickerFollowupHistoryEntry[]
   ): Promise<PickerResult>;
   captureRetry(requestId: string, targetLang: string): Promise<PickerResult>;
+  captureSwitchSkill?(
+    requestId: string,
+    action: ImageAction,
+    skillId: string,
+    targetLang: string
+  ): Promise<PickerResult>;
   captureFollowup(
     requestId: string,
     question: string,
@@ -378,6 +385,24 @@ export function parseSkills(raw: unknown): string[] {
     skills.push(id);
   }
   return skills.length ? skills : DEFAULT_SKILL_IDS.slice();
+}
+
+/** AI image skills available from the screenshot toolbar when config is absent. */
+export const FALLBACK_CAPTURE_SKILLS: readonly string[] = ["ocr", "translate", "explain"];
+
+/** Enabled screenshot-toolbar ids, in configured order. Missing config uses
+ * the built-in image skills; an explicit empty list means "only fixed buttons". */
+export function parseCaptureSkills(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return FALLBACK_CAPTURE_SKILLS.slice();
+  const seen: Record<string, boolean> = {};
+  const skills: string[] = [];
+  for (const entry of raw) {
+    const id = typeof entry === "string" ? entry.trim() : "";
+    if (!id || hasOwn(seen, id)) continue;
+    seen[id] = true;
+    skills.push(id);
+  }
+  return skills;
 }
 
 export function normalizePanelMode(value: unknown): PickerPanelMode {

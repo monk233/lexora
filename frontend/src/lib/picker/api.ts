@@ -124,11 +124,18 @@ export function createPickerApi(
         question: stringArg(question),
         history: historyArg(history),
       }),
-    captureRetry: (requestId, targetLang) =>
-      call("capture_retry", {
-        requestId: stringArg(requestId),
-        targetLang: stringArg(targetLang),
-      }),
+  captureRetry: (requestId, targetLang) =>
+    call("capture_retry", {
+      requestId: stringArg(requestId),
+      targetLang: stringArg(targetLang),
+    }),
+  captureSwitchSkill: (requestId, action, skillId, targetLang) =>
+    call("capture_switch_skill", {
+      requestId: stringArg(requestId),
+      action: stringArg(action),
+      skillId: stringArg(skillId),
+      targetLang: stringArg(targetLang),
+    }),
     captureFollowup: (requestId, question, previousAnswer, history) =>
       call("capture_followup", {
         requestId: stringArg(requestId),

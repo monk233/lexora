@@ -906,6 +906,30 @@ pub fn capture_retry(
     }
 }
 
+/// Switches the last screenshot result to another image skill (OCR/translate/
+/// explain/custom) without recapturing the region.
+#[tauri::command]
+pub fn capture_switch_skill(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    request_id: String,
+    action: String,
+    skill_id: Option<String>,
+    target_lang: Option<String>,
+) -> Value {
+    match state
+        .capture
+        .switch_skill(&app, request_id, action, skill_id, target_lang)
+    {
+        Ok(job) => {
+            let app_state = (*state).clone();
+            crate::capture::spawn_capture_job(app, app_state, job);
+            json!({ "ok": true })
+        }
+        Err(error) => json!({ "ok": false, "error": error.message, "hint": error.hint }),
+    }
+}
+
 /// One follow-up question about the last screenshot (contract §10.3): vision
 /// actions continue with the image, OCR/translate with the recognized text.
 #[tauri::command]

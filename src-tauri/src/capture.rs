@@ -1171,6 +1171,53 @@ impl CaptureService {
         })
     }
 
+    /// Switches the last screenshot result to another image skill without
+    /// asking the user to capture again. The stored composited image and OCR
+    /// cache are reused; only the action/prompt/target are replaced.
+    pub fn switch_skill(
+        &self,
+        app: &AppHandle,
+        request_id: String,
+        action: String,
+        skill_id: Option<String>,
+        target_lang: Option<String>,
+    ) -> Result<CaptureJob, EngineError> {
+        let settings = settings_of(app)?;
+        let action = parse_skill_action(&action)?;
+        let requested_skill = trimmed(skill_id);
+        let target = trimmed(target_lang)
+            .unwrap_or_else(|| settings.picker.default_target_lang.clone());
+        let meta = resolve_skill_meta(&settings, action, requested_skill.as_deref(), &target)?;
+        let current = lock(&self.last).clone().ok_or_else(|| {
+            EngineError::new("没有可重试的截图。", "请重新截图（快捷键）后再试一次。")
+        })?;
+        if let Some(last) = lock(&self.last).as_mut() {
+            last.action = action;
+            last.skill_id = meta.skill_id.clone();
+            last.label = meta.label.clone();
+            last.target_lang = target.clone();
+        }
+        log_of(app).map(|log| {
+            log.info(&format!(
+                "screenshot skill switched: action={} label={} target={} request={request_id}",
+                action.as_str(),
+                meta.label,
+                target
+            ))
+        });
+        Ok(CaptureJob {
+            request_id,
+            action,
+            image: current.image,
+            data_url: current.data_url,
+            target_lang: target,
+            system_prompt: meta.system_prompt,
+            word_lookup_prompt: meta.word_lookup_prompt,
+            ocr_text: current.ocr_text,
+            clipboard: false,
+        })
+    }
+
     /// Builds a follow-up job for the last screenshot. Vision actions keep the
     /// image, OCR/translate actions keep (or lazily compute) the OCR text.
     pub fn followup(

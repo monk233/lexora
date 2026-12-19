@@ -806,7 +806,7 @@ async function main() {
     await shot("r2-capture-longshot-restored.png");
   });
 
-  await check("M 截图 AI 技能：结果面板在框选区域中心打开并保持居中", async () => {
+  await check("M 截图 AI 技能：结果面板居中打开，并可在面板内切换图片技能复用截图", async () => {
     const beforeClick = await evalJson(`(() => { const s = window.__captureState; const b = document.querySelector('[data-testid="capture-action-translate"]'); return { phase: s.phase, busy: s.busy, longshot: s.longshotActive, closed: s.closed, selection: s.selection, buttonDisabled: b?.disabled, barHidden: document.querySelector('[data-testid="capture-bar"]')?.hidden }; })()`);
     assert(beforeClick.buttonDisabled === false && beforeClick.phase === "editing" && beforeClick.busy === false && beforeClick.barHidden === false, `点击翻译前截图状态不可交互: ${JSON.stringify(beforeClick)}`);
     // captureState.selection is in physical virtual-screen pixels; the AI
@@ -846,6 +846,33 @@ async function main() {
       assert(bounds && bounds.visible && bounds.panel, `截图 AI 面板未打开: ${JSON.stringify(bounds)}\n${tailLog()}`);
       const actual = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
       assert(Math.abs(actual.x - expected.x) <= 8 && Math.abs(actual.y - expected.y) <= 8, `截图 AI 面板未居中于选区: expected=${JSON.stringify(expected)} actual=${JSON.stringify(actual)} bounds=${JSON.stringify(bounds)}\n${tailLog()}`);
+      // Quick-switch the already captured screenshot from translate to OCR.
+      await pickerClient.evaluate(`(() => { const b = document.querySelector('[data-testid="picker-skill-switch"]'); if (!b) throw new Error("missing skill switch trigger"); b.click(); return true; })()`);
+      const bloomEnd = Date.now() + 8000;
+      let bloom = null;
+      while (Date.now() < bloomEnd) {
+        try {
+          bloom = JSON.parse(await pickerClient.evaluate(`(() => { const m = document.querySelector('[data-testid="picker-skill-bloom"]'); if (!m) return JSON.stringify(null); const opts = Array.from(m.querySelectorAll('[data-testid^="picker-skill-option-"]')); return JSON.stringify({ ids: opts.map((o) => o.dataset.skillSwitchOption), active: opts.find((o) => o.getAttribute('aria-checked') === 'true')?.dataset.skillSwitchOption, iconOnly: opts.every((o) => o.textContent.trim() === '' && !!o.querySelector('svg')), kinds: opts.map((o) => o.dataset.skillKind), animation: getComputedStyle(opts[0]).animationName }); })()`));
+        } catch { /* page busy */ }
+        if (bloom && bloom.ids.length) break;
+        await delay(80);
+      }
+      await delay(720);
+      bloom = JSON.parse(await pickerClient.evaluate(`(() => { const m = document.querySelector('[data-testid="picker-skill-bloom"]'); const opts = Array.from(m.querySelectorAll('[data-testid^="picker-skill-option-"]')); return JSON.stringify({ ids: opts.map((o) => o.dataset.skillSwitchOption), active: opts.find((o) => o.getAttribute('aria-checked') === 'true')?.dataset.skillSwitchOption, iconOnly: opts.every((o) => o.textContent.trim() === '' && !!o.querySelector('svg')), kinds: opts.map((o) => o.dataset.skillKind), animation: getComputedStyle(opts[0]).animationName, positions: opts.map((o) => { const r = o.getBoundingClientRect(); return Math.round(r.x) + "," + Math.round(r.y); }) }); })()`));
+      assert(JSON.stringify(bloom.ids) === JSON.stringify(["ocr", "translate", "explain"]), `截图面板技能选项不是已启用的图片 AI 技能: ${JSON.stringify(bloom.ids)}`);
+      assert(bloom.active === "translate" && bloom.iconOnly === true && bloom.kinds.every((kind) => kind === "image"), `截图技能选项不是纯图标图片技能: ${JSON.stringify(bloom)}`);
+      assert(bloom.animation.includes("pk-skill-bloom-in") && new Set(bloom.positions).size === 3, `截图技能快切缺少绽放动画或位置重叠: ${JSON.stringify(bloom)}`);
+      await pickerClient.evaluate(`(() => { const o = document.querySelector('[data-testid="picker-skill-option-ocr"]'); if (!o) throw new Error("missing OCR option"); o.click(); return true; })()`);
+      const ocrEnd = Date.now() + 15000;
+      let switched = null;
+      while (Date.now() < ocrEnd) {
+        try {
+          switched = JSON.parse(await pickerClient.evaluate(`(() => { const body = document.querySelector('[data-testid="picker-body"]'); const result = document.querySelector('[data-testid="picker-result"]'); return JSON.stringify({ title: document.querySelector('[data-testid="picker-panel-title"]')?.textContent || "", state: body?.dataset.state || "", text: result?.textContent?.trim() || "", error: document.querySelector('[data-testid="picker-error"]')?.textContent || "", open: document.querySelector('[data-testid="picker-skill-bloom"]') === null }); })()`));
+        } catch { /* page busy */ }
+        if (switched && switched.title === "提取文字" && switched.state === "ready" && switched.text.length > 0) break;
+        await delay(120);
+      }
+      assert(switched && switched.title === "提取文字" && switched.state === "ready" && switched.text.length > 0 && switched.open, `截图切换为 OCR 失败: ${JSON.stringify(switched)}\n${tailLog()}`);
     } finally {
       pickerClient.close();
       await invokeOnSettings("picker_close", {});

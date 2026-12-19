@@ -551,6 +551,41 @@ async function main() {
     await waitFor(cdp, "copy result toast", `document.querySelector('[data-testid="picker-toast"]')?.textContent === "已复制结果" && document.querySelector('[data-testid="picker-toast"]')?.hidden === false`);
   });
 
+  await check("C2 面板技能快切：左上图标放射展开、纯图标选项、文字技能原地切换", async () => {
+    await waitFor(cdp, "skill switch emblem ready", `!!document.querySelector('[data-testid="picker-skill-switch"]') && document.querySelector('[data-testid="picker-panel-title"]')?.textContent === "翻译"`);
+    const trigger = JSON.parse(await evalOn(cdp, `(() => { const b = document.querySelector('[data-testid="picker-skill-switch"]'); const r = b.getBoundingClientRect(); return JSON.stringify({ tag: b.tagName, text: b.textContent.trim(), svg: !!b.querySelector('svg'), expanded: b.getAttribute('aria-expanded'), x: r.x, y: r.y }); })()`));
+    assert(trigger.tag === "BUTTON" && trigger.text === "" && trigger.svg === true && trigger.expanded === "false" && trigger.x < 60 && trigger.y < 60, `技能切换入口不是左上角纯图标按钮: ${JSON.stringify(trigger)}`);
+    await click(cdp, "picker-skill-switch");
+    await waitFor(cdp, "radial skill bloom expanded", `(() => { const m = document.querySelector('[data-testid="picker-skill-bloom"]'); return !!m && m.querySelectorAll('[data-testid^="picker-skill-option-"]').length === 5 && document.querySelector('[data-testid="picker-skill-switch"]')?.getAttribute('aria-expanded') === 'true'; })()`);
+    await delay(780);
+    await screenshot(cdp, "r2-picker-skill-bloom.png");
+    const bloom = JSON.parse(await evalOn(cdp, `(() => { const m = document.querySelector('[data-testid="picker-skill-bloom"]'); const opts = Array.from(m.querySelectorAll('[data-testid^="picker-skill-option-"]')); const active = opts.find((o) => o.getAttribute('aria-checked') === 'true'); const rects = opts.map((o) => { const r = o.getBoundingClientRect(); const s = getComputedStyle(o); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), animation: s.animationName, radius: s.borderRadius }; }); return JSON.stringify({ ids: opts.map((o) => o.dataset.skillSwitchOption), active: active?.dataset.skillSwitchOption, iconOnly: opts.every((o) => o.textContent.trim() === '' && !!o.querySelector('svg')), labels: opts.map((o) => o.getAttribute('aria-label')), rects, scrim: !!document.querySelector('[data-testid="picker-skill-switcher-scrim"]'), triggerColor: getComputedStyle(document.querySelector('[data-testid="picker-skill-switch"]')).backgroundColor }); })()`));
+    assert(JSON.stringify(bloom.ids) === JSON.stringify(["translate", "summarize", "explain", "polish", "custom-keywords"]), `技能选项过滤/顺序错误: ${JSON.stringify(bloom.ids)}`);
+    assert(bloom.active === "translate" && bloom.iconOnly === true && bloom.scrim === true, `技能选项不是纯图标或当前项错误: ${JSON.stringify(bloom)}`);
+    assert(bloom.labels.every((label) => typeof label === "string" && label.length > 0), "技能图标缺少可访问名称/悬浮文字");
+    assert(bloom.rects.every((r) => r.w === 38 && r.h === 38 && Number.parseFloat(r.radius) >= 18), `技能选项不是圆形图标按钮: ${JSON.stringify(bloom.rects)}`);
+    assert(bloom.rects.every((r) => r.animation.includes("pk-skill-bloom-in")), `技能选项缺少放射绽放动画: ${JSON.stringify(bloom.rects.map((r) => r.animation))}`);
+    const positions = new Set(bloom.rects.map((r) => `${r.x},${r.y}`));
+    assert(positions.size === 5 && new Set(bloom.rects.map((r) => r.x)).size >= 4 && new Set(bloom.rects.map((r) => r.y)).size >= 4, `技能选项不是放射/弧形展开: ${JSON.stringify(bloom.rects)}`);
+    // Switch to summarize: the same selected text is processed without a new picker-data event.
+    await click(cdp, "picker-skill-option-summarize");
+    await waitFor(cdp, "summarize skill switched on same selection", `document.querySelector('[data-testid="picker-panel-title"]')?.textContent === "总结" && document.querySelector('[data-testid="picker-source"]')?.textContent.includes("这是中文原文") && !document.querySelector('[data-testid="picker-skill-switcher"]')`);
+    await waitFor(cdp, "summarize stream finished", `document.querySelector('[data-testid="picker-body"]')?.dataset.state === "ready" && document.querySelector('[data-testid="picker-result"]')?.textContent.includes("[MOCK]")`);
+    // Open again and switch to the enabled custom text skill.
+    await click(cdp, "picker-skill-switch");
+    await waitFor(cdp, "bloom reopened for custom skill", `!!document.querySelector('[data-testid="picker-skill-option-custom-keywords"]')`);
+    const activeAfter = await evalOn(cdp, `document.querySelector('[data-testid="picker-skill-option-summarize"]').getAttribute('aria-checked')`);
+    assert(activeAfter === "true", `切换后当前技能高亮未更新: ${activeAfter}`);
+    await click(cdp, "picker-skill-option-custom-keywords");
+    await waitFor(cdp, "custom text skill switched", `document.querySelector('[data-testid="picker-panel-title"]')?.textContent === "提取关键词" && document.querySelector('[data-testid="picker-source"]')?.textContent.includes("这是中文原文")`);
+    await waitFor(cdp, "custom skill stream finished", `document.querySelector('[data-testid="picker-body"]')?.dataset.state === "ready" && document.querySelector('[data-testid="picker-result"]')?.textContent.includes("[MOCK]")`);
+    // Esc closes the bloom before closing the whole panel.
+    await click(cdp, "picker-skill-switch");
+    await waitFor(cdp, "bloom open for Esc", `!!document.querySelector('[data-testid="picker-skill-bloom"]')`);
+    await evalOn(cdp, `window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`);
+    await waitFor(cdp, "Esc closes only the bloom", `!document.querySelector('[data-testid="picker-skill-bloom"]') && document.querySelector('[data-testid="picker-panel"]')?.hidden === false`);
+  });
+
   await check("D 停止生成：保留部分译文、显示已停止、迟到内容不追加；重试后成功", async () => {
     const longText = "Please translate this long paragraph so the mock stream stays active long enough to stop it midway. ".repeat(2).trim();
     await emitTo(cdp, "picker", "picker-data", pickerData(longText));

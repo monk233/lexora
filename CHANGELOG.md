@@ -29,6 +29,7 @@
 - 在线 API 服务商预设地址核对：DeepSeek 预设及默认服务地址更新为官方当前推荐根地址 `https://api.deepseek.com`（后端 `normalize_base_url` 仍兼容补全 `/v1`；OpenAI、Moonshot Kimi、智谱 GLM、OpenCode Go、Ollama、LM Studio 地址经官方文档核对保持不变）。OpenCode Free 调研结论：官方文档明确免费档聊天模型仅限 OpenCode 客户端使用，第三方客户端即使携带 API key 也会被拒（实测匿名调用返回 `429 FreeUsageLimitError`、无效凭据返回 `401`），需要伪装 OpenCode 客户端身份才可能绕过且不稳定，因此不新增 `OpenCode Free` 预设，保留面向第三方客户端的 `OpenCode Go` 预设。
 - 设置导航调整：将「翻译服务」更名为「模型服务」（含面板标题、概览/错误提示等文案，英文 `Model service`），并将「模型服务」与「快捷键」都移动到「应用」分组下；新分组顺序为概览 / 翻译（快捷翻译）/ 划词与截图（划词行为）/ 应用（模型服务、快捷键、应用与启动、关于）。
 - 修复截图 AI 技能（翻译/解释/OCR/自定义图片技能）结果面板总在选区右下侧打开：截图选区 anchor 由右下角改为选区中心（单屏与跨屏选择均居中），`PickerPayload.centered` 标记让面板初始及每次随内容/流式高度 resize 时都围绕选区中心重新居中并限制在工作区内；手动拖动面板后退出自动居中，文本划词工具栏与 Pin 技能保持原有定位。新增真实截图 E2E 检查面板窗口中心与选区物理中心一致。
+- AI 结果面板新增「技能快切」：点击左上角当前技能图标，以放射状 bloom（sonar 扫描环 + 图标从图标中心沿椭圆弧逐个旋转弹出，stagger 72ms/38ms，spring 回弹）展开纯图标选项（与工具栏技能图标一致，仅悬浮/可访问标签显示名称）；文字面板列出已启用的可出结果文字技能（翻译/总结/解释/润色/自定义文字技能），截图面板列出已启用的图片 AI 技能（OCR/翻译/解释图片/自定义图片技能），不显示只读/复制/搜索/截图等非面板技能；点击选项原地重跑：文字技能复用当前选区文本，图片技能通过新增 `capture_switch_skill` 复用后端 `LastCapture` 图片与 OCR 缓存（支持 OCR/翻译/解释/自定义图片技能，无需重新截图）；支持 Esc/点击毛玻璃遮罩关闭；`PickerConfig` 新增 `captureSkills`，自定义技能元数据按文字/图片各自启用列表下发；active 图标随当前技能高亮，自定义技能显示其自身图标。
 - 离线打包 Taste 自带字体 Instrument Sans、Figtree、Familjen Grotesk、Public Sans（含 OFL 许可证）；新增 `scripts/generate-taste-data.mjs` 用于从本地 Taste skill 刷新主题目录。
 
 ### R2 前端重设计

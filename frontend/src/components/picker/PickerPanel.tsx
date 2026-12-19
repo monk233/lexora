@@ -31,6 +31,7 @@ import { StreamingMarkdown } from "@/components/ui/StreamingMarkdown";
 
 import { FollowupOverlay } from "./FollowupOverlay";
 import { SkillIcon } from "./SkillIcon";
+import { SkillSwitch } from "./SkillSwitch";
 import { PickerPanelMenu } from "./PickerMenu";
 
 export interface PickerPanelProps {
@@ -136,6 +137,7 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
   const stopDisabled = !streaming;
   const stateAttr = resultState(controller, streaming);
   const title = controller.titleText();
+  const canSwitchSkill = controller.skillSwitchOptions().length > 1;
   const sourceOptions = buildSourceLanguages(t);
   const sourceValue = normalizeSourceLang(state.sourceLang, sourceOptions);
   const targetValue = state.pendingImageTarget
@@ -266,12 +268,40 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
       <header
         className={cn("pk-panel-head panel-head", state.panelLangVisible && "has-lang")}
         data-testid="picker-panel-head"
-        onMouseDown={(event) => controller.beginPanelDrag(event.nativeEvent)}
+        onMouseDown={(event) => {
+          if (state.skillSwitchOpen) {
+            controller.closeSkillSwitch();
+            return;
+          }
+          controller.beginPanelDrag(event.nativeEvent);
+        }}
       >
         <div className="pk-panel-heading panel-head-title">
-          <span className="pk-panel-emblem" aria-hidden="true">
-            <SkillIcon icon={controller.panelEmblemIcon()} size={16} />
-          </span>
+          {canSwitchSkill ? (
+            <button
+              type="button"
+              className={cn(
+                "pk-panel-emblem pk-skill-switch-trigger",
+                state.skillSwitchOpen && "is-open"
+              )}
+              data-testid="picker-skill-switch"
+              aria-haspopup="menu"
+              aria-expanded={state.skillSwitchOpen}
+              aria-label={`${t("picker.skillSwitch.label")} · ${title}`}
+              title={t("picker.skillSwitch.label")}
+              onMouseDown={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation();
+                controller.toggleSkillSwitch();
+              }}
+            >
+              <SkillIcon icon={controller.panelEmblemIcon()} size={16} />
+            </button>
+          ) : (
+            <span className="pk-panel-emblem" aria-hidden="true">
+              <SkillIcon icon={controller.panelEmblemIcon()} size={16} />
+            </span>
+          )}
           <div className="pk-panel-heading-text">
             <span className="pk-panel-eyebrow" aria-hidden="true" />
             <h2 className="pk-panel-title panel-title" id="panel-title" data-testid="picker-panel-title">
@@ -359,6 +389,7 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
         </div>
       </header>
 
+      <SkillSwitch controller={controller} />
       <PickerPanelMenu controller={controller} t={t} />
 
       <div

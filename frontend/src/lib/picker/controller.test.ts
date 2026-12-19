@@ -126,6 +126,7 @@ function createHarness(options: { available?: boolean; surface?: PickerSurface; 
     polish: record("polish", async () => ({ ok: true })),
     followup: record("followup", async () => ({ ok: true })),
     captureRetry: record("captureRetry", async () => ({ ok: true })),
+    captureSwitchSkill: record("captureSwitchSkill", async () => ({ ok: true })),
     captureFollowup: record("captureFollowup", async () => ({ ok: true })),
     openExternal: record("openExternal", async () => ({ ok: true })),
     cancelFollowups: record("cancelFollowups", async (requestId: string) => {
@@ -306,6 +307,122 @@ describe("PickerController: boot, data and locale", () => {
 
     h.controller.handleEscape();
     expect(h.api.close).toHaveBeenCalledTimes(1);
+    h.stop();
+  });
+});
+
+describe("PickerController: panel skill quick switcher", () => {
+  it("switches text skills on the same selection and hides non-panel skills", () => {
+    const h = createHarness();
+    h.emitData(defaultData({ text: "Hello world" }));
+    h.controller.runSkill("translate");
+    h.flushFrames();
+    expect(h.state.panelSkill).toBe("translate");
+    expect(h.controller.skillSwitchOptions().map((option) => option.id)).toEqual([
+      "translate",
+      "summarize",
+      "explain",
+      "polish",
+    ]);
+    expect(h.controller.currentPanelSkill()).toBe("translate");
+
+    h.controller.toggleSkillSwitch();
+    expect(h.state.skillSwitchOpen).toBe(true);
+    h.controller.switchSkill("summarize");
+    h.flushFrames();
+    expect(h.state.skillSwitchOpen).toBe(false);
+    expect(h.state.panelSkill).toBe("summarize");
+    expect(h.callsOf("assist")[0].args).toEqual(["request-2", "summarize", "Hello world"]);
+    expect(h.state.text).toBe("Hello world");
+
+    // Non-panel skills (read/copy/search/screenshot) are never quick-switch options.
+    h.controller.switchSkill("read");
+    expect(h.state.panelSkill).toBe("summarize");
+    expect(h.callsOf("assist")).toHaveLength(1);
+
+    // Enabled custom text skills keep their own icon and label.
+    h.emitData(
+      defaultData(
+        { text: "Hello world" },
+        {
+          skills: ["translate", "read", "custom-text"],
+          customSkills: [{ id: "custom-text", label: "关键词", icon: "key", kind: "text" }],
+        }
+      )
+    );
+    h.controller.runSkill("custom-text");
+    h.flushFrames();
+    expect(h.controller.skillSwitchOptions().map((option) => [option.id, option.icon])).toEqual([
+      ["translate", "languages"],
+      ["custom-text", "key"],
+    ]);
+    expect(h.controller.panelEmblemIcon()).toBe("key");
+    h.stop();
+  });
+
+  it("switches screenshot image skills on the existing capture and keeps icon-only metadata", () => {
+    const h = createHarness();
+    h.emitData(
+      defaultData(
+        {},
+        {
+          skills: ["translate", "summarize"],
+          captureSkills: ["pin", "ocr", "translate", "explain", "custom-image"],
+          customSkills: [{ id: "custom-image", label: "读图", icon: "wand", kind: "image" }],
+        }
+      )
+    );
+    h.emitImage({
+      requestId: "shot-1",
+      action: "translate",
+      label: "翻译",
+      targetLang: "en",
+      clipboard: true,
+      hint: "图片已复制到剪贴板",
+    });
+    h.flushFrames();
+    expect(h.state.panelSkill).toBe("translate");
+    expect(h.controller.skillSwitchOptions().map((option) => [option.id, option.icon, option.kind])).toEqual([
+      ["ocr", "scan-text", "image"],
+      ["translate", "languages", "image"],
+      ["explain", "lightbulb", "image"],
+      ["custom-image", "wand", "image"],
+    ]);
+    expect(h.controller.panelEmblemIcon()).toBe("languages");
+
+    h.controller.toggleSkillSwitch();
+    h.controller.switchSkill("explain");
+    h.flushFrames();
+    expect(h.callsOf("captureSwitchSkill")[0].args).toEqual([
+      "capture-test-1",
+      "explain",
+      "",
+      "auto",
+    ]);
+    expect(h.state.panelSkill).toBe("explain");
+    expect(h.state.image).toMatchObject({ action: "explain", skillId: "", targetLang: "auto" });
+    expect(h.state.panelTitleKey).toBe("capture.explain");
+
+    h.controller.switchSkill("custom-image");
+    h.flushFrames();
+    expect(h.callsOf("captureSwitchSkill")[1].args).toEqual([
+      "capture-test-2",
+      "custom",
+      "custom-image",
+      "auto",
+    ]);
+    expect(h.state.panelSkill).toBe("custom-image");
+    expect(h.state.image).toMatchObject({ action: "custom", skillId: "custom-image", label: "读图" });
+    expect(h.controller.panelEmblemIcon()).toBe("wand");
+
+    // Clicking the already active skill does not spawn another request.
+    h.controller.switchSkill("custom-image");
+    expect(h.callsOf("captureSwitchSkill")).toHaveLength(2);
+
+    h.controller.switchSkill("ocr");
+    h.flushFrames();
+    expect(h.callsOf("captureSwitchSkill")[2].args[1]).toBe("ocr");
+    expect(h.state.image?.action).toBe("ocr");
     h.stop();
   });
 });

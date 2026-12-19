@@ -631,6 +631,9 @@ fn config_from_settings(settings: &Settings) -> WorkerConfig {
 pub(crate) fn picker_config(settings: &Settings) -> serde_json::Value {
     serde_json::json!({
         "skills": &settings.picker.skills,
+        // Screenshot-toolbar ids: the image result panel uses these for quick
+        // switching between OCR / translate / explain / custom image skills.
+        "captureSkills": &settings.picker.capture_skills,
         "compact": settings.picker.compact,
         "suggestionsAvailable": if settings.is_local_mode() { false } else { settings.online_configured() },
         "defaultTargetLang": &settings.picker.default_target_lang,
@@ -667,7 +670,14 @@ fn enabled_custom_skill_metadata(settings: &Settings) -> Vec<serde_json::Value> 
         .picker
         .custom_skills
         .iter()
-        .filter(|skill| settings.picker.skills.iter().any(|id| id == &skill.id))
+        .filter(|skill| {
+            let enabled = if skill.kind == "image" {
+                &settings.picker.capture_skills
+            } else {
+                &settings.picker.skills
+            };
+            enabled.iter().any(|id| id == &skill.id)
+        })
         .map(|skill| {
             serde_json::json!({
                 "id": skill.id,
@@ -955,6 +965,11 @@ mod tests {
         assert_eq!(config.picker_config["panelMode"], "auto");
         assert_eq!(config.picker_config["skills"][0], "translate");
         assert_eq!(config.picker_config["skills"][1], "copy");
+        assert!(config.picker_config["captureSkills"]
+            .as_array()
+            .expect("captureSkills must be an array")
+            .iter()
+            .any(|id| id == "translate"));
         assert_eq!(config.picker_config["customSkills"], serde_json::json!([]));
     }
 
@@ -1039,7 +1054,8 @@ mod tests {
     #[test]
     fn picker_config_exposes_only_enabled_custom_skills() {
         let mut settings = Settings::default();
-        settings.picker.skills = vec!["translate".to_string(), "custom-enabled".to_string()];
+        settings.picker.skills = vec!["translate".to_string(), "custom-text-enabled".to_string()];
+        settings.picker.capture_skills = vec!["translate".to_string(), "custom-image-enabled".to_string()];
         settings.picker.custom_skills = vec![
             crate::settings::CustomSkill {
                 id: "custom-disabled".to_string(),
@@ -1049,11 +1065,25 @@ mod tests {
                 prompt: "disabled {text}".to_string(),
             },
             crate::settings::CustomSkill {
-                id: "custom-enabled".to_string(),
-                label: "已启用".to_string(),
+                id: "custom-text-enabled".to_string(),
+                label: "文字已启用".to_string(),
+                icon: "star".to_string(),
+                kind: crate::settings::default_custom_skill_kind(),
+                prompt: "Explain {text}".to_string(),
+            },
+            crate::settings::CustomSkill {
+                id: "custom-image-enabled".to_string(),
+                label: "图片已启用".to_string(),
                 icon: "wand".to_string(),
                 kind: "image".to_string(),
                 prompt: "Explain {text} for {program} in {target}".to_string(),
+            },
+            crate::settings::CustomSkill {
+                id: "custom-image-disabled".to_string(),
+                label: "图片未启用".to_string(),
+                icon: "image".to_string(),
+                kind: "image".to_string(),
+                prompt: "disabled image prompt".to_string(),
             },
         ];
 
@@ -1061,12 +1091,24 @@ mod tests {
         let custom = config.picker_config["customSkills"]
             .as_array()
             .expect("customSkills must be an array");
-        assert_eq!(custom.len(), 1, "customSkills: {custom:?}");
-        assert_eq!(custom[0]["id"], "custom-enabled");
-        assert_eq!(custom[0]["label"], "已启用");
-        assert_eq!(custom[0]["icon"], "wand");
-        assert_eq!(custom[0]["kind"], "image");
+        assert_eq!(custom.len(), 2, "customSkills: {custom:?}");
+        let text = custom
+            .iter()
+            .find(|entry| entry["id"] == "custom-text-enabled")
+            .expect("enabled text custom skill");
+        assert_eq!(text["label"], "文字已启用");
+        assert_eq!(text["icon"], "star");
+        assert_eq!(text["kind"], "text");
+        let image = custom
+            .iter()
+            .find(|entry| entry["id"] == "custom-image-enabled")
+            .expect("enabled image custom skill");
+        assert_eq!(image["label"], "图片已启用");
+        assert_eq!(image["icon"], "wand");
+        assert_eq!(image["kind"], "image");
         // Prompts stay in settings; the picker never receives them.
-        assert!(custom[0].get("prompt").is_none());
+        assert!(custom.iter().all(|entry| entry.get("prompt").is_none()));
+        assert!(custom.iter().all(|entry| entry["id"] != "custom-disabled"));
+        assert!(custom.iter().all(|entry| entry["id"] != "custom-image-disabled"));
     }
 }

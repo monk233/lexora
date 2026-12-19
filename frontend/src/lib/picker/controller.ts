@@ -20,6 +20,7 @@ import {
   DEFAULT_PANEL_HEIGHT,
   DEFAULT_PANEL_WIDTH,
   DEFAULT_SKILL_IDS,
+  FALLBACK_CAPTURE_SKILLS,
   FALLBACK_TARGET_LANG,
   IMAGE_ACTION_LABELS,
   MAX_TOOLBAR_WIDTH,
@@ -46,6 +47,7 @@ import {
   normalizeSearchEngine,
   normalizeTargetLang,
   parseCustomSkills,
+  parseCaptureSkills,
   parseSkills,
   requestFailureTitle,
   resolveTargetLang,
@@ -159,6 +161,8 @@ export interface PickerState {
   /** Whether the target selector is in auto-detect mode. */
   targetAuto: boolean;
   skills: string[];
+  /** Enabled screenshot-toolbar ids (used by the image skill quick switcher). */
+  captureSkills: string[];
   overflowSkills: string[];
   overflowBias: number;
   customSkills: Record<string, PickerCustomSkill>;
@@ -171,6 +175,10 @@ export interface PickerState {
   panelMenuOpen: boolean;
 
   panelOpen: boolean;
+  /** Id of the result-producing skill currently shown in the panel. */
+  panelSkill: string;
+  /** Whether the header emblem's radial skill switcher is expanded. */
+  skillSwitchOpen: boolean;
   panelPinned: boolean;
   panelPinnedPreference: boolean;
   panelMode: PickerPanelMode;
@@ -217,6 +225,14 @@ export interface PickerState {
 export interface PickerSpeechBridge {
   speak(text: string): void;
   stop(): void;
+}
+
+/** One icon-only option shown by the panel's radial skill quick switcher. */
+export interface SkillSwitchOption {
+  id: string;
+  label: string;
+  icon: string;
+  kind: "text" | "image";
 }
 
 export interface PanelDomMeasurement {
@@ -350,6 +366,7 @@ export class PickerController {
       sourceLang: "auto",
       targetAuto: true,
       skills: DEFAULT_SKILL_IDS.slice(),
+      captureSkills: FALLBACK_CAPTURE_SKILLS.slice(),
       overflowSkills: [],
       overflowBias: 0,
       customSkills: {},
@@ -360,6 +377,8 @@ export class PickerController {
       menuOpen: false,
       panelMenuOpen: false,
       panelOpen: false,
+      panelSkill: "",
+      skillSwitchOpen: false,
       panelPinned: false,
       panelPinnedPreference: false,
       panelMode: "auto",
@@ -596,6 +615,7 @@ export class PickerController {
     state.panelPinnedPreference = config.panelPinned === true;
     state.customSkills = parseCustomSkills(config.customSkills);
     state.skills = parseSkills(config.skills);
+    state.captureSkills = parseCaptureSkills(config.captureSkills);
     state.compact = config.compact === true;
     state.overflowBias = 0;
     state.overflowSkills = [];
@@ -695,6 +715,7 @@ export class PickerController {
   togglePanelMenu(): void {
     this.state.panelMenuOpen = !this.state.panelMenuOpen;
     this.state.menuOpen = false;
+    this.state.skillSwitchOpen = false;
     this.emit();
   }
 
@@ -795,6 +816,173 @@ export class PickerController {
     }
   }
 
+  /* ---- Panel skill quick switcher -------------------------------------- */
+
+  currentPanelSkill(): string {
+    const state = this.state;
+    if (state.image) {
+      return state.image.action === "custom" ? state.image.skillId || "" : state.image.action;
+    }
+    return state.panelSkill;
+  }
+
+  /**
+   * Options for the header emblem's quick switcher. Text panels list enabled
+   * result-producing text skills; image panels list enabled screenshot AI
+   * skills (OCR / translate / explain / custom image skills). The currently
+   * shown skill is always included so its active icon is visible.
+   */
+  skillSwitchOptions(): SkillSwitchOption[] {
+    const state = this.state;
+    const result: SkillSwitchOption[] = [];
+    const seen = new Set<string>();
+    if (state.image) {
+      const addImage = (rawId: string) => {
+        const id = String(rawId || "").trim();
+        if (!id || seen.has(id)) return;
+        if (id === "ocr") {
+          seen.add(id);
+          result.push({ id, label: this.t("capture.ocr"), icon: "scan-text", kind: "image" });
+          return;
+        }
+        if (id === "translate" || id === "explain") {
+          seen.add(id);
+          result.push({
+            id,
+            label: this.t(id === "translate" ? "capture.translate" : "capture.explain"),
+            icon: builtinSkillMeta(this.t, id).icon,
+            kind: "image",
+          });
+          return;
+        }
+        const custom = hasOwn(state.customSkills, id) ? state.customSkills[id] : null;
+        if (custom && custom.kind === "image") {
+          seen.add(id);
+          result.push({ id: custom.id, label: custom.label, icon: custom.icon, kind: "image" });
+        }
+      };
+      for (const id of state.captureSkills) addImage(id);
+      addImage(this.currentPanelSkill());
+      return result;
+    }
+    const addText = (rawId: string) => {
+      const id = String(rawId || "").trim();
+      if (!id || seen.has(id)) return;
+      const meta = this.skillMeta(id);
+      if (meta.kind !== "text" || !skillOpensPanel(id, meta)) return;
+      seen.add(id);
+      result.push({ id, label: meta.label, icon: meta.icon, kind: "text" });
+    };
+    for (const id of state.skills) addText(id);
+    addText(this.currentPanelSkill());
+    return result;
+  }
+
+  toggleSkillSwitch(): void {
+    const state = this.state;
+    if (!state.panelOpen) return;
+    state.skillSwitchOpen = !state.skillSwitchOpen;
+    state.menuOpen = false;
+    state.panelMenuOpen = false;
+    this.emit();
+  }
+
+  closeSkillSwitch(): void {
+    if (!this.state.skillSwitchOpen) return;
+    this.state.skillSwitchOpen = false;
+    this.emit();
+  }
+
+  /** Activates one quick-switch option, re-running that skill on the same text
+   * selection or last screenshot without asking for a new selection/capture. */
+  switchSkill(skill: string): void {
+    const state = this.state;
+    const id = String(skill || "").trim();
+    if (!state.panelOpen || !id) return;
+    state.skillSwitchOpen = false;
+    if (state.image) {
+      this.switchImageSkill(id);
+      return;
+    }
+    const meta = this.skillMeta(id);
+    if (meta.kind !== "text" || !skillOpensPanel(id, meta)) {
+      this.emit();
+      return;
+    }
+    this.runSkill(id);
+  }
+
+  private switchImageSkill(skillId: string): void {
+    const state = this.state;
+    const previous = state.image;
+    if (!previous || !state.panelOpen) return;
+    let action: ImageAction;
+    let customId = "";
+    if (skillId === "ocr" || skillId === "translate" || skillId === "explain") {
+      action = skillId;
+    } else {
+      const meta = this.skillMeta(skillId);
+      if (meta.kind !== "image" || meta.builtin) {
+        this.emit();
+        return;
+      }
+      action = "custom";
+      customId = meta.id;
+    }
+    const currentId = previous.action === "custom" ? previous.skillId : previous.action;
+    if (currentId === skillId) {
+      this.emit();
+      return;
+    }
+    if (!this.api || typeof this.api.captureSwitchSkill !== "function") {
+      this.showToast(this.t("picker.toast.switchImageUnsupported"));
+      this.emit();
+      return;
+    }
+    this.closeMenu();
+    const targetLang =
+      action === "translate"
+        ? state.targetAuto
+          ? "auto"
+          : state.targetLang || state.panelLang || state.defaultTargetLang || "auto"
+        : "auto";
+    const requestId = this.env.makeCaptureRequestId();
+    const label =
+      action === "custom"
+        ? this.skillMeta(customId).label
+        : this.t(IMAGE_ACTION_LABELS[action] || "picker.image.result");
+    const image: PickerImage = {
+      requestId,
+      action,
+      skillId: customId,
+      label,
+      targetLang,
+      clipboard: previous.clipboard,
+      hint: previous.hint,
+    };
+    const request = this.beginImageRequest(image, requestId);
+    const response = this.runAfterSuggestions(request, () =>
+      this.api.captureSwitchSkill!(requestId, action, customId, targetLang)
+    );
+    void Promise.resolve(response).then(
+      (result) => {
+        if (!request.active) return;
+        const typed = (result || {}) as PickerResult;
+        if (!typed || typed.ok === false) {
+          this.failTranslation(
+            request,
+            typed && typed.error ? typed.error : this.t("picker.error.switchSkillFailed"),
+            (typed && typed.hint) || ""
+          );
+        }
+      },
+      (error) => {
+        if (request.active) this.failTranslation(request, String(error));
+      }
+    );
+    this.emit();
+  }
+
   /* ---- Panel lifecycle -------------------------------------------------- */
 
   private setPanelTitle(key: string, fallback: string): void {
@@ -869,6 +1057,7 @@ export class PickerController {
     const state = this.state;
     state.menuOpen = false;
     state.panelMenuOpen = false;
+    state.skillSwitchOpen = false;
     this.abortActiveRequest();
     this.stopSpeech();
     this.resetFollowup(false);
@@ -878,6 +1067,8 @@ export class PickerController {
     }
     state.autoPanelFollow = true;
     state.image = null;
+    state.skillSwitchOpen = false;
+    state.panelSkill = "";
     this.setInputActivated(false);
     state.panelOpen = true;
     state.panelRetry = null;
@@ -934,6 +1125,8 @@ export class PickerController {
     state.image = null;
     state.panelOpen = false;
     state.panelMenuOpen = false;
+    state.skillSwitchOpen = false;
+    state.panelSkill = "";
     state.panelRetry = null;
     state.panelSpeakText = "";
     this.setPanelCopyText("");
@@ -969,6 +1162,8 @@ export class PickerController {
     state.targetLang = "";
     state.menuOpen = false;
     state.panelMenuOpen = false;
+    state.skillSwitchOpen = false;
+    state.panelSkill = "";
     this.scheduleToolbarResize();
     if (emit) this.emit();
   }
@@ -2240,6 +2435,7 @@ export class PickerController {
   translateSkill(targetOverride?: string): void {
     const state = this.state;
     this.openPanel("skill.translate", "");
+    state.panelSkill = "translate";
     const autoMode = targetOverride == null || targetOverride.trim().toLowerCase() === "auto";
     state.targetAuto = autoMode;
     const resolved = autoMode
@@ -2288,6 +2484,7 @@ export class PickerController {
         ? this.t("picker.loading.summarize")
         : this.t("picker.loading.explain");
     this.openPanel("skill." + action, "");
+    state.panelSkill = action;
     this.setPanelLanguage("");
     this.setPanelRetry(() => this.assistSkill(action));
     this.setPanelPlainBody({
@@ -2331,6 +2528,7 @@ export class PickerController {
   startPolish(): void {
     const state = this.state;
     this.openPanel("skill.polish", "");
+    state.panelSkill = "polish";
     this.setPanelRetry(() => this.startPolish());
     this.setPanelPlainBody({
       kind: "stream",
@@ -2374,6 +2572,7 @@ export class PickerController {
     const meta = hasOwn(state.customSkills, id) ? state.customSkills[id] : null;
     const label = meta && meta.label ? meta.label : id;
     this.openPanel("", label);
+    state.panelSkill = id;
     this.setPanelRetry(() => this.startCustomSkill(id));
     this.setPanelPlainBody({
       kind: "stream",
@@ -2484,6 +2683,7 @@ export class PickerController {
     this.openPanel(titleKey, label);
     // openPanel resets the image context, then the new one is recorded here.
     state.image = image;
+    state.panelSkill = action === "custom" ? image.skillId || "" : action;
     state.text = "";
     if (action === "translate") {
       state.autoTargetHidden = true;
@@ -2774,7 +2974,9 @@ export class PickerController {
 
   handleEscape(): void {
     const state = this.state;
-    if (state.menuOpen || state.panelMenuOpen) {
+    if (state.skillSwitchOpen) {
+      this.closeSkillSwitch();
+    } else if (state.menuOpen || state.panelMenuOpen) {
       this.closeMenu();
     } else if (state.panelOpen) {
       this.closePanel();
@@ -2795,6 +2997,10 @@ export class PickerController {
   panelEmblemIcon(): string {
     const state = this.state;
     const titleKey = state.panelTitleKey;
+    const current = this.currentPanelSkill();
+    if (current && hasOwn(state.customSkills, current)) {
+      return state.customSkills[current].icon;
+    }
     if (titleKey === "skill.translate") return builtinSkillMeta(this.t, "translate").icon;
     if (titleKey === "skill.summarize") return builtinSkillMeta(this.t, "summarize").icon;
     if (titleKey === "skill.explain") return builtinSkillMeta(this.t, "explain").icon;
