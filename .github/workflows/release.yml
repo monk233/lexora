@@ -46,6 +46,9 @@ jobs:
           if (Test-Path package-lock.json) { npm ci } else { npm install }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Build frontend assets
+        run: npm run build:web
+
       - name: Test
         working-directory: src-tauri
         run: cargo test

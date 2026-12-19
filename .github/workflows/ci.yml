@@ -53,6 +53,9 @@ jobs:
       - name: Test React frontend
         run: npm run test:web
 
+      - name: Build frontend assets
+        run: npm run build:web
+
       - name: Cargo check
         working-directory: src-tauri
         run: cargo check --all-targets
