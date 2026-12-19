@@ -2368,8 +2368,23 @@ html body [role="switch"] * {
  * data-[state=checked]:translate-x-* transform from the Rare switch. */
 html body [role="switch"] > span {
   transform-origin: center;
+  transform: translateX(0);
   box-shadow: 0 1px 2px rgba(20, 16, 12, 0.16), 0 0 0 0.5px rgba(20, 16, 12, 0.05);
   will-change: transform, scale;
+}
+
+/* Explicit left↔right glide (sm travel 16px, md travel 20px), independent of
+ * the Tailwind transform variables so the motion is always visible. */
+html body [role="switch"][data-state="checked"] > span {
+  transform: translateX(16px);
+}
+
+html body [role="switch"].w-11 > span {
+  transform: translateX(0);
+}
+
+html body [role="switch"].w-11[data-state="checked"] > span {
+  transform: translateX(20px);
 }
 
 html body [role="switch"]:active:not(:disabled) > span {
@@ -3094,6 +3109,41 @@ html body .taste-select-trigger:focus-visible {
 html body .taste-select-native:focus-visible {
   outline: none !important;
   box-shadow: none !important;
+}
+
+/* ---- AI streaming output ------------------------------------------------ */
+
+@keyframes lx-stream-enter {
+  from { opacity: 0; transform: translateY(5px); filter: blur(2px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+
+@keyframes lx-stream-caret {
+  0%, 45% { opacity: 1; }
+  46%, 100% { opacity: 0.18; }
+}
+
+html body .lx-stream-enter {
+  animation: lx-stream-enter 300ms var(--lx-out) backwards;
+}
+
+html body .pk-result-text[data-streaming="true"] .pk-markdown-inner > :last-child::after,
+html body .followup-answer[data-streaming="true"] > :last-child::after,
+html body .qt-markdown[data-streaming="true"] > :last-child::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 3px;
+  vertical-align: -0.17em;
+  border-radius: 2px;
+  background: var(--lx-accent);
+  animation: lx-stream-caret 920ms steps(1, end) infinite;
+}
+
+html body .pk-markdown-inner > *,
+html body .qt-markdown > * {
+  transition: opacity 160ms ease-out;
 }
 
 /* ---- 9. Global motion off switch -------------------------------------- */

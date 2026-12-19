@@ -9,9 +9,9 @@
  */
 import { translate, normalizeLocale, type Locale, type TranslateFunction } from "@/lib/i18n";
 import { buildSourceLanguages, normalizeSourceLang } from "@/lib/quick/model";
+import { animationsEnabled } from "@/lib/motion/preferences";
 
 import {
-  AUTO_PANEL_HEIGHT_STEP,
   AUTO_PANEL_MAX_HEIGHT,
   AUTO_PANEL_RESIZE_INTERVAL_MS,
   AUTO_PANEL_SCREEN_MARGIN,
@@ -296,6 +296,9 @@ export class PickerController {
   private panelDom: PickerViewportBridge | null = null;
 
   private autoPanelResizeTimer: number | null = null;
+  private autoPanelAnimTimer: number | null = null;
+  private autoPanelAnimCurrent = 0;
+  private autoPanelAnimTarget = 0;
   private autoPanelScrollFrame = 0;
   private toolbarResizeFrame = 0;
   private toastTimer: number | null = null;
@@ -506,6 +509,12 @@ export class PickerController {
       this.env.clearTimeout(this.autoPanelResizeTimer);
       this.autoPanelResizeTimer = null;
     }
+    if (this.autoPanelAnimTimer !== null) {
+      this.env.clearTimeout(this.autoPanelAnimTimer);
+      this.autoPanelAnimTimer = null;
+    }
+    this.autoPanelAnimCurrent = 0;
+    this.autoPanelAnimTarget = 0;
     if (this.autoPanelScrollFrame) {
       this.env.caf(this.autoPanelScrollFrame);
       this.autoPanelScrollFrame = 0;
@@ -1049,10 +1058,7 @@ export class PickerController {
     if (!Number.isFinite(naturalHeight) || naturalHeight <= 0) return;
     const width = AUTO_PANEL_WIDTH;
     const maxHeight = this.autoPanelMaxHeight();
-    let desiredHeight = Math.ceil(naturalHeight);
-    if (desiredHeight < maxHeight) {
-      desiredHeight = Math.ceil(desiredHeight / AUTO_PANEL_HEIGHT_STEP) * AUTO_PANEL_HEIGHT_STEP;
-    }
+    const desiredHeight = Math.ceil(naturalHeight);
     let height = Math.max(PANEL_MIN_HEIGHT, Math.min(maxHeight, desiredHeight));
     const previous = state.lastAutoPanelSize;
     // Intermediate Markdown layouts can transiently become shorter; during the
@@ -1064,10 +1070,49 @@ export class PickerController {
     this.followAutoPanelContent();
     if (previous && previous[0] === width && previous[1] === height) return;
     state.lastAutoPanelSize = [width, height];
-    void this.resize(width, height).then(() => {
-      if (!state.panelOpen || state.panelMode !== "auto" || !state.autoPanelFollow) return;
-      this.followAutoPanelContent();
-    });
+    // Animate native window height smoothly toward the new content target
+    // instead of jumping in coarse 48px steps (which visibly flashed while AI
+    // text streamed in). A new target simply updates the running spring.
+    if (!animationsEnabled() || !previous || previous[0] !== width || this.autoPanelAnimCurrent <= 0) {
+      if (this.autoPanelAnimTimer !== null) {
+        this.env.clearTimeout(this.autoPanelAnimTimer);
+        this.autoPanelAnimTimer = null;
+      }
+      this.autoPanelAnimCurrent = height;
+      this.autoPanelAnimTarget = height;
+      void this.resize(width, height).then(() => {
+        if (!state.panelOpen || state.panelMode !== "auto" || !state.autoPanelFollow) return;
+        this.followAutoPanelContent();
+      });
+      return;
+    }
+    this.autoPanelAnimTarget = height;
+    if (this.autoPanelAnimTimer === null) this.tickAutoPanelHeight();
+  }
+
+  private tickAutoPanelHeight(): void {
+    if (this.autoPanelAnimTimer !== null) return;
+    const step = () => {
+      this.autoPanelAnimTimer = null;
+      const state = this.state;
+      if (!state.panelOpen || state.panelMode !== "auto" || this.autoPanelAnimCurrent <= 0) return;
+      const current = this.autoPanelAnimCurrent;
+      const target = this.autoPanelAnimTarget;
+      const delta = target - current;
+      if (Math.abs(delta) <= 0.6) {
+        this.autoPanelAnimCurrent = target;
+        void this.resize(AUTO_PANEL_WIDTH, Math.round(target)).then(() => {
+          if (!state.panelOpen || state.panelMode !== "auto" || !state.autoPanelFollow) return;
+          this.followAutoPanelContent();
+        });
+        return;
+      }
+      const next = current + delta * 0.3;
+      this.autoPanelAnimCurrent = next;
+      void this.resize(AUTO_PANEL_WIDTH, Math.round(next));
+      this.autoPanelAnimTimer = this.env.setTimeout(step, 20);
+    };
+    step();
   }
 
   resizePanelForContent(): void {

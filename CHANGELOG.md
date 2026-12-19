@@ -23,6 +23,7 @@
 - 模型目录列表行与标题增加左右 12px 内边距，文字/下载按钮不再贴边；修复任务栏旧图标根因：开始菜单 `Lexora.lnk` 仍指向旧安装版本并保留旧 AppUserModelID 图标缓存，现保留旧安装目标不变，但将共享快捷方式图标位置刷新到 `%LOCALAPPDATA%\Lexora\notification\lexora.ico`（新版朱红标）、同步更新通知图标 PNG 与 AUMID 注册项，并调用 `SHChangeNotify` 刷新 Shell/任务栏图标缓存。
 - 全局动效层：新增 `app.animations` 设置（默认开启）及「应用与启动 → 界面动画」开关，立即写入 `html[data-animations=on/off]` 并通过 localStorage + BroadcastChannel 同步到所有窗口；关闭时以 0 时长禁用全部 CSS 动画/过渡/平滑滚动。Rare-UI 风格动效覆盖：按钮/开关/分段控件的弹簧按压与悬浮、设置卡片与导航的错落入场/悬浮抬升、主题画廊弹窗与样式卡/调色板/色块动效、快捷翻译左右面板与 toast、Picker 面板/工具条/菜单/建议 chip、截图工具条/调色板/选区手柄、Pin 工具条与色板、长截图控制条与状态抖动、进度条流光、保存/提示脉冲；保留 `prefers-reduced-motion` 仅在未显式开启时生效。
 - 动效体验修正：关闭动画现在用更高优先级 `animation:none/transition:none` 彻底停用（包括 Switch 滑块和长截图按钮等带 `!important` 的规则），并由 Rust `app-animations-changed` 全局事件同步所有窗口；导航栏隐藏滚动条并禁止横向溢出，活跃项改为单一共享 pill 弹性滑动（FLIP 式测量），移除导航图标旋转/循环脉冲等花哨动效，收敛全站按压缩放/卡片悬浮/色块摆动幅度；Rare Switch 增加基于独立 `scale` 的按下挤压回弹、弹簧滑块与勾选光圈扩散；修复快捷翻译输入框双焦点环，统一为编辑器容器单一内嵌 accent 焦点环，并清理 Picker 追问输入框与 TasteSelect 触发器的重复焦点样式。
+- 动效再精修：Picker 面板「更多」菜单从旧双行头部 `top:86px` 改为单行头部 `top:52px`，与按钮对齐不再悬空错位；Switch 滑块改为显式左右位移（`translateX(0)→16px/20px`，380ms 弹簧缓动）并保留轻微挤压/光圈；AI Streaming 输出统一改用 `StreamingMarkdown` 增量 DOM morph：已存在段落原地更新不闪烁，新出现的 Markdown 块/元素以一次性 `lx-stream-enter`（上浮+淡入+去模糊）入场，流式期间显示 accent 光标，并接入 Picker 主译文、追问回答、快捷翻译；Picker、Quick 的窗口自适应高度改为约 20ms 一帧的指数缓动连续 resize（关闭动画时瞬切），消除流式输出时高度阶梯跳动与闪动。
 - 离线打包 Taste 自带字体 Instrument Sans、Figtree、Familjen Grotesk、Public Sans（含 OFL 许可证）；新增 `scripts/generate-taste-data.mjs` 用于从本地 Taste skill 刷新主题目录。
 
 ### R2 前端重设计

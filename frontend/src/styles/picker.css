@@ -653,7 +653,7 @@ body {
 
 .pk-panel-menu {
   position: absolute;
-  top: 48px;
+  top: 52px;
   right: 8px;
   z-index: 9;
   display: flex;
@@ -669,9 +669,10 @@ body {
   box-sizing: border-box;
 }
 
-/* Keep the popover clear of the two-row header (title row + language pill). */
+/* The language selectors live in the same single-row header; drop the panel
+ * menu directly under it instead of leaving the old two-row 38px gap. */
 .pk-panel-head.has-lang + .pk-menu-scrim + .pk-panel-menu {
-  top: 86px;
+  top: 52px;
 }
 
 /* ---- Body --------------------------------------------------------------- */

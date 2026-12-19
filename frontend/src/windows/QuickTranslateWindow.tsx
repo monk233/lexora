@@ -26,7 +26,8 @@ import {
 } from "@/hooks/useQuickTranslate";
 import { I18nProvider, useI18n, type Locale } from "@/lib/i18n";
 import { LANGUAGES } from "@/lib/i18n/languages";
-import { renderMarkdown } from "@/lib/markdown";
+import { animationsEnabled } from "@/lib/motion/preferences";
+import { StreamingMarkdown } from "@/components/ui/StreamingMarkdown";
 import {
   buildSourceLanguages,
   languageName,
@@ -137,6 +138,9 @@ function QuickTranslateBody({
   /* ---- Adaptive window height (contract §6) ---- */
   const heightTimerRef = useRef<number | null>(null);
   const lastHeightRef = useRef(0);
+  const heightTargetRef = useRef(0);
+  const heightCurrentRef = useRef(0);
+  const heightAnimRef = useRef<number | null>(null);
   const scheduleHeight = useCallback(() => {
     if (heightTimerRef.current !== null) return;
     heightTimerRef.current = window.setTimeout(() => {
@@ -183,18 +187,54 @@ function QuickTranslateBody({
         maxHeight,
         Math.max(MIN_WINDOW_HEIGHT, Math.round(chrome + bodyNeeded))
       );
-      if (desired === lastHeightRef.current) return;
-      lastHeightRef.current = desired;
-      void api.resize(QUICK_WIDTH, desired).then(
-        (result) => {
-          if (result && result.ok === false) {
-            console.warn("[quicktranslate] resize failed:", result.error || "");
-          } else if (result && typeof result.height === "number" && result.height > 0) {
-            lastHeightRef.current = Math.round(result.height);
-          }
-        },
-        (resizeError) => console.warn("[quicktranslate] resize failed:", resizeError)
-      );
+      if (desired === heightTargetRef.current) return;
+      heightTargetRef.current = desired;
+      const applyResize = (height: number, final: boolean) => {
+        void api.resize(QUICK_WIDTH, height).then(
+          (result) => {
+            if (result && result.ok === false) {
+              console.warn("[quicktranslate] resize failed:", result.error || "");
+            } else if (final && result && typeof result.height === "number" && result.height > 0) {
+              lastHeightRef.current = Math.round(result.height);
+            }
+          },
+          (resizeError) => console.warn("[quicktranslate] resize failed:", resizeError)
+        );
+      };
+      // First open jumps directly to the measured size; during streaming later
+      // height changes follow a short exponential ease instead of one abrupt
+      // native resize.
+      const firstLayout = lastHeightRef.current <= 0 || heightCurrentRef.current <= 0;
+      if (!animationsEnabled() || firstLayout) {
+        if (heightAnimRef.current !== null) {
+          window.clearTimeout(heightAnimRef.current);
+          heightAnimRef.current = null;
+        }
+        heightCurrentRef.current = desired;
+        lastHeightRef.current = desired;
+        applyResize(desired, true);
+        return;
+      }
+      if (heightAnimRef.current !== null) return;
+      const tick = () => {
+        heightAnimRef.current = null;
+        const target = heightTargetRef.current;
+        const current = heightCurrentRef.current > 0 ? heightCurrentRef.current : lastHeightRef.current;
+        const delta = target - current;
+        if (Math.abs(delta) <= 0.6) {
+          heightCurrentRef.current = target;
+          lastHeightRef.current = Math.round(target);
+          applyResize(target, true);
+          return;
+        }
+        const next = current + delta * 0.3;
+        const rounded = Math.round(next);
+        heightCurrentRef.current = next;
+        lastHeightRef.current = rounded;
+        applyResize(rounded, false);
+        heightAnimRef.current = window.setTimeout(tick, 20);
+      };
+      tick();
     }, RESIZE_THROTTLE_MS);
   }, [api]);
 
@@ -218,6 +258,10 @@ function QuickTranslateBody({
       if (heightTimerRef.current !== null) {
         window.clearTimeout(heightTimerRef.current);
         heightTimerRef.current = null;
+      }
+      if (heightAnimRef.current !== null) {
+        window.clearTimeout(heightAnimRef.current);
+        heightAnimRef.current = null;
       }
     };
   }, [scheduleHeight]);
@@ -489,10 +533,11 @@ function QuickTranslateBody({
                     <span>{t("quick.loading")}</span>
                   </div>
                 ) : resultState === "ready" ? (
-                  <div
+                  <StreamingMarkdown
                     className="qt-markdown"
-                    // renderMarkdown escapes HTML before applying its Markdown subset.
-                    dangerouslySetInnerHTML={{ __html: renderMarkdown(raw) }}
+                    text={raw}
+                    streaming={translating}
+                    data-testid="quick-result-markdown"
                   />
                 ) : null}
 

@@ -22,12 +22,12 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { LANGUAGES } from "@/lib/i18n/languages";
 import { buildSourceLanguages, normalizeSourceLang } from "@/lib/quick/model";
-import { renderMarkdown } from "@/lib/markdown";
 import type { FollowupBlock, PickerController } from "@/lib/picker/controller";
 import { FALLBACK_TARGET_LANG } from "@/lib/picker/model";
 import type { PickerSpeech } from "@/hooks/usePickerSpeech";
 import { cn } from "@/lib/utils";
 import { TasteSelect } from "@/components/ui/TasteSelect";
+import { StreamingMarkdown } from "@/components/ui/StreamingMarkdown";
 
 import { FollowupOverlay } from "./FollowupOverlay";
 import { SkillIcon } from "./SkillIcon";
@@ -79,10 +79,11 @@ function FollowupBlockView({
         </div>
       ) : null}
       {block.raw ? (
-        <div
+        <StreamingMarkdown
           className="pk-result-text pk-markdown pk-turn-answer followup-answer"
           data-testid="picker-followup-answer"
-          dangerouslySetInnerHTML={{ __html: renderMarkdown(block.raw) }}
+          text={block.raw}
+          streaming={block.loading}
         />
       ) : null}
       {block.stopped ? (
@@ -435,10 +436,10 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
               {main.plain ? (
                 main.raw
               ) : (
-                <div
+                <StreamingMarkdown
                   className="pk-markdown-inner"
-                  // renderMarkdown() escapes all HTML before applying its safe subset.
-                  dangerouslySetInnerHTML={{ __html: renderMarkdown(main.raw) }}
+                  text={main.raw}
+                  streaming={streaming}
                 />
               )}
             </div>
