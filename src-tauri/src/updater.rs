@@ -1,10 +1,12 @@
-//! Self-update: check the latest GitHub release, download the portable
+//! Self-update: check GitHub releases for the selected update channel, download the portable
 //! `Lexora-*-win-x64.exe` asset and let a hidden PowerShell helper replace
 //! the running executable after the app exits.
 //!
 //! Flow (`install_update`):
 //!
-//! 1. `check_update` reads `releases/latest` and selects the Windows asset;
+//! 1. `check_update` reads the releases list, selects the newest eligible
+//!    stable/preview (SemVer, including `-rcN` prereleases) release for the
+//!    selected channel and picks its Windows asset;
 //! 2. the new exe is streamed next to the current one as
 //!    `<exe-stem>-update-<version>.exe` (`update-progress` events drive the UI);
 //! 3. the download is validated (size and `MZ` header);
@@ -30,8 +32,9 @@ use tauri::{Emitter, Manager};
 
 /// GitHub repository that publishes portable Lexora releases.
 pub const UPDATE_REPO: &str = "monk233/lexora";
-/// Default GitHub API endpoint for the latest release.
-pub const DEFAULT_UPDATE_API: &str = "https://api.github.com/repos/monk233/lexora/releases/latest";
+/// Default GitHub API endpoint for the releases list (stable + prereleases).
+pub const DEFAULT_UPDATE_API: &str =
+    "https://api.github.com/repos/monk233/lexora/releases?per_page=100";
 /// Test-only environment override for the release API (may be plain http).
 pub const ENV_UPDATE_API: &str = "LEXORA_UPDATE_API";
 
@@ -55,6 +58,32 @@ const START_DELAY: Duration = Duration::from_millis(1_200);
 const AUTO_CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 const AUTO_CHECK_INITIAL_DELAY: Duration = Duration::from_secs(2);
 const NOTIFIED_VERSION_FILE: &str = "update-notified-version";
+
+/// Update channel selected in Settings → About.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateChannel {
+    /// Only stable (non-prerelease) releases are eligible.
+    Stable,
+    /// Stable releases and preview (`-rcN`) releases are both eligible.
+    Preview,
+}
+
+impl UpdateChannel {
+    pub fn from_setting(value: &str) -> Self {
+        if value.trim().eq_ignore_ascii_case("preview") {
+            Self::Preview
+        } else {
+            Self::Stable
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Stable => "stable",
+            Self::Preview => "preview",
+        }
+    }
+}
 
 /// Result of an update check, exposed to the About page.
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -108,45 +137,148 @@ fn normalize_tag(tag: &str) -> String {
         .to_string()
 }
 
-/// Parses `x.y.z` (any number of dot-separated numeric segments) into numbers.
-/// A leading `v` is allowed; prerelease/build suffixes (`-beta.1`, `+sha`) are
-/// ignored. Invalid versions return `None`.
-fn parse_version(value: &str) -> Option<Vec<u64>> {
-    let normalized = normalize_tag(value);
-    let core = normalized
-        .split(|character| character == '-' || character == '+')
-        .next()
-        .unwrap_or("");
-    if core.is_empty() {
-        return None;
-    }
-    let mut parts = Vec::new();
-    for part in core.split('.') {
-        if part.is_empty() || !part.chars().all(|character| character.is_ascii_digit()) {
-            return None;
-        }
-        parts.push(part.parse::<u64>().ok()?);
-    }
-    Some(parts)
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum PreReleaseId {
+    Numeric(u64),
+    Alpha(String),
 }
 
-/// `true` when `latest` is strictly newer than `current`.
-///
-/// Segments are compared numerically (`1.0.10 > 1.0.9`) and missing segments
-/// count as zero (`2.0` == `2.0.0`). Unparseable versions are never "newer".
-pub fn version_is_newer(latest: &str, current: &str) -> bool {
-    let (Some(latest), Some(current)) = (parse_version(latest), parse_version(current)) else {
-        return false;
-    };
-    let segments = latest.len().max(current.len());
-    for index in 0..segments {
-        let left = latest.get(index).copied().unwrap_or(0);
-        let right = current.get(index).copied().unwrap_or(0);
-        if left != right {
-            return left > right;
+impl Ord for PreReleaseId {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        use std::cmp::Ordering;
+        match (self, other) {
+            (Self::Numeric(left), Self::Numeric(right)) => left.cmp(right),
+            (Self::Numeric(_), Self::Alpha(_)) => Ordering::Less,
+            (Self::Alpha(_), Self::Numeric(_)) => Ordering::Greater,
+            (Self::Alpha(left), Self::Alpha(right)) => compare_alpha_ids(left, right),
         }
     }
-    false
+}
+
+/// SemVer compares alphanumeric identifiers lexically. The project's preview
+/// scheme uses `-rc{count}` without a dot, so compare two `rcN` ids by their
+/// numeric counter to make `rc10 > rc9` (while keeping normal SemVer ordering
+/// against other identifiers).
+fn compare_alpha_ids(left: &str, right: &str) -> std::cmp::Ordering {
+    fn rc_count(value: &str) -> Option<u64> {
+        value
+            .strip_prefix("rc")
+            .filter(|rest| !rest.is_empty() && rest.chars().all(|character| character.is_ascii_digit()))
+            .and_then(|rest| rest.parse::<u64>().ok())
+    }
+    match (rc_count(left), rc_count(right)) {
+        (Some(left), Some(right)) => left.cmp(&right),
+        _ => left.cmp(right),
+    }
+}
+
+impl PartialOrd for PreReleaseId {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+/// SemVer-ish version: dot-separated numeric core plus optional prerelease
+/// identifiers (e.g. `0.4.3-rc1`). Build metadata (`+sha`) is ignored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Version {
+    core: Vec<u64>,
+    prerelease: Vec<PreReleaseId>,
+}
+
+impl Version {
+    fn parse(value: &str) -> Option<Self> {
+        let normalized = normalize_tag(value);
+        let without_build = normalized.split('+').next().unwrap_or("");
+        let (core_text, prerelease_text) = match without_build.split_once('-') {
+            Some((core, prerelease)) => (core, Some(prerelease)),
+            None => (without_build, None),
+        };
+        if core_text.is_empty() {
+            return None;
+        }
+        let mut core = Vec::new();
+        for part in core_text.split('.') {
+            if part.is_empty() || !part.chars().all(|character| character.is_ascii_digit()) {
+                return None;
+            }
+            core.push(part.parse::<u64>().ok()?);
+        }
+        let mut prerelease = Vec::new();
+        if let Some(text) = prerelease_text {
+            if text.is_empty() {
+                return None;
+            }
+            for identifier in text.split('.') {
+                if identifier.is_empty()
+                    || !identifier
+                        .chars()
+                        .all(|character| character.is_ascii_alphanumeric() || character == '-')
+                {
+                    return None;
+                }
+                if identifier.chars().all(|character| character.is_ascii_digit()) {
+                    prerelease.push(PreReleaseId::Numeric(identifier.parse::<u64>().ok()?));
+                } else {
+                    prerelease.push(PreReleaseId::Alpha(identifier.to_string()));
+                }
+            }
+        }
+        Some(Self { core, prerelease })
+    }
+
+    fn is_prerelease(&self) -> bool {
+        !self.prerelease.is_empty()
+    }
+
+    fn compare(&self, other: &Self) -> std::cmp::Ordering {
+        use std::cmp::Ordering;
+        let segments = self.core.len().max(other.core.len());
+        for index in 0..segments {
+            let left = self.core.get(index).copied().unwrap_or(0);
+            let right = other.core.get(index).copied().unwrap_or(0);
+            if left != right {
+                return left.cmp(&right);
+            }
+        }
+        // Same numeric core: a stable release has higher precedence than any
+        // prerelease of that version; prerelease identifiers compare per SemVer.
+        match (self.prerelease.is_empty(), other.prerelease.is_empty()) {
+            (true, true) => Ordering::Equal,
+            (true, false) => Ordering::Greater,
+            (false, true) => Ordering::Less,
+            (false, false) => {
+                for (left, right) in self.prerelease.iter().zip(other.prerelease.iter()) {
+                    let ordering = left.cmp(right);
+                    if ordering != Ordering::Equal {
+                        return ordering;
+                    }
+                }
+                self.prerelease.len().cmp(&other.prerelease.len())
+            }
+        }
+    }
+}
+
+/// Parses `x.y.z` (any number of dot-separated numeric segments) plus an
+/// optional SemVer prerelease (`-rc1`, `-beta.2`, ...). A leading `v` is
+/// allowed. Invalid versions return `None`.
+fn parse_version(value: &str) -> Option<Version> {
+    Version::parse(value)
+}
+
+/// `true` when `latest` is strictly newer than `current` under SemVer.
+///
+/// Numeric segments compare numerically (`1.0.10 > 1.0.9`), missing segments
+/// count as zero (`2.0` == `2.0.0`), and prerelease versions sort below the
+/// stable release of the same core (`0.4.3 > 0.4.3-rc2 > 0.4.3-rc1`). Preview
+/// counters compare numerically (`-rc10 > -rc2`). Unparseable versions are
+/// never "newer".
+pub fn version_is_newer(latest: &str, current: &str) -> bool {
+    match (parse_version(latest), parse_version(current)) {
+        (Some(latest), Some(current)) => latest.compare(&current) == std::cmp::Ordering::Greater,
+        _ => false,
+    }
 }
 
 /// Selected release asset metadata.
@@ -192,7 +324,7 @@ fn release_asset(assets: Option<&Value>) -> Option<ReleaseAsset> {
     None
 }
 
-/// Parses a GitHub `releases/latest` JSON body into [`UpdateInfo`].
+/// Parses one GitHub release JSON object into [`UpdateInfo`].
 fn parse_release(release: &Value, current_version: &str) -> Result<UpdateInfo, UpdateError> {
     let tag = release
         .get("tag_name")
@@ -241,6 +373,69 @@ fn parse_release(release: &Value, current_version: &str) -> Result<UpdateInfo, U
         published_at,
         size_bytes: asset.as_ref().map(|a| a.size).unwrap_or(0),
     })
+}
+
+/// Selects the highest eligible release from a GitHub releases list.
+///
+/// - Stable channel: only non-prerelease, non-draft releases are considered.
+/// - Preview channel: stable releases and preview (`-rcN`) releases are both
+///   considered; the highest SemVer version wins, so a newer stable release is
+///   still offered to preview users, and a stable `x.y.z` outranks its own
+///   `x.y.z-rcN` builds.
+fn select_release(
+    releases: &[Value],
+    current_version: &str,
+    channel: UpdateChannel,
+) -> Result<UpdateInfo, UpdateError> {
+    let current = current_version.trim();
+    if releases.is_empty() {
+        return Err(UpdateError::new(
+            "检查更新失败：仓库还没有发布任何 Release。",
+            releases_hint(),
+        ));
+    }
+    let mut candidates: Vec<(&Value, Version)> = Vec::new();
+    for release in releases {
+        if release.get("draft").and_then(Value::as_bool).unwrap_or(false) {
+            continue;
+        }
+        let Some(tag) = release
+            .get("tag_name")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|tag| !tag.is_empty())
+        else {
+            continue;
+        };
+        let Some(version) = parse_version(tag) else {
+            continue;
+        };
+        let flagged_prerelease = release
+            .get("prerelease")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        if channel == UpdateChannel::Stable && (version.is_prerelease() || flagged_prerelease) {
+            continue;
+        }
+        candidates.push((release, version));
+    }
+    let Some((best, _)) = candidates.into_iter().max_by(|left, right| left.1.compare(&right.1))
+    else {
+        // The repository has releases, but none belong to this channel (for
+        // example only previews exist while the user is on Stable). Treat it
+        // as "up to date" and never leak a preview into the stable channel.
+        return Ok(UpdateInfo {
+            current_version: current.to_string(),
+            latest_version: current.to_string(),
+            has_update: false,
+            asset_name: String::new(),
+            asset_url: String::new(),
+            notes: String::new(),
+            published_at: String::new(),
+            size_bytes: 0,
+        });
+    };
+    parse_release(best, current)
 }
 
 /// Validates the release API URL: https unless the test override allows http.
@@ -528,8 +723,9 @@ fn spawn_update_helper(_script: &Path) -> Result<(), UpdateError> {
 // Network operations
 // ---------------------------------------------------------------------------
 
-/// Fetches the latest release and turns it into [`UpdateInfo`].
-pub async fn check_update() -> Result<UpdateInfo, UpdateError> {
+/// Fetches the releases list and selects the newest eligible release for
+/// `channel` (stable only, or stable + preview).
+pub async fn check_update(channel: UpdateChannel) -> Result<UpdateInfo, UpdateError> {
     let endpoint = update_endpoint()?;
     // The test override points at a loopback mock; proxies must not intercept it.
     let mut builder = reqwest::Client::builder()
@@ -567,13 +763,22 @@ pub async fn check_update() -> Result<UpdateInfo, UpdateError> {
             hint,
         ));
     }
-    let release: Value = response.json().await.map_err(|error| {
+    let payload: Value = response.json().await.map_err(|error| {
         UpdateError::new(
             "检查更新失败：更新信息无法解析。",
             format!("请稍后重试（{error}）。"),
         )
     })?;
-    parse_release(&release, env!("CARGO_PKG_VERSION"))
+    let current_version = env!("CARGO_PKG_VERSION");
+    match &payload {
+        Value::Array(releases) => select_release(releases, current_version, channel),
+        // Tolerate a single-release JSON object (older test overrides/mocks).
+        Value::Object(_) => select_release(std::slice::from_ref(&payload), current_version, channel),
+        _ => Err(UpdateError::new(
+            "检查更新失败：更新信息无法解析。",
+            "请稍后重试。",
+        )),
+    }
 }
 
 fn record_notification_success(
@@ -646,11 +851,24 @@ fn serialized_update_payload(info: &UpdateInfo) -> Value {
 }
 
 async fn run_automatic_update_check(app: &tauri::AppHandle) {
-    match check_update().await {
+    let channel = app
+        .try_state::<Arc<AppState>>()
+        .map(|state| UpdateChannel::from_setting(&state.settings.get().app.update_channel))
+        .unwrap_or(UpdateChannel::Stable);
+    match check_update(channel).await {
         Ok(info) if info.has_update => {
             if let Some(state) = app.try_state::<Arc<AppState>>() {
+                // The user may have switched channels while the request was in
+                // flight; never deliver a stale preview/stable notification.
+                if UpdateChannel::from_setting(&state.settings.get().app.update_channel) != channel {
+                    state.log.info(
+                        "automatic update check discarded: update channel changed during check",
+                    );
+                    return;
+                }
                 state.log.info(&format!(
-                    "automatic update check found v{}",
+                    "automatic update check [{}] found v{}",
+                    channel.as_str(),
                     info.latest_version
                 ));
             }
@@ -662,25 +880,32 @@ async fn run_automatic_update_check(app: &tauri::AppHandle) {
                     ));
                 }
             }
+            let mut payload = serialized_update_payload(&info);
+            if let Some(object) = payload.as_object_mut() {
+                object.insert("channel".to_string(), json!(channel.as_str()));
+            }
             let _ = app.emit_to(
                 crate::windows::SETTINGS_LABEL,
                 UPDATE_AVAILABLE_EVENT,
-                serialized_update_payload(&info),
+                payload,
             );
         }
         Ok(info) => {
             if let Some(state) = app.try_state::<Arc<AppState>>() {
                 state.log.info(&format!(
-                    "automatic update check: current version v{} is latest",
+                    "automatic update check [{}]: current version v{} is latest",
+                    channel.as_str(),
                     info.latest_version
                 ));
             }
         }
         Err(error) => {
             if let Some(state) = app.try_state::<Arc<AppState>>() {
-                state
-                    .log
-                    .warn(&format!("automatic update check failed: {}", error.message));
+                state.log.warn(&format!(
+                    "automatic update check [{}] failed: {}",
+                    channel.as_str(),
+                    error.message
+                ));
             }
         }
     }
@@ -773,8 +998,11 @@ async fn download_update(
 ///
 /// Returns as soon as the helper is running; the app exits after
 /// [`START_DELAY`] so the script can swap the portable exe and restart it.
-pub async fn install_update(app: &tauri::AppHandle) -> Result<UpdateInfo, UpdateError> {
-    let info = check_update().await?;
+pub async fn install_update(
+    app: &tauri::AppHandle,
+    channel: UpdateChannel,
+) -> Result<UpdateInfo, UpdateError> {
+    let info = check_update(channel).await?;
     if !info.has_update {
         return Err(UpdateError::new(
             "当前已是最新版本。",
@@ -886,16 +1114,144 @@ mod tests {
     }
 
     #[test]
-    fn version_parser_accepts_prefixes_and_ignores_suffixes() {
-        assert_eq!(parse_version("v1.2.3"), Some(vec![1, 2, 3]));
-        assert_eq!(parse_version("V1.2.3"), Some(vec![1, 2, 3]));
-        assert_eq!(parse_version(" 1.2.3 "), Some(vec![1, 2, 3]));
-        assert_eq!(parse_version("1.2.3-beta.1"), Some(vec![1, 2, 3]));
-        assert_eq!(parse_version("1.2.3+build.7"), Some(vec![1, 2, 3]));
-        assert_eq!(parse_version("2"), Some(vec![2]));
-        for invalid in ["", "v", "abc", "1.x.0", "1..2", "1.2.3.4.5.6.7.8.9.x"] {
+    fn version_parser_accepts_prefixes_and_prerelease_identifiers() {
+        let core = |value: &str| parse_version(value).unwrap().core;
+        assert_eq!(core("v1.2.3"), vec![1, 2, 3]);
+        assert_eq!(core("V1.2.3"), vec![1, 2, 3]);
+        assert_eq!(core(" 1.2.3 "), vec![1, 2, 3]);
+        assert_eq!(core("2"), vec![2]);
+        assert_eq!(
+            parse_version("1.2.3-beta.1").unwrap().prerelease,
+            vec![
+                PreReleaseId::Alpha("beta".to_string()),
+                PreReleaseId::Numeric(1)
+            ]
+        );
+        assert!(parse_version("1.2.3+build.7").unwrap().prerelease.is_empty());
+        assert_eq!(
+            parse_version(" 0.4.3-rc10 ").unwrap().prerelease,
+            vec![PreReleaseId::Alpha("rc10".to_string())]
+        );
+        for invalid in [
+            "",
+            "v",
+            "abc",
+            "1.x.0",
+            "1..2",
+            "1.2.3.4.5.6.7.8.9.x",
+            "1.2.3-",
+            "1.2.3-rc..1",
+            "1.2.3-rc 1",
+        ] {
             assert_eq!(parse_version(invalid), None, "should reject {invalid:?}");
         }
+    }
+
+    #[test]
+    fn prerelease_versions_order_numerically_below_their_stable_release() {
+        assert!(version_is_newer("0.4.3", "0.4.3-rc1"));
+        assert!(!version_is_newer("0.4.3-rc1", "0.4.3"));
+        assert!(version_is_newer("0.4.3-rc2", "0.4.3-rc1"));
+        assert!(!version_is_newer("0.4.3-rc1", "0.4.3-rc2"));
+        assert!(version_is_newer("0.4.3-rc10", "0.4.3-rc2"));
+        assert!(version_is_newer("0.4.4-rc1", "0.4.3"));
+        assert!(version_is_newer("0.4.3-rc1", "0.4.2"));
+        assert!(!version_is_newer("0.4.3-rc1", "0.4.3-rc1"));
+        assert!(version_is_newer("0.5.0", "0.4.3-rc1"));
+        assert!(version_is_newer("1.0.0", "1.0.0-rc.1"));
+        assert!(version_is_newer("1.0.0-beta.11", "1.0.0-beta.2"));
+        assert!(version_is_newer("1.0.0-beta", "1.0.0-alpha"));
+        assert!(!version_is_newer("1.0.0-alpha", "1.0.0-beta"));
+    }
+
+    fn tagged_release(tag: &str, prerelease: bool, draft: bool) -> Value {
+        let asset = format!("Lexora-{}-win-x64.exe", normalize_tag(tag));
+        json!({
+            "tag_name": tag,
+            "draft": draft,
+            "prerelease": prerelease,
+            "body": format!("Notes for {tag}"),
+            "published_at": "2026-12-19T10:00:00Z",
+            "assets": [windows_asset(&asset, "https://example.com/Lexora.exe", 9_500_000)],
+        })
+    }
+
+    #[test]
+    fn release_selection_respects_update_channel_and_semver() {
+        let releases = vec![
+            tagged_release("v0.4.4-rc2", true, false),
+            tagged_release("v0.4.3", false, false),
+            tagged_release("v0.4.4-rc10", true, false),
+            tagged_release("v0.4.5-rc1", true, false),
+            tagged_release("v0.5.0", false, true),
+            tagged_release("v0.4.2", false, false),
+        ];
+
+        // Stable channel ignores prereleases (even newer ones) and drafts.
+        let stable = select_release(&releases, "0.4.2", UpdateChannel::Stable).unwrap();
+        assert_eq!(stable.latest_version, "0.4.3");
+        assert!(stable.has_update);
+        assert_eq!(stable.asset_name, "Lexora-0.4.3-win-x64.exe");
+        assert!(!select_release(&releases, "0.4.3", UpdateChannel::Stable)
+            .unwrap()
+            .has_update);
+
+        // Preview channel sees stable + preview releases; numeric rc order and
+        // SemVer core precedence pick the newest eligible version.
+        let preview = select_release(&releases, "0.4.2", UpdateChannel::Preview).unwrap();
+        assert_eq!(preview.latest_version, "0.4.5-rc1");
+        assert!(preview.has_update);
+        let preview_newer_stable = vec![
+            tagged_release("v0.5.0", false, false),
+            tagged_release("v0.5.1-rc1", true, false),
+        ];
+        assert_eq!(
+            select_release(&preview_newer_stable, "0.4.2", UpdateChannel::Preview)
+                .unwrap()
+                .latest_version,
+            "0.5.1-rc1"
+        );
+        assert_eq!(
+            select_release(&preview_newer_stable, "0.4.2", UpdateChannel::Stable)
+                .unwrap()
+                .latest_version,
+            "0.5.0"
+        );
+
+        // Stable x.y.z outranks its own previews; an app on rc2 gets rc10 or
+        // the eventual stable release.
+        let rc_same_core = vec![
+            tagged_release("v0.4.4-rc2", true, false),
+            tagged_release("v0.4.4-rc10", true, false),
+            tagged_release("v0.4.4", false, false),
+        ];
+        let on_preview = select_release(&rc_same_core, "0.4.4-rc2", UpdateChannel::Preview).unwrap();
+        assert_eq!(on_preview.latest_version, "0.4.4");
+        assert!(on_preview.has_update);
+        let rc_only = vec![
+            tagged_release("v0.4.4-rc2", true, false),
+            tagged_release("v0.4.4-rc10", true, false),
+        ];
+        assert_eq!(
+            select_release(&rc_only, "0.4.4-rc2", UpdateChannel::Preview)
+                .unwrap()
+                .latest_version,
+            "0.4.4-rc10"
+        );
+        assert!(!select_release(&rc_only, "0.4.4", UpdateChannel::Preview)
+            .unwrap()
+            .has_update);
+
+        // Stable channel with only preview releases must never see them.
+        let only_previews = vec![tagged_release("v0.4.4-rc1", true, false)];
+        let no_stable = select_release(&only_previews, "0.4.3", UpdateChannel::Stable).unwrap();
+        assert!(!no_stable.has_update);
+        assert_eq!(no_stable.latest_version, "0.4.3");
+
+        assert_eq!(UpdateChannel::from_setting("preview"), UpdateChannel::Preview);
+        assert_eq!(UpdateChannel::from_setting(" PREVIEW "), UpdateChannel::Preview);
+        assert_eq!(UpdateChannel::from_setting("stable"), UpdateChannel::Stable);
+        assert_eq!(UpdateChannel::from_setting("nightly"), UpdateChannel::Stable);
     }
 
     #[test]

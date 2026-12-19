@@ -10,7 +10,12 @@
  */
 import { useEffect, useRef, useState } from "react";
 
-import { PanelCard, ProgressMeter, clampPercent } from "@/components/settings/ui";
+import {
+  PanelCard,
+  ProgressMeter,
+  SegmentedControl,
+  clampPercent,
+} from "@/components/settings/ui";
 import { Button } from "@/components/ui/button";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useI18n, type TranslateFunction } from "@/lib/i18n";
@@ -21,6 +26,7 @@ import type {
   ApiResult,
   EngineStatus,
   ModelInfo,
+  UpdateChannelSetting,
   UpdateCheckResult,
 } from "@/lib/settings/types";
 import { cn } from "@/lib/utils";
@@ -110,6 +116,10 @@ export function AboutPanel({ hidden }: { hidden?: boolean }) {
   const models = form.state?.models ?? [];
   const version = app?.version || "";
   const repoUrl = app?.repoUrl || "https://github.com/monk233/lexora";
+  const updateChannel: UpdateChannelSetting =
+    form.settings?.app?.updateChannel === "preview" ? "preview" : "stable";
+  const updateChannelRef = useRef(updateChannel);
+  updateChannelRef.current = updateChannel;
 
   const [phase, setPhase] = useState<UpdatePhase>("idle");
   const [info, setInfo] = useState<UpdateCheckResult | null>(null);
@@ -154,6 +164,9 @@ export function AboutPanel({ hidden }: { hidden?: boolean }) {
     });
     const offAvailable = api.onUpdateAvailable((nextInfo) => {
       if (!nextInfo || (nextInfo as { ok?: boolean }).ok === false) return;
+      /* Auto-check events are tagged with their channel; ignore a stale event
+       * produced for the channel the user just switched away from. */
+      if (nextInfo.channel && nextInfo.channel !== updateChannelRef.current) return;
       /* Never overwrite an install that is already downloading/replacing the exe. */
       if (
         installingRef.current ||
@@ -225,6 +238,13 @@ export function AboutPanel({ hidden }: { hidden?: boolean }) {
     setErrorHint("");
     setNotesExpanded(false);
     setPhase("checking");
+    /* A channel toggle saves immediately; wait for the queued patch before
+     * asking the backend to check, so the request always uses the new channel. */
+    try {
+      await form.flushQueue();
+    } catch {
+      /* A failed save rolls back through the normal form error path. */
+    }
     let result: UpdateCheckResult;
     try {
       result = await form.api.checkUpdate();
@@ -308,6 +328,26 @@ export function AboutPanel({ hidden }: { hidden?: boolean }) {
     setNotesExpanded(false);
   };
 
+  const changeUpdateChannel = (next: UpdateChannelSetting) => {
+    if (next === updateChannel) return;
+    if (
+      checkingRef.current ||
+      installingRef.current ||
+      phaseRef.current === "checking" ||
+      phaseRef.current === "downloading" ||
+      phaseRef.current === "ready"
+    ) {
+      return;
+    }
+    form.save({ app: { updateChannel: next } });
+    setPhase("idle");
+    setInfo(null);
+    setNotesExpanded(false);
+    setErrorKey("settings.error.checkUpdate");
+    setErrorText("");
+    setErrorHint("");
+  };
+
   const toggleUpdateNotes = () => {
     setNotesExpanded((previous) => !previous);
   };
@@ -349,6 +389,12 @@ export function AboutPanel({ hidden }: { hidden?: boolean }) {
     checkLabel = t("settings.action.recheck");
   }
   const checkDisabled =
+    busyChecking ||
+    phase === "checking" ||
+    phase === "downloading" ||
+    phase === "ready" ||
+    busyInstalling;
+  const channelDisabled =
     busyChecking ||
     phase === "checking" ||
     phase === "downloading" ||
@@ -461,6 +507,38 @@ export function AboutPanel({ hidden }: { hidden?: boolean }) {
           </Button>
         }
       >
+        <div className="st-update-channel">
+          <div className="st-update-channel-copy">
+            <span className="st-update-channel-label">{t("settings.update.channel")}</span>
+            <p id="update-channel-hint" className="st-hint">
+              {t("settings.update.channelHint")}
+            </p>
+          </div>
+          <SegmentedControl<UpdateChannelSetting>
+            id="update-channel"
+            ariaLabel={t("settings.update.channel")}
+            value={updateChannel}
+            disabled={channelDisabled}
+            onChange={changeUpdateChannel}
+            options={[
+              {
+                value: "stable",
+                label: t("settings.update.channelStable"),
+                id: "update-channel-stable",
+                testId: "update-channel-stable",
+                data: { "data-channel": "stable" },
+              },
+              {
+                value: "preview",
+                label: t("settings.update.channelPreview"),
+                id: "update-channel-preview",
+                testId: "update-channel-preview",
+                data: { "data-channel": "preview" },
+              },
+            ]}
+          />
+        </div>
+
         <p id="update-current-hint" className="st-hint">
           {currentHint}
         </p>

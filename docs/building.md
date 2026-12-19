@@ -106,13 +106,19 @@ $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9420"
 2. 在 `CHANGELOG.md` 中把 `## [Unreleased]` 整理为 `## [<version>] - YYYY-MM-DD` 小节（Keep a Changelog 风格）。Release 正文由该小节生成；缺少时退化为按 conventional-commit 类型分组的提交列表。
 3. 更新文档：`docs/user-guide.md`（用户功能）、`docs/building.md`（构建变化）、`docs/contracts.md`（行为契约有改动时）。
 4. 本地构建并冒烟：`cargo fmt --check && cargo test`、`node --check`、`scripts/build-portable.ps1`，启动新 exe 手动验证关键流程。
-5. 提交后打 tag 并推送：
+5. 提交后按渠道打 tag 并推送：
    ```powershell
+   # 正式版：tag 必须与 tauri.conf.json 当前正式版版本完全一致
    git tag v<version>
    git push origin master v<version>
+
+   # 预览版：{当前正式版版本号}-rc{count}，count 从 1 开始按 1、2、3… 递增
+   git tag v<version>-rc<count>
+   git push origin master v<version>-rc<count>
    ```
-   tag 必须与 `tauri.conf.json` 的版本一致，否则 Release workflow 直接失败。
-6. GitHub Actions（`.github/workflows/release.yml`）自动构建单 exe、生成 release notes 并上传到 Release。
+   正式版 tag 必须是 `vX.Y.Z`；预览版 tag 必须是 `vX.Y.Z-rcN`（`N` 为正整数、不带前导 0），且 `X.Y.Z` 必须等于 `tauri.conf.json` 当前正式版版本（忽略已有 `-rc` 后缀）。不符合规则的 tag 会让 Release workflow 直接失败。预览版只在 CI 工作区把 `tauri.conf.json`、`Cargo.toml`、`Cargo.lock` 临时标记为 `X.Y.Z-rcN` 以生成对应版本的可执行文件，不会改动仓库中的正式版版本文件。
+6. GitHub Actions（`.github/workflows/release.yml`）自动构建单 exe、生成 release notes 并上传到 Release：正式版发布为 Latest；预览版自动标记为 GitHub prerelease，不占用 Latest。
+7. 应用内「关于 → 更新渠道」默认选择「正式版」（只检查非预览版 Release）；选择「预览版」时同时检查正式版与预览版 Release（含 `-rcN`，按 SemVer 选择最高版本，且正式版 `X.Y.Z` 高于同核心版本的 `X.Y.Z-rcN`）。该渠道同时用于启动后的自动检查更新与手动「检查更新」。
 
 本地预览 release 正文：
 

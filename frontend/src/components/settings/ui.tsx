@@ -143,6 +143,7 @@ export interface SegmentedControlProps<T extends string> {
   mode?: "tab" | "pressed";
   className?: string;
   id?: string;
+  disabled?: boolean;
 }
 
 export function SegmentedControl<T extends string>({
@@ -153,6 +154,7 @@ export function SegmentedControl<T extends string>({
   mode = "pressed",
   className,
   id,
+  disabled = false,
 }: SegmentedControlProps<T>) {
   const isTab = mode === "tab";
   return (
@@ -178,6 +180,7 @@ export function SegmentedControl<T extends string>({
             data-testid={option.testId}
             data-state={active ? "active" : "inactive"}
             className="st-segment"
+            disabled={disabled}
             {...(option.data ?? {})}
             onClick={() => onChange(option.value)}
           >

@@ -56,15 +56,52 @@ jobs:
         env:
           REF_NAME: ${{ github.ref_name }}
         run: |
-          $version = [string](Get-Content src-tauri/tauri.conf.json -Raw -Encoding UTF8 | ConvertFrom-Json).version
-          $version = $version.Trim()
-          if ([string]::IsNullOrWhiteSpace($version)) { throw 'tauri.conf.json 缺少 version 字段' }
-          $expectedTag = "v$version"
-          if ($env:REF_NAME -ne $expectedTag) {
-            throw "tag $($env:REF_NAME) 与 tauri.conf.json 版本 $expectedTag 不一致：请先更新版本号（package.json、Cargo.toml、tauri.conf.json）再打 tag。"
+          # Release versioning rules:
+          #   Stable tag:  v<base>            (base = current release version in tauri.conf.json)
+          #   Preview tag: v<base>-rc<count>  (count is a positive integer: 1, 2, 3, ...)
+          # Stable tags must match tauri.conf.json exactly. Preview tags keep the
+          # same formal base version and add the rc counter; only the CI workspace
+          # is stamped with the preview version, the repository stays on its stable
+          # version. Preview tags are published as GitHub prereleases, never Latest.
+          $raw = [string](Get-Content src-tauri/tauri.conf.json -Raw -Encoding UTF8 | ConvertFrom-Json).version
+          $raw = $raw.Trim()
+          if ([string]::IsNullOrWhiteSpace($raw)) { throw 'tauri.conf.json 缺少 version 字段' }
+          $base = ($raw -split '-', 2)[0]
+          if ($env:REF_NAME -notmatch '^v(?<base>\d+\.\d+\.\d+)(?:-rc(?<count>[1-9]\d*))?$') {
+            throw "tag $($env:REF_NAME) 不符合发布规则：正式版为 v<当前正式版版本号>，预览版为 v<当前正式版版本号>-rc<count>（count 从 1 递增，不带前导 0）。"
           }
-          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$version"
+          $version = $Matches['base']
+          $count = $Matches['count']
+          $isPreview = -not [string]::IsNullOrEmpty($count)
+          if ($version -ne $base) {
+            throw "tag $($env:REF_NAME) 的基础版本 $version 与 tauri.conf.json 当前正式版版本号 $base 不一致。"
+          }
+          if (-not $isPreview -and $raw -ne $version) {
+            throw "正式版 tag $($env:REF_NAME) 必须与 tauri.conf.json 版本 $raw 完全一致。"
+          }
+          $releaseVersion = if ($isPreview) { "$version-rc$count" } else { $version }
+          $expectedTag = "v$releaseVersion"
+          if ($isPreview) {
+            Write-Host "Preview release: base=$version count=$count version=$releaseVersion"
+            # Build the preview binary with the preview version embedded so the
+            # updater's current version and GitHub release tag match (-rcN).
+            $cargoPath = 'src-tauri/Cargo.toml'
+            $cargo = Get-Content $cargoPath -Raw -Encoding UTF8
+            $cargo = $cargo -replace '(?m)^version\s*=\s*"[^"]+"', "version = `"$releaseVersion`""
+            Set-Content -Path $cargoPath -Value $cargo -Encoding UTF8 -NoNewline
+            $lockPath = 'src-tauri/Cargo.lock'
+            $lock = Get-Content $lockPath -Raw -Encoding UTF8
+            $lock = $lock -replace '(?ms)(name = "lexora"\r?\nversion = ")[^"]+(")', "`${1}$releaseVersion`${2}"
+            Set-Content -Path $lockPath -Value $lock -Encoding UTF8 -NoNewline
+            $confPath = 'src-tauri/tauri.conf.json'
+            $conf = Get-Content $confPath -Raw -Encoding UTF8
+            $conf = $conf -replace '("version"\s*:\s*")[^"]+(")', "`${1}$releaseVersion`${2}"
+            Set-Content -Path $confPath -Value $conf -Encoding UTF8 -NoNewline
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$releaseVersion"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "base=$version"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "tag=$expectedTag"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "prerelease=$($isPreview.ToString().ToLowerInvariant())"
 
       - name: Build portable exe
         shell: pwsh
@@ -92,6 +129,8 @@ jobs:
           body_path: dist/RELEASE_NOTES.md
           files: dist/*.exe
           fail_on_unmatched_files: true
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
+          make_latest: ${{ steps.meta.outputs.prerelease == 'true' && 'false' || 'true' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

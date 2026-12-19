@@ -247,8 +247,9 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
       app: {
     closeToTray: true,
     startAtLogin: true,
-    animations: true,
-        theme: "system",
+            animations: true,
+            updateChannel: "stable",
+            theme: "system",
         language: "system",
       },
       capture: { regionShortcut: "Win+Shift+X" },

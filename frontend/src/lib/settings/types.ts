@@ -95,6 +95,7 @@ export interface LocalSettings {
 
 export type AppLanguageSetting = "system" | "zh" | "en";
 export type ThemeSetting = "system" | "light" | "dark";
+export type UpdateChannelSetting = "stable" | "preview";
 
 export interface AppSettings {
   closeToTray: boolean;
@@ -102,6 +103,7 @@ export interface AppSettings {
   animations: boolean;
   theme: string;
   language: AppLanguageSetting;
+  updateChannel: UpdateChannelSetting;
 }
 
 export interface QuickSettings {
@@ -257,6 +259,7 @@ export type DirKind = "data" | "models" | "logs" | "engine";
 
 export interface UpdateCheckResult {
   ok: boolean;
+  channel?: "stable" | "preview";
   currentVersion?: string;
   latestVersion?: string;
   hasUpdate?: boolean;

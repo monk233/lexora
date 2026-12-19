@@ -222,22 +222,28 @@ function startUpdateServer() {
       "- See [the release page](https://example.com/releases/v9.9.9)\n\n" +
       "- Raw HTML must stay escaped: <script>window.__lexoraPwned = 1</script> **bold**\n";
     updateServer = createServer((request, response) => {
-      if (request.method === "GET" && request.url && request.url.startsWith("/releases/latest")) {
-        const payload = JSON.stringify({
-          tag_name: "v9.9.9",
-          name: "Lexora 9.9.9",
-          draft: false,
-          prerelease: false,
-          body,
+      if (request.method === "GET" && request.url && request.url.startsWith("/releases")) {
+        const release = (tag, prerelease, bodyText, draft = false) => ({
+          tag_name: tag,
+          name: `Lexora ${tag.replace(/^v/, "")}`,
+          draft,
+          prerelease,
+          body: bodyText,
           published_at: "2026-12-19T10:00:00Z",
           assets: [
             {
-              name: "Lexora-9.9.9-win-x64.exe",
-              browser_download_url: "https://example.com/Lexora-9.9.9-win-x64.exe",
+              name: `Lexora-${tag.replace(/^v/, "")}-win-x64.exe`,
+              browser_download_url: `https://example.com/Lexora-${tag.replace(/^v/, "")}-win-x64.exe`,
               size: 9876543,
             },
           ],
         });
+        const payload = JSON.stringify([
+          release("v9.9.10-rc1", true, "## Preview notes\n\n- rc1"),
+          release("v9.9.9", false, body),
+          release("v9.9.10-rc2", true, "## What's new in 9.9.10-rc2\n\n- Preview channel notes"),
+          release("v9.9.11", false, "## Draft\n\n- must be ignored", true),
+        ]);
         response.writeHead(200, {
           "content-type": "application/json; charset=utf-8",
           "content-length": Buffer.byteLength(payload),
@@ -323,7 +329,7 @@ async function main() {
   env.LEXORA_DATA_DIR = dataDir;
   env.LEXORA_MODEL_DIR = path.join(dataDir, "models");
   env.LEXORA_LLAMA_DIR = path.join(dataDir, "engine");
-  env.LEXORA_UPDATE_API = `http://127.0.0.1:${updatePort}/releases/latest`;
+  env.LEXORA_UPDATE_API = `http://127.0.0.1:${updatePort}/releases?per_page=100`;
   env.PORTABLE_EXECUTABLE_DIR = dataDir;
   env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = `--remote-debugging-port=${cdpPort}`;
   app = spawn(exe, ["--show"], { cwd: root, env, stdio: "ignore", windowsHide: true });
@@ -847,6 +853,9 @@ async function main() {
     assert(about.platform.length > 0 && about.engine.length > 0 && about.models.length > 0, `关于信息缺失: ${JSON.stringify(about)}`);
     assert(about.dataDir.includes("lexora-r2-settings-"), `数据目录未显示真实路径: ${about.dataDir}`);
 
+    const channelInitial = JSON.parse(await evalPage(`JSON.stringify({ stable: document.querySelector('#update-channel-stable').getAttribute('aria-pressed'), preview: document.querySelector('#update-channel-preview').getAttribute('aria-pressed'), hint: document.querySelector('#update-channel-hint').textContent.trim(), value: document.querySelector('#update-channel-stable').textContent.trim() })`));
+    assert(channelInitial.stable === "true" && channelInitial.preview === "false" && channelInitial.hint.length > 0 && channelInitial.value === "正式版", `更新渠道默认应选择正式版: ${JSON.stringify(channelInitial)}`);
+
     await click("#check-update");
     await waitFor("update available state", `document.querySelector('#update-status').getAttribute('data-state') === 'available'`, 8000);
     const msg = await evalPage(`document.querySelector('#update-message').textContent.trim()`);
@@ -867,6 +876,28 @@ async function main() {
     /* 不点击安装/外链：仅测试忽略回到 idle */
     await click("#dismiss-update");
     await waitFor("update dismissed", `document.querySelector('#update-status').getAttribute('data-state') === 'idle' && document.querySelector('#update-status').hidden`);
+
+    /* 切换到预览版：正式版与预览版都可被检查到，此时应选择更高的 9.9.10-rc2。 */
+    await click("#update-channel-preview");
+    await waitSetting("preview channel persisted", `r.settings.app.updateChannel === "preview"`);
+    const channelPreviewUi = JSON.parse(await evalPage(`JSON.stringify({ preview: document.querySelector('#update-channel-preview').getAttribute('aria-pressed'), stable: document.querySelector('#update-channel-stable').getAttribute('aria-pressed'), hidden: document.querySelector('#update-status').hidden, state: document.querySelector('#update-status').getAttribute('data-state') })`));
+    assert(channelPreviewUi.preview === "true" && channelPreviewUi.stable === "false" && channelPreviewUi.hidden === true && channelPreviewUi.state === "idle", `预览渠道 UI 状态异常: ${JSON.stringify(channelPreviewUi)}`);
+    await click("#check-update");
+    await waitFor("preview update available", `document.querySelector('#update-status').getAttribute('data-state') === 'available' && document.querySelector('#update-message').textContent.includes('9.9.10-rc2')`, 8000);
+    const previewMessage = await evalPage(`document.querySelector('#update-message').textContent.trim()`);
+    assert(previewMessage.includes("9.9.10-rc2") && !previewMessage.includes("9.9.11"), `预览渠道更新版本错误: ${previewMessage}`);
+    await click("#dismiss-update");
+    await waitFor("preview update dismissed", `document.querySelector('#update-status').getAttribute('data-state') === 'idle' && document.querySelector('#update-status').hidden`);
+
+    /* 切回正式版：只能看到正式版更新 9.9.9，不泄露预览版/草稿。 */
+    await click("#update-channel-stable");
+    await waitSetting("stable channel restored", `r.settings.app.updateChannel === "stable"`);
+    await click("#check-update");
+    await waitFor("stable update available again", `document.querySelector('#update-status').getAttribute('data-state') === 'available'`, 8000);
+    const stableMessage = await evalPage(`document.querySelector('#update-message').textContent.trim()`);
+    assert(stableMessage.includes("9.9.9") && !stableMessage.includes("9.9.10") && !stableMessage.includes("9.9.11"), `正式版渠道泄露了预览版或草稿: ${stableMessage}`);
+    await click("#dismiss-update");
+    await waitFor("stable update dismissed again", `document.querySelector('#update-status').getAttribute('data-state') === 'idle' && document.querySelector('#update-status').hidden`);
   });
 
   await check("H 本地模型面板：模式切换、硬件推荐与目录列表可用（不触发下载）", async () => {

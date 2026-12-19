@@ -409,6 +409,43 @@ describe("about and updater panel", () => {
     expect(document.getElementById("update-notes")).not.toBeInTheDocument();
   });
 
+  it("switches the update channel, persists it and uses the new channel for the next check", async () => {
+    const { api } = await renderSettings({ checkUpdateResult: AVAILABLE });
+    go("about");
+    const stable = byId<HTMLButtonElement>("update-channel-stable");
+    const preview = byId<HTMLButtonElement>("update-channel-preview");
+    expect(stable).toHaveAttribute("aria-pressed", "true");
+    expect(preview).toHaveAttribute("aria-pressed", "false");
+    expect(byId("update-channel-hint")).toHaveTextContent(zh("settings.update.channelHint"));
+
+    fireEvent.click(stable);
+    expect(api.callsOf("update_settings")).toHaveLength(0);
+    fireEvent.click(preview);
+    await waitFor(() => expect(api.state.settings.app.updateChannel).toBe("preview"));
+    expect(lastUpdate(api)).toEqual({ app: { updateChannel: "preview" } });
+    expect(preview).toHaveAttribute("aria-pressed", "true");
+    expect(stable).toHaveAttribute("aria-pressed", "false");
+
+    /* A previous result is cleared when the channel changes. */
+    fireEvent.click(byId("check-update"));
+    await waitFor(() => expect(byId("update-status")).toHaveAttribute("data-state", "available"));
+    fireEvent.click(stable);
+    await waitFor(() => expect(api.state.settings.app.updateChannel).toBe("stable"));
+    expect(byId("update-status")).toHaveAttribute("data-state", "idle");
+    expect(byId("update-status")).toHaveAttribute("hidden");
+
+    /* Back to preview: the queued save is flushed before check_update runs. */
+    fireEvent.click(preview);
+    await waitFor(() => expect(api.state.settings.app.updateChannel).toBe("preview"));
+    api.checkUpdate = vi.fn(async () => {
+      expect(api.state.settings.app.updateChannel).toBe("preview");
+      return { ...AVAILABLE, latestVersion: "0.5.0-rc1", assetName: "Lexora-0.5.0-rc1-win-x64.exe" };
+    });
+    fireEvent.click(byId("check-update"));
+    await waitFor(() => expect(byId("update-status")).toHaveAttribute("data-state", "available"));
+    expect(byId("update-message")).toHaveTextContent("0.5.0-rc1");
+  });
+
   it("reports latest, error and rejected check results without a notification", async () => {
     const { api } = await renderSettings({
       checkUpdateResult: {

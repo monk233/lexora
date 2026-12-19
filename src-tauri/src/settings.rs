@@ -12,7 +12,7 @@ use std::sync::{Arc, RwLock};
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 12;
+pub const SETTINGS_VERSION: u32 = 13;
 /// Default global shortcut that starts a region screenshot.
 pub const DEFAULT_REGION_SHORTCUT: &str = "Win+Shift+X";
 /// Default global shortcut that opens the quick-translate panel.
@@ -47,6 +47,12 @@ pub const PANEL_MODES: [&str; 2] = ["auto", "scroll"];
 /// Default panel sizing mode: grow with the content.
 pub fn default_panel_mode() -> String {
     "auto".to_string()
+}
+/// Supported update channels: stable releases only, or stable + preview builds.
+pub const UPDATE_CHANNELS: [&str; 2] = ["stable", "preview"];
+/// Default update channel: stable releases only.
+pub fn default_update_channel() -> String {
+    "stable".to_string()
 }
 /// Built-in screenshot toolbar entries, in their canonical (default) order.
 /// They are configured independently from the picker skills:
@@ -428,6 +434,8 @@ pub struct AppSettings {
     pub theme: String,
     /// UI language: "system" (detect at startup), or a supported code (`zh`/`en`).
     pub language: String,
+    /// Update channel: `stable` (default) or `preview` (stable + `-rcN` builds).
+    pub update_channel: String,
 }
 
 impl Default for Settings {
@@ -522,6 +530,7 @@ impl Default for AppSettings {
             animations: true,
             theme: "system".to_string(),
             language: "system".to_string(),
+            update_channel: default_update_channel(),
         }
     }
 }
@@ -794,6 +803,10 @@ impl Settings {
             "zh" | "zh-cn" => "zh".to_string(),
             "en" | "en-us" | "en-gb" => "en".to_string(),
             _ => "system".to_string(),
+        };
+        self.app.update_channel = match self.app.update_channel.trim().to_ascii_lowercase().as_str() {
+            "preview" => "preview".to_string(),
+            _ => default_update_channel(),
         };
         // Screenshot shortcut: any unsupported/empty value falls back to the
         // default so a hand-edited file can never leave the hotkey thread with
@@ -1291,7 +1304,7 @@ mod tests {
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 12);
+        assert_eq!(SETTINGS_VERSION, 13);
         let expected = vec![
             "translate",
             "summarize",
@@ -1591,6 +1604,42 @@ mod tests {
         assert_eq!(migrated.version, SETTINGS_VERSION);
         assert_eq!(migrated.app.language, "system");
         assert_eq!(migrated.picker.prompts.translate, "Keep me.");
+    }
+
+    #[test]
+    fn update_channel_defaults_to_stable_and_normalizes_invalid_values() {
+        let settings = Settings::default().normalize();
+        assert_eq!(settings.app.update_channel, "stable");
+        let value = serde_json::to_value(&settings).unwrap();
+        assert_eq!(value["app"]["updateChannel"], "stable");
+
+        for (raw, expected) in [
+            ("stable", "stable"),
+            ("preview", "preview"),
+            (" PREVIEW ", "preview"),
+            ("nightly", "stable"),
+            ("", "stable"),
+        ] {
+            let mut candidate = Settings::default();
+            candidate.app.update_channel = raw.into();
+            assert_eq!(candidate.normalize().app.update_channel, expected, "{raw}");
+        }
+
+        // Older files without the key load the stable default.
+        let legacy: Settings =
+            serde_json::from_value(json!({ "version": 12, "app": { "theme": "dark" } })).unwrap();
+        let migrated = legacy.normalize();
+        assert_eq!(migrated.app.update_channel, "stable");
+        assert_eq!(migrated.app.theme, "dark");
+
+        let (store, dir) = store();
+        let updated = store
+            .update_json(json!({ "app": { "updateChannel": "preview" } }))
+            .unwrap();
+        assert_eq!(updated.app.update_channel, "preview");
+        let reloaded = SettingsStore::load(dir.path().join("settings.json"));
+        assert_eq!(reloaded.get().app.update_channel, "preview");
+        assert_eq!(reloaded.reset().app.update_channel, "stable");
     }
 
     #[test]

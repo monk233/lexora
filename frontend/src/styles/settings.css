@@ -2159,6 +2159,46 @@ textarea.st-input-invalid,
   color: var(--lx-ink-disabled);
 }
 
+.st-update-channel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--lx-border);
+}
+
+.st-update-channel-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.st-update-channel-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--lx-ink);
+}
+
+.st-update-channel .st-hint {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.st-update-channel .st-segmented {
+  flex: 0 0 auto;
+}
+
+.st-update-channel .st-segment:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .st-update-status {
   display: flex;
   flex-direction: column;

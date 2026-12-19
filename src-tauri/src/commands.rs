@@ -640,9 +640,19 @@ fn update_info_payload(info: crate::updater::UpdateInfo) -> Value {
 
 /// Checks GitHub for a newer release (About page "检查更新").
 #[tauri::command]
-pub async fn check_update() -> Value {
-    match crate::updater::check_update().await {
-        Ok(info) => update_info_payload(info),
+pub async fn check_update(app: AppHandle) -> Value {
+    let channel = {
+        let state = app.state::<Arc<AppState>>();
+        crate::updater::UpdateChannel::from_setting(&state.settings.get().app.update_channel)
+    };
+    match crate::updater::check_update(channel).await {
+        Ok(info) => {
+            let mut payload = update_info_payload(info);
+            if let Some(object) = payload.as_object_mut() {
+                object.insert("channel".to_string(), json!(channel.as_str()));
+            }
+            payload
+        }
         Err(error) => json!({
             "ok": false,
             "error": error.message,
@@ -667,7 +677,11 @@ pub fn notify_update_available(app: AppHandle, version: String) -> Value {
 /// settings window as `update-progress`; the app exits right after this returns.
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> Value {
-    match crate::updater::install_update(&app).await {
+    let channel = {
+        let state = app.state::<Arc<AppState>>();
+        crate::updater::UpdateChannel::from_setting(&state.settings.get().app.update_channel)
+    };
+    match crate::updater::install_update(&app, channel).await {
         Ok(info) => json!({
             "ok": true,
             "version": info.latest_version,

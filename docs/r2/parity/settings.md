@@ -129,7 +129,7 @@
 node tests/r2/settings-e2e.mjs
 ```
 
-`tests/r2/settings-e2e.mjs` 使用隔离临时数据目录、`tests/mock-openai-server.js` 与本地 mock release API（`LEXORA_UPDATE_API=http://127.0.0.1:<port>/releases/latest`），不下载引擎/模型、不安装更新、不注册开机自启、不打开外部链接；退出时清理子进程与临时目录。检查项：
+`tests/r2/settings-e2e.mjs` 使用隔离临时数据目录、`tests/mock-openai-server.js` 与本地 mock release API（`LEXORA_UPDATE_API=http://127.0.0.1:<port>/releases?per_page=100`，返回含正式版/预览版/草稿的 Release 列表），不下载引擎/模型、不安装更新、不注册开机自启、不打开外部链接；退出时清理子进程与临时目录。检查项：
 
 - [ ] E-A1 真实启动 `--show` 显示带边框设置窗；`.st-shell` 填满窗口、背景非透明、无横向溢出；导航 7 项 + 至少 2 个分组标签；初始仅 overview；保存状态 idle；服务徽标 `data-tone=ok`。
 - [ ] E-A2 逐项点击 nav：唯一可见面板与 `aria-current`、标题更新、无溢出；overview 按钮可跳到翻译服务。
