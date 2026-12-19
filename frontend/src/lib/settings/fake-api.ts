@@ -217,6 +217,7 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
           "ocr",
           "translate",
           "explain",
+          "longshot",
         ],
         capturePrompts: { translate: "", wordLookup: "", explain: "" },
         prompts: { translate: "", wordLookup: "", summarize: "", explain: "", polish: "" },

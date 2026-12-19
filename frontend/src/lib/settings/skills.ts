@@ -101,9 +101,9 @@ export const DEFAULT_TEXT_SKILLS: string[] = TEXT_SKILLS.filter(
   (skill) => skill.id !== "polish" && skill.id !== "screenshot"
 ).map((skill) => skill.id);
 
-/** Rust `default_capture_skills()`: every action except number/longshot. */
+/** Rust `default_capture_skills()`: every action except number (long-shot is on by default). */
 export const DEFAULT_CAPTURE_SKILLS: string[] = IMAGE_SKILLS.filter(
-  (skill) => skill.id !== "number" && skill.id !== "longshot"
+  (skill) => skill.id !== "number"
 ).map((skill) => skill.id);
 
 /** Built-in screenshot entries that expose editable prompts. */

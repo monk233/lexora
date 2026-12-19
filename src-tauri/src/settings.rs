@@ -12,7 +12,7 @@ use std::sync::{Arc, RwLock};
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 11;
+pub const SETTINGS_VERSION: u32 = 12;
 /// Default global shortcut that starts a region screenshot.
 pub const DEFAULT_REGION_SHORTCUT: &str = "Win+Shift+X";
 /// Default global shortcut that opens the quick-translate panel.
@@ -104,10 +104,15 @@ pub fn default_true() -> bool {
 pub fn default_capture_skills() -> Vec<String> {
     CAPTURE_SKILLS
         .iter()
-        .filter(|skill| !matches!(**skill, "number" | "longshot"))
+        .filter(|skill| !matches!(**skill, "number"))
         .map(|skill| skill.to_string())
         .collect()
 }
+
+/// Pre-v12 default screenshot toolbar: everything except number/longshot.
+const OLD_DEFAULT_CAPTURE_SKILLS_V11: [&str; 9] = [
+    "pin", "shape", "arrow", "pen", "text", "mosaic", "ocr", "translate", "explain",
+];
 
 /// Merges the v6 local/AI toolbar entries into an existing `captureSkills`
 /// list: the user's order is preserved, `copy` is dropped and every missing new
@@ -714,6 +719,19 @@ impl Settings {
         if self.version < CAPTURE_SKILLS_V6_VERSION && !capture_skills.is_empty() {
             capture_skills = merge_capture_skills_v6(&capture_skills);
         }
+        // Version 12: long-shot is now enabled by default. Only migrate files
+        // that still carry the complete old default toolbar (so a deliberately
+        // disabled/customised selection is never force-changed). The v6 legacy
+        // merge above already inserted longshot for older schemas.
+        if self.version < 12
+            && capture_skills.len() >= OLD_DEFAULT_CAPTURE_SKILLS_V11.len()
+            && OLD_DEFAULT_CAPTURE_SKILLS_V11
+                .iter()
+                .all(|tool| capture_skills.iter().any(|current| current == tool))
+            && !capture_skills.iter().any(|current| current == "longshot")
+        {
+            capture_skills.push("longshot".to_string());
+        }
         // Migration from older files: a custom image skill may still be listed in
         // the text toolbar; move it to the screenshot toolbar exactly once. An
         // image skill the user disables later keeps its place out of the list.
@@ -1273,7 +1291,7 @@ mod tests {
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 11);
+        assert_eq!(SETTINGS_VERSION, 12);
         let expected = vec![
             "translate",
             "summarize",
@@ -1286,7 +1304,8 @@ mod tests {
         assert!(settings.picker.enabled);
         assert!(settings.picker.compact);
         assert!(settings.app.start_at_login);
-        // New configurations omit number/longshot and the removed copy entry.
+        // New configurations omit number and the removed copy entry; long-shot
+        // is enabled by default since schema 12.
         assert_eq!(
             settings.picker.capture_skills,
             vec![
@@ -1298,7 +1317,8 @@ mod tests {
                 "mosaic",
                 "ocr",
                 "translate",
-                "explain"
+                "explain",
+                "longshot"
             ]
         );
         assert!(!settings.picker.capture_skills.contains(&"copy".to_string()));
@@ -2248,7 +2268,7 @@ mod tests {
     fn capture_skills_are_normalized_and_keep_their_order() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.picker.capture_skills, default_capture_skills());
-        assert_eq!(settings.picker.capture_skills.len(), 9);
+        assert_eq!(settings.picker.capture_skills.len(), 10);
 
         let (store, dir) = store();
         // Unknown ids and the removed `copy` entry are dropped; duplicates
@@ -2345,6 +2365,39 @@ mod tests {
             normalized.clone().normalize().picker.capture_skills,
             vec!["ocr".to_string()]
         );
+    }
+
+    #[test]
+    fn schema_twelve_enables_longshot_for_the_old_default_toolbar() {
+        let legacy: Settings = serde_json::from_value(json!({
+            "version": 11,
+            "picker": {
+                "captureSkills": ["pin", "shape", "arrow", "pen", "text", "mosaic", "ocr", "translate", "explain"]
+            }
+        }))
+        .unwrap();
+        let migrated = legacy.normalize();
+        assert_eq!(migrated.version, SETTINGS_VERSION);
+        assert!(migrated.picker.capture_skills.iter().any(|skill| skill == "longshot"));
+        assert_eq!(migrated.clone().normalize(), migrated);
+
+        // A customised/disabled toolbar is not force-changed.
+        let custom: Settings = serde_json::from_value(json!({
+            "version": 11,
+            "picker": { "captureSkills": ["pin", "shape"] }
+        }))
+        .unwrap();
+        assert!(!custom.normalize().picker.capture_skills.iter().any(|skill| skill == "longshot"));
+
+        // On schema 12 enabling is a user choice: disabling longshot never rebounds.
+        let disabled: Settings = serde_json::from_value(json!({
+            "version": 12,
+            "picker": {
+                "captureSkills": ["pin", "shape", "arrow", "pen", "text", "mosaic", "ocr", "translate", "explain"]
+            }
+        }))
+        .unwrap();
+        assert!(!disabled.normalize().picker.capture_skills.iter().any(|skill| skill == "longshot"));
     }
 
     #[test]

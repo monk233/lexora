@@ -103,7 +103,7 @@ describe("picker panel: selection behavior", () => {
       "screenshot",
     ]);
     expect(byId("skill-tab-text-count")).toHaveTextContent("(8)");
-    expect(byId("skill-tab-image-count")).toHaveTextContent("(9)");
+    expect(byId("skill-tab-image-count")).toHaveTextContent("(10)");
 
     /* Enable a hidden built-in skill. */
     const polish = document.querySelector('[data-skill-toggle="polish"]') as HTMLButtonElement;
@@ -514,7 +514,7 @@ describe("picker panel: prompts and custom skills", () => {
     expect(imageRow).toBeInTheDocument();
     expect(within(imageRow).getByText(zh("settings.skillKind.image"))).toBeInTheDocument();
     expect(byId("skill-tab-text-count")).toHaveTextContent("(8)");
-    expect(byId("skill-tab-image-count")).toHaveTextContent("(10)");
+    expect(byId("skill-tab-image-count")).toHaveTextContent("(11)");
 
     /* Prompt inline edit from the custom editor (save) keeps toolbar order. */
     const captureBefore = api.state.settings.picker.captureSkills.slice();

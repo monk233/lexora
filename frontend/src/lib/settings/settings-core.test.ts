@@ -378,6 +378,7 @@ describe("skill helpers", () => {
       "ocr",
       "translate",
       "explain",
+      "longshot",
     ]);
   });
 

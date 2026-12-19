@@ -539,7 +539,7 @@ describe("overview, events and toasts", () => {
     expect(within(overview).getByText("Win + Shift + X")).toBeInTheDocument();
     expect(within(overview).getByText("Alt + Space")).toBeInTheDocument();
     expect(overview.textContent).toContain(zh("settings.provider.onlineReady"));
-    expect(overview.textContent).toContain("8 / 9");
+    expect(overview.textContent).toContain("8 / 10");
 
     mutateState(api, (state) => {
       state.engine.ready = false;
