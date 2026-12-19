@@ -525,7 +525,7 @@ describe("overview, events and toasts", () => {
     expect(overview.querySelector(".st-hero")).toBeNull();
     expect(within(overview).getByText("Win + Shift + X")).toBeInTheDocument();
     expect(within(overview).getByText("Alt + Space")).toBeInTheDocument();
-    expect(within(overview).getAllByText(zh("settings.mode.online")).length).toBe(1);
+    expect(overview.textContent).toContain(zh("settings.provider.onlineReady"));
     expect(overview.textContent).toContain("8 / 9");
 
     mutateState(api, (state) => {
@@ -534,6 +534,9 @@ describe("overview, events and toasts", () => {
       state.settings.capture.regionShortcut = "Ctrl+Alt+K";
       state.settings.quick.hotkey = "Ctrl+Alt+P";
     });
+    await waitFor(() =>
+      expect(overview.textContent).toContain(zh("settings.provider.onlineUnconfigured"))
+    );
     expect(within(overview).getByText("Ctrl + Alt + K")).toBeInTheDocument();
     expect(within(overview).getByText("Ctrl + Alt + P")).toBeInTheDocument();
   });

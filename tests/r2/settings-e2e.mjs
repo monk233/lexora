@@ -405,6 +405,12 @@ async function main() {
           brandTextVisible: (() => { const b = document.querySelector('.st-brand-title'); return !!b && getComputedStyle(b).display !== 'none'; })(),
           openButtonLabels: Array.from(document.querySelectorAll('[data-panel="overview"] .st-link-btn')).map((b) => b.textContent.trim()),
           cardValueSizes: Array.from(document.querySelectorAll('[data-panel="overview"] .st-stat-value')).map((el) => parseFloat(getComputedStyle(el).fontSize)),
+          statValueCount: document.querySelectorAll('[data-panel="overview"] .st-stat-value').length,
+          rowWeightList: Array.from(document.querySelectorAll('[data-panel="overview"] .st-stat-rows dt, [data-panel="overview"] .st-stat-rows dd')).map((el) => parseInt(getComputedStyle(el).fontWeight, 10) || 400),
+          moduleTitleWeights: Array.from(document.querySelectorAll('[data-panel="overview"] .st-stat-title')).map((el) => parseInt(getComputedStyle(el).fontWeight, 10)),
+          brandText: document.querySelector('.st-brand-title')?.textContent.trim() || '',
+          pageTitleVisible: (() => { const h = document.querySelector('#workspace-title'); if (!h) return false; const r = h.getBoundingClientRect(); const s = getComputedStyle(h); return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 2 && r.height > 2; })(),
+          rowGroupCount: document.querySelectorAll('[data-panel="overview"] .st-stat-rows').length,
           theme: document.documentElement.dataset.theme,
           hOverflow: document.documentElement.scrollWidth > innerWidth + 1,
         });
@@ -422,9 +428,12 @@ async function main() {
     assert(info.saveState === "idle" && info.saveText.length > 0, `保存状态初始异常: ${info.saveState}/${info.saveText}`);
     assert(info.badgeTone === "ok", `在线服务徽标状态异常: ${info.badgeTone}`);
     assert(info.overviewBadge === undefined && info.heroCount === 0, `overview 仍有重复 hero/状态块: ${JSON.stringify(info)}`);
-    assert(info.titleCopies === 1 && info.brandTextVisible === false, `页面标题重复或侧栏仍显示品牌文字: ${JSON.stringify(info)}`);
+    assert(info.brandTextVisible === true && info.brandText === 'Lexora', `侧栏品牌文字缺失: ${JSON.stringify(info)}`);
+    assert(info.pageTitleVisible === false, `概览页顶部仍显示重复标题: ${JSON.stringify(info)}`);
     assert(info.openButtonLabels.every((text) => text === ""), `概览卡片仍重复“打开”文字: ${JSON.stringify(info.openButtonLabels)}`);
-    assert(info.cardValueSizes.length >= 2 && info.cardValueSizes.every((size) => Math.abs(size - info.cardValueSizes[0]) < 0.1), `概览卡片主值字号不统一: ${JSON.stringify(info.cardValueSizes)}`);
+    assert(info.statValueCount === 0 && info.cardValueSizes.length === 0, `概览仍有大号主值: ${JSON.stringify(info)}`);
+    assert(info.rowGroupCount >= 4 && info.rowWeightList.length >= 7 && info.rowWeightList.every((w) => w <= 400), `概览两列信息存在加粗: ${JSON.stringify(info.rowWeightList)}`);
+    assert(info.moduleTitleWeights.length === 4 && info.moduleTitleWeights.every((w) => w >= 600), `模块名称未保持加粗: ${JSON.stringify(info.moduleTitleWeights)}`);
   });
 
   await check("A2 菜单导航切换唯一工作区、标题与 aria-current；overview 快捷入口可达", async () => {

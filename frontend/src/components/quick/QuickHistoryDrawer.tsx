@@ -91,7 +91,7 @@ export function QuickHistoryDrawer({
         </div>
 
         <div className="shrink-0 px-5">
-          <div className="flex h-9 items-center gap-2 rounded-xl border border-border bg-background px-3 focus-within:border-border-strong focus-within:ring-2 focus-within:ring-accent">
+          <div className="qt-history-search-box flex h-9 items-center gap-2 px-3">
             <Search size={14} aria-hidden="true" className="shrink-0 text-ink-muted" />
             <input
               ref={searchRef}
@@ -102,7 +102,7 @@ export function QuickHistoryDrawer({
               placeholder={t("quick.history.searchPlaceholder")}
               aria-label={t("quick.history.searchAria")}
               onChange={(event) => onQuery(event.target.value)}
-              className="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-xs text-foreground outline-none placeholder:text-ink-muted"
+              className="qt-history-search-input h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-xs text-foreground outline-none placeholder:text-ink-muted"
             />
           </div>
         </div>

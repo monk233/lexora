@@ -84,7 +84,7 @@ function BrandMark() {
   return (
     <span className="st-brand-mark" aria-hidden="true">
       <svg viewBox="0 0 32 32" role="presentation">
-        <rect width="32" height="32" rx="9" fill="currentColor" />
+        <rect width="32" height="32" rx="9" fill="#d81e1e" />
         <path
           d="M9.5 13.5v-4h4M18.5 9.5h4v4M22.5 18.5v4h-4M13.5 22.5h-4v-4"
           fill="none"
@@ -185,7 +185,10 @@ function SettingsChrome() {
         <header className="st-topbar">
           <div className="st-topbar-title">
             <div className="st-topbar-text">
-              <h1 id="workspace-title" className="st-topbar-h1">
+              <h1
+                id="workspace-title"
+                className={section === "overview" ? "sr-only" : "st-topbar-h1"}
+              >
                 {t(meta.titleKey)}
               </h1>
               <p className="st-topbar-desc">{t(meta.descriptionKey)}</p>

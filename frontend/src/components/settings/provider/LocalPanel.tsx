@@ -380,7 +380,7 @@ export function LocalPanel() {
       </Field>
 
       <Field label={t("settings.field.runtime")} hint={t("settings.hint.runtime")}>
-        <div className="st-inline-row">
+        <div className="st-inline-row st-runtime-row">
           <InfoBadge id="local-state-badge" data-testid="local-state-badge" tone={stateTone}>
             {t(stateKey)}
           </InfoBadge>

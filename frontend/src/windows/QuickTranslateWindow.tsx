@@ -238,12 +238,12 @@ function QuickTranslateBody({
   return (
     <div
       ref={winRef}
-      className="qt-win relative h-full w-full overflow-hidden p-2 font-ui text-ink"
+      className="qt-win relative h-full w-full overflow-hidden font-ui text-ink"
       data-testid="quick-window"
     >
       <div
         ref={shellRef}
-        className="qt-shell mx-auto flex h-full w-full max-w-[900px] flex-col overflow-hidden rounded-[26px] border border-border-strong bg-card shadow-float"
+        className="qt-shell flex h-full w-full flex-col overflow-hidden bg-card"
       >
         <header
           ref={topbarRef}
@@ -497,19 +497,7 @@ function QuickTranslateBody({
                     // renderMarkdown escapes HTML before applying its Markdown subset.
                     dangerouslySetInnerHTML={{ __html: renderMarkdown(raw) }}
                   />
-                ) : (
-                  <div className="flex min-h-[136px] flex-col items-start justify-center gap-1.5">
-                    <span
-                      aria-hidden="true"
-                      className="mb-1 flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-background font-display text-[13px] font-semibold text-ink-muted"
-                    >
-                      Aa
-                    </span>
-                    <p className="font-display text-[15px] font-semibold tracking-tight text-foreground">
-                      {t("quick.empty.title")}
-                    </p>
-                  </div>
-                )}
+                ) : null}
 
                 {error ? (
                   <div

@@ -879,6 +879,10 @@ export const zh: MessageCatalog = {
   "settings.nav.groupTranslate": "翻译",
   "settings.nav.groupSelection": "划词与截图",
   "settings.nav.groupApp": "应用",
+  "settings.overview.modelCount": "模型数量",
+  "settings.overview.modelCountValue": "{count} 个",
+  "settings.overview.currentModel": "当前模型",
+  "settings.overview.modelStatus": "状态",
 };
 
 export const en: MessageCatalog = {
@@ -1756,6 +1760,10 @@ export const en: MessageCatalog = {
   "settings.nav.groupTranslate": "Translate",
   "settings.nav.groupSelection": "Selection & capture",
   "settings.nav.groupApp": "Application",
+  "settings.overview.modelCount": "Model count",
+  "settings.overview.modelCountValue": "{count}",
+  "settings.overview.currentModel": "Current model",
+  "settings.overview.modelStatus": "Status",
 };
 
 export const MESSAGES: Record<MessageLocale, MessageCatalog> = { zh, en };

@@ -1908,3 +1908,94 @@ html body .tg-style-card.is-active {
 html body .tg-palette.is-active {
   border: 0 !important;
 }
+
+/* Final detail pass requested from real-window screenshots. */
+html body .st-brand-title {
+  display: inline-block;
+  font-family: var(--taste-font-display);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  color: var(--lx-ink);
+}
+
+html body .st-brand {
+  gap: 11px;
+  padding: 2px 8px 20px;
+}
+
+/* Overview: every unit uses the same two-column label/value rows; only the
+ * module heading keeps semibold weight. */
+html body .st-stat-title {
+  font-weight: 600;
+}
+
+html body .st-stat-rows {
+  margin-top: 14px;
+  gap: 8px;
+}
+
+html body .st-stat-rows dt,
+html body .st-stat-rows dd,
+html body .st-stat-rows .st-kbd-value {
+  font-weight: 400 !important;
+}
+
+html body .st-stat-rows dt {
+  color: var(--lx-ink-muted);
+}
+
+html body .st-stat-rows dd {
+  color: var(--lx-ink);
+}
+
+/* Local model runtime: status badge and actions stay on one row. */
+html body .st-runtime-row {
+  flex-wrap: nowrap !important;
+  justify-content: flex-start;
+  gap: 8px !important;
+}
+
+html body .st-runtime-row #local-state-badge,
+html body .st-runtime-row [data-testid="local-state-badge"] {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+html body .st-runtime-row > button {
+  flex: 0 0 auto;
+}
+
+/* Quick translate fills the window: no outer transparent gutter or frame. */
+html body .qt-win {
+  padding: 0 !important;
+}
+
+html body .qt-shell {
+  max-width: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+/* History search: one quiet focus ring around the whole field, never nested. */
+html body .qt-history-search-box {
+  border: 0 !important;
+  border-radius: var(--taste-radius) !important;
+  background: var(--lx-surface-muted) !important;
+  box-shadow: none !important;
+}
+
+html body .qt-history-search-box:focus-within {
+  outline: none !important;
+  box-shadow: inset 0 0 0 1.5px var(--lx-accent) !important;
+  background: var(--lx-bg) !important;
+}
+
+html body .qt-history-search-input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}

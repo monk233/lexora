@@ -13,6 +13,7 @@ import {
   enabledCaptureSkills,
   normalizeCustomSkills,
 } from "@/lib/settings/skills";
+import { providerBadge } from "./ProviderPanel";
 
 export function OverviewPanel({
   hidden,
@@ -27,6 +28,7 @@ export function OverviewPanel({
   const engine = form.state?.engine;
   if (!settings) return null;
 
+  const badge = engine ? providerBadge(engine) : null;
   const mode = settings.provider.mode === "local" ? "local" : "online";
   const customSkills = normalizeCustomSkills(settings.picker.customSkills);
   const textSkillCount = countTextSkills(customSkills);
@@ -38,6 +40,11 @@ export function OverviewPanel({
   );
   const quickShortcut = formatShortcut(resolveShortcut(settings.quick?.hotkey, QUICK_FALLBACK));
   const modelsCount = form.state?.models?.length ?? 0;
+  const currentModelName =
+    engine?.localModelName ||
+    form.state?.models?.[0]?.name ||
+    form.state?.models?.[0]?.file ||
+    "";
 
   const openSection = (section: SectionId) => () => onNavigate(section);
 
@@ -68,8 +75,12 @@ export function OverviewPanel({
             </span>
             <h3 className="st-stat-title">{t("settings.card.services.title")}</h3>
           </div>
-          <p className="st-stat-value">{t(`settings.mode.${mode}`)}</p>
-          <p className="st-stat-sub">{t("settings.card.services.desc")}</p>
+          <dl className="st-stat-rows">
+            <div>
+              <dt>{t("settings.field.connection")}</dt>
+              <dd>{badge ? t(badge.key) : t(`settings.mode.${mode}`)}</dd>
+            </div>
+          </dl>
         </PanelCard>
 
         <PanelCard
@@ -159,18 +170,25 @@ export function OverviewPanel({
             </span>
             <h3 className="st-stat-title">{t("settings.overview.modelsTitle")}</h3>
           </div>
-          <p className="st-stat-value">
-            {modelsCount
-              ? t("settings.overview.modelsCount", {
-                  count: modelsCount,
-                  name:
-                    engine?.localModelName ||
-                    form.state?.models?.[0]?.name ||
-                    form.state?.models?.[0]?.file ||
-                    "",
-                })
-              : t("settings.overview.modelsNone")}
-          </p>
+          <dl className="st-stat-rows">
+            {modelsCount ? (
+              <>
+                <div>
+                  <dt>{t("settings.overview.modelCount")}</dt>
+                  <dd>{t("settings.overview.modelCountValue", { count: modelsCount })}</dd>
+                </div>
+                <div>
+                  <dt>{t("settings.overview.currentModel")}</dt>
+                  <dd>{currentModelName}</dd>
+                </div>
+              </>
+            ) : (
+              <div>
+                <dt>{t("settings.overview.modelStatus")}</dt>
+                <dd>{t("settings.overview.modelsNone")}</dd>
+              </div>
+            )}
+          </dl>
         </PanelCard>
       </div>
     </div>
