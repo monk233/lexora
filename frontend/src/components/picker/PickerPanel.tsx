@@ -8,6 +8,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Button as RareButton } from "@rare-ui/core";
 import {
+  ArrowRight,
   Copy,
   LoaderCircle,
   MoreHorizontal,
@@ -20,6 +21,7 @@ import {
 
 import { useI18n } from "@/lib/i18n";
 import { LANGUAGES } from "@/lib/i18n/languages";
+import { buildSourceLanguages, normalizeSourceLang } from "@/lib/quick/model";
 import { renderMarkdown } from "@/lib/markdown";
 import type { FollowupBlock, PickerController } from "@/lib/picker/controller";
 import { FALLBACK_TARGET_LANG } from "@/lib/picker/model";
@@ -133,9 +135,13 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
   const stopDisabled = !streaming;
   const stateAttr = resultState(controller, streaming);
   const title = controller.titleText();
+  const sourceOptions = buildSourceLanguages(t);
+  const sourceValue = normalizeSourceLang(state.sourceLang, sourceOptions);
   const targetValue = state.pendingImageTarget
     ? ""
-    : state.panelLang || FALLBACK_TARGET_LANG;
+    : state.targetAuto
+    ? "auto"
+    : state.panelLang || state.targetLang || FALLBACK_TARGET_LANG;
 
   /* ---- Report DOM measurements / scrolling to the controller ----------- */
   useLayoutEffect(() => {
@@ -280,6 +286,17 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
           data-testid="picker-lang-control"
           hidden={!state.panelLangVisible}
         >
+          <TasteSelect
+            id="panel-source-lang"
+            label={t("quick.lang.sourceAria")}
+            value={sourceValue}
+            testId="picker-source-lang"
+            className="pk-select-wrap pk-source-wrap"
+            triggerClassName="pk-select panel-source-lang"
+            options={sourceOptions}
+            onChange={(value) => controller.onSourceLanguageChange(value)}
+          />
+          <ArrowRight size={12} aria-hidden="true" className="pk-lang-arrow" />
           <TasteSelect
             id="panel-target-lang"
             label={t("picker.aria.targetLanguage")}

@@ -2125,6 +2125,31 @@ html body .pk-panel-head.has-lang .pk-panel-actions {
   gap: 0;
 }
 
+/* Source -> target language pair: both selectors are real dropdowns. */
+html body .pk-panel-head.has-lang .pk-lang-control {
+  justify-self: stretch;
+  width: 100%;
+  gap: 2px;
+  padding: 0 2px;
+  overflow: hidden;
+}
+
+html body .pk-panel-head.has-lang .pk-lang-control .pk-select-wrap {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 132px;
+}
+
+html body .pk-panel-head.has-lang .pk-lang-control .pk-select-wrap .taste-select-trigger {
+  width: 100%;
+  min-width: 0;
+  max-width: 132px;
+  height: 26px;
+  gap: 2px;
+  padding: 0 4px 0 8px;
+  font-size: 11.5px;
+}
+
 /* Pin edit chrome fills its expanded strip: no transparent border, rounded
  * capsule or drop shadow around the toolbar/palette. */
 html body .pin-chrome {

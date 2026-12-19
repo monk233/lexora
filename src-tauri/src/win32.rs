@@ -5,9 +5,11 @@
 //! pixels, so callers divide by the monitor scale factor.
 
 use std::time::Duration;
+use std::os::windows::ffi::OsStrExt;
 
+use windows::core::PCWSTR;
 use windows::Win32::Foundation::POINT;
-use windows::Win32::Foundation::{HANDLE, HGLOBAL};
+use windows::Win32::Foundation::{HANDLE, HGLOBAL, LPARAM, WPARAM};
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromPoint, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST,
@@ -19,6 +21,7 @@ use windows::Win32::System::DataExchange::{
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetSystemMetricsForDpi, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::Shell::ExtractIconExW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetDoubleClickTime, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT,
     KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_WHEEL, MOUSEINPUT,
@@ -27,7 +30,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, GetAncestor, GetCursorPos, GetForegroundWindow, GetSystemMetrics,
     GetWindowLongPtrW, GetWindowThreadProcessId, SetCursorPos, SetForegroundWindow,
-    SetWindowLongPtrW, SetWindowPos, WindowFromPoint, GA_ROOT, GWL_EXSTYLE, HWND_TOP,
+    SendMessageW, SetWindowLongPtrW, SetWindowPos, WindowFromPoint, GA_ROOT, GWL_EXSTYLE,
+    HWND_TOP, ICON_BIG, ICON_SMALL, WM_SETICON,
     SM_CXDOUBLECLK, SM_CXDRAG, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
     SM_YVIRTUALSCREEN, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
     SYSTEM_METRICS_INDEX, WHEEL_DELTA, WS_EX_NOACTIVATE,
@@ -56,6 +60,59 @@ pub fn cursor_physical() -> (i32, i32) {
         let _ = GetCursorPos(&mut point);
     }
     (point.x, point.y)
+}
+
+/// Applies the embedded vermilion brand icon as both the large (taskbar) and
+/// small (title-bar) window icon. Tauri's default only sets ICON_SMALL, so the
+/// taskbar kept falling back to the old purple executable/class icon cached by
+/// Explorer.
+pub fn apply_brand_icons(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let wide: Vec<u16> = exe
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut large = windows::Win32::UI::WindowsAndMessaging::HICON::default();
+    let mut small = windows::Win32::UI::WindowsAndMessaging::HICON::default();
+    let count = unsafe {
+        ExtractIconExW(
+            PCWSTR(wide.as_ptr()),
+            0,
+            Some(&mut large),
+            Some(&mut small),
+            1,
+        )
+    };
+    if count == 0 {
+        return;
+    }
+    for (_, window) in app.webview_windows() {
+        let Ok(hwnd) = window.hwnd() else {
+            continue;
+        };
+        unsafe {
+            if !large.is_invalid() {
+                let _ = SendMessageW(
+                    hwnd,
+                    WM_SETICON,
+                    Some(WPARAM(ICON_BIG as usize)),
+                    Some(LPARAM(large.0 as isize)),
+                );
+            }
+            if !small.is_invalid() {
+                let _ = SendMessageW(
+                    hwnd,
+                    WM_SETICON,
+                    Some(WPARAM(ICON_SMALL as usize)),
+                    Some(LPARAM(small.0 as isize)),
+                );
+            }
+        }
+    }
 }
 
 /// Moves the physical cursor position (used to aim the long-screenshot scroll).

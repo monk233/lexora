@@ -215,7 +215,8 @@ describe("PickerWindow (React R2)", () => {
     expect(screen.getByTestId("picker-loading").textContent).toContain("正在翻译…");
     const langControl = screen.getByTestId("picker-lang-control");
     expect(langControl.hasAttribute("hidden")).toBe(false);
-    expect((screen.getByTestId("picker-target-lang") as HTMLSelectElement).value).toBe("en");
+    expect((screen.getByTestId("picker-source-lang") as HTMLSelectElement).value).toBe("auto");
+    expect((screen.getByTestId("picker-target-lang") as HTMLSelectElement).value).toBe("auto");
     expect((screen.getByTestId("picker-stop") as HTMLButtonElement).disabled).toBe(false);
     // The retry callback is registered as soon as a panel-opening tool starts
     // (legacy setPanelRetry before the request), so it is available while streaming.
@@ -412,7 +413,7 @@ describe("PickerWindow (React R2)", () => {
 
     h.emitTranslate({ requestId: "capture-1", type: "target", targetLang: "ja" });
     select = screen.getByTestId("picker-target-lang") as HTMLSelectElement;
-    expect(select.value).toBe("ja");
+    expect(select.value).toBe("auto");
     expect(within(select).queryByText("识别中…")).toBeNull();
     h.emitTranslate({ requestId: "capture-1", type: "chunk", text: "こんにちは" });
     await waitFor(() => expect(screen.getByTestId("picker-result").textContent).toContain("こんにちは"));
@@ -436,6 +437,36 @@ describe("PickerWindow (React R2)", () => {
     expect(result.querySelector("strong")).toBeNull();
     expect(result.querySelector("b")).toBeNull();
     expect(result.textContent).toBe("**literal**\n<b>tag</b>");
+  });
+
+  it("keeps picker source and target languages manually switchable", async () => {
+    const h = createApi();
+    render(<PickerWindow api={h.api} initialLocale="zh" />);
+    h.emitData(data("这是一段中文原文", { suggestionsAvailable: false }));
+    fireEvent.click(screen.getByTestId("picker-toolbar").querySelector('[data-skill="translate"]')!);
+    expect(h.callsOf("translate")[0].args[2]).toBe("en");
+    const source = screen.getByTestId("picker-source-lang") as HTMLSelectElement;
+    const target = screen.getByTestId("picker-target-lang") as HTMLSelectElement;
+    expect(source.value).toBe("auto");
+    expect(source.options).toHaveLength(67);
+    expect(target.value).toBe("auto");
+
+    // Manual source (Japanese) with auto target: Japanese ≠ 中文 UI → target 中文.
+    fireEvent.change(source, { target: { value: "ja" } });
+    await waitFor(() => expect(h.callsOf("translate")).toHaveLength(2));
+    expect(h.callsOf("translate")[1].args[2]).toBe("zh");
+    await waitFor(() => expect(source.value).toBe("ja"));
+    expect(target.value).toBe("auto");
+
+    // Manual target is respected; choosing auto again re-resolves from source.
+    fireEvent.change(target, { target: { value: "fr" } });
+    await waitFor(() => expect(h.callsOf("translate")).toHaveLength(3));
+    expect(h.callsOf("translate")[2].args[2]).toBe("fr");
+    await waitFor(() => expect(target.value).toBe("fr"));
+    fireEvent.change(target, { target: { value: "auto" } });
+    await waitFor(() => expect(h.callsOf("translate")).toHaveLength(4));
+    expect(h.callsOf("translate")[3].args[2]).toBe("zh");
+    await waitFor(() => expect(target.value).toBe("auto"));
   });
 
   it("shows follow-up input and dynamic suggestion chips after a successful answer, and sends follow-ups", async () => {

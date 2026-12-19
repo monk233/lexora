@@ -230,6 +230,10 @@ describe("config normalization", () => {
     expect(resolveTargetLang("mixed 中文 but mostly latin text here", "auto")).toBe("en");
     expect(resolveTargetLang("这是一段中文文字，需要翻译。", "auto", "en")).toBe("en");
     expect(resolveTargetLang("This is an English sentence.", "auto", "en")).toBe("en");
+    // A manually selected source language overrides input detection.
+    expect(resolveTargetLang("这是一段中文文字。", "auto", "zh", "en")).toBe("zh");
+    expect(resolveTargetLang("Hello world.", "auto", "zh", "zh")).toBe("en");
+    expect(resolveTargetLang("Hello world.", "ja", "zh", "zh")).toBe("ja");
     expect(resolveTargetLang("anything", "ja")).toBe("ja");
   });
 

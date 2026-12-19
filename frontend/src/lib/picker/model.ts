@@ -470,12 +470,17 @@ export function codeIsTargetLanguage(value: string): boolean {
 export function resolveTargetLang(
   text: unknown,
   configured: unknown,
-  uiLocale: string = "zh"
+  uiLocale: string = "zh",
+  sourceLang: unknown = "auto"
 ): string {
   const value = String(configured || "auto").toLowerCase();
   if (value && value !== "auto") return value;
   const ui = uiLocale === "en" ? "en" : "zh";
-  const detected = detectSourceLang(String(text == null ? "" : text));
+  const selectedSource = String(sourceLang == null ? "auto" : sourceLang).trim().toLowerCase();
+  const detected =
+    selectedSource && selectedSource !== "auto"
+      ? selectedSource
+      : detectSourceLang(String(text == null ? "" : text));
   return detected === ui ? "en" : ui;
 }
 

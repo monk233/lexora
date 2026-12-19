@@ -8,6 +8,7 @@
  * cancellation/round/session invariants covered by the legacy test suite.
  */
 import { translate, normalizeLocale, type Locale, type TranslateFunction } from "@/lib/i18n";
+import { buildSourceLanguages, normalizeSourceLang } from "@/lib/quick/model";
 
 import {
   AUTO_PANEL_HEIGHT_STEP,
@@ -153,6 +154,10 @@ export interface PickerState {
   programName: string;
   /** Last concrete target chosen/used by a text panel in this data session. */
   targetLang: string;
+  /** Manual source language for translation; `auto` detects from the input. */
+  sourceLang: string;
+  /** Whether the target selector is in auto-detect mode. */
+  targetAuto: boolean;
   skills: string[];
   overflowSkills: string[];
   overflowBias: number;
@@ -339,6 +344,8 @@ export class PickerController {
       text: "",
       programName: "",
       targetLang: "",
+      sourceLang: "auto",
+      targetAuto: true,
       skills: DEFAULT_SKILL_IDS.slice(),
       overflowSkills: [],
       overflowBias: 0,
@@ -573,6 +580,8 @@ export class PickerController {
     // translation starts in auto-detect mode and can be overridden in the panel.
     state.defaultTargetLang = "auto";
     state.targetLang = "";
+    state.sourceLang = "auto";
+    state.targetAuto = true;
     state.searchEngine = normalizeSearchEngine(config.searchEngine);
     state.panelMode = normalizePanelMode(config.panelMode);
     state.panelPinnedPreference = config.panelPinned === true;
@@ -946,6 +955,9 @@ export class PickerController {
     state.panelSpeakText = "";
     state.panelRetry = null;
     state.panelOpen = false;
+    state.sourceLang = "auto";
+    state.targetAuto = true;
+    state.targetLang = "";
     state.menuOpen = false;
     state.panelMenuOpen = false;
     this.scheduleToolbarResize();
@@ -1367,10 +1379,34 @@ export class PickerController {
       return;
     }
     if (requested === "auto") {
-      this.translateSkill();
+      this.translateSkill("auto");
       return;
     }
     this.translateSkill(value);
+  }
+
+  onSourceLanguageChange(value: string): void {
+    const state = this.state;
+    const next = normalizeSourceLang(value, buildSourceLanguages(this.t));
+    if (next === state.sourceLang) return;
+    state.sourceLang = next;
+    if (state.image) {
+      if (state.image.action === "translate") {
+        if (state.targetAuto) {
+          this.retryImageRequest("auto");
+        } else {
+          this.retryImageRequest(state.targetLang || state.panelLang || "auto");
+        }
+        return;
+      }
+      this.emit();
+      return;
+    }
+    if (state.panelOpen && state.panelLangVisible) {
+      this.translateSkill(state.targetAuto ? "auto" : state.targetLang || undefined);
+      return;
+    }
+    this.emit();
   }
 
   switchImageTargetLanguage(targetLang: string): void {
@@ -1382,7 +1418,11 @@ export class PickerController {
       this.emit();
       return;
     }
-    if (code === imageTargetLanguageCode(image.targetLang)) return;
+    this.state.targetAuto = false;
+    if (code === imageTargetLanguageCode(image.targetLang)) {
+      this.emit();
+      return;
+    }
     image.targetLang = code;
     this.retryImageRequest(code);
   }
@@ -2115,7 +2155,9 @@ export class PickerController {
       this.assistSkill(request.action || "summarize");
       return;
     }
-    this.translateSkill(this.state.panelLang || this.state.targetLang || undefined);
+    this.translateSkill(
+      this.state.targetAuto ? "auto" : this.state.targetLang || this.state.panelLang || undefined
+    );
   }
 
   /* ---- Translate / polish / assist / custom ----------------------------- */
@@ -2153,12 +2195,17 @@ export class PickerController {
   translateSkill(targetOverride?: string): void {
     const state = this.state;
     this.openPanel("skill.translate", "");
-    const resolved =
-      targetOverride || resolveTargetLang(state.text, "auto", state.locale);
+    const autoMode = targetOverride == null || targetOverride.trim().toLowerCase() === "auto";
+    state.targetAuto = autoMode;
+    const resolved = autoMode
+      ? resolveTargetLang(state.text, "auto", state.locale, state.sourceLang)
+      : targetOverride;
     const targetLang = normalizeTargetLang(resolved || FALLBACK_TARGET_LANG);
     state.targetLang = targetLang;
     this.setPanelLanguage(targetLang);
-    this.setPanelRetry(() => this.translateSkill(this.state.panelLang || undefined));
+    this.setPanelRetry(() =>
+      this.translateSkill(this.state.targetAuto ? "auto" : this.state.targetLang || undefined)
+    );
 
     const target = state.text;
     this.setPanelPlainBody({
@@ -2329,9 +2376,26 @@ export class PickerController {
     if (!image || !state.panelOpen) return;
     let targetLang = "";
     if (image.action === "translate") {
-      const requested = targetOverride == null ? image.targetLang : targetOverride;
-      const raw = String(requested || "").trim().toLowerCase();
-      targetLang = raw === "auto" || raw === "" ? "auto" : imageTargetLanguageCode(requested);
+      const explicit = targetOverride != null;
+      const rawOverride = String(targetOverride || "").trim().toLowerCase();
+      const autoMode = explicit ? rawOverride === "auto" || rawOverride === "" : state.targetAuto;
+      state.targetAuto = autoMode;
+      if (autoMode) {
+        // A manually chosen source drives the auto target immediately; `auto`
+        // delegates to the backend detector for screenshot OCR text.
+        const manualSource = String(state.sourceLang || "auto").trim().toLowerCase();
+        if (manualSource && manualSource !== "auto") {
+          targetLang = manualSource === state.locale ? "en" : state.locale;
+        } else {
+          targetLang = "auto";
+        }
+      } else {
+        targetLang = imageTargetLanguageCode(
+          explicit ? targetOverride : image.targetLang || state.targetLang
+        );
+        if (!targetLang) targetLang = normalizeTargetLang(state.targetLang);
+      }
+      state.targetLang = targetLang;
       image.targetLang = targetLang;
     }
     const requestId = this.env.makeCaptureRequestId();
@@ -2378,9 +2442,18 @@ export class PickerController {
     state.text = "";
     if (action === "translate") {
       state.autoTargetHidden = true;
-      image.targetLang = this.applyImageTargetLanguage(
-        image.targetLang || state.defaultTargetLang || "auto"
-      );
+      const requested = String(image.targetLang || state.defaultTargetLang || "auto")
+        .trim()
+        .toLowerCase();
+      if (!requested || requested === "auto") {
+        state.targetAuto = true;
+        state.targetLang = "";
+        image.targetLang = "auto";
+        this.showPendingImageTarget();
+      } else {
+        state.targetAuto = false;
+        image.targetLang = this.applyImageTargetLanguage(requested);
+      }
     } else {
       this.clearPendingImageTarget();
       this.setPanelLanguage("");
@@ -2434,6 +2507,8 @@ export class PickerController {
     // Screenshot panels never render the previous selection.
     this.state.text = "";
     this.state.targetLang = "";
+    this.state.sourceLang = "auto";
+    this.state.targetAuto = true;
     this.beginImageRequest(image, image.requestId);
   }
 
