@@ -118,7 +118,7 @@ describe("online provider panel", () => {
           provider: {
             online: {
               preset: "deepseek",
-              baseUrl: "https://api.deepseek.com/v1",
+        baseUrl: "https://api.deepseek.com",
               apiKey: "sk-old",
               model: "deepseek-chat",
             },
@@ -184,7 +184,7 @@ describe("online provider panel", () => {
 
     await waitFor(() => expect(api.callsOf("list_online_models")).toHaveLength(1));
     expect(api.callsOf("list_online_models")[0].args).toEqual({
-      baseUrl: "https://api.deepseek.com/v1",
+      baseUrl: "https://api.deepseek.com",
       apiKey: "sk-typed",
     });
     await waitFor(() =>

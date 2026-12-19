@@ -1,8 +1,8 @@
 /* Provider presets and base-URL pre-flight validation.
  *
- * Base URLs are verbatim from `web/shared/constants.js` LP.PRESETS. Switching a
- * preset always fills the preset URLs and clears API key, model name and the
- * fetched model list; a model is never pre-filled.
+ * Base URLs were audited against each provider's official docs (2026-12).
+ * Switching a preset always fills the preset URLs and clears API key, model
+ * name and the fetched model list; a model is never pre-filled.
  */
 import type { SettingsPatch } from "./types";
 
@@ -24,11 +24,18 @@ export interface ProviderPreset {
 }
 
 export const PRESETS: ProviderPreset[] = [
-  { id: "deepseek", baseUrl: "https://api.deepseek.com/v1", modelsBaseUrl: "", needsKey: true },
+  // DeepSeek's current OpenAI-compatible base_url is the root domain; the
+  // transport still normalizes a bare host to `/v1` for compatibility.
+  { id: "deepseek", baseUrl: "https://api.deepseek.com", modelsBaseUrl: "", needsKey: true },
   { id: "openai", baseUrl: "https://api.openai.com/v1", modelsBaseUrl: "", needsKey: true },
   { id: "moonshot", baseUrl: "https://api.moonshot.cn/v1", modelsBaseUrl: "", needsKey: true },
   { id: "zhipu", baseUrl: "https://open.bigmodel.cn/api/paas/v4", modelsBaseUrl: "", needsKey: true },
   {
+    // OpenCode Go is the subscription/API-key gateway intended for external
+    // clients. OpenCode Free (`-free` chat models) is intentionally not a
+    // preset: it is gated to the OpenCode client itself and other clients are
+    // rejected even with a key, so a generic OpenAI-compatible preset cannot
+    // use it reliably or legitimately.
     id: "opencode-go",
     baseUrl: "https://opencode.ai/inference/go/openai/v1",
     modelsBaseUrl: "https://opencode.ai/inference/go/v1",

@@ -498,7 +498,7 @@ impl Default for OnlineSettings {
     fn default() -> Self {
         Self {
             preset: "deepseek".to_string(),
-            base_url: "https://api.deepseek.com/v1".to_string(),
+            base_url: "https://api.deepseek.com".to_string(),
             models_base_url: String::new(),
             api_key: String::new(),
             model: "deepseek-chat".to_string(),

@@ -227,7 +227,7 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
         mode: "online",
         online: {
           preset: "deepseek",
-          baseUrl: "https://api.deepseek.com/v1",
+        baseUrl: "https://api.deepseek.com",
           modelsBaseUrl: "",
           apiKey: "",
           model: "deepseek-chat",

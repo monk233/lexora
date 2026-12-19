@@ -100,7 +100,7 @@ lexora/
   },
   "provider": {
     "mode": "online",                     // online | local
-    "online": { "preset": "deepseek", "baseUrl": "https://api.deepseek.com/v1", "apiKey": "", "model": "deepseek-chat",
+      "online": { "preset": "deepseek", "baseUrl": "https://api.deepseek.com", "apiKey": "", "model": "deepseek-chat",
                 "timeoutMs": 60000, "temperature": 0.2, "maxTokens": 1024 },
     "local": { "selectedModel": "", "contextSize": 4096, "threads": 0, "gpuLayers": 0, "autoStart": true, "keepRunning": false }
   },

@@ -246,7 +246,7 @@ describe("provider presets and base URL validation", () => {
       provider: {
         online: {
           preset: "deepseek",
-          baseUrl: "https://api.deepseek.com/v1",
+        baseUrl: "https://api.deepseek.com",
           modelsBaseUrl: "",
           apiKey: "",
           model: "",
