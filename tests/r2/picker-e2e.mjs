@@ -410,6 +410,7 @@ async function main() {
   // omits core:window:allow-show. Reveal the small test-process windows through
   // Win32; no app capability or production code is loosened for the test.
   revealProcessWindows(app.pid);
+  revealProcessWindows(app.pid);
   await waitFor(cdp, "picker window visible", `window.__TAURI__.window.getCurrentWindow().isVisible()`);
   await waitFor(toolbarCdp, "picker-toolbar window visible", `window.__TAURI__.window.getCurrentWindow().isVisible()`);
   await delay(300);

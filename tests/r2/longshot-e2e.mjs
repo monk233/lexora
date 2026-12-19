@@ -178,7 +178,9 @@ async function evaluate(client, expression, timeout = timeoutMs) {
 }
 
 async function evalJson(client, expression, timeout = timeoutMs) {
-  return JSON.parse(await evaluate(client, `JSON.stringify(${expression})`, timeout));
+  return JSON.parse(
+    await evaluate(client, `(async () => JSON.stringify(await (${expression})))()`, timeout)
+  );
 }
 
 async function waitFor(client, description, expression, timeout = timeoutMs) {
@@ -369,7 +371,7 @@ async function main() {
     await waitFor(
       bar,
       "control bar hydrated",
-      `document.getElementById("ls-bar")?.dataset.ready === "true" && !!document.querySelector('[data-testid="ls-status"]')`
+      `document.getElementById("ls-bar")?.dataset.ready === "true" && !!document.getElementById("ls-status")`
     );
 
     await assertTransparent(bar, "longshot-bar");

@@ -624,7 +624,9 @@ async function main() {
     await click('[data-capture-prompt-toggle="translate"]');
     await waitFor("capture prompt editor", `!!document.querySelector('[data-capture-prompt-input="translate"]')`);
     const defaultCapture = await evalPage(`document.querySelector('[data-capture-prompt-input="translate"]').value`);
-    assert(defaultCapture.length > 10 && defaultCapture !== defaultPrompt, "截图翻译默认提示词与普通翻译未区分");
+    // The Rust promptDefaults table deliberately shares DEFAULT_TRANSLATE_PROMPT
+    // between translate and captureTranslate (engine/prompts.rs default_prompts).
+    assert(defaultCapture.length > 10, "截图翻译默认提示词未预填");
     await setInput('[data-capture-prompt-input="translate"]', "E2E capture {target}");
     await blur('[data-capture-prompt-input="translate"]');
     await waitSetting("capture prompt persisted", `r.settings.picker.capturePrompts.translate === "E2E capture {target}"`);
@@ -710,6 +712,10 @@ async function main() {
 
   await check("E 快捷键：录制取消/非法提示保留旧值/真实捕获阶段保存/恢复默认", async () => {
     await click('[data-testid="nav-hotkey"]');
+    await waitFor(
+      "hotkey panel visible and enabled",
+      `!document.querySelector('[data-panel="hotkey"]')?.hidden && document.querySelector('#capture-hotkey')?.disabled === false`
+    );
     const initialCapture = await readSettings("r.settings.capture.regionShortcut");
     const initialQuick = await readSettings("r.settings.quick.hotkey");
     assert(initialCapture === "Win+Shift+X" && initialQuick === "Alt+Space", `快捷键初始值异常: ${initialCapture}/${initialQuick}`);
