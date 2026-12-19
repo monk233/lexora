@@ -4,6 +4,7 @@ import {
   TASTE_PALETTES,
   TASTE_STYLES,
   TASTE_THEME_STORAGE_KEY,
+  DEFAULT_TASTE_THEME,
   applyTasteTheme,
   defaultPaletteForStyle,
   getTastePalette,
@@ -33,6 +34,19 @@ describe("Taste 2.6 theme catalogue", () => {
     expect(new Set(TASTE_PALETTES.map((p) => p.id)).size).toBe(64);
     expect(TASTE_STYLES.some((s) => s.family === "photographic")).toBe(true);
     expect(TASTE_STYLES.some((s) => s.family === "operations")).toBe(true);
+  });
+
+  it("uses Horizon + Signal red, white as the default theme", () => {
+    expect(DEFAULT_TASTE_THEME).toEqual({ styleId: "horizon", paletteId: "white-signal-red" });
+    expect(getTasteTheme()).toEqual(DEFAULT_TASTE_THEME);
+    applyTasteTheme(undefined);
+    const root = document.documentElement;
+    expect(root.dataset.tasteStyle).toBe("horizon");
+    expect(root.dataset.tasteFamily).toBe("photographic");
+    expect(root.dataset.tastePalette).toBe("white-signal-red");
+    expect(root.dataset.theme).toBe("light");
+    expect(root.style.getPropertyValue("--lx-bg")).toBe("#fdfdfd");
+    expect(root.style.getPropertyValue("--lx-accent")).toBe("#d1150a");
   });
 
   it("pairs every style with a valid, family-appropriate palette", () => {
@@ -95,22 +109,25 @@ describe("Taste 2.6 theme catalogue", () => {
     expect(getTasteStyle("horizon")?.family).toBe("photographic");
   });
 
-  it("clears inline variables and data attributes for Lexora default", () => {
+  it("resets to Horizon + Signal red, white when cleared", () => {
     setTasteTheme({ styleId: "steps", paletteId: "white-signal-red" }, { broadcast: false });
     setTasteTheme(null, { broadcast: false });
     const root = document.documentElement;
-    expect(root.hasAttribute("data-taste-style")).toBe(false);
-    expect(root.style.getPropertyValue("--lx-bg")).toBe("");
-    expect(root.style.getPropertyValue("--taste-radius")).toBe("");
+    expect(root.dataset.tasteStyle).toBe("horizon");
+    expect(root.dataset.tastePalette).toBe("white-signal-red");
+    expect(root.dataset.theme).toBe("light");
+    expect(root.style.getPropertyValue("--lx-bg")).toBe("#fdfdfd");
+    expect(root.style.getPropertyValue("--taste-radius")).toBeTruthy();
     expect(window.localStorage.getItem(TASTE_THEME_STORAGE_KEY)).toBeNull();
-    expect(getTasteTheme()).toBeNull();
+    expect(getTasteTheme()).toEqual(DEFAULT_TASTE_THEME);
   });
 
-  it("ignores invalid ids instead of writing partial theme state", () => {
+  it("falls back to the default theme for invalid ids", () => {
     applyTasteTheme({ styleId: "missing", paletteId: "black-crimson" });
-    expect(document.documentElement.hasAttribute("data-taste-style")).toBe(false);
+    expect(document.documentElement.dataset.tasteStyle).toBe("horizon");
+    expect(document.documentElement.dataset.tastePalette).toBe("white-signal-red");
     setTasteTheme({ styleId: "horizon", paletteId: "missing" }, { broadcast: false });
-    expect(getTasteTheme()).toBeNull();
+    expect(getTasteTheme()).toEqual(DEFAULT_TASTE_THEME);
   });
 
   it("exposes style variables for radius, spacing, type and motion", () => {

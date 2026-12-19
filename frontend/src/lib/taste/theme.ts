@@ -353,10 +353,16 @@ export const TASTE_THEME_STORAGE_KEY = "lexora.taste.theme.v1";
 const BROADCAST_CHANNEL = "lexora-taste-theme";
 const APPEARANCE_KEYS = ["styleId", "paletteId"] as const;
 
-let currentSelection: TasteThemeSelection | null = null;
+/** The app opens on Horizon + Signal red, white (Taste 2.6 default). */
+export const DEFAULT_TASTE_THEME: TasteThemeSelection = {
+  styleId: "horizon",
+  paletteId: "white-signal-red",
+};
+
+let currentSelection: TasteThemeSelection = { ...DEFAULT_TASTE_THEME };
 let initialized = false;
 let broadcastChannel: BroadcastChannel | null = null;
-const listeners = new Set<(selection: TasteThemeSelection | null) => void>();
+const listeners = new Set<(selection: TasteThemeSelection) => void>();
 let appliedVariableNames: string[] = [];
 const BASE_DA_ATTRS = ["tasteStyle", "tasteFamily", "tastePalette", "tasteMode", "tasteShape", "tasteNav", "tasteMotion"] as const;
 
@@ -367,6 +373,10 @@ function normalizeSelection(value: unknown): TasteThemeSelection | null {
   const paletteId = typeof record.paletteId === "string" ? record.paletteId : "";
   if (!styleById.has(styleId) || !paletteById.has(paletteId)) return null;
   return { styleId, paletteId };
+}
+
+function resolveSelection(value: unknown): TasteThemeSelection {
+  return normalizeSelection(value) ?? { ...DEFAULT_TASTE_THEME };
 }
 
 function readStored(): TasteThemeSelection | null {
@@ -413,28 +423,10 @@ function writeVariables(values: Record<string, string>): void {
   appliedVariableNames = Array.from(new Set([...appliedVariableNames, ...Object.keys(values)]));
 }
 
-function systemMode(): "light" | "dark" {
-  try {
-    return typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches
-      ? "dark"
-      : "light";
-  } catch {
-    return "light";
-  }
-}
-
-/** Apply the current selection to <html>. Exported for tests and theme events. */
-export function applyTasteTheme(selection: TasteThemeSelection | null = currentSelection): void {
+/** Apply the active selection to <html>. Invalid/empty values resolve to the default. */
+export function applyTasteTheme(selection: TasteThemeSelection | null | undefined = currentSelection): void {
   if (typeof document === "undefined" || !document.documentElement) return;
-  const hadTheme = document.documentElement.hasAttribute("data-taste-style");
-  const normalized = normalizeSelection(selection);
-  if (!normalized) {
-    removeApplied();
-    if (hadTheme) document.documentElement.dataset.theme = systemMode();
-    return;
-  }
+  const normalized = resolveSelection(selection);
   const style = styleById.get(normalized.styleId)!;
   const palette = paletteById.get(normalized.paletteId)!;
   removeApplied();
@@ -451,27 +443,28 @@ export function applyTasteTheme(selection: TasteThemeSelection | null = currentS
   setRootAttribute("taste-motion", style.motion);
 }
 
-export function getTasteTheme(): TasteThemeSelection | null {
-  return currentSelection ? { ...currentSelection } : null;
+export function getTasteTheme(): TasteThemeSelection {
+  return { ...currentSelection };
 }
 
-export function subscribeTasteTheme(listener: (selection: TasteThemeSelection | null) => void): () => void {
+export function subscribeTasteTheme(listener: (selection: TasteThemeSelection) => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
 function acceptExternal(value: unknown): void {
-  const next = normalizeSelection(value);
+  const next = resolveSelection(value);
   currentSelection = next;
   applyTasteTheme(next);
   notify();
 }
 
 export function setTasteTheme(selection: TasteThemeSelection | null, options: { broadcast?: boolean } = {}): void {
-  const next = normalizeSelection(selection);
+  const explicit = normalizeSelection(selection);
+  const next = explicit ?? { ...DEFAULT_TASTE_THEME };
   currentSelection = next;
   try {
-    if (next) window.localStorage.setItem(TASTE_THEME_STORAGE_KEY, JSON.stringify(next));
+    if (explicit) window.localStorage.setItem(TASTE_THEME_STORAGE_KEY, JSON.stringify(next));
     else window.localStorage.removeItem(TASTE_THEME_STORAGE_KEY);
   } catch {
     /* storage can be unavailable in private jsdom environments */
@@ -496,7 +489,7 @@ export function initTasteTheme(): () => void {
   if (typeof window === "undefined" || typeof document === "undefined") return () => undefined;
   if (!initialized) {
     initialized = true;
-    currentSelection = readStored();
+    currentSelection = readStored() ?? { ...DEFAULT_TASTE_THEME };
     try {
       window.addEventListener("storage", (event) => {
         if (event.key !== TASTE_THEME_STORAGE_KEY) return;

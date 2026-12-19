@@ -779,22 +779,10 @@ async function main() {
     await setSelect("#app-language", "system");
     await waitSetting("language system persisted", `r.settings.app.language === "system"`);
 
-    /* 主题：dark → light → system，data-theme 与持久化同步 */
-    await click("#theme-dark");
-    await waitSetting("theme dark persisted", `r.settings.app.theme === "dark"`);
-    await waitFor("dark theme applied", `document.documentElement.dataset.theme === 'dark' && document.querySelector('#theme-dark').getAttribute('aria-pressed') === 'true'`);
-    const darkBg = await evalPage(`getComputedStyle(document.body).backgroundColor`);
-    await click("#theme-light");
-    await waitSetting("theme light persisted", `r.settings.app.theme === "light"`);
-    await waitFor("light theme applied", `document.documentElement.dataset.theme === 'light'`);
-    const lightBg = await evalPage(`getComputedStyle(document.body).backgroundColor`);
-    assert(darkBg !== lightBg, `深/浅色主题背景未变化: ${darkBg} / ${lightBg}`);
-    await click("#theme-system");
-    await waitSetting("theme system persisted", `r.settings.app.theme === "system"`);
-    await waitFor(
-      "system theme follows prefers-color-scheme",
-      `document.documentElement.dataset.theme === (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')`
-    );
+    /* 主题：旧的明暗/跟随系统开关已移除，全部跟随 Taste 默认主题 Horizon + Signal red, white */
+    const themeUi = JSON.parse(await evalPage(`JSON.stringify({ themeSwitch: !!document.querySelector('[data-testid="theme-switch"]'), dark: !!document.querySelector('#theme-dark'), light: !!document.querySelector('#theme-light'), system: !!document.querySelector('#theme-system'), open: !!document.querySelector('[data-testid="theme-open"]'), style: document.documentElement.dataset.tasteStyle, palette: document.documentElement.dataset.tastePalette, mode: document.documentElement.dataset.theme, tasteMode: document.documentElement.dataset.tasteMode, expected: (() => { try { return JSON.parse(localStorage.getItem('lexora.taste.theme.v1') || 'null') || { styleId: 'horizon', paletteId: 'white-signal-red' }; } catch { return { styleId: 'horizon', paletteId: 'white-signal-red' }; } })() })`));
+    assert(themeUi.themeSwitch === false && themeUi.dark === false && themeUi.light === false && themeUi.system === false, `旧明暗切换仍在: ${JSON.stringify(themeUi)}`);
+    assert(themeUi.open === true && themeUi.style === themeUi.expected.styleId && themeUi.palette === themeUi.expected.paletteId && themeUi.mode === themeUi.tasteMode, `Taste 主题跟随异常: ${JSON.stringify(themeUi)}`);
 
     /* 关闭到托盘开关 */
     const tray0 = await readSettings("r.settings.app.closeToTray");

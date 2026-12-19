@@ -49,34 +49,28 @@ describe("ThemeGallery", () => {
     );
   });
 
-  it("resets to Lexora default and closes on Escape", async () => {
+  it("resets to Horizon + Signal red, white and closes on Escape", async () => {
     setTasteTheme({ styleId: "horizon", paletteId: "black-crimson" }, { broadcast: false });
     await renderSettings();
     fireEvent.click(screen.getByTestId("theme-open"));
     expect(screen.getByTestId("theme-gallery")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("theme-reset"));
-    await waitFor(() => expect(document.documentElement.hasAttribute("data-taste-style")).toBe(false));
+    await waitFor(() => expect(document.documentElement.dataset.tasteStyle).toBe("horizon"));
+    expect(document.documentElement.dataset.tastePalette).toBe("white-signal-red");
+    expect(document.documentElement.dataset.theme).toBe("light");
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByTestId("theme-gallery")).not.toBeInTheDocument());
   });
 
-  it("keeps the selected Taste theme when switching light, dark or system", async () => {
-    await renderSettings();
-    setTasteTheme({ styleId: "horizon", paletteId: "black-crimson" }, { broadcast: false });
-    expect(document.documentElement.dataset.theme).toBe("dark");
-    for (const option of ["light", "dark", "system"]) {
-      const button = document.querySelector(`#theme-${option}`) as HTMLButtonElement;
-      expect(button).toBeTruthy();
-      fireEvent.click(button);
-      await waitFor(() =>
-        expect(document.documentElement.dataset.tasteStyle).toBe("horizon")
-      );
-      expect(document.documentElement.dataset.tastePalette).toBe("black-crimson");
-      expect(document.documentElement.dataset.theme).toBe("dark");
-      expect(JSON.parse(localStorage.getItem("lexora.taste.theme.v1")!)).toEqual({
-        styleId: "horizon",
-        paletteId: "black-crimson",
-      });
-    }
+  it("removes the light/dark/system switch and always follows the Taste theme", async () => {
+    // Even a legacy persisted app.theme=dark has no effect: the Taste palette owns appearance.
+    await renderSettings({ state: { settings: { app: { theme: "dark" } } } });
+    expect(document.querySelector("#theme-light")).toBeNull();
+    expect(document.querySelector("#theme-dark")).toBeNull();
+    expect(document.querySelector("#theme-system")).toBeNull();
+    expect(document.querySelector('[data-testid="theme-switch"]')).toBeNull();
+    expect(document.documentElement.dataset.tasteStyle).toBe("horizon");
+    expect(document.documentElement.dataset.tastePalette).toBe("white-signal-red");
+    expect(document.documentElement.dataset.theme).toBe("light");
   });
 });

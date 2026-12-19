@@ -5,17 +5,11 @@ import "../styles/taste.css";
 
 import { createRoot } from "react-dom/client";
 
-import { longshotQueryTheme } from "@/lib/longshot/model";
 import { initSystemTheme } from "@/lib/theme";
 import { LongshotWindow } from "@/windows/LongshotWindow";
 
 /* Transparent frameless preview: html/body/#root must never paint a background. */
 document.documentElement.dataset.window = "longshot";
-const theme = longshotQueryTheme(window.location.search);
-if (theme) {
-  document.documentElement.dataset.theme = theme;
-} else {
-  initSystemTheme();
-}
+initSystemTheme();
 
 createRoot(document.getElementById("root")!).render(<LongshotWindow />);

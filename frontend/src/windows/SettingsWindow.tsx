@@ -15,12 +15,9 @@ import {
   Info,
   Keyboard,
   LayoutDashboard,
-  Monitor,
-  Moon,
   MousePointer2,
   Server,
   SlidersHorizontal,
-  Sun,
   Zap,
   type LucideIcon,
 } from "lucide-react";
@@ -38,7 +35,7 @@ import { SettingsFormProvider, useSettingsForm } from "@/hooks/useSettingsForm";
 import { I18nProvider, useI18n, type Locale } from "@/lib/i18n";
 import { settingsApi, type SettingsApi } from "@/lib/settings/api";
 import { SECTION_META, type SectionId } from "@/lib/settings/nav";
-import { normalizeTheme, watchTheme } from "@/lib/settings/theme";
+import { initTasteTheme } from "@/lib/taste/theme";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -80,54 +77,6 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-const THEME_OPTIONS: Array<{
-  value: "system" | "light" | "dark";
-  labelKey: string;
-  icon: LucideIcon;
-}> = [
-  { value: "system", labelKey: "common.followSystem", icon: Monitor },
-  { value: "light", labelKey: "capture.color.white", icon: Sun },
-  { value: "dark", labelKey: "capture.color.black", icon: Moon },
-];
-
-function ThemeSwitch() {
-  const form = useSettingsForm();
-  const { t } = useI18n();
-  const current = normalizeTheme(form.settings?.app?.theme);
-  return (
-    <div
-      className="st-theme-switch"
-      role="group"
-      aria-label={t("capture.background")}
-      data-testid="theme-switch"
-    >
-      {THEME_OPTIONS.map(({ value, labelKey, icon: Icon }) => {
-        const label = t(labelKey);
-        const active = current === value;
-        return (
-          <button
-            key={value}
-            id={`theme-${value}`}
-            type="button"
-            className={cn("st-theme-btn", active && "is-active")}
-            aria-pressed={active}
-            aria-label={label}
-            
-            data-theme-option={value}
-            data-testid={`theme-${value}`}
-            onClick={() => {
-              if (active) return;
-              form.save({ app: { theme: value } });
-            }}
-          >
-            <Icon size={14} aria-hidden="true" />
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 function BrandMark() {
   return (
     <span className="st-brand-mark" aria-hidden="true">
@@ -160,15 +109,9 @@ function SettingsChrome() {
   const [themeOpen, setThemeOpen] = useState(false);
   const meta = SECTION_META[section];
 
-  /* Saved app.theme (system | light | dark) drives data-theme immediately;
-   * for system the OS colour-scheme listener stays attached. */
-  const themeSetting = normalizeTheme(form.settings?.app?.theme);
   useEffect(() => {
-    const dispose = watchTheme(themeSetting);
-    return () => {
-      dispose();
-    };
-  }, [themeSetting]);
+    initTasteTheme();
+  }, []);
 
   useEffect(() => {
     document.title = t("settings.windowTitle");
@@ -247,6 +190,7 @@ function SettingsChrome() {
           </div>
           <div className="st-topbar-actions">
             <button
+              id="theme-open"
               type="button"
               className="st-theme-open"
               data-testid="theme-open"
@@ -255,7 +199,6 @@ function SettingsChrome() {
               <span className="st-theme-open-dot" aria-hidden="true" />
               {t("theme.open")}
             </button>
-            <ThemeSwitch />
             <SaveStatusPill />
           </div>
         </header>

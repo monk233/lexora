@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 
-import { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useI18n } from "@/lib/i18n";
-import { applyTheme, normalizeTheme } from "@/lib/settings/theme";
 import {
   TASTE_FAMILIES,
   TASTE_PALETTES,
@@ -59,8 +57,7 @@ export interface ThemeGalleryProps {
 }
 
 export function ThemeGallery({ open, onClose }: ThemeGalleryProps) {
-  const { t, locale } = useI18n();
-  const form = useSettingsForm();
+  const { t } = useI18n();
   const [selection, setSelection] = useState(getTasteTheme);
   const [query, setQuery] = useState("");
   const [family, setFamily] = useState<"all" | TasteFamily>("all");
@@ -95,8 +92,8 @@ export function ThemeGallery({ open, onClose }: ThemeGalleryProps) {
 
   if (!open) return null;
 
-  const activeStyle = selection?.styleId ?? null;
-  const activePalette = selection?.paletteId ?? null;
+  const activeStyle = selection.styleId;
+  const activePalette = selection.paletteId;
   const familyLabel = (id: TasteFamily) =>
     t(`theme.family.${id}` as Parameters<typeof t>[0]);
 
@@ -118,7 +115,6 @@ export function ThemeGallery({ open, onClose }: ThemeGalleryProps) {
 
   const resetTheme = () => {
     clearTasteTheme();
-    applyTheme(normalizeTheme(form.settings?.app?.theme));
   };
 
   const dialog = (
@@ -202,9 +198,7 @@ export function ThemeGallery({ open, onClose }: ThemeGalleryProps) {
             {filtered.length ? (
               <div className="tg-grid" data-testid="theme-style-grid">
                 {filtered.map((style) => {
-                  const palette = getTastePalette(
-                    activePalette ?? defaultPaletteForStyle(style.id)
-                  )!;
+                  const palette = getTastePalette(activePalette) ?? getTastePalette(defaultPaletteForStyle(style.id))!;
                   const active = activeStyle === style.id;
                   return (
                     <button
@@ -260,13 +254,9 @@ export function ThemeGallery({ open, onClose }: ThemeGalleryProps) {
               })}
             </div>
             <div className="tg-palette-foot">
-              {selection ? (
-                <span data-testid="theme-active-summary">
-                  {styleLabel(selection.styleId)} · {getTastePalette(selection.paletteId)?.name}
-                </span>
-              ) : (
-                <span>{locale === "zh" ? "当前：Lexora 默认" : "Current: Lexora default"}</span>
-              )}
+              <span data-testid="theme-active-summary">
+                {styleLabel(selection.styleId)} · {getTastePalette(selection.paletteId)?.name}
+              </span>
             </div>
           </aside>
         </div>

@@ -83,31 +83,16 @@ describe("app and startup panel", () => {
     reject = false;
   });
 
-  it("applies theme choices immediately through data-theme and persists app.theme", async () => {
-    const { api } = await renderSettings();
-    await waitFor(() => expect(document.documentElement.dataset.theme).toBe("light"));
-    expect(byId("theme-system")).toHaveAttribute("aria-pressed", "true");
-
-    fireEvent.click(byId("theme-dark"));
-    expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(byId("theme-dark")).toHaveAttribute("aria-pressed", "true");
-    expect(api.callsOf("update_settings")[0].args).toEqual({ patch: { app: { theme: "dark" } } });
-    await waitFor(() => expect(api.state.settings.app.theme).toBe("dark"));
-
-    fireEvent.click(byId("theme-light"));
-    expect(document.documentElement.dataset.theme).toBe("light");
-    await waitFor(() => expect(api.state.settings.app.theme).toBe("light"));
-
-    fireEvent.click(byId("theme-system"));
-    /* matchMedia matches=false in jsdom → system resolves to light. */
-    expect(document.documentElement.dataset.theme).toBe("light");
-    await waitFor(() => expect(api.state.settings.app.theme).toBe("system"));
-  });
-
-  it("honours the saved app.theme on load", async () => {
+  it("has no light/dark/system switch; appearance follows the Taste theme", async () => {
     await renderSettings({ state: { settings: { app: { theme: "dark" } } } });
-    expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(byId("theme-dark")).toHaveAttribute("aria-pressed", "true");
+    expect(document.querySelector("#theme-system")).toBeNull();
+    expect(document.querySelector("#theme-light")).toBeNull();
+    expect(document.querySelector("#theme-dark")).toBeNull();
+    expect(document.querySelector('[data-testid="theme-switch"]')).toBeNull();
+    expect(document.documentElement.dataset.tasteStyle).toBe("horizon");
+    expect(document.documentElement.dataset.tastePalette).toBe("white-signal-red");
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(byId("theme-open")).toHaveTextContent("主题");
   });
 
   it("toggles start-at-login via set_start_at_login, close-to-tray via patch and refreshes on failure", async () => {
