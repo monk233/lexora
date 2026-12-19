@@ -136,7 +136,7 @@ describe("QuickTranslateWindow", () => {
     expect(screen.getByTestId("quick-source-lang")).toHaveValue("auto");
     await waitFor(() => expect(screen.getByTestId("quick-target-lang")).toHaveValue("ja"));
     expect(within(screen.getByTestId("quick-source-lang")).getAllByRole("option")).toHaveLength(67);
-    expect(within(screen.getByTestId("quick-target-lang")).getAllByRole("option")).toHaveLength(39);
+    expect(within(screen.getByTestId("quick-target-lang")).getAllByRole("option")).toHaveLength(38);
     expect(screen.getByTestId("quick-pin")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("quick-swap")).toBeDisabled();
     expect(screen.getByTestId("quick-result")).toHaveAttribute("data-state", "empty");
@@ -314,7 +314,7 @@ describe("QuickTranslateWindow", () => {
     const target = screen.getByTestId("quick-target-lang");
     fireEvent.change(target, { target: { value: "en" } });
     await waitFor(() => expect(screen.getByText("写入失败")).toBeInTheDocument());
-    expect(target).toHaveValue("auto");
+    expect(target).toHaveValue("zh");
   });
 
   it("toggles pin optimistically, hides and responds to Escape", async () => {

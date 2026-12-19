@@ -30,7 +30,7 @@ import { renderMarkdown } from "@/lib/markdown";
 import {
   buildSourceLanguages,
   languageName,
-  translateLabel as quickLabelText,
+  resolveAutoTargetLang,
   MAX_CHARS,
   MAX_WINDOW_HEIGHT,
   MIN_WINDOW_HEIGHT,
@@ -117,17 +117,19 @@ function QuickTranslateBody({
 
   const sourceOptions = useMemo(() => buildSourceLanguages(t), [t]);
   const targetOptions = useMemo(
-    () => [
-      { value: "auto", label: quickLabelText(t, "quick.lang.auto") },
-      ...LANGUAGES.map((language) => ({
+    () =>
+      LANGUAGES.map((language) => ({
         value: language.value,
         label: languageName(t, language.value, language.label),
       })),
-    ],
     [t]
   );
   const sourceValue = normalizeSourceLang(config.sourceLang, sourceOptions);
-  const targetValue = normalizeTargetLang(config.targetLang);
+  const rawTargetValue = normalizeTargetLang(config.targetLang);
+  const targetValue =
+    rawTargetValue === "auto"
+      ? resolveAutoTargetLang(state.source, locale)
+      : rawTargetValue;
   const resultState = raw ? "ready" : translating ? "loading" : "empty";
   const speaking = speech.speaking;
   const speakLabel = speaking ? t("quick.result.speakStop") : t("quick.result.speak");

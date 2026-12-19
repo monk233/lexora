@@ -139,8 +139,6 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
   const sourceValue = normalizeSourceLang(state.sourceLang, sourceOptions);
   const targetValue = state.pendingImageTarget
     ? ""
-    : state.targetAuto
-    ? "auto"
     : state.panelLang || state.targetLang || FALLBACK_TARGET_LANG;
 
   /* ---- Report DOM measurements / scrolling to the controller ----------- */
@@ -305,7 +303,6 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
             className="pk-select-wrap"
             triggerClassName="pk-select panel-target-lang"
             options={[
-              { value: "auto", label: t("picker.lang.auto") },
               ...(state.pendingImageTarget
                 ? [{ value: "", label: t("picker.lang.recognizing"), disabled: true, pending: true }]
                 : []),

@@ -516,7 +516,7 @@ async function main() {
       }))()`)
     );
     assert(during.title === "Lexora", `document.title 被意外修改: ${during.title}`);
-    assert(during.langHidden === false && during.source === "auto" && during.target === "auto", `源/目标语言选择器错误: ${JSON.stringify(during)}`);
+    assert(during.langHidden === false && during.source === "auto" && during.target === "en", `源/目标语言选择器错误: ${JSON.stringify(during)}`);
     assert(during.retryHidden === false, "翻译进行中重试入口应存在（旧 setPanelRetry 行为）");
     await waitFor(cdp, "real translation completes", `(() => { const r = document.querySelector('[data-testid="picker-result"]'); const stop = document.querySelector('[data-testid="picker-stop"]'); return document.querySelector('[data-testid="picker-body"]')?.dataset.state === "ready" && r?.textContent.includes("[MOCK]") && stop?.disabled === true; })()`);
     await delay(320);
@@ -643,7 +643,7 @@ async function main() {
     assert(pending.loading.includes("处理中"), `截图翻译加载文案错误: ${pending.loading}`);
 
     await emitTo(cdp, "picker", "translate-event", { requestId: "capture-e2e-translate", type: "target", targetLang: "ja" });
-    await waitFor(cdp, "image target resolved", `(() => { const s = document.querySelector('[data-testid="picker-target-lang"]'); return s?.value === "auto" && !Array.from(s.options).some(o => o.dataset.pendingTarget === "1"); })()`);
+    await waitFor(cdp, "image target resolved", `(() => { const s = document.querySelector('[data-testid="picker-target-lang"]'); return s?.value === "ja" && !Array.from(s.options).some(o => o.dataset.pendingTarget === "1"); })()`);
     await emitTo(cdp, "picker", "translate-event", { requestId: "capture-e2e-translate", type: "chunk", text: "## 見出し\n\n本文 **太字**" });
     await waitFor(cdp, "image markdown streamed", `document.querySelector('[data-testid="picker-result"] h2')?.textContent === "見出し" && document.querySelector('[data-testid="picker-result"] strong')?.textContent === "太字"`);
     await emitTo(cdp, "picker", "translate-event", { requestId: "capture-e2e-translate", type: "done" });

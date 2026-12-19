@@ -321,7 +321,7 @@ async function main() {
     assert(/^(rgba\(0, 0, 0, 0\)|transparent)$/.test(got.bodyBg), `body 背景不透明: ${got.bodyBg}`);
     assert(got.shellBg && got.shellBg !== "rgba(0, 0, 0, 0)", "shell 卡片没有绘制表面");
     assert(got.source === "auto" && got.target === "en", `配置未应用: ${got.source} → ${got.target}`);
-    assert(got.sourceOptions === 67 && got.targetOptions === 39, "语言选项数量不符");
+    assert(got.sourceOptions === 67 && got.targetOptions === 38, "语言选项数量不符");
     assert(
       got.sourceCount === undefined && got.state === "empty",
       `初始计数或空态错误: ${JSON.stringify({ count: got.sourceCount, state: got.state })}`

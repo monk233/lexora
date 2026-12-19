@@ -194,6 +194,12 @@ export function detectSourceLang(text: unknown): string {
   return "en";
 }
 
+/** Target shown while quick/panel target is in automatic mode. */
+export function resolveAutoTargetLang(text: unknown, locale: string): string {
+  const ui = locale === "en" ? "en" : "zh";
+  return detectSourceLang(text) === ui ? "en" : ui;
+}
+
 export function filterHistory(
   entries: readonly QuickHistoryEntry[] | unknown,
   query: unknown
