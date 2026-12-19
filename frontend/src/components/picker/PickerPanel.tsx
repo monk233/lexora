@@ -296,6 +296,7 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
               }}
             >
               <SkillIcon icon={controller.panelEmblemIcon()} size={16} />
+              <span className="pk-skill-switch-caret" aria-hidden="true" />
             </button>
           ) : (
             <span className="pk-panel-emblem" aria-hidden="true">

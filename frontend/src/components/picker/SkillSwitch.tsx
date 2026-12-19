@@ -101,7 +101,6 @@ export function SkillSwitch({ controller }: { controller: PickerController }) {
         data-testid="picker-skill-bloom"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <span className="pk-skill-bloom-sonar" aria-hidden="true" />
         {options.map((option, index) => {
           const point = points[index];
           const active = option.id === activeId;

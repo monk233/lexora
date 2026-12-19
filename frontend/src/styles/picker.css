@@ -1461,6 +1461,9 @@ html body .pk-panel-head {
 
 html body .pk-panel-emblem.pk-skill-switch-trigger {
   appearance: none;
+  position: relative;
+  overflow: visible;
+  transform-origin: 50% 65%;
   padding: 0;
   font: inherit;
   cursor: pointer;
@@ -1472,9 +1475,22 @@ html body .pk-panel-emblem.pk-skill-switch-trigger {
     box-shadow 220ms var(--lx-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-html body .pk-panel-emblem.pk-skill-switch-trigger:hover {
-  border-color: color-mix(in srgb, var(--lx-accent) 48%, transparent);
-  box-shadow: 0 5px 14px -7px color-mix(in srgb, var(--lx-accent) 58%, transparent);
+html body .pk-panel-emblem.pk-skill-switch-trigger:hover:not(.is-open) {
+  background: color-mix(in srgb, var(--lx-accent) 15%, var(--lx-surface));
+  border-color: var(--lx-accent);
+  color: var(--lx-accent);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--lx-accent) 14%, transparent),
+    0 10px 20px -8px color-mix(in srgb, var(--lx-accent) 60%, transparent);
+  animation: pk-skill-trigger-boing 560ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+html body .pk-panel-emblem.pk-skill-switch-trigger:hover:not(.is-open) .pk-skill-svg {
+  animation: pk-skill-icon-bop 560ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+html body .pk-panel-emblem.pk-skill-switch-trigger:hover:not(.is-open) .pk-skill-switch-caret {
+  animation: pk-skill-caret-hop 560ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
 html body .pk-panel-emblem.pk-skill-switch-trigger.is-open {
@@ -1488,6 +1504,52 @@ html body .pk-panel-emblem.pk-skill-switch-trigger.is-open {
 
 html body .pk-skill-switch-trigger.is-open .pk-skill-svg {
   animation: pk-skill-orb-twirl 420ms var(--lx-spring, cubic-bezier(0.34, 1.56, 0.64, 1)) backwards;
+}
+
+/* Small always-visible chevron badge makes the emblem read as a button before
+ * hovering; it flips upward while the bloom is open. */
+html body .pk-skill-switch-caret {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 50% !important;
+  background: var(--lx-accent);
+  color: var(--lx-accent-ink, #fff);
+  box-shadow: 0 0 0 1.5px var(--lx-surface), 0 2px 4px rgba(21, 19, 15, 0.18);
+  pointer-events: none;
+  transition:
+    transform 220ms var(--lx-spring, cubic-bezier(0.34, 1.56, 0.64, 1)),
+    background-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+html body .pk-skill-switch-caret::before {
+  content: "";
+  display: block;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 0 !important;
+  border-right: 1.35px solid currentColor;
+  border-bottom: 1.35px solid currentColor;
+  transform: translateY(-1px) rotate(45deg);
+  transition: transform 220ms var(--lx-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+html body .pk-skill-switch-trigger.is-open .pk-skill-switch-caret {
+  background: var(--lx-surface);
+  color: var(--lx-accent);
+  box-shadow: 0 0 0 1.5px var(--lx-accent), 0 2px 4px rgba(21, 19, 15, 0.14);
+}
+
+html body .pk-skill-switch-trigger.is-open .pk-skill-switch-caret::before {
+  transform: translateY(1px) rotate(-135deg);
 }
 
 html body .pk-skill-switcher {
@@ -1510,25 +1572,6 @@ html body .pk-skill-bloom {
   inset: 0;
   z-index: 14;
   pointer-events: none;
-}
-
-html body .pk-skill-bloom-sonar {
-  position: absolute;
-  left: -150px;
-  top: -153px;
-  width: 352px;
-  height: 352px;
-  border-radius: 50% !important;
-  background: repeating-radial-gradient(
-    circle at center,
-    transparent 0 21px,
-    color-mix(in srgb, var(--lx-accent) 11%, transparent) 22px 23px,
-    transparent 24px 45px
-  );
-  opacity: 0.8;
-  pointer-events: none;
-  transform-origin: center;
-  animation: pk-skill-sonar-in 560ms var(--lx-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
 }
 
 html body .pk-skill-option {
@@ -1642,14 +1685,60 @@ html body .pk-skill-option:focus-visible::after {
   }
 }
 
-@keyframes pk-skill-sonar-in {
-  from {
-    opacity: 0;
-    transform: scale(0.22);
+@keyframes pk-skill-trigger-boing {
+  0% {
+    transform: translateY(0) scale(1, 1);
   }
-  to {
-    opacity: 0.8;
-    transform: scale(1);
+  22% {
+    transform: translateY(-5px) scale(1.16, 0.94);
+  }
+  42% {
+    transform: translateY(2px) scale(0.92, 1.08);
+  }
+  62% {
+    transform: translateY(-3px) scale(1.08, 0.98);
+  }
+  80% {
+    transform: translateY(0) scale(0.98, 1.02);
+  }
+  100% {
+    transform: translateY(-1px) scale(1.06, 1.06);
+  }
+}
+
+@keyframes pk-skill-icon-bop {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  28% {
+    transform: scale(1.2) rotate(-10deg);
+  }
+  52% {
+    transform: scale(0.9) rotate(6deg);
+  }
+  76% {
+    transform: scale(1.06) rotate(-2deg);
+  }
+  100% {
+    transform: scale(1.03) rotate(0deg);
+  }
+}
+
+@keyframes pk-skill-caret-hop {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  30% {
+    transform: translateY(-4px) scale(1.22) rotate(-8deg);
+  }
+  56% {
+    transform: translateY(1px) scale(0.9) rotate(4deg);
+  }
+  78% {
+    transform: translateY(-1px) scale(1.08) rotate(0deg);
+  }
+  100% {
+    transform: translateY(0) scale(1.05);
   }
 }
 
