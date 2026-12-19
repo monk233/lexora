@@ -512,6 +512,9 @@ async function main() {
     assert(s.phase === "editing" && s.selectionOwner === 0, "移动后应保持编辑阶段");
     const barVisible = await captureClient.evaluate(`document.querySelector('[data-testid="capture-bar"]').hidden === false`);
     assert(barVisible === true, "移动结束后工具条未恢复");
+    // Handles animate their transform for 120ms after the selection moves;
+    // wait for their visual hit boxes to settle before reading them.
+    await delay(220);
 
     /* se handle: grow width/height */
     const se = centerOf(await evalJson(`(() => { const r = document.querySelector('.selection-handle[data-dir="se"]').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`));
@@ -524,6 +527,7 @@ async function main() {
     );
 
     /* w handle: shrink width from the west side, x moves right */
+    await delay(220);
     s = await getCaptureState();
     const w = centerOf(await evalJson(`(() => { const r = document.querySelector('.selection-handle[data-dir="w"]').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`));
     const beforeW = s.selection;
@@ -535,6 +539,7 @@ async function main() {
     );
 
     /* nw handle: move top-left corner outward */
+    await delay(220);
     s = await getCaptureState();
     const nw = centerOf(await evalJson(`(() => { const r = document.querySelector('.selection-handle[data-dir="nw"]').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`));
     const beforeNw = s.selection;

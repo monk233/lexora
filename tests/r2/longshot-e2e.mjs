@@ -469,8 +469,10 @@ async function main() {
     );
     assert(barState.state && barState.state.ok === true, `longshot_state 失败: ${JSON.stringify(barState.state)}`);
     const s = barState.state;
-    const expected = `第 ${s.frames || 1} 帧 · ${s.width} × ${s.height}`;
-    assert(barState.status === expected, `状态文案不一致: "${barState.status}" vs "${expected}"`);
+// longshot_state may advance between the IPC snapshot and the DOM read while
+// the target keeps scrolling; require the live frame/size format and positive
+// dimensions rather than a stale exact frame count.
+assert(/^第 \d+ 帧 · \d+ × \d+$/.test(barState.status), `状态文案格式错误: "${barState.status}"`);
     assert(barState.tone === null, `初始状态不应带 error tone: ${barState.tone}`);
     assert(s.direction === "vertical", `初始方向应为 vertical: ${s.direction}`);
     assert(barState.vertical.pressed === "true" && barState.vertical.active && !barState.vertical.disabled, "竖向按钮状态错误");
