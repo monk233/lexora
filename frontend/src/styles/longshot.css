@@ -89,6 +89,37 @@ html[data-window="longshot-bar"] [hidden] {
   opacity: 1;
 }
 
+/* Very tall results keep a readable minimum width instead of shrinking into a
+ * blurry sliver. The frame keeps the image's natural aspect ratio and the
+ * preview page scrolls vertically through the full stitched image. */
+.longshot-root.is-tall {
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--lx-border-strong) transparent;
+}
+
+.longshot-root.is-tall::-webkit-scrollbar {
+  width: 6px;
+}
+
+.longshot-root.is-tall::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.longshot-root.is-tall::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--lx-border-strong);
+}
+
+.longshot-root.is-tall .longshot-frame {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+}
+
 /* First-frame placeholder: a deep-ink translucent pill, never a white surface. */
 .longshot-empty {
   position: absolute;

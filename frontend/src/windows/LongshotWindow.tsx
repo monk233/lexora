@@ -35,23 +35,54 @@ export function LongshotWindow({ api = longshotAPI, initialLocale }: LongshotWin
 function LongshotPreviewBody({ api }: { api: LongshotApi }) {
   const { t } = useI18n();
   const preview = useLongshotPreview({ api });
+  const [tallAspect, setTallAspect] = useState<string | null>(null);
 
   useEffect(() => {
     document.title = t("longshot.previewTitle");
   }, [t]);
+
+  // Wide previews fill the fixed-aspect window. Very tall screenshots keep a
+  // readable minimum width instead of shrinking to a blurry sliver: the image
+  // is laid out at full window width and the preview becomes scrollable.
+  useEffect(() => {
+    const measure = () => {
+      const image = preview.imageRefs[preview.front].current;
+      if (!image || !preview.hasFrame || !image.naturalWidth || !image.naturalHeight) {
+        setTallAspect(null);
+        return;
+      }
+      const contentWidth = Math.max(1, window.innerWidth - 4);
+      const contentHeight = Math.max(1, window.innerHeight - 4);
+      const imageAspect = image.naturalWidth / image.naturalHeight;
+      const windowAspect = contentWidth / contentHeight;
+      setTallAspect(
+        imageAspect < windowAspect * 0.985
+          ? `${image.naturalWidth} / ${image.naturalHeight}`
+          : null
+      );
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [preview.front, preview.hasFrame, preview.layerSrc, preview.imageRefs]);
 
   const [sourceFront, sourceBack] = preview.layerSrc;
   const hasFront = preview.front === 0 ? Boolean(sourceFront) : Boolean(sourceBack);
 
   return (
     <div
-      className="longshot-root"
+      className={`longshot-root${tallAspect ? " is-tall" : ""}`}
       id="longshot-root"
       data-testid="longshot-root"
       data-has-frame={preview.hasFrame ? "true" : "false"}
       aria-busy={!preview.hasFrame}
     >
-      <div className="longshot-frame" id="longshot-frame" data-testid="longshot-frame">
+      <div
+        className={`longshot-frame${tallAspect ? " is-tall" : ""}`}
+        id="longshot-frame"
+        data-testid="longshot-frame"
+        style={tallAspect ? { aspectRatio: tallAspect } : undefined}
+      >
         {/* Two stacked layers: the incoming frame decodes on the back layer and
             is only promoted to the front once decoded — no flashing, no fade. */}
         <img

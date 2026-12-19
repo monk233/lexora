@@ -29,8 +29,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, GetAncestor, GetCursorPos, GetForegroundWindow, GetSystemMetrics,
-    GetTopWindow, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextW,
-    GetWindowThreadProcessId, IsWindowVisible, SetCursorPos, SetForegroundWindow, SendMessageW, SetWindowLongPtrW,
+    GetTopWindow, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId,
+    IsWindowVisible, SetCursorPos, SetForegroundWindow, SendMessageW, SetWindowLongPtrW,
     SetWindowDisplayAffinity, SetWindowPos, WindowFromPoint, GA_ROOT, GWL_EXSTYLE, GW_HWNDNEXT,
     HWND_TOP, ICON_BIG, ICON_SMALL, WM_SETICON, WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
     SM_CXDOUBLECLK, SM_CXDRAG, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
@@ -61,19 +61,6 @@ pub fn cursor_physical() -> (i32, i32) {
         let _ = GetCursorPos(&mut point);
     }
     (point.x, point.y)
-}
-
-/// Diagnostic snapshot of the current foreground window (pid + title).
-pub fn foreground_window_info() -> (u32, String) {
-    unsafe {
-        let hwnd = GetForegroundWindow();
-        let mut pid = 0u32;
-        GetWindowThreadProcessId(hwnd, Some(&mut pid));
-        let mut buffer = [0u16; 256];
-        let length = GetWindowTextW(hwnd, &mut buffer);
-        let title = String::from_utf16_lossy(&buffer[..length.max(0) as usize]);
-        (pid, title)
-    }
 }
 
 /// Applies the embedded vermilion brand icon as both the large (taskbar) and

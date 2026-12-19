@@ -395,7 +395,7 @@ async function main() {
     );
     assert(previewBasic.title === "Lexora 长截图", `preview 标题错误: ${previewBasic.title}`);
     assert(previewBasic.lang === "zh-CN", `preview lang 错误: ${previewBasic.lang}`);
-    assert(previewBasic.w >= 90 && previewBasic.w <= 560, `preview 宽度超出契约范围: ${previewBasic.w}`);
+    assert(previewBasic.w >= 240 && previewBasic.w <= 560, `preview 宽度低于最小可读宽度或超出上限: ${previewBasic.w}`);
     assert(previewBasic.h > 0, `preview 高度无效: ${previewBasic.h}`);
     console.log(
       `INFO  bar=${basic.w}x${basic.h} preview=${previewBasic.w}x${previewBasic.h} dpr=${basic.dpr}`
