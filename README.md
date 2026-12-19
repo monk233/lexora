@@ -1,13 +1,21 @@
 <p align="center">
-  <img src="docs/images/logo.png" width="104" alt="Lexora logo">
+  <a href="README.en.md">English</a> · <strong>简体中文</strong>
+</p>
+
+<p align="center">
+  <img src="docs/images/logo.png" width="96" alt="Lexora 应用图标">
 </p>
 
 <h1 align="center">Lexora</h1>
 
+<p align="center"><strong>轻量、专注的 Windows 划词翻译与截图 AI 工作台</strong></p>
+
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
-  <a href="docs/user-guide.md"><img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4"></a>
+  <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4">
   <img alt="Tauri v2" src="https://img.shields.io/badge/Tauri-v2-24c5b9">
+  <img alt="React 18" src="https://img.shields.io/badge/React-18-149eca">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-3178c6">
   <a href="https://github.com/monk233/lexora/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/monk233/lexora/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/monk233/lexora/releases"><img alt="Release" src="https://img.shields.io/github/v/release/monk233/lexora?label=release"></a>
 </p>
@@ -16,149 +24,225 @@
 
 ## 简介
 
-当前版本：**0.4.2**（2026-11-02），见 [CHANGELOG](CHANGELOG.md)。
+当前正式版：**0.4.3**（2026-12-19） · [更新日志](CHANGELOG.md) · [发布页面](https://github.com/monk233/lexora/releases/tag/v0.4.3)
 
-Lexora 是 Windows 划词翻译工具。在浏览器、Word、PDF、IDE 等任意应用中选中文字后，光标旁出现浮动工具栏，提供翻译、总结、解释、润色、朗读、复制、搜索。工具栏为非激活浮层，不抢键盘焦点。
+Lexora 是一款面向 Windows 的桌面 AI 翻译与理解工具。在浏览器、Word、PDF、IDE 等任意应用中选中文字即可唤起非激活浮动工具栏，完成翻译、总结、解释、润色、朗读、复制、搜索；也可以框选屏幕区域，直接把截图交给 OCR、翻译、解释或自定义图片技能。
 
-后续计划见 [路线图](ROADMAP.md)（Rare UI 面板重构、历史记录、快速聊天、网页翻译）。
+**0.4.3 / Rare UI 重设计亮点**
 
-## 特性
+- 全窗口迁移为 **React 18 + TypeScript + Vite + Tailwind CSS + Rare UI**，由 Tauri v2 打包为单个便携 exe。
+- **Taste 2.6 主题库**：76 种风格 × 64 套配色（共 4864 种组合），默认 **Horizon + Signal red, white**；设置、快捷翻译、Picker、截图、钉图、长截图等全部窗口即时同步。
+- 全新 **模型服务**（原「翻译服务」）与分组导航：概览 / 翻译（快捷翻译）/ 划词与截图（划词行为）/ 应用（模型服务、快捷键、应用与启动、关于）。
+- **全局动效系统**与「应用与启动 → 界面动画」开关：Streaming 增量淡入、面板与弹窗弹性展开、Switch 左右滑动、导航共享 pill 滑动、技能快切放射绽放；关闭开关后所有动画即时停用。
+- **AI 面板技能快切**：点击左上角当前技能图标，以放射 bloom 展开纯图标选项，原地切换文字技能或图片技能，无需重新划词/截图。
+- 更新器新增 **正式版 / 预览版** 更新渠道（默认正式版）；长截图技能默认开启；模型目录与 DeepSeek 预设地址同步最新服务端配置。
 
-- **划选触发**：拖动选词、双击单词、三击段落均可唤起工具栏；`Delete`、`Ctrl+C` 等操作仍作用于原应用，继续操作时工具栏自动隐藏。
-- **翻译、总结、解释、润色、朗读、复制、搜索**：流式输出，结果按 Markdown 渲染（标题、列表、代码块、表格、链接），可固定、拖动、滚动；AI 回答生成途中可点「停止」立即中止请求与输出并保留已生成内容；结果面板底部按钮为纯图标（朗读/复制/重试/停止），悬浮显示名称；搜索默认 Google，可切换百度 / Bing。
-- **快捷翻译面板**：全局快捷键（默认 `Alt+Space`，可改）呼出独立翻译窗口，左侧输入原文、右侧流式 Markdown 译文；自动识别源语言、38 种目标语言、`Ctrl+Enter` 翻译、复制译文与耗时显示；窗口可 Pin 置顶，重启后恢复；最近 500 条翻译历史支持搜索、单条删除与清空，点击回填；设置页可自定义提示词与清空历史。
-- **界面语言**：简体中文 / English 两套界面文案，首次启动按 Windows 区域与时区自动识别（繁体区域暂用简体中文），设置 → 应用与启动可手动切换，立即生效、无需重启；解释、总结、图片解释与追问回答使用界面语言，翻译目标「自动识别」仍按语言互补规则解析；仅 Rust 后端诊断/错误提示仍为中文。快捷翻译面板与设置页「快捷翻译」卡片同样跟随界面语言即时切换。
-- **双引擎**：云端支持任意 OpenAI 兼容接口（DeepSeek / OpenAI / Moonshot / 智谱 / OpenCode Go / Ollama / LM Studio / 自建服务），可拉取模型列表；本地在应用内安装 llama.cpp 引擎，所有本地 AI 任务（翻译、通用文本与视觉理解）共用用户手动选择的 Qwen3.5（0.8B / 2B / 4B，各有 Q4_K_M / Q3_K_M），断网可用，支持并行下载。
-- **技能可配置**：技能可拖拽排序、增删；内置润色与自定义技能均可改提示词；自定义技能可选 200 个图标、自定义名称与提示词，提示词支持 `{text}`、`{target}`、`{program}` 等变量。
-- **截图工具**：点击工具栏「截图」或按自定义快捷键（默认 Win+Shift+X）框选屏幕；可复制图片、提取文字（视觉模型优先，回退本地 OCR）、翻译、解释图片；结果在划词面板中流式显示，支持朗读/复制/重试/停止/追问。自定义技能支持文本/图片两类。
-- **截图标注**：形状（矩形 / 圆形 / 直线，描边或实心填充）、箭头（实心三角头 + 锥形尾）、画笔、文本、序号、马赛克；颜色（预设 + 自定义 HSV + 吸色器）与粗细/字号可调，拖动实时预览；点击标注可选中，支持移动 / 缩放 / 旋转与 `Delete` 删除、一步撤回/重做；标注限制在选区内并合成进导出图片。
-- **钉在桌面**：把框选（含标注）钉成无边框置顶窗口，可拖动、复制，双击 / `Esc` 关闭；超长图保持可读宽度并在窗口内滚动。
-- **长截图**：选区保持实时可见，预览窗口边滚边拼；支持手动滚动、可选自动滚动、竖向/横向拼接；完成后复制并钉图，取消返回截图界面。
-- 截图界面可被系统截图/录屏拍到；截图过程中再次触发截图会被忽略，不会重复抓屏。
-- **继续追问**：所有 AI 文字/图片技能结果下方支持多轮流式对话，并由模型根据原文、初始回答与历史问答动态生成最多 3 条可点击追问建议，每轮成功回答后刷新，不使用固定预设。在线使用已配置的在线模型；本地仅使用手动选择且完整安装的 Qwen3.5 本地模型；未选择时静默隐藏建议区和追问入口，建议生成失败也不提示。上下文保留最近 10 轮，并按字符预算裁剪。
-- **单词查询**：翻译拆成两套提示词并自动切换——整句、段落走普通翻译提示词，选中单个单词或短语时走单词查询提示词，默认给简短词条（含英文 IPA / 中文拼音、最多 3 个常见义项与 1 个短例），疑似错拼（如 `carzy`）先确认，不编造定义或读音。音标与拼音由模型生成，可能不准确。两套提示词都在「翻译」技能下编辑。
-- **简洁输出与循环保护**：默认翻译只给译文，解释通常 150–250 字、最多 3 个要点，总结 3–5 点，润色只给结果，图片解释聚焦关键内容，OCR 只转录。流式处理检测跨 chunk 的连续重复，触发后保留首份内容并提示“检测到重复输出，已停止”；保护代码、表格、引用及 OCR，翻译/润色参考原文合法重复。该检测为保守启发式，不保证识别所有循环。
-- **面板可调**：结果面板右下角可拖拽调整大小并记住，双击手柄恢复自动尺寸。
-- **工具栏收纳**：超出宽度的技能自动收进「更多」面板，技能项与配置项以分隔线区分，菜单可滚动；图标选择器默认紧凑，需要时展开 200 图标搜索面板。
-- **38 种语言**：提供 38 种翻译目标语言，含繁体中文、粤语、藏语、哈萨克语、蒙古语、维吾尔语等。
-- **便携单文件**：单个 exe（约 10.5 MB），免安装、托盘常驻、静默启动、单实例、可选开机自启；数据保存在 exe 同级 `data/` 目录。
-- **状态延续**：本地引擎的启动状态会记住，重启 Lexora 后自动恢复；只有点「停止」才会清除。
-- **自动更新**：启动后及每 6 小时自动检查新版本，发现更新时弹出带 Lexora 应用身份的原生 Windows 系统通知；关于页以 Markdown 展示发布说明，可下载新版本、替换当前 exe 并重启，`data/` 目录不受影响。
+## 界面预览
 
 <p align="center">
-  <img src="docs/images/picker2.png" alt="Lexora 划词工具栏1" width="640">
+  <img src="docs/images/settings.png" alt="Lexora 设置 · 概览：分组导航与状态卡片" width="720">
 </p>
+<p align="center"><sub>设置 · 概览 — 分组导航、模型服务状态、划词行为与快捷键卡片</sub></p>
 
 <p align="center">
-  <img src="docs/images/picker1.png" alt="Lexora 划词工具栏2" width="640">
+  <img src="docs/images/quicktranslate.png" alt="Lexora 快捷翻译：双栏原文与流式译文" width="720">
 </p>
+<p align="center"><sub>快捷翻译 — 默认 Alt+Space 呼出的无边框双栏工作台，自适应高度</sub></p>
 
 <p align="center">
-  <img src="docs/images/settings.png" alt="Lexora 设置页" width="640">
+  <img src="docs/images/picker.png" alt="Lexora 划词 AI 结果面板：源语言与目标语言、原文与译文、追问输入" width="360">
+  &nbsp;&nbsp;
+  <img src="docs/images/picker-skill-switch.png" alt="Lexora AI 面板技能快切：从左上角图标放射展开纯图标技能选项" width="360">
 </p>
+<p align="center"><sub>左：AI 结果面板（流式 Markdown、语言选择、追问）　右：技能快切放射展开</sub></p>
 
-本地模型迁移兼容：旧 Hy-MT2 和 Qwen2.5 文件不自动删除，仅作为「其他本地模型」显示并支持手动删除，不再提供内置下载、自动选择或推荐。所有本地 AI 任务使用 `provider.local.selectedModel` 手动选择的 Qwen3.5；未选择时本地 AI 不可用，追问建议与入口静默隐藏。
+<p align="center">
+  <img src="docs/images/theme-gallery.png" alt="Lexora 主题库：76 种风格与 64 套配色" width="720">
+</p>
+<p align="center"><sub>主题库 — 76 种风格 × 64 套配色，所有窗口即时同步</sub></p>
 
-动态追问时序：主回答收到首个非空 chunk 后启动建议预取；每次最多 3 条。主回答或本轮追问完成时，已有预取结果立即展示，否则最多等待 3000 ms；超时取消并静默丢弃迟到结果，不显示固定建议。该截止仅限制前端等待时间，不保证实机模型能在 3 秒内成功生成建议。多轮追问继续保留原文、初始回答与历史；建议生成另用精简上下文（原文和初始回答各最多 800 字符，最近 6 轮每段最多 500 字符，总计最多 3000 字符，输出最多 80 tokens），普通多轮追问预算保持不变。
+<p align="center">
+  <img src="docs/images/model-service.png" alt="Lexora 模型服务：在线 API 预设与服务地址" width="720">
+</p>
+<p align="center"><sub>模型服务 — 在线 API 预设、服务地址、API Key 与模型选择；也可切换到本地模型</sub></p>
+
+## 核心特性
+
+### 模型服务：在线 API + 本地离线
+
+- 支持任意 OpenAI 兼容接口，并提供开箱即用的服务商预设，切换预设自动填入服务地址、清空旧 Key 与模型名：
+
+  | 预设 | 默认服务地址 |
+  | --- | --- |
+  | DeepSeek | `https://api.deepseek.com` |
+  | OpenAI | `https://api.openai.com/v1` |
+  | Moonshot Kimi（中国站） | `https://api.moonshot.cn/v1` |
+  | 智谱 GLM | `https://open.bigmodel.cn/api/paas/v4` |
+  | OpenCode Go | `https://opencode.ai/inference/go/openai/v1`（模型列表 `https://opencode.ai/inference/go/v1`） |
+  | Ollama（本机） | `http://127.0.0.1:11434/v1` |
+  | LM Studio（本机） | `http://127.0.0.1:1234/v1` |
+  | 自定义 | 任意 OpenAI 兼容地址 |
+
+  OpenCode Go 请求自动附带稳定的 `x-opencode-session` 会话头。官方免费档（OpenCode Free）仅允许 OpenCode 客户端访问，第三方客户端会被拒绝，因此不提供该预设；外部客户端请使用付费模型或 OpenCode Go 订阅。
+- 可从服务端 `/models` 拉取模型列表，也可手动填写模型名；支持「测试连接」与 38 种翻译目标语言。
+- **本地 llama.cpp**：应用内安装引擎并下载/导入 GGUF 模型。内置 **Qwen3.5 0.8B / 2B / 4B**（各含 `Q4_K_M`、`Q3_K_M`，带视觉投影器），所有本地 AI 任务共用用户手动选择的同一个模型；支持下载进度、硬件推荐标签与 GGUF 手动导入。
+- API Key 与设置仅保存在本机；数据只发送到用户选择的在线服务或本地引擎。
+
+### 划词与 AI 结果面板
+
+- 拖动选词、双击单词、三击段落均可触发；采用 UI Automation 读取选区，取不到时回退剪贴板（终端正确使用 `Ctrl+Shift+C`，并处理富文本剪贴板），工具栏不抢键盘焦点。
+- 内置文字技能：**翻译、总结、解释、润色、朗读、复制、搜索**；偏好润色/截图可单独开启。
+- 结果面板支持流式 Markdown（标题、列表、代码块、表格、链接）、复制、朗读、停止、重试、图钉固定、拖动与自适应高度；提供动态追问建议（最多 3 条）与多轮追问，上下文按字符预算裁剪。
+- 统一翻译提示词：单句、段落与单词使用同一套翻译提示词；解释、总结、润色、图片解释各有独立提示词编辑器，自定义技能支持 `{text}`、`{target}`、`{program}` 等变量。
+- 自动目标语言：结合检测/手动指定的源语言与当前界面语言自动解析为具体语言；目标下拉仅保留具体语言，源语言保留「自动识别」。支持 38 种语言。
+- 输出保护：保守的跨 chunk 重复输出检测会在模型陷入循环时停止并保留首份内容；翻译/润色参考原文的合法重复及代码、表格、OCR 等不会误伤。
+- **技能快切**：点击面板左上角当前技能图标，从图标中心沿椭圆弧以 stagger + spring 动画放射展开纯图标技能选项；文字面板列出已启用的可出结果文字技能（翻译/总结/解释/润色/自定义文字技能），截图面板列出已启用的图片 AI 技能（OCR/翻译/解释图片/自定义图片技能）。点击即原地切换：文字技能复用当前选区，图片技能复用已截取的图像，无需重新划词或截图。
+- 入口按钮常驻下拉角标，悬浮时按钮、图标与角标联动做 Q 弹跳动；悬浮标题显示在右上留白区，不与图标或面板标题重叠。
+
+### 快捷翻译面板
+
+- 全局快捷键 **Alt+Space**（可在设置中修改）呼出独立无边框窗口；左侧输入、右侧流式译文，支持 `Ctrl+Enter` 翻译、交换语言、复制、朗读、Pin 置顶与耗时显示。
+- 源语言自动识别（离线检测 38 种语言，可手动指定），目标语言从 38 种具体语言中选择，目标值不再保留含糊的「自动识别」。
+- 翻译历史保留最近 500 条，支持搜索、单条删除、二次确认清空与点击回填；高度随内容平滑自适应，失焦自动隐藏（Pin 置顶时保持显示）。
+- 界面语言切换即时生效，中英文双语文案完整。
+
+### 截图、标注与 AI 图片技能
+
+- 默认快捷键 **Win+Shift+X** 启动区域截图；多显示器各自显示冻结截图叠加层，支持拖动框选、移动选区、8 个锚点缩放与放大镜取色。
+- 截图工具栏默认开启：`Pin / 形状 / 箭头 / 画笔 / 文本 / 马赛克 / OCR / 翻译 / 解释 / 长截图`；序号工具默认关闭，可在「设置 → 划词行为 → 工具栏技能」启用或排序。长截图自 0.4.3 起默认开启，旧默认配置自动迁移。
+- 标注：矩形 / 圆形 / 直线、箭头、画笔、文本、序号、马赛克；预设色 + HSV 自定义色 + 吸色器；支持选中、移动、缩放、旋转、删除、撤回/重做，并合成进导出图片。
+- 点击 OCR、翻译、解释或自定义图片技能后，AI 结果面板在**框选区域的中心**打开并随内容增长保持居中；图片切换在已捕获的截图上复用 OCR 缓存，不重复截屏。跨屏选区禁用标注与长截图，但支持复制、Pin 与图片 AI 技能。
+- 截图流支持目标语言重选、重试、追问、剪贴板图片提示与「图片已复制到剪贴板」反馈；系统截图/录屏可正常拍到 Lexora 截图界面。
+
+### 钉在桌面与长截图
+
+- **Pin**：把选区或带标注的图片钉成无边框置顶窗口；支持拖动、缩放、复制、删除（两步确认）、双击/`Esc` 关闭；编辑模式下可继续标注、运行 AI 技能并导出图片。超长图保持可读宽度并在窗口内滚动。
+- **长截图**：基于 `screenshot-stitch` 的多帧验证拼接，支持手动滚动与自动滚动采集、竖向/横向拼接、固定页眉页脚与侧栏检测、变化像素比例去重，避免重复滚动导致的错拼。
+- 剪贴板与 Pin 使用验证后的完整成图；预览实时显示并保持宽高比，最小宽度 240 CSS px，极长图可滚动预览；预览与导出使用无损 PNG，`library_verified` 命中时直接复用已验证结果加快完成。
+- 长截图完成后自动复制并钉图，取消则恢复选区、工具条与冻结截图。具体的已知限制见 [ROADMAP](ROADMAP.md) 与 [CHANGELOG](CHANGELOG.md)。
+
+### 外观、主题与动效
+
+- **主题库**：76 种风格控制圆角、字体、字重、字距、尺度、密度和动效；64 套配色控制 ground / surface / ink / accent 并同步 Rare UI 组件；默认 **Horizon + Signal red, white**。品牌 Logo 固定朱红色，不随主题着色。
+- 全窗口同步覆盖设置、Picker 主窗口/工具栏、快捷翻译、截图叠加层与工具条、Palette、Pin、长截图预览和控制栏。
+- **界面动画开关**（设置 → 应用与启动 → 界面动画，默认开启）：关闭时彻底停用 CSS 动画、过渡与平滑滚动，并同步到所有已打开窗口。
+- 开启时的动效包括：页面/卡片错落入场、主题库弹性弹窗与卡片悬浮、导航活跃 pill 弹簧滑动、Switch 滑块左右移动 + 挤压回弹、Toast 弹入、下拉/菜单弹出、Streaming Markdown 增量淡入与光标、Picker/Quick 窗口自适应高度平滑过渡、技能快切 Q 弹入口与放射绽放等。`prefers-reduced-motion` 仅在未显式开启动画时生效。
+
+### 界面语言与便携性
+
+- 界面语言：跟随系统 / 简体中文 / English；首次启动按 Windows 区域与时区判断，切换立即生效无需重启。快捷翻译、Picker、截图、Pin、长截图、设置与提示文案均已覆盖；极少数 Rust 后端诊断文案仍为中文。
+- **单个便携 exe**：当前版本约 13 MB，免安装、无依赖安装器；启动后静默驻留系统托盘、单实例运行，可选开机自启；可在设置里退出程序。
+- 数据默认保存在程序旁的 `data/` 目录（受限目录会自动回退到应用数据目录）；引擎、模型、日志、设置和截图历史都在本地。设置 schema 当前为 **13**，旧版本配置会自动规范化迁移并保留自定义技能。
+
+### 自动更新与发布渠道
+
+- 设置 → 关于 → 版本更新支持 **正式版**（默认）与 **预览版** 两个渠道：
+  - **正式版**：只接受非预发布、非草稿的稳定 Release；不会检查到预览版。
+  - **预览版**：同时考虑正式版与预览版 Release，按 SemVer 选择最高可用版本；同核心版本下正式版高于其 `-rcN`，`rc10 > rc2 > rc1` 数字计数，草稿始终忽略。
+- 版本号规则：正式版为 `vX.Y.Z`；预览版为 `vX.Y.Z-rcN`（`N` 从 1 递增，基础版本等于当前正式版版本），CI 会为预览版嵌入 `-rcN` 版本并发布为 GitHub **prerelease**，不占用 Latest。
+- 启动后自动检查并按每 6 小时复查，也支持手动检查；发现更新时弹出原生 Windows 通知，关于页可查看 Markdown 更新说明，并下载替换当前 exe 后重启，`data/` 不受影响。
 
 ## 快速开始
 
-### 1. 启动
+1. 打开 [Releases](https://github.com/monk233/lexora/releases) 下载 `Lexora-<version>-win-x64.exe`，放到任意可写目录后双击运行（首次静默启动，不弹窗口）。
+2. 右键托盘图标或双击托盘图标选择「显示设置」；关闭设置窗口后继续驻留托盘，要完全退出请使用设置页「退出程序」或托盘菜单「退出」。
+3. 打开 **设置 → 应用 → 模型服务**：
+   - **在线 API**：选择服务商预设 → 填入 API Key → 点「拉取模型」选择模型（或手填）→「测试连接」。
+   - **本地模型**：选择「本地模型」→ 下载/导入 GGUF 模型 → 手动选择 Qwen3.5 模型 → 点「启动」。引擎和模型都安装在本地，可断网使用。
+4. 选中任意文字即可见到浮动工具栏；也可使用默认快捷键：
+   - `Alt+Space`：呼出快捷翻译面板
+   - `Win+Shift+X`：区域截图（可拖动框选，再点 OCR / 翻译 / 解释 / 长截图等）
+   - 快捷键、工具栏技能、提示词、主题、界面动画与更新渠道都可以在设置中调整。
 
-从 [Releases](https://github.com/monk233/lexora/releases) 下载 `Lexora-<version>-win-x64.exe`，放到任意可写目录，双击。
+> Windows 11 默认把新托盘图标放入「^」溢出区，可将其拖到任务栏常驻。需要 WebView2 Runtime（Windows 11 通常已内置，Windows 10 可安装 Microsoft Edge WebView2 Runtime）。
 
-双击后静默启动，不弹窗口，直接驻留系统托盘。右键托盘图标（或双击托盘图标）打开设置完成配置；再次双击 exe 也只会在后台启动。
+## 从源码构建与测试
 
-### 2. 连接翻译服务
-
-**在线 API**
-
-设置 → 翻译服务 → 选择「在线 API」→ 选择服务商预设 → 填入 API Key → 点「拉取模型」选择模型 →「测试连接」。
-
-**本地模型（离线）**
-
-设置 → 翻译服务 → 选择「本地模型」→ 下载 llama.cpp 引擎 → 从 ModelScope 下载所需 Qwen3.5（翻译 / 通用 / 视觉，含对应 mmproj-F16 投影器）→ 手动选择一个 Qwen3.5 本地模型 → 点「启动」。文本翻译、总结、解释、润色、自定义技能及图片 OCR、翻译、解释共用手动选择的模型。硬件检测只显示推荐标签和理由，不代替选择；未选择时明确提示。切换模型后需重启本地引擎。
-
-### 3. 开始划词
-
-在任意应用中拖动选中文字（或双击单词、三击段落），工具栏随之出现：
-
-| 技能 | 说明 |
-| --- | --- |
-| 翻译 | 流式翻译为默认目标语言，可在结果面板切换语言 |
-| 总结 | 用界面语言（跟随系统时即本地语言）提炼要点 |
-| 解释 | 一句话说明核心含义，最多 3 个必要要点，通常 150–250 字 |
-| 润色 | 输出更通顺的改写结果（提示词可改） |
-| 朗读 | 使用 Windows 系统语音朗读，再次点击停止 |
-| 复制 | 复制选中文本 |
-| 搜索 | 用所选搜索引擎（Google / 百度 / Bing）在浏览器中搜索选中文本 |
-
-自定义技能：设置 → 划词行为 → 工具栏技能 → 从 200 个图标中选图标、填名称与提示词，保存后出现在工具栏。
-
-配置 schema **11**：在 0.4.2 的 schema 10（快捷翻译 `quick` 块）之上新增 `app.language`（`system|zh|en`，默认跟随系统）；翻译拆成两套提示词并自动切换——普通翻译用 `picker.prompts.translate`，单词/短语用 `picker.prompts.wordLookup`（默认空，历史提示词保留）；没有单词查询模式字段或离线读音数据，音标与拼音由模型生成。默认任务输出预算：解释/图片解释 512、总结 768 tokens，均不超过用户上限；翻译（含单词查询）、润色、自定义、自由追问、OCR 沿用用户上限。
-
-## 从源码构建
-
-环境：Windows 10/11 x64、Node.js ≥ 20、Rust stable、Visual Studio Build Tools（C++ 桌面开发）、WebView2 Runtime。
+环境要求：Windows 10/11、**Node.js 20+**（CI 使用 Node 22）、**Rust 1.85+**、Visual Studio C++ 构建工具以及 WebView2 Runtime。
 
 ```powershell
-npm install
-npx tauri build --no-bundle     # 产出 src-tauri/target/release/lexora.exe
-.\scripts\build-portable.ps1    # 产出 dist/Lexora-<version>-win-x64.exe
+# 1. 安装前端依赖
+npm ci
+
+# 2. 构建（会先组装 React 前端，再编译 Tauri release）
+npm run build
+# 产物：src-tauri/target/release/lexora.exe
+
+# 3. 生成发布用便携单文件
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-portable.ps1 -SkipBuild
+# 产物：dist/Lexora-<version>-win-x64.exe
 ```
 
-开发调试：
+开发与校验脚本：
 
 ```powershell
-npx tauri dev
-# 或
-npx tauri build --debug --no-bundle
-.\src-tauri\target\debug\lexora.exe --show
+npx tauri dev                 # 开发模式
+npm run dev:web               # 仅 Vite 前端开发服务
+npm run build:web             # 仅组装前端到 frontend/dist
+npm run typecheck:web         # TypeScript 类型检查
+npm run test:web              # Vitest 前端测试
+cd src-tauri; cargo test      # Rust 后端测试
 ```
 
-更多细节见 [构建文档](docs/building.md)、[架构说明](docs/architecture.md)、[v0.4.1 发布说明](docs/release-notes-0.4.1.md)。
+> 单独运行 `cargo test` 或 `cargo check` 前，请先执行一次 `npm run build:web`，让 Tauri 编译时能读取嵌入的 `frontend/dist`。
 
-## 技术栈
+`frontend/dist` 已由 React 前端多页面入口生成，并被嵌入可执行文件；仓库不再使用旧版无构建的原生 `web/` 前端。
 
-Tauri v2 + Rust（窗口、托盘、全局输入钩子、Windows UI Automation 取词、xcap 截图/长截图拼接）+ 原生 HTML/CSS/JS（WebView2 渲染）+ llama.cpp（本地推理）。前端零构建、零框架，整个应用为约 10.5 MB 的单文件。
+真实 Tauri/WebView2 端到端测试（隔离数据目录、真实 IPC 与 CDP 驱动，覆盖设置、快捷翻译、Pin、Picker、截图与长截图）：
 
-## 致谢
+```powershell
+npm run build:e2e
+node tests/r2/settings-e2e.mjs
+node tests/r2/quicktranslate-e2e.mjs
+node tests/r2/pin-e2e.mjs
+node tests/r2/picker-e2e.mjs
+node tests/r2/capture-e2e.mjs
+node tests/r2/longshot-e2e.mjs
+```
 
-- [Tauri](https://tauri.app)（MIT / Apache-2.0）
-- [selection-hook](https://github.com/0xfullex/selection-hook)（MIT）
-- [llama.cpp](https://github.com/ggml-org/llama.cpp)（MIT）
-- [Qwen3.5](https://www.modelscope.cn/models/unsloth/Qwen3.5-0.8B-GGUF)（Apache-2.0）
-- [Lucide](https://lucide.dev)（ISC，自定义技能图标库）
-- [rdev](https://github.com/Narsil/rdev)（MIT）
+## 项目结构
+
+```text
+frontend/
+  src/
+    windows/        React 窗口入口（settings、quicktranslate、picker、capture、pin、longshot…）
+    components/     设置面板、Picker、快捷翻译、标注、Taste 主题库等组件
+    hooks/          设置表单、翻译流、Picker/截图/预览控制器与状态
+    lib/            模型/技能/提示词、i18n、主题与动效偏好、OpenAI 兼容桥接
+    styles/         Taste 2.6、主题变量、各窗口样式与动效层
+  *.html            Vite 多页面入口
+src-tauri/
+  src/             Rust 后端：取词、截图/WGC/OCR、Pin、长截图、llama.cpp、Tauri 命令、设置与更新器
+  tauri.conf.json  Tauri v2 配置
+tests/r2/          WebView2 CDP 真实端到端测试
+tests/mock-openai-server.js  本地 OpenAI 兼容 mock 服务
+scripts/           前端组装、便携构建、图标/引擎下载、发布说明脚本
+docs/              架构、契约、构建与使用文档；docs/images 为 README 截图
+.github/workflows/ CI（仅 tag 或手动触发）与 Release 工作流
+```
+
+核心技术栈：**Tauri v2 / Rust**（`rdev`、Windows UI Automation、`xcap` WGC、`native-ocr`、`screenshot-stitch`、`llama.cpp`、`whatlang`、`reqwest` 等）+ **React 18 / TypeScript / Vite / Tailwind CSS / Rare UI / Lucide**。
+
+## 设置与数据
+
+- 设置文件：`<数据目录>/settings.json`，schema 版本 **13**；启动和每次保存时自动规范化、截断与迁移旧字段，字段非法时回退默认值。
+- 关键开关：`app.animations`（界面动画，默认 `true`）、`app.updateChannel`（`stable` 默认 / `preview`）、`app.language`（`system` / `zh` / `en`）、`picker.panelMode`（`auto` 默认；兼容旧 `scroll` 手动模式）。
+- 截图技能：`picker.captureSkills` 按工具栏顺序保存启用项；当前默认包含 `longshot`，不包含 `number`。图片类自定义技能与文字类自定义技能分别在截图工具栏和文字工具栏启用。
+- 更新渠道解析在 Rust 后端完成，手动检查、安装更新和后台自动检查都读取同一份持久化设置；切换渠道会清除旧检查结果并忽略过期后台事件。
+- 文档索引：构建与发布流程见 [docs/building.md](docs/building.md)，架构见 [docs/architecture.md](docs/architecture.md)，行为契约见 [docs/contracts.md](docs/contracts.md)，用户使用指南见 [docs/user-guide.md](docs/user-guide.md)。
 
 ## 参与贡献
 
-提交 Issue / PR 前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [SECURITY.md](SECURITY.md)。
+欢迎提交 Issue 和 Pull Request！开始前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [SECURITY.md](SECURITY.md)（安全问题请勿公开披露可利用细节）。
+
+- 提交前优先运行与改动相关的类型检查、前端测试或 Rust 测试；涉及前端窗口/真实 IPC 的改动请补充或运行对应的 `tests/r2/*-e2e.mjs`。
+- 代码风格：Rust 按 `cargo fmt` 与项目既有模块风格；TypeScript/React 保持类型明确、无未处理 Promise 错误；界面文案同时更新 `frontend/src/lib/i18n/messages.ts` 中英文。
+- 提交信息遵循 Conventional Commits（`feat:` / `fix:` / `docs:` / `chore:` 等）；发布说明由 [CHANGELOG.md](CHANGELOG.md) 与提交历史生成。
+
+## 致谢
+
+感谢这些开源项目与社区：**Tauri**、**React**、**Vite**、**Tailwind CSS**、**Rare UI**、**Lucide**、**llama.cpp**、**Qwen3.5**、**rdev**、**whatlang**、**xcap**、**screenshot-stitch**、**native-ocr**，以及所有为 Lexora 贡献代码、测试与建议的开发者。
 
 ## License
 
-[MIT](LICENSE) © 2026 Lexora contributors
-
----
-
-## English
-
-**Lexora** is a selection translator for Windows. Select text in any app — a browser, Word, a PDF, your IDE — and a floating toolbar appears next to the cursor with translate, summarize, explain, polish, read aloud, copy, and search. The toolbar does not take keyboard focus.
-
-- Works with any OpenAI-compatible endpoint, or offline with llama.cpp + GGUF models (one manually selected Qwen3.5 0.8B / 2B / 4B model in Q4_K_M or Q3_K_M for translation, general text and vision tasks, with its mmproj-F16 projector). Models are downloaded from ModelScope; hardware recommendations never select a model. Changing the selection requires restarting the local engine.
-- Results stream in and render as Markdown; the panel can be pinned, moved, resized, and scrolled; search uses Google, Baidu, or Bing.
-- Quick-translate panel: `Alt+Space` (rebindable) opens a frameless streaming translation window with source/target language selection, offline source detection, a last-500 history, pinning and stop/retry.
-- Screenshot tools: capture, copy, OCR, translate and explain regions; local annotations (shapes, arrow, pen, text, numbers, mosaic) that can be selected, moved, resized, rotated and undone; pin-to-desktop windows; long screenshots with manual or optional automatic scrolling and a live preview.
-- UI in Simplified Chinese or English, picked from the Windows region and time zone on first start and swappable in Settings without a restart; explanations, summaries, image explanations and follow-up answers use the UI language, while translation targets keep the language-complementary `auto` rule. Only Rust backend diagnostics/errors still return Chinese.
-- 38 translation languages.
-- Reorder, rename, re-icon and re-prompt every skill, including custom skills with `{text}`, `{target}` and `{program}` variables.
-- One portable ~10.5 MB exe, tray-resident, optional start-at-login, no installer, no admin rights.
-
-Build from source on Windows with Node.js ≥ 20, Rust, and VS Build Tools:
-
-```powershell
-npm install
-npx tauri build --no-bundle
-```
-
-Docs: [architecture](docs/architecture.md) · [building](docs/building.md) · [user guide](docs/user-guide.md) · [contract](docs/contracts.md).
+[MIT](LICENSE) © Lexora contributors

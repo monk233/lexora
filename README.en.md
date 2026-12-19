@@ -1,0 +1,248 @@
+<p align="center">
+  <strong>English</strong> · <a href="README.md">简体中文</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/logo.png" width="96" alt="Lexora app icon">
+</p>
+
+<h1 align="center">Lexora</h1>
+
+<p align="center"><strong>A lightweight, focused AI translation and screenshot workspace for Windows</strong></p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
+  <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4">
+  <img alt="Tauri v2" src="https://img.shields.io/badge/Tauri-v2-24c5b9">
+  <img alt="React 18" src="https://img.shields.io/badge/React-18-149eca">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-3178c6">
+  <a href="https://github.com/monk233/lexora/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/monk233/lexora/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/monk233/lexora/releases"><img alt="Release" src="https://img.shields.io/github/v/release/monk233/lexora?label=release"></a>
+</p>
+
+---
+
+## Overview
+
+Current stable release: **0.4.3** (2026-12-19) · [Changelog](CHANGELOG.md) · [Release page](https://github.com/monk233/lexora/releases/tag/v0.4.3)
+
+Lexora is a desktop AI translation and understanding tool for Windows. Select text in any application — a browser, Word, PDF reader, IDE and more — and a non-activating floating toolbar offers translation, summarization, explanation, polishing, read-aloud, copy and search. You can also capture a screen region and send the screenshot directly to OCR, translation, explanation or custom image skills.
+
+**Highlights of the 0.4.3 / Rare UI redesign**
+
+- Every window has been rebuilt with **React 18 + TypeScript + Vite + Tailwind CSS + Rare UI**, packaged by Tauri v2 into a single portable executable.
+- **Taste 2.6 theme library**: 76 style directions × 64 palettes (4,864 combinations), defaulting to **Horizon + Signal red, white**. Settings, quick translate, Picker, capture, pin and long-screenshot windows update instantly together.
+- A new **Model service** section (formerly “Translation service”) and regrouped navigation: Overview / Translate (Quick translate) / Selection & capture (Selection behavior) / Application (Model service, Keyboard shortcuts, App & startup, About).
+- A **global motion system** controlled by **App & startup → Interface animations**: streaming text fades in incrementally, panels and dialogs bloom with springs, switches slide left/right with a squash-and-rebound, the navigation pill glides between items, and the skill switcher blooms radially. Turning animations off disables every transition immediately across all windows.
+- **AI panel skill quick switch**: click the current skill icon at the top-left of the panel to open a radial bloom of icon-only skills. Switch text or image skills in place without selecting text or taking a new screenshot.
+- **Stable / Preview update channels** in the updater (Stable by default); long screenshots are enabled by default; model catalog and the DeepSeek preset use the latest endpoint settings.
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/images/settings.png" alt="Lexora Settings overview with grouped navigation and status cards" width="720">
+</p>
+<p align="center"><sub>Settings · Overview — grouped navigation, model service status, selection behavior and shortcut cards</sub></p>
+
+<p align="center">
+  <img src="docs/images/quicktranslate.png" alt="Lexora Quick translate: two-column source and streaming translation" width="720">
+</p>
+<p align="center"><sub>Quick translate — a frameless two-column workbench summoned with Alt+Space, with adaptive height</sub></p>
+
+<p align="center">
+  <img src="docs/images/picker.png" alt="Lexora AI result panel with source and target languages, original text, translation and follow-up input" width="360">
+  &nbsp;&nbsp;
+  <img src="docs/images/picker-skill-switch.png" alt="Lexora AI panel skill quick switch blooming icon-only skills from the top-left icon" width="360">
+</p>
+<p align="center"><sub>Left: AI result panel with streaming Markdown, language selectors and follow-ups. Right: radial skill quick switch.</sub></p>
+
+<p align="center">
+  <img src="docs/images/theme-gallery.png" alt="Lexora theme gallery: 76 styles and 64 palettes" width="720">
+</p>
+<p align="center"><sub>Theme gallery — 76 style directions × 64 palettes, synchronized across every window</sub></p>
+
+<p align="center">
+  <img src="docs/images/model-service.png" alt="Lexora Model service: online API preset and endpoint" width="720">
+</p>
+<p align="center"><sub>Model service — online API presets, endpoint, API key and model selection, or switch to local models</sub></p>
+
+## Features
+
+### Model service: online APIs and local offline models
+
+- Works with any OpenAI-compatible endpoint and ships presets that fill in the endpoint while clearing the previous key and model:
+
+  | Preset | Default endpoint |
+  | --- | --- |
+  | DeepSeek | `https://api.deepseek.com` |
+  | OpenAI | `https://api.openai.com/v1` |
+  | Moonshot Kimi (China site) | `https://api.moonshot.cn/v1` |
+  | Zhipu GLM | `https://open.bigmodel.cn/api/paas/v4` |
+  | OpenCode Go | `https://opencode.ai/inference/go/openai/v1` (models: `https://opencode.ai/inference/go/v1`) |
+  | Ollama (local) | `http://127.0.0.1:11434/v1` |
+  | LM Studio (local) | `http://127.0.0.1:1234/v1` |
+  | Custom | Any OpenAI-compatible URL |
+
+  OpenCode Go requests automatically include a stable `x-opencode-session` header. OpenCode's free tier is restricted to the official OpenCode client and rejects third-party clients, so an “OpenCode Free” preset is not offered; external clients should use paid models or an OpenCode Go subscription.
+- Fetch available models from `/models` or enter a model name manually; test the connection from Settings; 38 translation target languages are available.
+- **Local llama.cpp**: install the engine in the app and download or import GGUF models. Bundled **Qwen3.5 0.8B / 2B / 4B** variants (`Q4_K_M` and `Q3_K_M`, with vision projectors) share one manually selected model for every local AI task. Download progress, hardware recommendation labels and manual GGUF import are included.
+- API keys and settings stay on your machine; data is sent only to the provider you configure or to the local engine.
+
+### Selection capture and the AI result panel
+
+- Trigger the toolbar by dragging a selection, double-clicking a word or triple-clicking a paragraph. Selections are read through UI Automation with a clipboard fallback (terminals use `Ctrl+Shift+C`, and rich clipboard data is handled). The toolbar never steals keyboard focus.
+- Built-in text skills: **translate, summarize, explain, polish, read aloud, copy, search**; polish and screenshot can be toggled individually.
+- The result panel renders streaming Markdown (headings, lists, code, tables, links) and supports copy, read aloud, stop, retry, pinning, dragging and adaptive height. Follow-up suggestions (up to three) and multi-turn conversations are generated dynamically with a character-budgeted context.
+- A unified translation prompt covers sentences, paragraphs and single words. Explanation, summarization, polishing and image explanation each have editable prompts; custom skills support variables such as `{text}`, `{target}` and `{program}`.
+- Automatic target language resolves from the detected or manually chosen source language and the current UI language. The target selector only lists concrete languages while the source selector keeps “Auto detect”. 38 languages are supported.
+- Output protection: a conservative cross-chunk repetition detector stops runaway generations while preserving the first coherent output; legitimate repetition in translations/polish, code, tables and OCR is protected.
+- **Skill quick switch**: click the skill icon at the top-left of the result panel to bloom icon-only options along an elliptical arc with staggered spring animation. Text panels list enabled result-producing text skills (translate, summarize, explain, polish and custom text skills); screenshot panels list enabled AI image skills (OCR, translate, explain image and custom image skills). Clicking an option reruns that skill immediately on the same selected text or last screenshot — no new selection or capture required.
+- The trigger carries a permanent dropdown badge; hovering gives the button, icon and badge a springy squash-and-rebound bounce. The hover caption appears in free space at the top-right and never covers icons or the panel title.
+
+### Quick translate panel
+
+- Press **Alt+Space** (configurable) to open a frameless standalone window with source text on the left and a streaming translation on the right. Supports `Ctrl+Enter`, language swap, copy, read aloud, pinning and elapsed-time display.
+- Source language can be auto-detected offline across 38 languages or chosen manually. The target is a concrete language from 38 options — never a vague “Auto detect” entry.
+- History keeps the latest 500 translations with search, single-item delete, confirmed clear and click-to-refill. Window height adapts smoothly, and the window hides on blur unless pinned.
+- UI language changes apply immediately, with complete Chinese and English interface copy.
+
+### Screenshot, annotation and AI image skills
+
+- Press **Win+Shift+X** (configurable) to start a region capture. Each monitor shows a frozen screenshot overlay; drag to select, move the selection, resize with eight handles and inspect colors with the magnifier.
+- The default screenshot toolbar enables `Pin / Shape / Arrow / Pen / Text / Mosaic / OCR / Translate / Explain / Long screenshot`. The numbering tool is off by default and can be enabled and reordered in Settings → Selection behavior → Toolbar skills. Long screenshot is enabled by default since 0.4.3, with automatic migration for the previous default configuration.
+- Annotations include rectangle, ellipse, line, arrow, pen, text, numbering and mosaic; preset colors, an HSV color picker and an eyedropper; select, move, resize, rotate, delete, undo and redo. Annotations are composited into exported images.
+- Clicking OCR, translate, explain or a custom image skill opens the AI result panel **centered on the selected region**, and it stays centered as content grows. Switching image skills reuses the captured image and OCR cache instead of taking another screenshot. Cross-monitor selections disable annotations and long screenshots but still allow copy, pin and AI image skills.
+- Screenshot results support target-language changes, retry, follow-ups and a clipboard-image hint. Lexora's capture UI can be recorded or photographed by system tools.
+
+### Pinned images and long screenshots
+
+- **Pin** turns a selection or annotated image into a borderless, always-on-top window. Drag, zoom, copy, delete (two-step confirmation) and close with double-click or `Esc`. In edit mode you can keep annotating, run AI skills and export the image. Very tall pinned images stay readable at a suitable width and scroll inside the window.
+- **Long screenshot** uses `screenshot-stitch` verified multi-frame stitching, with manual and automatic scrolling, vertical or horizontal capture, fixed header/footer and sidebar detection, and deduplication by changed-pixel ratio to avoid bad stitches from repeated scrolling.
+- Clipboard output and pins use the verified full image. The live preview keeps aspect ratio with a 240 CSS px minimum width, scrolls for extremely tall captures and uses lossless PNG; a `library_verified` hit reuses the verified result to finish faster.
+- Completion copies and pins the result; cancel restores the selection, toolbar and frozen screenshot. See [ROADMAP](ROADMAP.md) and [CHANGELOG](CHANGELOG.md) for known limitations and details.
+
+### Themes, appearance and motion
+
+- **Theme gallery**: 76 style directions control radius, typography, weights, tracking, scale, density and motion; 64 palettes control ground, surface, ink and accent and sync with Rare UI components. The default is **Horizon + Signal red, white**. The brand logo is fixed signal red and does not follow theme colors.
+- Themes synchronize across Settings, the Picker window/toolbar, Quick translate, capture overlays and toolbars, color palette, Pin and long-screenshot preview/controls.
+- **Interface animations** (App & startup → Interface animations, on by default): turning it off completely disables CSS animations, transitions and smooth scrolling and broadcasts the setting to all open windows.
+- When on, motion includes staggered page/card entrances, elastic theme-gallery dialogs and card hover, a spring-gliding active navigation pill, switch thumbs that slide left/right with squash and rebound, toast pop-ins, dropdown/menu pop-outs, incremental streaming Markdown fade-ins with a caret, smooth adaptive-height transitions for Picker/Quick, the Q-bouncy quick-switch trigger and the radial skill bloom. `prefers-reduced-motion` is honored unless animations are explicitly enabled.
+
+### Languages and portability
+
+- Interface language: Follow system / 简体中文 / English. First launch picks a language from the Windows region and time zone; switching applies immediately without restart and covers Quick translate, Picker, capture, Pin, long screenshot, Settings and hints. A small number of low-level Rust diagnostic messages remain Chinese.
+- **One portable executable**: about 13 MB in 0.4.3, no installer or extra runtime bundles. Starts silently in the system tray as a single instance, with optional launch at login, and can be exited from Settings.
+- Data defaults to the `data/` folder beside the executable (restricted directories fall back to the application data folder). Engines, models, logs, settings and history stay local. Settings schema is **13**; older configurations normalize and migrate automatically while preserving custom skills.
+
+### Automatic updates and release channels
+
+- Settings → About → Version updates offers two channels: **Stable** (default) and **Preview**.
+  - **Stable** considers only non-prerelease, non-draft releases and never offers preview builds.
+  - **Preview** considers both stable releases and preview releases, selecting the highest eligible SemVer version. A stable release outranks its own `-rcN`; preview counters compare numerically (`rc10 > rc2 > rc1`), and drafts are always ignored.
+- Version rules: stable releases use `vX.Y.Z`; previews use `vX.Y.Z-rcN` (`N` starts at 1, based on the current stable version). CI stamps the `-rcN` version into preview builds and publishes them as GitHub **prereleases**, never taking Latest.
+- Lexora checks automatically shortly after launch and every six hours, and also on demand. A new version raises a native Windows notification; the About page shows Markdown release notes and can download, replace the current executable and restart while leaving `data/` untouched.
+
+## Quick start
+
+1. Download `Lexora-<version>-win-x64.exe` from [Releases](https://github.com/monk233/lexora/releases), place it in any writable folder and double-click it. The first launch is silent — no window appears.
+2. Right-click the tray icon or double-click it and choose “Show settings”. Closing Settings keeps Lexora running in the tray; use “Quit” in Settings or the tray menu to exit completely.
+3. Open **Settings → Application → Model service**:
+   - **Online API**: choose a provider preset, enter the API key, click “Fetch models” to pick a model (or type one), then “Test connection”.
+   - **Local models**: switch to Local model, download or import a GGUF model, manually select a Qwen3.5 model and click “Start”. The engine and models stay local and work offline.
+4. Select any text to see the floating toolbar. Default shortcuts:
+   - `Alt+Space`: open Quick translate
+   - `Win+Shift+X`: capture a region (then choose OCR, Translate, Explain, Long screenshot and more)
+   - Shortcuts, toolbar skills, prompts, theme, interface animations and update channel can all be changed in Settings.
+
+> Windows 11 hides new tray icons behind the “^” overflow area by default; drag the icon onto the taskbar to keep it visible. WebView2 Runtime is required (normally preinstalled on Windows 11; install Microsoft Edge WebView2 Runtime on Windows 10 if needed).
+
+## Build and test from source
+
+Prerequisites: Windows 10/11, **Node.js 20+** (CI uses Node 22), **Rust 1.85+**, Visual Studio C++ build tools and WebView2 Runtime.
+
+```powershell
+# 1. Install frontend dependencies
+npm ci
+
+# 2. Build (assembles the React frontend then compiles the Tauri release)
+npm run build
+# Output: src-tauri/target/release/lexora.exe
+
+# 3. Produce the portable release executable
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-portable.ps1 -SkipBuild
+# Output: dist/Lexora-<version>-win-x64.exe
+```
+
+Useful development and validation commands:
+
+```powershell
+npx tauri dev                 # development mode
+npm run dev:web               # Vite-only frontend dev server
+npm run build:web             # assemble frontend/dist only
+npm run typecheck:web         # TypeScript type checking
+npm run test:web              # Vitest frontend tests
+cd src-tauri; cargo test      # Rust backend tests
+```
+
+> Before running `cargo test` or `cargo check` on its own, run `npm run build:web` once so Tauri can embed the generated `frontend/dist`.
+
+`frontend/dist` is generated from the React multi-page Vite entries and embedded in the executable; the old zero-build native `web/` frontend is no longer used.
+
+Real Tauri/WebView2 end-to-end checks (isolated data directories, real IPC and CDP-driven UI; covers Settings, Quick translate, Pin, Picker, capture and long screenshots):
+
+```powershell
+npm run build:e2e
+node tests/r2/settings-e2e.mjs
+node tests/r2/quicktranslate-e2e.mjs
+node tests/r2/pin-e2e.mjs
+node tests/r2/picker-e2e.mjs
+node tests/r2/capture-e2e.mjs
+node tests/r2/longshot-e2e.mjs
+```
+
+## Project structure
+
+```text
+frontend/
+  src/
+    windows/        React window entries (settings, quicktranslate, picker, capture, pin, longshot…)
+    components/     Settings panels, Picker, quick translate, annotations, Taste theme gallery, etc.
+    hooks/          Settings form, streaming translation, Picker/capture/preview controllers and state
+    lib/            Models/skills/prompts, i18n, theme and motion preferences, OpenAI-compatible bridge
+    styles/         Taste 2.6, theme variables, per-window styles and motion layer
+  *.html            Vite multi-page entries
+src-tauri/
+  src/             Rust backend: selection capture, WGC screenshots/OCR, Pin, long screenshots, llama.cpp, Tauri commands, settings and updater
+  tauri.conf.json  Tauri v2 configuration
+tests/r2/          Real WebView2 CDP end-to-end tests
+tests/mock-openai-server.js  Local OpenAI-compatible mock server
+scripts/           Frontend assembly, portable build, icon/engine download and release notes scripts
+docs/              Architecture, contracts, build/user docs; docs/images holds README screenshots
+.github/workflows/ CI (tags or manual only) and Release workflow
+```
+
+Core stack: **Tauri v2 / Rust** (`rdev`, Windows UI Automation, `xcap` WGC, `native-ocr`, `screenshot-stitch`, `llama.cpp`, `whatlang`, `reqwest`, and more) + **React 18 / TypeScript / Vite / Tailwind CSS / Rare UI / Lucide**.
+
+## Settings and data
+
+- Settings file: `<data directory>/settings.json`, schema version **13**. Values are normalized, clamped and migrated on load/save; invalid fields fall back to defaults.
+- Key switches: `app.animations` (interface motion, default `true`), `app.updateChannel` (`stable` by default / `preview`), `app.language` (`system` / `zh` / `en`), `picker.panelMode` (`auto` by default; legacy `scroll` remains compatible).
+- Screenshot skills: `picker.captureSkills` stores enabled entries in toolbar order; the current default includes `longshot` and excludes `number`. Image custom skills are enabled in the screenshot toolbar list, text custom skills in the text toolbar list.
+- Update-channel resolution runs in the Rust backend; manual checks, update installation and the background auto-check read the same persisted setting. Switching channels clears old check results and ignores stale background events.
+- Documentation: build and release process in [docs/building.md](docs/building.md), architecture in [docs/architecture.md](docs/architecture.md), behavior contracts in [docs/contracts.md](docs/contracts.md), and the user guide in [docs/user-guide.md](docs/user-guide.md).
+
+## Contributing
+
+Issues and pull requests are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) before getting started (do not publicly disclose exploit details for security issues).
+
+- Before submitting, run type checks, frontend tests or Rust tests relevant to your change. Changes touching real windows or IPC should add or run the matching `tests/r2/*-e2e.mjs` checks.
+- Style: Rust follows `cargo fmt` and existing module conventions; TypeScript/React keeps types explicit and handles promise errors; UI copy is updated in both Chinese and English in `frontend/src/lib/i18n/messages.ts`.
+- Commits follow Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, etc.); release notes are generated from [CHANGELOG.md](CHANGELOG.md) and git history.
+
+## Acknowledgements
+
+Thanks to these open-source projects and communities: **Tauri**, **React**, **Vite**, **Tailwind CSS**, **Rare UI**, **Lucide**, **llama.cpp**, **Qwen3.5**, **rdev**, **whatlang**, **xcap**, **screenshot-stitch**, **native-ocr**, and everyone who contributes code, testing and feedback to Lexora.
+
+## License
+
+[MIT](LICENSE) © Lexora contributors
