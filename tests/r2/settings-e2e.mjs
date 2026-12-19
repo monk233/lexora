@@ -606,11 +606,10 @@ async function main() {
     await waitSetting("search engine google", `r.settings.picker.searchEngine === "google"`);
     await click("[data-search-config]");
 
-    /* 目标语言 */
-    await setSelect("#default-target-lang", "ja");
-    await waitSetting("target lang ja", `r.settings.picker.defaultTargetLang === "ja"`);
-    await setSelect("#default-target-lang", "auto");
-    await waitSetting("target lang auto", `r.settings.picker.defaultTargetLang === "auto"`);
+    /* 默认目标语言设置已移除；默认仍是自动识别，目标在划词面板内自由选择 */
+    const defaultTargetUi = JSON.parse(await evalPage(`JSON.stringify({ select: !!document.querySelector('#default-target-lang') })`));
+    const defaultTargetValue = await readSettings("r.settings.picker.defaultTargetLang");
+    assert(defaultTargetUi.select === false && defaultTargetValue === "auto", `默认目标语言选项未移除或默认值不是自动识别: ${JSON.stringify({ ...defaultTargetUi, defaultTargetValue })}`);
 
     /* 黑名单：Enter 新增、Backspace 移除 */
     await setInput("#blacklist-input", "Notepad.exe");

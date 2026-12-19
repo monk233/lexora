@@ -19,7 +19,7 @@ pub const DEFAULT_REGION_SHORTCUT: &str = "Win+Shift+X";
 pub const DEFAULT_QUICK_SHORTCUT: &str = "Alt+Space";
 /// Target language used by the quick panel when the stored value is missing,
 /// unknown or `auto` (the panel always translates into one concrete language).
-pub const DEFAULT_QUICK_TARGET_LANG: &str = "zh";
+pub const DEFAULT_QUICK_TARGET_LANG: &str = "auto";
 /// Built-in picker skills, in their canonical toolbar order.
 pub const SKILLS: [&str; 8] = [
     "translate",
@@ -784,7 +784,7 @@ impl Settings {
         self.quick.hotkey = normalize_quick_shortcut(&self.quick.hotkey);
         self.quick.target_lang = {
             let value = self.quick.target_lang.trim().to_ascii_lowercase();
-            if value != "auto" && TARGET_LANGS.contains(&value.as_str()) {
+            if TARGET_LANGS.contains(&value.as_str()) {
                 value
             } else {
                 DEFAULT_QUICK_TARGET_LANG.to_string()
@@ -2494,7 +2494,7 @@ mod tests {
         assert_eq!(settings.quick.hotkey, DEFAULT_QUICK_SHORTCUT);
         assert_eq!(settings.quick.hotkey, "Alt+Space");
         assert_eq!(settings.quick.target_lang, DEFAULT_QUICK_TARGET_LANG);
-        assert_eq!(settings.quick.target_lang, "zh");
+        assert_eq!(settings.quick.target_lang, "auto");
         assert_eq!(settings.quick.source_lang, DEFAULT_QUICK_SOURCE_LANG);
         assert_eq!(settings.quick.source_lang, "auto");
         assert_eq!(settings.quick.prompt, "");
@@ -2507,7 +2507,7 @@ mod tests {
             json!({
                 "enabled": true,
                 "hotkey": "Alt+Space",
-                "targetLang": "zh",
+                "targetLang": "auto",
                 "sourceLang": "auto",
                 "prompt": "",
                 "wordLookupPrompt": "",
@@ -2587,9 +2587,8 @@ mod tests {
         );
         assert!(!normalized.quick.prompt.starts_with(' '));
 
-        // `auto` is not a valid quick-panel target: the panel has no detection
-        // dropdown, so an invalid value falls back to the remembered default.
-        for invalid in ["auto", "", "  ", "xx", "AUTO", "zh-cn"] {
+        // Invalid values fall back to the auto-detect default.
+        for invalid in ["", "  ", "xx", "zh-cn"] {
             let mut settings = Settings::default();
             settings.quick.target_lang = invalid.to_string();
             assert_eq!(
@@ -2598,8 +2597,8 @@ mod tests {
                 "wrong fallback for {invalid:?}"
             );
         }
-        // Every concrete target is accepted and persisted lower-cased.
-        for code in TARGET_LANGS.into_iter().filter(|code| *code != "auto") {
+        // `auto` and every concrete target are accepted and persisted lower-cased.
+        for code in TARGET_LANGS {
             let mut settings = Settings::default();
             settings.quick.target_lang = code.to_ascii_uppercase();
             assert_eq!(settings.normalize().quick.target_lang, code);

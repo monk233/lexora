@@ -16,7 +16,6 @@ import { CustomSkillEditor } from "@/components/settings/picker/CustomSkillEdito
 import { SkillList } from "@/components/settings/picker/SkillList";
 import { Button } from "@/components/ui/button";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
-import { LANGUAGES } from "@/lib/settings/constants";
 import { useI18n } from "@/lib/i18n";
 import {
   DEFAULT_TEXT_SKILLS,
@@ -37,7 +36,6 @@ interface EditorState {
   editing: boolean;
 }
 
-const TARGET_LANGUAGES = ["auto", ...LANGUAGES.map((language) => language.value)];
 
 export function PickerPanel({ hidden }: { hidden?: boolean }) {
   const form = useSettingsForm();
@@ -60,9 +58,6 @@ export function PickerPanel({ hidden }: { hidden?: boolean }) {
 
   const textCount = countTextSkills(customSkills);
   const imageCount = enabledCaptureSkills(picker.captureSkills, customSkills).length;
-  const targetLang = TARGET_LANGUAGES.includes(picker.defaultTargetLang)
-    ? picker.defaultTargetLang
-    : "auto";
   const blacklist = Array.isArray(picker.blacklist) ? picker.blacklist : [];
 
   const openNewSkill = () => {
@@ -277,30 +272,6 @@ export function PickerPanel({ hidden }: { hidden?: boolean }) {
       </PanelCard>
 
       <PanelCard>
-        <Field
-          label={t("settings.field.defaultTargetLang")}
-          htmlFor="default-target-lang"
-          hint={t("settings.hint.defaultTargetLang")}
-        >
-          <div className="st-narrow">
-            <select
-              id="default-target-lang"
-              className="st-select"
-              aria-label={t("settings.field.defaultTargetLang")}
-              value={targetLang}
-              onChange={(event) => {
-                form.save({ picker: { defaultTargetLang: event.target.value } });
-              }}
-            >
-              {TARGET_LANGUAGES.map((value) => (
-                <option key={value} value={value}>
-                  {t(`settings.targetLang.${value}`)}
-                </option>
-              ))}
-            </select>
-          </div>
-        </Field>
-
         <Field
           label={t("settings.field.blacklist")}
           htmlFor="blacklist-input"

@@ -569,7 +569,9 @@ export class PickerController {
     state.suggestionsAvailable = config.suggestionsAvailable === true;
     state.text = String(data.text || "");
     state.programName = String(data.programName || "");
-    state.defaultTargetLang = String(config.defaultTargetLang || "auto");
+    // Default target language is no longer a user setting: every new
+    // translation starts in auto-detect mode and can be overridden in the panel.
+    state.defaultTargetLang = "auto";
     state.targetLang = "";
     state.searchEngine = normalizeSearchEngine(config.searchEngine);
     state.panelMode = normalizePanelMode(config.panelMode);
@@ -2141,15 +2143,8 @@ export class PickerController {
   translateSkill(targetOverride?: string): void {
     const state = this.state;
     this.openPanel("skill.translate", "");
-    const configured =
-      state.defaultTargetLang && state.defaultTargetLang !== "auto"
-        ? normalizeTargetLang(state.defaultTargetLang)
-        : "";
     const resolved =
-      targetOverride ||
-      state.targetLang ||
-      configured ||
-      resolveTargetLang(state.text, "auto");
+      targetOverride || resolveTargetLang(state.text, "auto", state.locale);
     const targetLang = normalizeTargetLang(resolved || FALLBACK_TARGET_LANG);
     state.targetLang = targetLang;
     this.setPanelLanguage(targetLang);

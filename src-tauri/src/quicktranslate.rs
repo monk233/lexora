@@ -1486,7 +1486,7 @@ mod tests {
         let first = &value["entries"][0];
         assert_eq!(first["id"], format!("id-{}", MAX_HISTORY + 4));
         assert_eq!(first["sourceLang"], "en");
-        assert_eq!(first["targetLang"], "zh");
+        assert_eq!(first["targetLang"], "auto");
         assert!(first["createdAt"].as_u64().unwrap() > 0);
         assert_eq!(first["elapsedMs"], 842);
     }

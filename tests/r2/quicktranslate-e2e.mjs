@@ -321,9 +321,9 @@ async function main() {
     assert(/^(rgba\(0, 0, 0, 0\)|transparent)$/.test(got.bodyBg), `body 背景不透明: ${got.bodyBg}`);
     assert(got.shellBg && got.shellBg !== "rgba(0, 0, 0, 0)", "shell 卡片没有绘制表面");
     assert(got.source === "auto" && got.target === "en", `配置未应用: ${got.source} → ${got.target}`);
-    assert(got.sourceOptions === 67 && got.targetOptions === 38, "语言选项数量不符");
+    assert(got.sourceOptions === 67 && got.targetOptions === 39, "语言选项数量不符");
     assert(
-      got.sourceCount === "0 / 20000 字符" && got.state === "empty",
+      got.sourceCount === undefined && got.state === "empty",
       `初始计数或空态错误: ${JSON.stringify({ count: got.sourceCount, state: got.state })}`
     );
     assert(got.copyDisabled === true && got.speakDisabled === true && got.swapDisabled === true, "空态禁用状态错误");
@@ -336,8 +336,7 @@ async function main() {
     await evalPage(`(() => { window.__r2states = []; const id = setInterval(() => { const r = document.querySelector('[data-testid="quick-result"]'); if (r) window.__r2states.push(r.dataset.state); }, 5); window.__r2sampler = id; return true; })()`);
     firstRequestText = "Hello from quicktranslate";
     await setInput("quick-source", firstRequestText);
-    const typedCount = await evalPage(`document.querySelector('[data-testid="quick-source-count"]').textContent`);
-    assert(typedCount === "25 / 20000 字符", `输入计数错误: ${JSON.stringify(typedCount)}`);
+    assert((await evalPage(`!!document.querySelector('[data-testid="quick-source-count"]')`)) === false, "字符统计文本仍存在");
     await click("quick-translate");
     const during = JSON.parse(
       await evalPage(`JSON.stringify({readOnly: document.querySelector('[data-testid="quick-source"]').readOnly, label: document.querySelector('[data-testid="quick-translate"]').getAttribute('aria-label'), clearDisabled: document.querySelector('[data-testid="quick-source-clear"]').disabled})`)

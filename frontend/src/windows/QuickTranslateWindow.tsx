@@ -29,8 +29,8 @@ import { LANGUAGES } from "@/lib/i18n/languages";
 import { renderMarkdown } from "@/lib/markdown";
 import {
   buildSourceLanguages,
-  countChars,
   languageName,
+  translateLabel as quickLabelText,
   MAX_CHARS,
   MAX_WINDOW_HEIGHT,
   MIN_WINDOW_HEIGHT,
@@ -107,17 +107,17 @@ function QuickTranslateBody({
 
   const sourceOptions = useMemo(() => buildSourceLanguages(t), [t]);
   const targetOptions = useMemo(
-    () =>
-      LANGUAGES.map((language) => ({
+    () => [
+      { value: "auto", label: quickLabelText(t, "quick.lang.auto") },
+      ...LANGUAGES.map((language) => ({
         value: language.value,
         label: languageName(t, language.value, language.label),
       })),
+    ],
     [t]
   );
   const sourceValue = normalizeSourceLang(config.sourceLang, sourceOptions);
   const targetValue = normalizeTargetLang(config.targetLang);
-  const sourceCount = countChars(state.source);
-  const resultCount = countChars(raw);
   const resultState = raw ? "ready" : translating ? "loading" : "empty";
   const speaking = speech.speaking;
   const speakLabel = speaking ? t("quick.result.speakStop") : t("quick.result.speak");
@@ -352,15 +352,6 @@ function QuickTranslateBody({
                 </h2>
               </div>
               <div className="flex items-center gap-1.5">
-                <span
-                  data-testid="quick-source-count"
-                  className={cn(
-                    "font-mono text-[11px] tabular-nums text-ink-muted",
-                    sourceCount > MAX_CHARS && "text-danger"
-                  )}
-                >
-                  {t("quick.source.count", { count: sourceCount, limit: MAX_CHARS })}
-                </span>
                 <button
                   type="button"
                   data-testid="quick-source-clear"
@@ -437,12 +428,6 @@ function QuickTranslateBody({
                 </h2>
               </div>
               <div className="flex items-center gap-1">
-                <span
-                  data-testid="quick-result-count"
-                  className="font-mono text-[11px] tabular-nums text-ink-muted"
-                >
-                  {t("quick.result.count", { count: resultCount })}
-                </span>
                 <button
                   type="button"
                   data-testid="quick-speak"

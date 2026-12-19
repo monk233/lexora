@@ -6,6 +6,7 @@
  */
 import type { TranslateFunction } from "@/lib/i18n";
 import { LANGUAGES } from "@/lib/i18n/languages";
+import { detectSourceLang } from "@/lib/quick/model";
 
 export type PickerSurface = "panel" | "toolbar";
 export type PickerLocale = "zh" | "en";
@@ -173,7 +174,7 @@ export const MAX_TOOLBAR_WIDTH = 560;
 export const COMPACT_MAX_TOOLBAR_WIDTH = 420;
 export const TOOLBAR_BUTTON_GAP = 2;
 /** Transparent outer padding of the picker stage (left+right / top+bottom). */
-export const STAGE_PADDING = 3;
+export const STAGE_PADDING = 0;
 export const STAGE_GAP = 6;
 
 export const PANEL_SIZE_KEY = "lexora.panelSize";
@@ -466,13 +467,16 @@ export function codeIsTargetLanguage(value: string): boolean {
   return languageCodes().has(value);
 }
 
-export function resolveTargetLang(text: unknown, configured: unknown): string {
+export function resolveTargetLang(
+  text: unknown,
+  configured: unknown,
+  uiLocale: string = "zh"
+): string {
   const value = String(configured || "auto").toLowerCase();
   if (value && value !== "auto") return value;
-  const raw = String(text == null ? "" : text);
-  const matches = raw.match(/[\u4e00-\u9fff]/g);
-  const ratio = raw.length ? (matches ? matches.length : 0) / raw.length : 0;
-  return ratio > 0.3 ? "en" : "zh";
+  const ui = uiLocale === "en" ? "en" : "zh";
+  const detected = detectSourceLang(String(text == null ? "" : text));
+  return detected === ui ? "en" : ui;
 }
 
 export function imageTitleKey(action: string): string {

@@ -247,7 +247,7 @@ describe("PickerController: boot, data and locale", () => {
     expect(h.state.programName).toBe("chrome.exe");
     expect(h.state.compact).toBe(true);
     expect(h.state.suggestionsAvailable).toBe(true);
-    expect(h.state.defaultTargetLang).toBe("ja");
+    expect(h.state.defaultTargetLang).toBe("auto");
     expect(h.state.searchEngine).toBe("baidu");
     expect(h.state.panelMode).toBe("scroll");
     expect(h.state.skills).toEqual(["translate", "custom-1", "read"]);

@@ -136,11 +136,11 @@ describe("QuickTranslateWindow", () => {
     expect(screen.getByTestId("quick-source-lang")).toHaveValue("auto");
     await waitFor(() => expect(screen.getByTestId("quick-target-lang")).toHaveValue("ja"));
     expect(within(screen.getByTestId("quick-source-lang")).getAllByRole("option")).toHaveLength(67);
-    expect(within(screen.getByTestId("quick-target-lang")).getAllByRole("option")).toHaveLength(38);
+    expect(within(screen.getByTestId("quick-target-lang")).getAllByRole("option")).toHaveLength(39);
     expect(screen.getByTestId("quick-pin")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("quick-swap")).toBeDisabled();
     expect(screen.getByTestId("quick-result")).toHaveAttribute("data-state", "empty");
-    expect(screen.getByTestId("quick-source-count")).toHaveTextContent("0 / 20000");
+    expect(screen.queryByTestId("quick-source-count")).toBeNull();
     await waitFor(() => expect(harness.resize).toHaveBeenCalled());
     const [width, height] = harness.resize.mock.calls[0];
     expect(width).toBe(900);
@@ -168,17 +168,17 @@ describe("QuickTranslateWindow", () => {
     const [requestId, text, targetLang, sourceLang] = harness.translate.mock.calls[0];
     expect(requestId).toMatch(/^quick-/);
     expect(text).toBe("Hello world");
-    expect(targetLang).toBe("zh");
+    expect(targetLang).toBe("auto");
     expect(sourceLang).toBe("auto");
     expect(screen.getByTestId("quick-source")).toHaveAttribute("readonly");
     expect(screen.getByTestId("quick-source-clear")).toBeDisabled();
-    expect(screen.getByTestId("quick-source-count")).toHaveTextContent("11 / 20000");
+    expect(screen.queryByTestId("quick-source-count")).toBeNull();
     expect(screen.getByTestId("quick-result")).toHaveAttribute("data-state", "loading");
 
     act(() => harness.emitTranslate({ requestId, type: "chunk", text: "**你好**" }));
     expect(screen.getByTestId("quick-result")).toHaveAttribute("data-state", "ready");
     expect(screen.getByTestId("quick-result").querySelector("strong")?.textContent).toBe("你好");
-    expect(screen.getByTestId("quick-result-count")).toHaveTextContent("6 字符");
+    expect(screen.queryByTestId("quick-result-count")).toBeNull();
 
     act(() => harness.emitTranslate({ requestId, type: "done", elapsedMs: 1100 }));
     expect(screen.getByTestId("quick-translate")).toHaveTextContent("翻译");
@@ -273,7 +273,7 @@ describe("QuickTranslateWindow", () => {
     expect(screen.getByTestId("quick-result")).toHaveTextContent("你好");
     expect(screen.getByTestId("quick-copy")).toHaveAttribute("aria-label", "Copy");
     expect(screen.getByTestId("quick-history-toggle")).toHaveTextContent("History");
-    expect(screen.getByTestId("quick-source-count")).toHaveTextContent("11 / 20000");
+    expect(screen.queryByTestId("quick-source-count")).toBeNull();
     expect(document.documentElement.lang).toBe("en");
     expect(document.title).toBe("Lexora Quick Translate");
 
@@ -314,7 +314,7 @@ describe("QuickTranslateWindow", () => {
     const target = screen.getByTestId("quick-target-lang");
     fireEvent.change(target, { target: { value: "en" } });
     await waitFor(() => expect(screen.getByText("写入失败")).toBeInTheDocument());
-    expect(target).toHaveValue("zh");
+    expect(target).toHaveValue("auto");
   });
 
   it("toggles pin optimistically, hides and responds to Escape", async () => {

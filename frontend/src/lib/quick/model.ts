@@ -121,7 +121,7 @@ export const DEFAULT_QUICK_CONFIG: QuickConfig = {
   enabled: true,
   hotkey: "Alt+Space",
   sourceLang: "auto",
-  targetLang: "zh",
+  targetLang: "auto",
   prompt: "",
   wordLookupPrompt: "",
   pinned: false,
@@ -169,8 +169,9 @@ export function normalizeSourceLang(raw: unknown, sourceLanguages: readonly Lang
 }
 
 export function normalizeTargetLang(raw: unknown): string {
-  const value = String(raw == null ? "" : raw);
-  return LANGUAGES.some((language) => language.value === value) ? value : "zh";
+  const value = String(raw == null ? "" : raw).trim().toLowerCase();
+  if (value === "auto") return "auto";
+  return LANGUAGES.some((language) => language.value === value) ? value : "auto";
 }
 
 /** Count Unicode code points like Rust's `chars().count()`. */

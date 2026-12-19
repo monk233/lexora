@@ -45,9 +45,9 @@ describe("quicktranslate model", () => {
     expect(normalizeSourceLang("sv", sources)).toBe("sv");
     expect(normalizeSourceLang("not-a-language", sources)).toBe("auto");
     expect(normalizeTargetLang("en")).toBe("en");
-    expect(normalizeTargetLang("auto")).toBe("zh");
-    expect(normalizeTargetLang("xx")).toBe("zh");
-    expect(normalizeTargetLang(null)).toBe("zh");
+    expect(normalizeTargetLang("auto")).toBe("auto");
+    expect(normalizeTargetLang("xx")).toBe("auto");
+    expect(normalizeTargetLang(null)).toBe("auto");
   });
 
   it("counts code points and normalizes input like Rust", () => {

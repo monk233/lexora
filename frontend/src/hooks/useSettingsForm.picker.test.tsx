@@ -275,14 +275,10 @@ describe("picker panel: selection behavior", () => {
     expect(screen.queryByTestId("search-engine-panel")).not.toBeInTheDocument();
   });
 
-  it("saves the default target language and manages blacklist chips with legacy validation", async () => {
+  it("removes the default target language setting and manages blacklist chips with legacy validation", async () => {
     const { api } = await setupPicker();
-    const select = byId<HTMLSelectElement>("default-target-lang");
-    expect(select.value).toBe("auto");
-    expect(select.options).toHaveLength(39);
-    fireEvent.change(select, { target: { value: "ja" } });
-    await waitFor(() => expect(api.state.settings.picker.defaultTargetLang).toBe("ja"));
-    expect(lastUpdate(api)).toEqual({ picker: { defaultTargetLang: "ja" } });
+    expect(document.getElementById("default-target-lang")).toBeNull();
+    expect(api.state.settings.picker.defaultTargetLang).toBe("auto");
 
     const input = byId<HTMLInputElement>("blacklist-input");
     fireEvent.focus(input);

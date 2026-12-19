@@ -185,6 +185,33 @@ pub fn resolve_target_lang(target_lang: &str, text: &str) -> String {
     }
 }
 
+/// Automatic target language using the active interface language:
+/// - text in another language → translate into the interface language
+/// - text already in the interface language → translate into English.
+pub fn resolve_auto_target_lang(text: &str, ui_lang: &str) -> String {
+    let ui = if ui_lang.trim().eq_ignore_ascii_case("en") {
+        "en"
+    } else {
+        "zh"
+    };
+    let detected = crate::quicktranslate::detect_source_lang(text);
+    if detected == ui {
+        "en".to_string()
+    } else {
+        ui.to_string()
+    }
+}
+
+/// Like [`resolve_target_lang`], but `auto` uses the interface-language rule
+/// via [`resolve_auto_target_lang`] instead of a fixed Chinese/English guess.
+pub fn resolve_target_lang_for(target_lang: &str, text: &str, ui_lang: &str) -> String {
+    let code = target_lang.trim().to_ascii_lowercase();
+    if code != "auto" && !code.is_empty() {
+        return code;
+    }
+    resolve_auto_target_lang(text, ui_lang)
+}
+
 /// `true` when more than 30% of the characters are CJK ideographs.
 pub fn is_mostly_chinese(text: &str) -> bool {
     let mut total = 0usize;

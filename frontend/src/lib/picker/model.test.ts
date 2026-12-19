@@ -223,10 +223,13 @@ describe("config normalization", () => {
     expect(validPanelSize(1000, 2000)).toEqual({ width: 1000, height: 2000 });
   });
 
-  it("auto target: Chinese-heavy text goes to English, otherwise Chinese", () => {
+  it("auto target follows interface language: foreign → UI language, UI language → English", () => {
     expect(resolveTargetLang("这是一段中文文字，需要翻译。", "auto")).toBe("en");
     expect(resolveTargetLang("This is an English sentence.", "auto")).toBe("zh");
-    expect(resolveTargetLang("mixed 中文 but mostly latin text here", "auto")).toBe("zh");
+    expect(resolveTargetLang("日本語の文章です。", "auto", "zh")).toBe("zh");
+    expect(resolveTargetLang("mixed 中文 but mostly latin text here", "auto")).toBe("en");
+    expect(resolveTargetLang("这是一段中文文字，需要翻译。", "auto", "en")).toBe("en");
+    expect(resolveTargetLang("This is an English sentence.", "auto", "en")).toBe("en");
     expect(resolveTargetLang("anything", "ja")).toBe("ja");
   });
 

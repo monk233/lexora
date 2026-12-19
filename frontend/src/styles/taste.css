@@ -2020,3 +2020,107 @@ html body .capture-loupe {
 html body .mask-piece {
   will-change: auto;
 }
+
+/* Capture toolbar follows the active theme's accent and radius; the confirm
+ * action no longer uses a fixed green tint. */
+html body .capture-root {
+  font-family: var(--taste-font-text) !important;
+}
+
+html body .capture-bar,
+html body .capture-palette,
+html body .capture-toast {
+  border-radius: var(--taste-radius) !important;
+  font-family: var(--taste-font-text) !important;
+}
+
+html body .capture-tool,
+html body .capture-tool-icon-btn,
+html body .capture-bar-sep,
+html body .capture-palette .palette-icon-toggle,
+html body .capture-palette .palette-shape,
+html body .capture-palette .palette-seg {
+  border-radius: calc(var(--taste-radius) * 0.7) !important;
+  font-family: inherit !important;
+}
+
+html body .capture-tool-confirm {
+  background: var(--cv-accent-soft) !important;
+  color: var(--lx-accent) !important;
+}
+
+html body .capture-tool-confirm:hover:not(:disabled) {
+  background: var(--cv-accent) !important;
+  color: var(--cv-accent-ink) !important;
+}
+
+html body .capture-toast[data-tone="success"] {
+  border-color: var(--cv-accent) !important;
+  background: var(--cv-accent-soft) !important;
+  color: var(--lx-accent) !important;
+}
+
+/* Picker ribbon fills its own native window: no transparent gutter, border,
+ * rounded capsule or shadow around it. */
+html body #picker[data-surface="toolbar"] {
+  padding: 0 !important;
+  gap: 0 !important;
+}
+
+html body #picker[data-surface="toolbar"] .pk-toolbar {
+  align-self: stretch;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: var(--lx-surface) !important;
+  font-family: var(--taste-font-text) !important;
+}
+
+html body #picker[data-surface="toolbar"] .pk-skill,
+html body #picker[data-surface="toolbar"] .pk-tool {
+  border-radius: calc(var(--taste-radius) * 0.7) !important;
+  font-family: var(--taste-font-text) !important;
+}
+
+/* Picker result header stays on one row: title | language selector | actions. */
+html body .pk-panel-head.has-lang {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "title lang actions";
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 10px 8px 12px;
+}
+
+html body .pk-panel-head.has-lang .pk-lang-control {
+  grid-area: lang;
+  justify-self: start;
+  max-width: 100%;
+  min-width: 0;
+  height: 28px;
+  margin-left: 0;
+  padding: 0 4px 0 8px;
+  border: 0;
+  background: var(--lx-surface-muted);
+}
+
+html body .pk-panel-head.has-lang .pk-lang-auto {
+  max-width: 56px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html body .pk-panel-head.has-lang .pk-select-wrap {
+  min-width: 0;
+  max-width: 140px;
+}
+
+html body .pk-panel-head.has-lang .pk-select-wrap .taste-select-trigger {
+  min-width: 0;
+  max-width: 140px;
+}
+
+html body .pk-panel-head.has-lang .pk-panel-actions {
+  gap: 0;
+}
