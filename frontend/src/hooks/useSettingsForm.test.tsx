@@ -66,6 +66,19 @@ describe("settings window: boot and shell", () => {
     expect(within(nav).getByText(zh("settings.nav.groupTranslate"))).toBeInTheDocument();
     expect(within(nav).getByText(zh("settings.nav.groupSelection"))).toBeInTheDocument();
     expect(within(nav).getByText(zh("settings.nav.groupApp"))).toBeInTheDocument();
+    const groupFor = (label: string) =>
+      within(nav).getByText(label).closest(".st-nav-group") as HTMLElement;
+    const translateGroup = groupFor(zh("settings.nav.groupTranslate"));
+    expect(within(translateGroup).getByTestId("nav-quick")).toBeInTheDocument();
+    expect(within(translateGroup).queryByTestId("nav-provider")).toBeNull();
+    const selectionGroup = groupFor(zh("settings.nav.groupSelection"));
+    expect(within(selectionGroup).getByTestId("nav-picker")).toBeInTheDocument();
+    expect(within(selectionGroup).queryByTestId("nav-hotkey")).toBeNull();
+    const appGroup = groupFor(zh("settings.nav.groupApp"));
+    for (const id of ["provider", "hotkey", "app", "about"]) {
+      expect(within(appGroup).getByTestId(`nav-${id}`)).toBeInTheDocument();
+    }
+    expect(within(appGroup).getByTestId("nav-provider")).toHaveTextContent("模型服务");
 
     /* Only the active workspace panel is exposed; the rest stay mounted hidden. */
     expect(visiblePanel("overview")).not.toHaveAttribute("hidden");
@@ -86,7 +99,7 @@ describe("settings window: boot and shell", () => {
     await renderSettings({ state: { settings: { app: { language: "en" } } } }, "zh");
     expect(document.title).toBe(en("settings.windowTitle"));
     expect(document.documentElement.lang).toBe("en");
-    expect(screen.getByTestId("nav-provider")).toHaveTextContent("Translation service");
+    expect(screen.getByTestId("nav-provider")).toHaveTextContent("Model service");
     expect(screen.getByTestId("save-status")).toHaveTextContent(
       en("settings.saveStatus.idle")
     );

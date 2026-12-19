@@ -53,6 +53,10 @@ pub struct PickerPayload {
     pub anchor_y: i32,
     /// DPI scale of the monitor containing the anchor.
     pub scale_factor: f64,
+    /// Centre the result panel on the anchor (screenshot image skills) instead
+    /// of anchoring it below the pointer like a text-selection toolbar.
+    #[serde(default)]
+    pub centered: bool,
     pub config: serde_json::Value,
 }
 
@@ -464,10 +468,11 @@ fn process_capture(inner: &Arc<Inner>, request: &CaptureRequest) -> Result<(), S
     let payload = PickerPayload {
         text: captured.text,
         program_name,
-        anchor_x: anchor.0,
-        anchor_y: anchor.1,
-        scale_factor: crate::win32::monitor_scale_factor(anchor.0, anchor.1),
-        config: {
+            anchor_x: anchor.0,
+            anchor_y: anchor.1,
+            scale_factor: crate::win32::monitor_scale_factor(anchor.0, anchor.1),
+            centered: false,
+            config: {
             let mut picker_config = config.picker_config;
             let state = app.state::<Arc<crate::AppState>>();
             picker_config["suggestionsAvailable"] =

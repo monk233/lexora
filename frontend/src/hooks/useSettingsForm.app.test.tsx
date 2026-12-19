@@ -34,7 +34,7 @@ describe("app and startup panel", () => {
     fireEvent.change(byId("app-language"), { target: { value: "en" } });
 
     /* Optimistic: explicit zh/en localizes before the state broadcast lands. */
-    expect(screen.getByTestId("nav-provider")).toHaveTextContent("Translation service");
+    expect(screen.getByTestId("nav-provider")).toHaveTextContent("Model service");
     expect(byId("workspace-title")).toHaveTextContent("App and startup");
     expect(api.callsOf("update_settings")).toHaveLength(1);
     expect(lastUpdate(api)).toEqual({ app: { language: "en" } });
@@ -49,7 +49,7 @@ describe("app and startup panel", () => {
 
     /* Back to system follows the backend-resolved locale (zh in the fake). */
     fireEvent.change(byId("app-language"), { target: { value: "system" } });
-    expect(screen.getByTestId("nav-provider")).toHaveTextContent("翻译服务");
+    expect(screen.getByTestId("nav-provider")).toHaveTextContent("模型服务");
     await waitFor(() => expect(api.state.settings.app.language).toBe("system"));
     expect(api.state.app.locale).toBe("zh");
     expect(document.title).toBe("Lexora 设置");
@@ -71,12 +71,12 @@ describe("app and startup panel", () => {
     });
     go("app");
     fireEvent.change(byId("app-language"), { target: { value: "en" } });
-    expect(screen.getByTestId("nav-provider")).toHaveTextContent("Translation service");
+    expect(screen.getByTestId("nav-provider")).toHaveTextContent("Model service");
     await waitFor(() =>
       expect(toastsText().some((text) => text.includes("locked"))).toBe(true)
     );
     await waitFor(() =>
-      expect(screen.getByTestId("nav-provider")).toHaveTextContent("翻译服务")
+    expect(screen.getByTestId("nav-provider")).toHaveTextContent("模型服务")
     );
     expect(byId("app-language")).toHaveValue("system");
     expect(api.state.settings.app.language).toBe("system");
@@ -235,7 +235,7 @@ describe("app and startup panel", () => {
     expect(api.state.settings.app.closeToTray).toBe(true);
     expect(api.state.settings.app.theme).toBe("system");
     expect(byId("app-language")).toHaveValue("system");
-    expect(screen.getByTestId("nav-provider")).toHaveTextContent("翻译服务");
+    expect(screen.getByTestId("nav-provider")).toHaveTextContent("模型服务");
 
     const quit = byId<HTMLButtonElement>("quit-app");
     fireEvent.click(quit);

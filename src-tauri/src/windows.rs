@@ -74,6 +74,10 @@ static PENDING: Mutex<Option<PickerData>> = Mutex::new(None);
 static TOOLBAR_PENDING: Mutex<Option<PickerData>> = Mutex::new(None);
 /// Instant of the last `show_picker`, used to swallow the show/blur race.
 static LAST_SHOWN: Mutex<Option<Instant>> = Mutex::new(None);
+/// Physical center of the selected screenshot region while its AI result
+/// panel is open. Every automatic resize recenters the window on this point;
+/// dragging the panel clears it. Text-selection panels never set this.
+static CENTERED_PICKER: Mutex<Option<(i32, i32)>> = Mutex::new(None);
 
 // ---------------------------------------------------------------------------
 // Settings window
@@ -135,9 +139,37 @@ pub fn handle_picker_blur(app: &tauri::AppHandle) {
 }
 
 pub fn handle_toolbar_blur(app: &tauri::AppHandle) {
-    if !capture_active(app) && !show_guard_active() {
-        hide_toolbar(app);
-    }
+  if !capture_active(app) && !show_guard_active() {
+    hide_toolbar(app);
+  }
+}
+
+/// Centers a panel on `(anchor_x, anchor_y)` inside the given work-area
+/// bounds. If the panel is larger than the work area it pins to the top-left
+/// rather than disappearing off-screen.
+fn center_in_bounds(
+    anchor_x: i32,
+    anchor_y: i32,
+    width: i32,
+    height: i32,
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+) -> (i32, i32) {
+    let max_x = right.saturating_sub(width);
+    let max_y = bottom.saturating_sub(height);
+    let x = if max_x >= left {
+        anchor_x.saturating_sub(width / 2).clamp(left, max_x)
+    } else {
+        left
+    };
+    let y = if max_y >= top {
+        anchor_y.saturating_sub(height / 2).clamp(top, max_y)
+    } else {
+        top
+    };
+    (x, y)
 }
 
 fn show_selection_surface(
@@ -160,27 +192,42 @@ fn show_selection_surface(
     let work = win32::work_area_physical(anchor_x, anchor_y);
     let width = ((BASE_WIDTH * scale).round() as i32).max(1);
     let height = ((BASE_HEIGHT * scale).round() as i32).max(1);
-    let left_offset = (ANCHOR_LEFT_OFFSET * scale).round() as i32;
-    let gap = (ANCHOR_GAP * scale).round() as i32;
-    let mut x = anchor_x - left_offset;
-    let mut y = anchor_y + gap;
-    let mut placement = "below";
+    let (x, y, placement) = if payload.centered {
+        let (x, y) = center_in_bounds(
+            anchor_x,
+            anchor_y,
+            width,
+            height,
+            work.left,
+            work.top,
+            work.right,
+            work.bottom,
+        );
+        (x, y, "centered")
+    } else {
+        let left_offset = (ANCHOR_LEFT_OFFSET * scale).round() as i32;
+        let gap = (ANCHOR_GAP * scale).round() as i32;
+        let mut x = anchor_x - left_offset;
+        let mut y = anchor_y + gap;
+        let mut placement = "below";
 
-    let max_x = work.right - width;
-    x = if max_x >= work.left {
-        x.clamp(work.left, max_x)
-    } else {
-        work.left
-    };
-    if y + height > work.bottom {
-        y = anchor_y - height - gap;
-        placement = "above";
-    }
-    let max_y = work.bottom - height;
-    y = if max_y >= work.top {
-        y.clamp(work.top, max_y)
-    } else {
-        work.top
+        let max_x = work.right - width;
+        x = if max_x >= work.left {
+            x.clamp(work.left, max_x)
+        } else {
+            work.left
+        };
+        if y + height > work.bottom {
+            y = anchor_y - height - gap;
+            placement = "above";
+        }
+        let max_y = work.bottom - height;
+        y = if max_y >= work.top {
+            y.clamp(work.top, max_y)
+        } else {
+            work.top
+        };
+        (x, y, placement)
     };
 
     let _ = window.set_size(PhysicalSize::new(width as u32, height as u32));
@@ -197,9 +244,15 @@ fn show_selection_surface(
 /// When the dedicated transient toolbar is open, a new selection replaces it.
 pub fn show_picker(app: &tauri::AppHandle, payload: &PickerPayload) -> bool {
     hide_toolbar(app);
+    if payload.centered {
+        *lock(&CENTERED_PICKER) = Some((payload.anchor_x, payload.anchor_y));
+    } else {
+        *lock(&CENTERED_PICKER) = None;
+    }
     let Some((x, y, width, height, scale, was_visible, placement)) =
         show_selection_surface(app, PICKER_LABEL, payload)
     else {
+        *lock(&CENTERED_PICKER) = None;
         log_warn(app, "picker window missing");
         return false;
     };
@@ -278,6 +331,7 @@ pub fn hide_toolbar(app: &tauri::AppHandle) -> bool {
 /// the picker was actually visible (see [`hide_settings`]: the screenshot flow
 /// only pauses when one of our windows really had to disappear from screen).
 pub fn hide_picker(app: &tauri::AppHandle) -> bool {
+    *lock(&CENTERED_PICKER) = None;
     let toolbar_visible = hide_toolbar(app);
     let Some(window) = app.get_webview_window(PICKER_LABEL) else {
         return toolbar_visible;
@@ -363,14 +417,35 @@ pub fn resize_picker_surface(
     let physical_width = ((logical_width * scale).round() as i32).max(1);
     let physical_height = ((logical_height * scale).round() as i32).max(1);
 
-    let current = window
-        .outer_position()
-        .unwrap_or(PhysicalPosition::new(0, 0));
-    // Keep the whole panel inside the virtual desktop (all monitors) instead of
-    // the work area of one monitor, so a panel can live on / cross any monitor
-    // (user request: panels must be freely movable between displays).
-    let (x, y) =
-        win32::clamp_to_virtual_screen(current.x, current.y, physical_width, physical_height);
+    let centered = if label == PICKER_LABEL {
+        *lock(&CENTERED_PICKER)
+    } else {
+        None
+    };
+    let (x, y) = if let Some((center_x, center_y)) = centered {
+        // Screenshot AI panels stay centered on the selected region while they
+        // grow/shrink with streaming content. Clamp only when the panel would
+        // leave that monitor's work area.
+        let work = win32::work_area_physical(center_x, center_y);
+        center_in_bounds(
+            center_x,
+            center_y,
+            physical_width,
+            physical_height,
+            work.left,
+            work.top,
+            work.right,
+            work.bottom,
+        )
+    } else {
+        let current = window
+            .outer_position()
+            .unwrap_or(PhysicalPosition::new(0, 0));
+        // Keep the whole panel inside the virtual desktop (all monitors) instead
+        // of the work area of one monitor, so a panel can live on / cross any
+        // monitor (panels must be freely movable between displays).
+        win32::clamp_to_virtual_screen(current.x, current.y, physical_width, physical_height)
+    };
 
     let _ = window.set_size(PhysicalSize::new(
         physical_width as u32,
@@ -415,6 +490,9 @@ pub fn move_picker_by(app: &tauri::AppHandle, dx: f64, dy: f64) -> Option<(f64, 
     // cross displays (user request).
     let (x, y) = win32::clamp_to_virtual_screen(x, y, size.width as i32, size.height as i32);
 
+    // Manual dragging takes the panel out of auto-centered screenshot mode;
+    // later content resizes keep the user's chosen top-left position.
+    *lock(&CENTERED_PICKER) = None;
     let _ = window.set_position(PhysicalPosition::new(x, y));
     Some((x as f64 / scale, y as f64 / scale))
 }
@@ -605,8 +683,8 @@ pub fn destroy_capture_windows(app: &tauri::AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::{
-        capture_index, layout_matches, sanitize_dimension, CaptureGeometry, BASE_HEIGHT,
-        BASE_WIDTH, MAX_PANEL_DIMENSION,
+        capture_index, center_in_bounds, layout_matches, sanitize_dimension, CaptureGeometry,
+        BASE_HEIGHT, BASE_WIDTH, MAX_PANEL_DIMENSION,
     };
 
     fn geometry(index: u32, x: i32, y: i32, width: u32, height: u32) -> CaptureGeometry {
@@ -683,5 +761,33 @@ mod tests {
         assert_eq!(sanitize_dimension(0.4, BASE_WIDTH), 1.0);
         assert_eq!(sanitize_dimension(0.5, BASE_WIDTH), 1.0);
         assert_eq!(sanitize_dimension(1e12, BASE_WIDTH), MAX_PANEL_DIMENSION);
+    }
+
+    #[test]
+    fn centered_panel_stays_on_the_selection_center_and_clamps_to_work_area() {
+        assert_eq!(
+            center_in_bounds(1000, 600, 360, 360, 0, 0, 1920, 1080),
+            (820, 420)
+        );
+        // Near the top-left corner the panel is clamped into the work area.
+        assert_eq!(
+            center_in_bounds(10, 10, 360, 360, 0, 0, 1920, 1080),
+            (0, 0)
+        );
+        // Near the bottom-right corner it is clamped to the opposite edge.
+        assert_eq!(
+            center_in_bounds(1910, 1070, 360, 360, 0, 0, 1920, 1080),
+            (1560, 720)
+        );
+        // Negative-coordinate monitors center correctly as well.
+        assert_eq!(
+            center_in_bounds(-1000, -600, 360, 360, -1920, -1080, 0, 0),
+            (-1180, -780)
+        );
+        // A panel larger than the monitor stays reachable at the top-left.
+        assert_eq!(
+            center_in_bounds(900, 500, 2000, 1500, 0, 0, 1920, 1080),
+            (0, 0)
+        );
     }
 }

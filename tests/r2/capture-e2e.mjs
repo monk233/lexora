@@ -370,7 +370,7 @@ async function main() {
     try {
       if (
         await settingsClient.evaluate(
-          `document.readyState === "complete" && (document.body.innerText.includes("翻译服务") || !!document.querySelector("[data-settings]"))`
+          `document.readyState === "complete" && (document.body.innerText.includes("模型服务") || !!document.querySelector("[data-settings]"))`
         )
       ) {
         break;
@@ -804,6 +804,52 @@ async function main() {
     const restored = await getCaptureState();
     assert(restored.selection.x === session.selection.x && restored.selection.y === session.selection.y && restored.selection.width === session.selection.width && restored.selection.height === session.selection.height, "取消长截图后选区发生变化");
     await shot("r2-capture-longshot-restored.png");
+  });
+
+  await check("M 截图 AI 技能：结果面板在框选区域中心打开并保持居中", async () => {
+    const beforeClick = await evalJson(`(() => { const s = window.__captureState; const b = document.querySelector('[data-testid="capture-action-translate"]'); return { phase: s.phase, busy: s.busy, longshot: s.longshotActive, closed: s.closed, selection: s.selection, buttonDisabled: b?.disabled, barHidden: document.querySelector('[data-testid="capture-bar"]')?.hidden }; })()`);
+    assert(beforeClick.buttonDisabled === false && beforeClick.phase === "editing" && beforeClick.busy === false && beforeClick.barHidden === false, `点击翻译前截图状态不可交互: ${JSON.stringify(beforeClick)}`);
+    // captureState.selection is in physical virtual-screen pixels; the AI
+    // panel's window centre must match the centre of that selection.
+    const expected = {
+      x: beforeClick.selection.x + beforeClick.selection.width / 2,
+      y: beforeClick.selection.y + beforeClick.selection.height / 2,
+    };
+    await clickTestId("capture-action-translate");
+    const pickerTarget = await waitTarget(
+      (url) => url.hostname === "tauri.localhost" && url.pathname === "/picker.html" && url.search === "",
+      "picker target for screenshot AI skill",
+      timeoutMs * 2
+    );
+    const pickerClient = new CdpClient(pickerTarget.webSocketDebuggerUrl);
+    await pickerClient.ready;
+    let bounds = null;
+    try {
+      const end = Date.now() + timeoutMs * 2;
+      while (Date.now() < end) {
+        try {
+          bounds = JSON.parse(await pickerClient.evaluate(`(async () => { const w = window.__TAURI__.window.getCurrentWindow(); const p = await w.outerPosition(); const s = await w.outerSize(); return JSON.stringify({ visible: await w.isVisible(), x: p.x, y: p.y, width: s.width, height: s.height, panel: document.querySelector('[data-testid="picker-panel"]')?.hidden === false, title: document.querySelector('[data-testid="picker-panel-title"]')?.textContent || "" }); })()`));
+        } catch { /* page still loading */ }
+        if (
+          bounds &&
+          bounds.visible &&
+          bounds.panel &&
+          bounds.width > 0 &&
+          bounds.height > 0 &&
+          Math.abs(bounds.x + bounds.width / 2 - expected.x) <= 8 &&
+          Math.abs(bounds.y + bounds.height / 2 - expected.y) <= 8
+        ) {
+          break;
+        }
+        await delay(100);
+      }
+      assert(bounds && bounds.visible && bounds.panel, `截图 AI 面板未打开: ${JSON.stringify(bounds)}\n${tailLog()}`);
+      const actual = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+      assert(Math.abs(actual.x - expected.x) <= 8 && Math.abs(actual.y - expected.y) <= 8, `截图 AI 面板未居中于选区: expected=${JSON.stringify(expected)} actual=${JSON.stringify(actual)} bounds=${JSON.stringify(bounds)}\n${tailLog()}`);
+    } finally {
+      pickerClient.close();
+      await invokeOnSettings("picker_close", {});
+    }
   });
 
   await check("L capture 页面无未捕获异常 / console.error", async () => {

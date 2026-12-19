@@ -404,7 +404,7 @@ describe("PickerController: translation streaming, stop and errors", () => {
       canRetry: true,
     });
     expect(h.state.main.kind === "error" && h.state.main.hint).toBe(
-      "打开设置 → 翻译服务，下载并启动本地引擎与模型，或切换到在线 API。"
+        "打开设置 → 模型服务，下载并启动本地引擎与模型，或切换到在线 API。"
     );
     expect(h.state.panelSpeakText).toBe("");
     expect(h.state.panelRetry).toBeTypeOf("function");
@@ -439,7 +439,7 @@ describe("PickerController: translation streaming, stop and errors", () => {
     h.emitTranslate({ requestId: "request-2", type: "error", message: "引擎未安装" });
     expect(h.state.main).toMatchObject({ kind: "error", title: "润色失败", message: "引擎未安装" });
     expect(h.state.main.kind === "error" && h.state.main.hint).toBe(
-      "打开设置 → 翻译服务，下载并启动本地引擎与模型，或切换到在线 API。"
+        "打开设置 → 模型服务，下载并启动本地引擎与模型，或切换到在线 API。"
     );
     // failed request with an empty message falls back to a generic unknown error
     h.controller.runSkill("polish");
@@ -940,7 +940,7 @@ describe("PickerController: screenshot result panels", () => {
       kind: "error",
       title: "提取表格失败",
       message: "视觉模型未安装",
-      hint: "请检查「设置 → 翻译服务」中的在线 API 或本地视觉模型（Qwen2.5-VL 3B）后重试。",
+      hint: "请检查「设置 → 模型服务」中的在线 API 或本地视觉模型（Qwen2.5-VL 3B）后重试。",
     });
     // Empty custom result -> image custom empty message through done.
     h.emitImage({ requestId: "capture-2", action: "custom", skillId: "custom-img", label: "提取表格" });

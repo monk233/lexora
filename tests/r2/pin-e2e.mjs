@@ -103,7 +103,7 @@ async function main() {
   settingsClient = new CdpClient(settingsTarget.webSocketDebuggerUrl);
   await settingsClient.ready;
   for (let i = 0; i < 100; i += 1) {
-    try { if (await settingsClient.evaluate(`document.readyState === "complete" && (document.body.innerText.includes("翻译服务") || !!document.querySelector("[data-settings]"))`)) break; } catch { /* loading */ }
+    try { if (await settingsClient.evaluate(`document.readyState === "complete" && (document.body.innerText.includes("模型服务") || !!document.querySelector("[data-settings]"))`)) break; } catch { /* loading */ }
     await delay(150);
   }
   const started = await settingsClient.evaluate(`window.__TAURI__.core.invoke("start_capture", {}).then(r => JSON.stringify(r)).catch(e => JSON.stringify({ok:false,error:String(e)}))`);

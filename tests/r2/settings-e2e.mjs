@@ -425,7 +425,7 @@ async function main() {
     assert(info.title.length > 0 && info.lang.startsWith("zh"), `标题或语言异常: ${info.title}/${info.lang}`);
     assert(info.shell === true, "settings shell 未填满窗口");
     assert(info.side >= 180 && info.main > info.side, `左右布局尺寸异常: ${JSON.stringify(info)}`);
-    assert(info.nav.join(",") === "overview,provider,quick,picker,hotkey,app,about", `导航项不完整: ${info.nav.join(",")}`);
+    assert(info.nav.join(",") === "overview,quick,picker,provider,hotkey,app,about", `导航项不完整: ${info.nav.join(",")}`);
     assert(info.groups.length >= 2, `分组导航缺少可见分组标签: ${info.groups.join(" / ")}`);
     assert(info.visiblePanels.join(",") === "overview", `初始应只显示 overview: ${info.visiblePanels.join(",")}`);
     assert(info.bodyBg !== "rgba(0, 0, 0, 0)" && info.bodyBg !== "transparent", `普通窗口背景透明异常: ${info.bodyBg}`);
@@ -460,13 +460,13 @@ async function main() {
       assert(state.title && state.title.length > 0, `${section} 标题为空`);
       assert(state.overflow === false, `${section} 内容区横向溢出`);
     }
-    /* overview 快捷打开翻译服务 */
+    /* overview 快捷打开模型服务 */
     await click('[data-testid="nav-overview"]');
     await evalPage(`document.querySelector('[data-panel="overview"] button[aria-label]').click(); true`);
     await delay(80);
     assert(
       (await evalPage(`!document.querySelector('[data-panel="provider"]').hidden`)) === true,
-      "overview 快捷入口未打开翻译服务"
+      "overview 快捷入口未打开模型服务"
     );
   });
 
@@ -783,13 +783,13 @@ async function main() {
     await waitSetting("language en persisted", `r.settings.app.language === "en"`);
     await waitFor(
       "english UI applied immediately",
-      `document.documentElement.lang === 'en' && document.querySelector('[data-testid="nav-provider"]').textContent.includes('Translation service') && document.querySelector('#workspace-title').textContent.includes('App and startup')`
+      `document.documentElement.lang === 'en' && document.querySelector('[data-testid="nav-provider"]').textContent.includes('Model service') && document.querySelector('#workspace-title').textContent.includes('App and startup')`
     );
     await setSelect("#app-language", "zh");
     await waitSetting("language zh persisted", `r.settings.app.language === "zh"`);
     await waitFor(
       "chinese UI applied",
-      `document.documentElement.lang === 'zh-CN' && document.querySelector('[data-testid="nav-provider"]').textContent.includes('翻译服务')`
+      `document.documentElement.lang === 'zh-CN' && document.querySelector('[data-testid="nav-provider"]').textContent.includes('模型服务')`
     );
     await setSelect("#app-language", "system");
     await waitSetting("language system persisted", `r.settings.app.language === "system"`);

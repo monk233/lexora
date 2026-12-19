@@ -276,7 +276,7 @@ describe("PickerWindow (React R2)", () => {
     const errorPanel = screen.getByTestId("picker-error");
     expect(errorPanel.textContent).toContain("润色失败");
     expect(errorPanel.textContent).toContain("API Key 无效");
-    expect(errorPanel.textContent).toContain("打开设置 → 翻译服务，检查在线 API 的服务地址、API Key 与模型名。");
+    expect(errorPanel.textContent).toContain("打开设置 → 模型服务，检查在线 API 的服务地址、API Key 与模型名。");
     expect((screen.getByTestId("picker-stop") as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByTestId("picker-copy") as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByTestId("picker-error-settings"));

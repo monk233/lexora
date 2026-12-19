@@ -51,30 +51,25 @@ interface NavGroup {
   items: NavItem[];
 }
 
-/* Group labels reuse existing keys: engine group = settings.about.engine
- * ("翻译引擎"); interaction cluster uses the page subtitle; the system cluster
- * has no extra header to avoid duplicating the item titles. */
+/* Navigation grouping: model service and keyboard shortcuts live under the
+ * application cluster; translation/selection groups keep their own tools. */
 const NAV_GROUPS: NavGroup[] = [
   {
     items: [{ id: "overview", labelKey: "settings.nav.overview", icon: LayoutDashboard }],
   },
   {
     labelKey: "settings.nav.groupTranslate",
-    items: [
-      { id: "provider", labelKey: "settings.card.services.title", icon: Server },
-      { id: "quick", labelKey: "settings.quick.title", icon: Zap },
-    ],
+    items: [{ id: "quick", labelKey: "settings.quick.title", icon: Zap }],
   },
   {
     labelKey: "settings.nav.groupSelection",
-    items: [
-      { id: "picker", labelKey: "settings.card.picker.title", icon: MousePointer2 },
-      { id: "hotkey", labelKey: "settings.card.shortcuts.title", icon: Keyboard },
-    ],
+    items: [{ id: "picker", labelKey: "settings.card.picker.title", icon: MousePointer2 }],
   },
   {
     labelKey: "settings.nav.groupApp",
     items: [
+      { id: "provider", labelKey: "settings.card.services.title", icon: Server },
+      { id: "hotkey", labelKey: "settings.card.shortcuts.title", icon: Keyboard },
       { id: "app", labelKey: "settings.card.app.title", icon: SlidersHorizontal },
       { id: "about", labelKey: "settings.card.about.title", icon: Info },
     ],

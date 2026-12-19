@@ -912,7 +912,7 @@ impl CaptureService {
             // AI request always use the composited image (contract §11.4).
             composite_annotations(&mut image, annotations)?;
             let data_url = png_data_url(&image)?;
-            let anchor = global_anchor(global);
+            let anchor = global_anchor_center(global);
             let scale = crate::win32::monitor_scale_factor(anchor.0, anchor.1);
             (image, data_url, anchor, scale)
         } else {
@@ -935,7 +935,7 @@ impl CaptureService {
             composite_annotations(&mut image, annotations)?;
             let data_url = png_data_url(&image)?;
             let (image_width, image_height) = shot.image.dimensions();
-            let anchor = anchor_bottom_right(
+            let anchor = anchor_center(
                 shot.x,
                 shot.y,
                 image_width,
@@ -1063,6 +1063,7 @@ impl CaptureService {
             anchor_x: anchor.0,
             anchor_y: anchor.1,
             scale_factor: scale,
+            centered: hide_overlays,
             config: picker_config_with_engine(settings, &engine),
         };
         if !crate::windows::show_picker(app, &payload) {
@@ -2809,11 +2810,11 @@ fn layout_bounds(monitors: &[MonitorSnapshot]) -> Option<GlobalRect> {
 
 /// Physical screen point used to anchor the picker after a cross-monitor
 /// selection: the last pixel of the selection (bottom-right corner, inclusive).
-fn global_anchor(rect: &GlobalRect) -> (i32, i32) {
-    let last_x = i64::from(rect.x) + i64::from(rect.width) - 1;
-    let last_y = i64::from(rect.y) + i64::from(rect.height) - 1;
+fn global_anchor_center(rect: &GlobalRect) -> (i32, i32) {
+    let center_x = i64::from(rect.x) + i64::from(rect.width) / 2;
+    let center_y = i64::from(rect.y) + i64::from(rect.height) / 2;
     let clamp = |value: i64| value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
-    (clamp(last_x), clamp(last_y))
+    (clamp(center_x), clamp(center_y))
 }
 
 /// Stitches a renderer-provided virtual-screen rect out of the captured monitor
@@ -2889,7 +2890,7 @@ fn intersect_rects(
 /// Physical screen position of the bottom-right corner of a clamped selection.
 /// Kept one pixel inside the captured monitor: a selection ending exactly on a
 /// monitor edge must not resolve to the neighbouring monitor's work area.
-fn anchor_bottom_right(
+fn anchor_center(
     origin_x: i32,
     origin_y: i32,
     image_width: u32,
@@ -2901,9 +2902,11 @@ fn anchor_bottom_right(
 ) -> (i32, i32) {
     let max_x = image_width.saturating_sub(1);
     let max_y = image_height.saturating_sub(1);
+    let center_x = left + width / 2;
+    let center_y = top + height / 2;
     (
-        origin_x + (left + width).min(max_x) as i32,
-        origin_y + (top + height).min(max_y) as i32,
+        origin_x + center_x.min(max_x) as i32,
+        origin_y + center_y.min(max_y) as i32,
     )
 }
 
@@ -4236,20 +4239,27 @@ mod tests {
     }
 
     #[test]
-    fn selection_anchor_is_the_bottom_right_corner() {
-        // Normal selection: exclusive bottom-right corner in physical pixels.
+    fn selection_anchor_is_the_selection_center() {
+        // Screenshot AI skills centre the picker panel on the selected region.
         assert_eq!(
-            anchor_bottom_right(1920, -1080, 1920, 1080, 10, 20, 30, 40),
-            (1960, -1020)
+            anchor_center(1920, -1080, 1920, 1080, 10, 20, 30, 40),
+            (1945, -1040)
         );
-        // A selection touching the monitor edge stays one pixel inside, so the
-        // picker uses the captured monitor's work area and DPI.
-        assert_eq!(anchor_bottom_right(0, 0, 100, 80, 90, 70, 10, 10), (99, 79));
-        assert_eq!(anchor_bottom_right(0, 0, 1, 1, 0, 0, 1, 1), (0, 0));
+        assert_eq!(anchor_center(0, 0, 100, 80, 0, 0, 100, 80), (50, 40));
+        assert_eq!(anchor_center(0, 0, 100, 80, 90, 70, 10, 10), (95, 75));
+        assert_eq!(anchor_center(0, 0, 1, 1, 0, 0, 1, 1), (0, 0));
         assert_eq!(
-            anchor_bottom_right(-1920, 0, 1920, 1080, 1919, 0, 1, 1),
-            (-1, 1)
+            anchor_center(-1920, 0, 1920, 1080, 1919, 0, 1, 1),
+            (-1, 0)
         );
+        // Cross-monitor selections use the virtual-screen centre as well.
+        let global = GlobalRect {
+            x: 100,
+            y: 200,
+            width: 300,
+            height: 200,
+        };
+        assert_eq!(global_anchor_center(&global), (250, 300));
     }
 
     #[test]
