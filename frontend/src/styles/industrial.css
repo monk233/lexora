@@ -1,0 +1,1019 @@
+/* ==========================================================================
+ * LEXORA — SWISS INDUSTRIAL PRINT × EDITORIAL MINIMALISM
+ *
+ * A single visual world layered after the window stylesheets:
+ *   • unbleached documentation paper + carbon ink + one hazard red accent
+ *   • square corners, zero drop shadows, no glass/translucency, no decorative
+ *     gradients (data visualisations and the colour picker keep their data-
+ *     bearing gradients)
+ *   • Bahnschrift for structural display type, Cascadia Mono for identifiers,
+ *     labels and counters, generous editorial negative space
+ *   • explicit structural rules instead of floating pill cards
+ * ======================================================================== */
+
+:root {
+  --lx-paper: var(--lx-bg);
+  --lx-ink-strong: var(--lx-ink);
+  --lx-hairline: var(--lx-border);
+  --lx-rule: 1px solid var(--lx-border-strong);
+  --lx-heavy-rule: 2px solid var(--lx-border-strong);
+  --lx-shadow-float: none;
+  --rare-shadow-xs: none;
+  --rare-shadow-sm: none;
+  --rare-shadow-md: none;
+  --rare-shadow-lg: none;
+  --rare-shadow-xl: none;
+  --rare-shadow-2xl: none;
+  --rare-shadow-3xl: none;
+  --st-card-shadow: none;
+}
+
+/* Absolute geometry: no rounded corners anywhere, including badges, inputs,
+ * modal panels, floating dock buttons and native scrollbar thumbs. */
+html body *,
+html body *::before,
+html body *::after {
+  border-radius: 0 !important;
+  text-shadow: none !important;
+}
+
+html body [class*="shadow-"],
+html body [class*="shadow_"] {
+  box-shadow: none !important;
+}
+
+html body {
+  font-family: var(--lx-font-ui);
+  font-feature-settings: "tnum" 1, "case" 1;
+  letter-spacing: 0.005em;
+}
+
+html body button,
+html body select,
+html body input,
+html body textarea {
+  font-family: inherit;
+}
+
+html body strong,
+html body b {
+  font-weight: 700;
+}
+
+/* --------------------------------------------------------------------------
+ * Settings: industrial documentation index
+ * ----------------------------------------------------------------------- */
+
+html body .st-shell {
+  background: var(--lx-bg);
+  color: var(--lx-ink);
+}
+
+html body .st-side {
+  width: 244px;
+  flex-basis: 244px;
+  padding: 22px 0 16px;
+  border-right: 2px solid var(--lx-border-strong) !important;
+  background: var(--lx-bg) !important;
+  background-image: none !important;
+}
+
+html body .st-brand {
+  gap: 12px;
+  padding: 0 18px 20px;
+  border-bottom: 1px solid var(--lx-border-strong);
+}
+
+html body .st-brand-mark {
+  width: 34px;
+  height: 34px;
+  flex-basis: 34px;
+  color: var(--lx-hazard) !important;
+  filter: none !important;
+}
+
+html body .st-brand-title {
+  font-family: var(--lx-font-display);
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+
+html body .st-nav {
+  padding: 16px 0 8px;
+  gap: 0;
+}
+
+html body .st-nav-group {
+  gap: 0;
+  padding: 0 0 12px;
+}
+
+html body .st-nav-group + .st-nav-group {
+  margin-top: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--lx-hairline);
+}
+
+html body .st-nav-label {
+  margin: 0 0 8px;
+  padding: 0 18px;
+  font-family: var(--lx-font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--lx-ink-muted);
+}
+
+html body .st-nav-item {
+  height: 36px;
+  gap: 10px;
+  padding: 0 16px 0 18px;
+  border: 0;
+  border-left: 4px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--lx-ink-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+}
+
+html body .st-nav-item:hover {
+  background: transparent;
+  border-left-color: var(--lx-border-strong);
+  color: var(--lx-ink);
+}
+
+html body .st-nav-item.is-active {
+  background: var(--lx-ink) !important;
+  border-left-color: var(--lx-hazard) !important;
+  color: var(--lx-bg) !important;
+  font-weight: 700;
+}
+
+html body .st-nav-item.is-active svg {
+  color: var(--lx-bg) !important;
+}
+
+html body .st-nav-item.is-active::before {
+  display: none;
+}
+
+html body .st-nav-item:focus-visible {
+  outline: 2px solid var(--lx-hazard);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+html body .st-main {
+  position: relative;
+  background: var(--lx-bg);
+}
+
+html body .st-main::before {
+  content: "";
+  position: absolute;
+  z-index: 6;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--lx-hazard);
+  pointer-events: none;
+}
+
+html body .st-topbar {
+  align-items: center;
+  gap: 20px;
+  padding: 28px 34px 22px;
+  border-bottom: 1px solid var(--lx-border-strong) !important;
+  background: var(--lx-bg);
+}
+
+html body .st-topbar-title {
+  align-items: center;
+  gap: 16px;
+}
+
+html body .st-topbar-index {
+  min-width: 60px;
+  padding: 0;
+  border: 0;
+  background: transparent !important;
+  color: var(--lx-hazard) !important;
+  font-family: var(--lx-font-display);
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 0.78;
+  letter-spacing: -0.07em;
+  text-align: left;
+}
+
+html body .st-topbar-h1 {
+  font-family: var(--lx-font-display);
+  font-size: 31px;
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.045em;
+  color: var(--lx-ink);
+}
+
+html body .st-topbar-actions {
+  gap: 10px;
+  padding-top: 0;
+}
+
+html body .st-content {
+  padding: 25px 34px 56px;
+}
+
+/* Structural cards: flat paper sheets with a single ink rule. */
+html body .st-card,
+html body .st-hero {
+  border: 1px solid var(--lx-border-strong) !important;
+  background-color: var(--lx-surface) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+}
+
+html body .st-card-head {
+  align-items: baseline;
+  padding: 18px 22px 8px;
+}
+
+html body .st-card-title {
+  font-family: var(--lx-font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+html body .st-card-body {
+  padding: 4px 22px 12px;
+}
+
+html body .st-card-action .st-icon-btn,
+html body .st-card-head .st-icon-btn {
+  border: 1px solid transparent;
+}
+
+html body .st-card-head .st-icon-btn:hover {
+  border-color: var(--lx-border-strong);
+  background: var(--lx-surface-muted);
+}
+
+html body .st-hero {
+  padding: 30px 28px 30px 30px;
+  border-left: 6px solid var(--lx-hazard) !important;
+  background-color: var(--lx-surface) !important;
+}
+
+html body .st-eyebrow {
+  margin-bottom: 10px;
+  color: var(--lx-hazard) !important;
+  font-family: var(--lx-font-mono);
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+html body .st-hero-title {
+  font-family: var(--lx-font-display);
+  font-size: clamp(34px, 5vw, 50px);
+  font-weight: 800;
+  line-height: 0.93;
+  letter-spacing: -0.055em;
+  text-transform: uppercase;
+  color: var(--lx-ink);
+}
+
+html body .st-hero-mode {
+  font-family: var(--lx-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+html body .st-overview-grid {
+  gap: 12px;
+  margin-top: 12px;
+}
+
+html body .st-stat-card .st-card-head {
+  padding: 18px 20px 0;
+}
+
+html body .st-stat-card .st-card-body {
+  padding: 8px 20px 20px;
+}
+
+html body .st-stat-icon {
+  width: 30px;
+  height: 30px;
+  flex-basis: 30px;
+  border: 1px solid var(--lx-border-strong);
+  background: var(--lx-ink) !important;
+  color: var(--lx-bg) !important;
+}
+
+html body .st-stat-title {
+  font-family: var(--lx-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+html body .st-stat-value,
+html body .st-stat-number {
+  font-family: var(--lx-font-display);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+html body .st-field {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--lx-hairline);
+}
+
+html body .st-label {
+  font-family: var(--lx-font-ui);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.005em;
+}
+
+html body .st-panel-stack > * + * {
+  margin-top: 14px;
+}
+
+/* Controls: typewriter keys and flat stamps, never rounded pills. */
+html body .st-segmented,
+html body .st-theme-switch,
+html body .st-save-pill,
+html body .st-badge,
+html body .st-pill {
+  border: 1px solid var(--lx-border-strong) !important;
+  background: var(--lx-surface) !important;
+  color: var(--lx-ink) !important;
+  font-family: var(--lx-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+html body .st-segment.is-active,
+html body .st-segmented button[aria-selected="true"],
+html body .st-theme-btn.is-active {
+  background: var(--lx-ink) !important;
+  color: var(--lx-bg) !important;
+}
+
+html body .st-btn-secondary,
+html body .st-btn-primary {
+  border: 1px solid var(--lx-border-strong) !important;
+  background: var(--lx-surface) !important;
+  color: var(--lx-ink) !important;
+  font-family: var(--lx-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+html body .st-btn-primary {
+  background: var(--lx-ink) !important;
+  color: var(--lx-bg) !important;
+}
+
+html body .st-btn-secondary:hover,
+html body .st-btn-primary:hover {
+  background: var(--lx-surface-muted) !important;
+  color: var(--lx-ink) !important;
+}
+
+html body .st-input,
+html body .st-select,
+html body .st-textarea,
+html body .st-prompt-input,
+html body .st-colored-input {
+  border: 1px solid var(--lx-border-strong) !important;
+  background: var(--lx-bg) !important;
+  color: var(--lx-ink) !important;
+  box-shadow: none !important;
+}
+
+html body .st-input:focus-visible,
+html body .st-select:focus-visible,
+html body .st-textarea:focus-visible,
+html body .st-prompt-input:focus-visible,
+html body .st-colored-input:focus-visible {
+  outline: 2px solid var(--lx-hazard);
+  outline-offset: -1px;
+  box-shadow: none !important;
+}
+
+html body .st-skill-row,
+html body .st-custom-skill {
+  border: 1px solid var(--lx-border-strong) !important;
+  background: var(--lx-bg) !important;
+  box-shadow: none !important;
+}
+
+html body .st-skill-row + .st-skill-row {
+  margin-top: 6px;
+}
+
+html body .st-skill-row:hover {
+  border-color: var(--lx-hazard) !important;
+}
+
+html body .st-skill-label {
+  font-family: var(--lx-font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+html body .st-skill-icon {
+  border: 1px solid var(--lx-border-strong) !important;
+  background: var(--lx-surface) !important;
+  color: var(--lx-ink) !important;
+}
+
+html body .st-kbd-value,
+html body .st-tag,
+html body .st-chip,
+html body kbd {
+  border: 1px solid var(--lx-border-strong) !important;
+  background: var(--lx-bg) !important;
+  color: var(--lx-ink) !important;
+  font-family: var(--lx-font-mono) !important;
+  font-feature-settings: "tnum";
+  box-shadow: none !important;
+}
+
+html body .st-tabs,
+html body .st-tab-list {
+  gap: 0;
+  border-bottom: 1px solid var(--lx-border-strong) !important;
+  background: transparent !important;
+}
+
+html body .st-tab,
+html body .st-tabs button {
+  border: 1px solid transparent !important;
+  border-bottom: 2px solid transparent !important;
+  background: transparent !important;
+  font-family: var(--lx-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+html body .st-tab.is-active,
+html body .st-tab[aria-selected="true"],
+html body .st-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--lx-hazard) !important;
+  color: var(--lx-ink) !important;
+}
+
+html body .st-engine-row,
+html body .st-model-row,
+html body .st-catalog-row,
+html body .st-info-row {
+  border: 1px solid var(--lx-hairline) !important;
+  background: transparent !important;
+}
+
+html body .st-engine-row:hover,
+html body .st-model-row:hover {
+  background: var(--lx-bg) !important;
+}
+
+html body .st-toast {
+  border: 1px solid var(--lx-border-strong) !important;
+  background: var(--lx-ink) !important;
+  color: var(--lx-bg) !important;
+  box-shadow: none !important;
+  font-family: var(--lx-font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.03em;
+}
+
+html body .st-toast[data-tone="error"] {
+  border-color: var(--lx-hazard) !important;
+  background: var(--lx-hazard) !important;
+  color: var(--lx-hazard-ink) !important;
+}
+
+/* --------------------------------------------------------------------------
+ * Picker: typographic ribbon + editorial result sheet
+ * ----------------------------------------------------------------------- */
+
+html body .pk-stage {
+  font-family: var(--lx-font-ui);
+}
+
+html body .pk-toolbar {
+  padding: 4px;
+  gap: 0;
+  border: 1px solid var(--lx-border-strong) !important;
+  background: var(--lx-surface) !important;
+  box-shadow: none !important;
+}
+
+html body .pk-skill,
+html body .pk-tool {
+  border-right: 1px solid var(--lx-hairline);
+  color: var(--lx-ink-secondary);
+  font-family: var(--lx-font-ui);
+  font-weight: 600;
+}
+
+html body .pk-skill:last-of-type {
+  border-right: 0;
+}
+
+html body .pk-skill:hover,
+html body .pk-tool:hover {
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .pk-skill.is-active,
+html body .pk-skill[aria-pressed="true"] {
+  background: var(--lx-ink) !important;
+  color: var(--lx-bg) !important;
+}
+
+html body .pk-toolbar-divider {
+  width: 0 !important;
+  margin: 0 !important;
+}
+
+html body .pk-panel {
+  border: 1px solid var(--lx-border-strong) !important;
+  background: var(--lx-surface) !important;
+  box-shadow: none !important;
+}
+
+html body .pk-panel-head {
+  min-height: 52px;
+  padding: 10px 12px 10px 14px;
+  border-bottom: 1px solid var(--lx-border-strong) !important;
+  background: var(--lx-bg);
+}
+
+html body .pk-panel-title {
+  font-family: var(--lx-font-display);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+html body .pk-icon-btn:hover {
+  background: var(--lx-surface-muted) !important;
+  color: var(--lx-ink) !important;
+}
+
+html body .pk-source-card,
+html body .pk-user-bubble,
+html body .pk-panel-menu,
+html body .pk-menu,
+html body .pk-composer,
+html body .pk-followup-bar {
+  border: 1px solid var(--lx-border-strong) !important;
+  background: var(--lx-bg) !important;
+  box-shadow: none !important;
+}
+
+html body .pk-menu {
+  border: 1px solid var(--lx-border-strong) !important;
+  background: var(--lx-surface) !important;
+  box-shadow: none !important;
+}
+
+html body .pk-menu-item {
+  border-bottom: 1px solid var(--lx-hairline);
+}
+
+html body .pk-menu-item:last-child {
+  border-bottom: 0;
+}
+
+html body .pk-menu-item:hover:not(:disabled) {
+  background: var(--lx-ink) !important;
+  color: var(--lx-bg) !important;
+}
+
+html body .pk-menu-item:hover:not(:disabled) * {
+  color: inherit !important;
+}
+
+html body .pk-menu-divider {
+  height: 1px !important;
+  background: var(--lx-border-strong) !important;
+}
+
+html body .pk-result {
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+html body .pk-result h1,
+html body .pk-result h2,
+html body .pk-result h3,
+html body .pk-result h4 {
+  font-family: var(--lx-font-display);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+html body .pk-result a {
+  color: var(--lx-hazard) !important;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+html body .pk-result code,
+html body .pk-result pre {
+  border: 1px solid var(--lx-hairline) !important;
+  background: var(--lx-bg) !important;
+}
+
+html body .pk-foot-live {
+  background: var(--lx-hazard) !important;
+}
+
+html body .pk-foot-btn {
+  border: 1px solid transparent;
+}
+
+html body .pk-foot-btn:hover:not(:disabled) {
+  border-color: var(--lx-border-strong);
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .pk-toast {
+  border: 1px solid var(--lx-border-strong) !important;
+  background: var(--lx-ink) !important;
+  color: var(--lx-bg) !important;
+  box-shadow: none !important;
+  font-family: var(--lx-font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+}
+
+/* --------------------------------------------------------------------------
+ * Quick translate: two-page editorial spread
+ * ----------------------------------------------------------------------- */
+
+html body .qt-shell {
+  border: 2px solid var(--lx-border-strong) !important;
+  background: var(--lx-surface) !important;
+  box-shadow: none !important;
+}
+
+html body .qt-topbar {
+  height: 58px;
+  border-bottom: 1px solid var(--lx-border-strong) !important;
+  background: var(--lx-bg) !important;
+}
+
+html body .qt-select {
+  border: 1px solid var(--lx-border-strong);
+  background: var(--lx-surface) !important;
+  color: var(--lx-ink);
+  font-family: var(--lx-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+html body .qt-select:hover:not(:disabled) {
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .qt-source-input,
+html body .qt-textarea {
+  font-family: var(--lx-font-ui);
+  font-size: 15px;
+  line-height: 1.75;
+  letter-spacing: 0.005em;
+}
+
+html body .qt-result-inner {
+  border: 1px solid var(--lx-border-strong) !important;
+  background: var(--lx-bg) !important;
+}
+
+html body .qt-win .border-border {
+  border-color: var(--lx-border-strong);
+}
+
+html body .qt-win section:nth-of-type(2) {
+  border-left: 1px solid var(--lx-border-strong) !important;
+}
+
+html body .qt-win h2,
+html body .qt-history-drawer h2 {
+  font-family: var(--lx-font-display);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+html body .qt-win [aria-hidden="true"].font-mono {
+  font-family: var(--lx-font-display);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+
+html body .qt-kbd,
+html body .qt-history-item:hover {
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .qt-history-drawer {
+  border: 2px solid var(--lx-border-strong) !important;
+  background: var(--lx-surface) !important;
+  box-shadow: none !important;
+}
+
+html body .qt-history-layer {
+  background: rgba(17, 16, 13, 0.46) !important;
+  backdrop-filter: none !important;
+}
+
+html[data-theme="dark"] body .qt-history-layer {
+  background: rgba(0, 0, 0, 0.62) !important;
+}
+
+html body .qt-markdown h1,
+html body .qt-markdown h2,
+html body .qt-markdown h3 {
+  font-family: var(--lx-font-display);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+html body .qt-markdown a {
+  color: var(--lx-hazard) !important;
+  text-decoration-thickness: 2px;
+}
+
+html body .qt-markdown code,
+html body .qt-markdown pre {
+  border: 1px solid var(--lx-hairline) !important;
+  background: var(--lx-surface) !important;
+}
+
+/* --------------------------------------------------------------------------
+ * Pin & capture: instrument strips over the image
+ * ----------------------------------------------------------------------- */
+
+html body .pin-actions {
+  gap: 1px !important;
+  background: var(--lx-border-strong);
+  border: 1px solid var(--lx-border-strong);
+}
+
+html body .pin-actions .pin-icon-action {
+  border: 0 !important;
+  background: #151411 !important;
+  color: #f8f5ec !important;
+  filter: none !important;
+  opacity: 1 !important;
+}
+
+html body .pin-actions .pin-icon-action:hover {
+  background: var(--lx-hazard) !important;
+  color: #fff8f2 !important;
+}
+
+html body .pin-bar,
+html body .pin-palette,
+html body .capture-bar,
+html body .capture-palette {
+  border: 1px solid var(--lx-border-strong) !important;
+  background: var(--lx-surface) !important;
+  box-shadow: none !important;
+}
+
+html body .pin-bar,
+html body .capture-bar {
+  border-top: 3px solid var(--lx-hazard) !important;
+}
+
+html body .pin-tool,
+html body .capture-tool,
+html body .pin-text-toggle,
+html body .pin-mini-toggle {
+  border-right: 1px solid var(--lx-hairline);
+  color: var(--lx-ink-secondary);
+  font-family: var(--lx-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.025em;
+}
+
+html body .pin-tool:last-child,
+html body .capture-tool:last-child {
+  border-right: 0;
+}
+
+html body .pin-tool:hover:not(:disabled),
+html body .capture-tool:hover:not(:disabled),
+html body .pin-text-toggle:hover,
+html body .pin-mini-toggle:hover {
+  background: var(--lx-surface-muted) !important;
+  color: var(--lx-ink) !important;
+}
+
+html body .pin-tool.is-active,
+html body .capture-tool.is-active,
+html body .pin-text-toggle.is-active,
+html body .pin-mini-toggle.is-active {
+  background: var(--lx-ink) !important;
+  color: var(--lx-bg) !important;
+}
+
+html body .pin-cancel {
+  color: var(--lx-hazard) !important;
+}
+
+html body .pin-confirm {
+  color: var(--lx-ink) !important;
+  font-weight: 800;
+}
+
+html body .pin-bar-sep,
+html body .capture-bar-sep,
+html body .pin-sep {
+  background: var(--lx-border-strong) !important;
+}
+
+html body .pin-color-popover,
+html body .pin-custom-color,
+html body .capture-palette .palette-color-popover,
+html body .capture-palette .palette-custom-color {
+  border: 1px solid var(--lx-border-strong) !important;
+  background: var(--lx-surface) !important;
+  box-shadow: none !important;
+}
+
+html body .pin-color-button,
+html body .capture-palette .palette-color-button {
+  border: 1px solid var(--lx-border-strong) !important;
+  background: var(--lx-bg) !important;
+}
+
+html body .pin-zoom-hint,
+html body .capture-hint {
+  border: 1px solid var(--lx-border-strong);
+  background: var(--lx-ink) !important;
+  color: var(--lx-bg) !important;
+  font-family: var(--lx-font-mono);
+  letter-spacing: 0.06em;
+}
+
+html body .capture-hint {
+  display: none !important;
+}
+
+html body .capture-selection {
+  outline-color: var(--lx-hazard) !important;
+}
+
+html body .capture-toast,
+html body .pin-toast {
+  border: 1px solid var(--lx-border-strong) !important;
+  background: var(--lx-ink) !important;
+  color: var(--lx-bg) !important;
+  box-shadow: none !important;
+  font-family: var(--lx-font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+}
+
+html body .capture-toast[data-tone="error"],
+html body .pin-toast[data-tone="error"] {
+  background: var(--lx-hazard) !important;
+  color: var(--lx-hazard-ink) !important;
+}
+
+/* --------------------------------------------------------------------------
+ * Long screenshot: mechanical transport readout
+ * ----------------------------------------------------------------------- */
+
+html body .ls-bar {
+  inset: 3px;
+  padding: 0 8px 0 10px;
+  gap: 6px;
+  border: 1px solid var(--lx-border-strong) !important;
+  border-left: 5px solid var(--lx-hazard) !important;
+  background: var(--lx-surface) !important;
+  color: var(--lx-ink) !important;
+  box-shadow: none !important;
+  font-family: var(--lx-font-mono);
+  font-size: 10.5px;
+}
+
+html[data-theme="dark"] body .ls-bar {
+  border-color: var(--lx-border-strong) !important;
+  border-left-color: var(--lx-hazard) !important;
+  background: var(--lx-surface) !important;
+  box-shadow: none !important;
+}
+
+html body .ls-segmented {
+  border: 1px solid var(--lx-border-strong) !important;
+  background: transparent !important;
+}
+
+html body .ls-seg {
+  border-right: 1px solid var(--lx-hairline);
+  font-family: var(--lx-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+html body .ls-seg:last-child {
+  border-right: 0;
+}
+
+html body .ls-seg.is-active,
+html body .ls-seg[aria-pressed="true"] {
+  background: var(--lx-ink) !important;
+  color: var(--lx-bg) !important;
+}
+
+html body .ls-auto {
+  border: 1px solid var(--lx-border-strong) !important;
+  background: transparent !important;
+  font-family: var(--lx-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+html body .ls-auto.is-active {
+  background: var(--lx-hazard) !important;
+  color: var(--lx-hazard-ink) !important;
+}
+
+html body .ls-status {
+  font-family: var(--lx-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.01em;
+}
+
+html body .ls-status[data-tone="error"] {
+  color: var(--lx-hazard) !important;
+}
+
+html body .ls-action {
+  border: 1px solid var(--lx-border-strong) !important;
+  background: transparent !important;
+  font-family: var(--lx-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+html body .ls-action-finish {
+  background: var(--lx-ink) !important;
+  color: var(--lx-bg) !important;
+}
+
+html body .ls-action-cancel {
+  color: var(--lx-hazard) !important;
+}
+
+/* --------------------------------------------------------------------------
+ * Selection, focus and motion — restrained editorial feedback
+ * ----------------------------------------------------------------------- */
+
+html body ::selection {
+  background: var(--lx-hazard);
+  color: var(--lx-hazard-ink);
+}
+
+html body :focus-visible {
+  outline: 2px solid var(--lx-hazard);
+  outline-offset: 2px;
+  box-shadow: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body *,
+  html body *::before,
+  html body *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

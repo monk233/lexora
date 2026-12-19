@@ -1,6 +1,7 @@
 import "@rare-ui/core/styles.layer.css";
 import "../styles/globals.css";
 import "../styles/capture.css";
+import "../styles/industrial.css";
 
 import { createRoot } from "react-dom/client";
 

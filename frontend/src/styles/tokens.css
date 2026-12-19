@@ -1,69 +1,111 @@
 /*
- * R2 design tokens.
+ * Lexora — Swiss Industrial Print tokens.
  *
- * Rare UI owns the primitive scales. Lexora replaces its cool default ramp
- * with a warm paper / ink / cinnabar palette and exposes product aliases that
- * shadcn-style components consume through Tailwind. One source drives both
- * component families; Rare's own data-theme="dark" mapping switches the
- * semantic values automatically.
+ * One archetype everywhere: unbleached documentation paper, carbon ink and a
+ * single hazard red. Corners are 90°, shadows are forbidden, and secondary
+ * information is carried by monospace labels and hard divider rules.
+ * Dark mode is the same print system on carbon stock — never a neon terminal.
  */
 :root {
-  /* Warm neutral ramp overriding Rare UI's iron-gray scale. */
-  --rare-gray-iron-25: #fdfbf7;
-  --rare-gray-iron-50: #faf7f1;
-  --rare-gray-iron-100: #f4efe5;
-  --rare-gray-iron-200: #e9e1d3;
-  --rare-gray-iron-300: #d8cdb9;
-  --rare-gray-iron-400: #ad9f89;
-  --rare-gray-iron-500: #817666;
-  --rare-gray-iron-600: #62594c;
-  --rare-gray-iron-700: #4a4339;
-  --rare-gray-iron-800: #2e2a24;
-  --rare-gray-iron-900: #201d18;
-  --rare-gray-iron-950: #15130f;
+  --rare-gray-iron-25: #faf8f2;
+  --rare-gray-iron-50: #f2efe6;
+  --rare-gray-iron-100: #e9e4d9;
+  --rare-gray-iron-200: #d5cfc2;
+  --rare-gray-iron-300: #b6afa1;
+  --rare-gray-iron-400: #8b8578;
+  --rare-gray-iron-500: #625d53;
+  --rare-gray-iron-600: #48443c;
+  --rare-gray-iron-700: #33302a;
+  --rare-gray-iron-800: #24221e;
+  --rare-gray-iron-900: #181714;
+  --rare-gray-iron-950: #11110f;
 
-  /* Cinnabar accent replacing Rare UI's default blue brand ramp. */
-  --rare-brand-25: #fff8f4;
-  --rare-brand-50: #fff0e7;
-  --rare-brand-100: #ffddcc;
-  --rare-brand-200: #ffba9d;
-  --rare-brand-300: #f99170;
-  --rare-brand-400: #e56c48;
-  --rare-brand-500: #d25530;
-  --rare-brand-600: #b84023;
-  --rare-brand-700: #96331d;
-  --rare-brand-800: #772b1a;
-  --rare-brand-900: #5e2519;
-  --rare-brand-950: #32120c;
+  --rare-gray-iron-alpha-25: rgba(17, 17, 15, 0.02);
+  --rare-gray-iron-alpha-50: rgba(17, 17, 15, 0.04);
+  --rare-gray-iron-alpha-100: rgba(17, 17, 15, 0.06);
+  --rare-gray-iron-alpha-200: rgba(17, 17, 15, 0.1);
+  --rare-gray-iron-alpha-300: rgba(17, 17, 15, 0.2);
+  --rare-gray-iron-alpha-400: rgba(17, 17, 15, 0.36);
+  --rare-gray-iron-alpha-500: rgba(17, 17, 15, 0.5);
+  --rare-gray-iron-alpha-600: rgba(17, 17, 15, 0.62);
 
-  --lx-font-ui: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI",
-    "Microsoft YaHei", system-ui, sans-serif;
-  --lx-font-display: "Segoe UI Variable Display", "Segoe UI",
-    "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
-  --lx-font-mono: "Cascadia Mono", Consolas, "Courier New", monospace;
+  /* Hazard red is the only chromatic accent. */
+  --rare-brand-25: #fff6f4;
+  --rare-brand-50: #ffe9e5;
+  --rare-brand-100: #ffd1cb;
+  --rare-brand-200: #ffa9a1;
+  --rare-brand-300: #fb7b72;
+  --rare-brand-400: #f04a42;
+  --rare-brand-500: #e32b26;
+  --rare-brand-600: #d81e1e;
+  --rare-brand-700: #b51818;
+  --rare-brand-800: #8e1515;
+  --rare-brand-900: #6c1515;
+  --rare-brand-950: #360909;
 
-  --lx-bg: var(--rare-bg-secondary);
-  --lx-surface: var(--rare-bg);
-  --lx-surface-muted: var(--rare-bg-tertiary);
-  --lx-ink: var(--rare-text);
-  --lx-ink-secondary: var(--rare-text-secondary);
-  --lx-ink-muted: var(--rare-text-muted);
-  --lx-ink-disabled: var(--rare-text-disabled);
-  --lx-border: var(--rare-border-secondary);
-  --lx-border-strong: var(--rare-border);
-  --lx-accent: var(--rare-bg-brand-solid);
-  --lx-accent-hover: var(--rare-bg-brand-solid-hover);
-  --lx-accent-ink: var(--rare-text-on-brand);
-  --lx-accent-soft: var(--rare-bg-brand);
-  --lx-danger: var(--rare-bg-error-solid);
-  --lx-danger-hover: var(--rare-bg-error-solid-hover);
-  --lx-danger-ink: #fffaf5;
-  --lx-danger-soft: var(--rare-bg-error);
-  --lx-ring: var(--rare-border-brand-solid);
-  --lx-radius: var(--rare-radius-xl);
-  --lx-shadow-float: var(--rare-shadow-lg);
+  /* Neutral states replace green/amber template chips. */
+  --rare-bg-success: #eae5d9;
+  --rare-border-success: #1b1a17;
+  --rare-text-success: #1b1a17;
+  --rare-bg-warning: #f3d9d3;
+  --rare-border-warning: #d81e1e;
+  --rare-text-warning: #8e1515;
+
+  --lx-font-ui: "Bahnschrift", "Arial Narrow", "Microsoft YaHei UI",
+    "Microsoft YaHei", "Segoe UI", sans-serif;
+  --lx-font-display: "Bahnschrift SemiBold", "Bahnschrift", "Arial Narrow",
+    "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --lx-font-mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+
+  --lx-bg: #eae7dd;
+  --lx-surface: #f6f3ea;
+  --lx-surface-muted: #ded9cb;
+  --lx-ink: #141311;
+  --lx-ink-secondary: #35322c;
+  --lx-ink-muted: #656055;
+  --lx-ink-disabled: #9a9487;
+  --lx-border: #a9a294;
+  --lx-border-strong: #171613;
+  --lx-accent: #171613;
+  --lx-accent-hover: #37332c;
+  --lx-accent-ink: #f8f5ec;
+  --lx-accent-soft: #e2dccc;
+  --lx-hazard: #d81e1e;
+  --lx-hazard-ink: #fff8f2;
+  --lx-danger: #c91d1d;
+  --lx-danger-hover: #a51515;
+  --lx-danger-ink: #fff8f2;
+  --lx-danger-soft: #f2d8d3;
+  --lx-ring: #d81e1e;
+  --lx-radius: 0px;
+  --lx-shadow-float: none;
 }
 
 [data-theme="dark"] {
-  --lx-danger-ink: #1c100c;
+  --rare-bg-success: #26251f;
+  --rare-border-success: #ece8dc;
+  --rare-text-success: #ece8dc;
+  --rare-bg-warning: #3b1c17;
+  --rare-border-warning: #f04a42;
+  --rare-text-warning: #ffc1b9;
+
+  --lx-bg: #12110f;
+  --lx-surface: #1b1a16;
+  --lx-surface-muted: #27251f;
+  --lx-ink: #f0ece0;
+  --lx-ink-secondary: #cfc8b8;
+  --lx-ink-muted: #948d7e;
+  --lx-ink-disabled: #625c51;
+  --lx-border: #514b40;
+  --lx-border-strong: #e7e2d5;
+  --lx-accent: #f0ece0;
+  --lx-accent-hover: #d2cabb;
+  --lx-accent-ink: #151411;
+  --lx-accent-soft: #2e2b23;
+  --lx-hazard: #f04a42;
+  --lx-danger: #f04a42;
+  --lx-danger-hover: #ff6a61;
+  --lx-danger-soft: #3b1c17;
+  --lx-danger-ink: #151411;
+  --lx-ring: #f04a42;
 }
