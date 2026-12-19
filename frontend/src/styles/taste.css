@@ -1451,9 +1451,9 @@ html body .st-link-btn:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html body *,
-  html body *::before,
-  html body *::after {
+  html:not([data-animations="on"]) body *,
+  html:not([data-animations="on"]) body *::before,
+  html:not([data-animations="on"]) body *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
@@ -2205,4 +2205,793 @@ html body .pin-skill-svg svg {
   display: block;
   width: 100%;
   height: 100%;
+}
+
+/* ==========================================================================
+ * Motion layer (Rare-UI inspired springs, staggered entrances, hover lift)
+ * Everything here is switched off globally by html[data-animations="off"].
+ * ========================================================================== */
+
+:root {
+  --lx-dur-xs: 110ms;
+  --lx-dur-sm: 170ms;
+  --lx-dur: 240ms;
+  --lx-dur-slow: 380ms;
+  --lx-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --lx-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --lx-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+@keyframes lx-fade-up {
+  from { opacity: 0; transform: translateY(9px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes lx-panel-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.992); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes lx-title-in {
+  from { opacity: 0; transform: translateX(-10px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes lx-pop-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes lx-panel-pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.982); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes lx-toolbar-in {
+  from { opacity: 0; transform: translateY(5px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes lx-dialog-in {
+  from { opacity: 0; transform: translateY(18px) scale(0.965); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes lx-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes lx-toast-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes lx-progress-shine {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@keyframes lx-soft-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.62; transform: scale(0.94); }
+}
+
+@keyframes lx-swatches {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  40% { transform: translateY(-3px) rotate(5deg); }
+  70% { transform: translateY(-1px) rotate(-3deg); }
+}
+
+@keyframes lx-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  55% { transform: translateX(3px); }
+  80% { transform: translateX(-1px); }
+}
+
+@keyframes lx-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ---- 1. Universal press / hover feedback -------------------------------- */
+
+html body button:not(:disabled),
+html body [role="button"]:not([aria-disabled="true"]),
+html body a[href],
+html body summary {
+  transition:
+    color var(--lx-dur-sm) var(--lx-out),
+    background-color var(--lx-dur-sm) var(--lx-out),
+    border-color var(--lx-dur-sm) var(--lx-out),
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur-sm) var(--lx-spring),
+    opacity var(--lx-dur-sm) ease;
+}
+
+html body button:not(:disabled):active,
+html body [role="button"]:not([aria-disabled="true"]):active {
+  transform: scale(0.95);
+}
+
+html body input,
+html body textarea,
+html body select {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) ease,
+    border-color var(--lx-dur-sm) ease,
+    box-shadow var(--lx-dur) var(--lx-out),
+    opacity var(--lx-dur-sm) ease;
+}
+
+html body input[type="checkbox"],
+html body input[type="radio"] {
+  accent-color: var(--lx-accent);
+  transition: transform var(--lx-dur-sm) var(--lx-spring);
+}
+
+html body input[type="checkbox"]:hover,
+html body input[type="radio"]:hover {
+  transform: scale(1.08);
+}
+
+/* Rare Switch / custom switches: springy thumb and press bounce. */
+html body [role="switch"] {
+  transition:
+    background-color var(--lx-dur) var(--lx-out),
+    border-color var(--lx-dur) var(--lx-out),
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur-sm) var(--lx-spring) !important;
+}
+
+html body [role="switch"]:hover:not(:disabled) {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lx-accent) 14%, transparent);
+}
+
+html body [role="switch"]:active:not(:disabled) {
+  transform: scale(0.95) !important;
+}
+
+html body [role="switch"] * {
+  transition:
+    transform var(--lx-dur) var(--lx-spring),
+    background-color var(--lx-dur-sm) ease,
+    color var(--lx-dur-sm) ease,
+    left var(--lx-dur) var(--lx-spring),
+    right var(--lx-dur) var(--lx-spring),
+    box-shadow var(--lx-dur-sm) ease !important;
+}
+
+/* ---- 2. Settings shell / cards / navigation --------------------------- */
+
+html body .st-main {
+  scroll-behavior: smooth;
+}
+
+html body .st-topbar-h1 {
+  animation: lx-title-in var(--lx-dur-slow) var(--lx-out) backwards;
+}
+
+html body .st-topbar-desc {
+  animation: lx-fade-up var(--lx-dur-slow) var(--lx-out) 45ms backwards;
+}
+
+html body .st-topbar-actions {
+  animation: lx-fade-up var(--lx-dur-slow) var(--lx-out) 90ms backwards;
+}
+
+html body .st-panel:not([hidden]) {
+  animation: lx-panel-in var(--lx-dur) var(--lx-out) backwards;
+}
+
+html body .st-panel:not([hidden]) .st-card {
+  animation: lx-fade-up var(--lx-dur-slow) var(--lx-out) backwards;
+}
+
+html body .st-panel:not([hidden]) .st-card:nth-child(2) {
+  animation-delay: 55ms;
+}
+
+html body .st-panel:not([hidden]) .st-card:nth-child(3) {
+  animation-delay: 105ms;
+}
+
+html body .st-panel:not([hidden]) .st-card:nth-child(n + 4) {
+  animation-delay: 145ms;
+}
+
+html body .st-card {
+  transition:
+    transform var(--lx-dur) var(--lx-spring),
+    box-shadow var(--lx-dur) var(--lx-out),
+    background-color var(--lx-dur-sm) ease,
+    border-color var(--lx-dur-sm) ease;
+}
+
+html body .st-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 28px -18px color-mix(in srgb, var(--lx-ink) 42%, transparent);
+}
+
+html body .st-nav-item {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) var(--lx-out),
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur) var(--lx-spring);
+}
+
+html body .st-nav-item:hover {
+  transform: translateX(3px);
+}
+
+html body .st-nav-item:active {
+  transform: translateX(1px) scale(0.975);
+}
+
+html body .st-nav-item svg {
+  transition: transform var(--lx-dur) var(--lx-spring);
+}
+
+html body .st-nav-item:hover svg {
+  transform: scale(1.12) rotate(-3deg);
+}
+
+html body .st-nav-item.is-active svg {
+  animation: lx-soft-pulse 360ms var(--lx-spring) 1;
+}
+
+html body .st-brand-mark {
+  transition: transform var(--lx-dur-slow) var(--lx-spring), box-shadow var(--lx-dur) ease;
+}
+
+html body .st-brand-mark:hover {
+  transform: rotate(-5deg) scale(1.07);
+}
+
+html body .st-field {
+  transition: background-color var(--lx-dur-sm) ease, border-color var(--lx-dur-sm) ease;
+}
+
+html body .st-field:hover > .st-field-head .st-label {
+  color: var(--lx-accent);
+}
+
+html body .st-label,
+html body .st-card-title {
+  transition: color var(--lx-dur-sm) ease;
+}
+
+html body .st-segment {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur) var(--lx-out),
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur-sm) var(--lx-spring);
+}
+
+html body .st-segment:hover:not(.is-active):not(:disabled) {
+  transform: translateY(-1px);
+}
+
+html body .st-segment.is-active {
+  animation: lx-fade-up 190ms var(--lx-spring) backwards;
+}
+
+html body .st-select,
+html body .st-input,
+html body .st-textarea,
+html body .qt-select,
+html body .taste-select-trigger {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) var(--lx-out),
+    border-color var(--lx-dur-sm) ease,
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur-sm) var(--lx-spring);
+}
+
+html body .st-select:hover:not(:disabled),
+html body .st-input:hover:not(:disabled),
+html body .st-textarea:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--lx-accent) 40%, var(--lx-border));
+}
+
+html body .st-dir-grid button {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) var(--lx-out),
+    border-color var(--lx-dur-sm) ease,
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur) var(--lx-spring);
+}
+
+html body .st-dir-grid button:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--lx-accent) 45%, var(--lx-border));
+  box-shadow: 0 5px 14px -9px color-mix(in srgb, var(--lx-accent) 60%, transparent);
+}
+
+html body .st-meta-row .st-meta-pill,
+html body .st-catalog-name-row .st-badge,
+html body .st-info-row .st-badge {
+  transition: transform var(--lx-dur) var(--lx-spring), background-color var(--lx-dur-sm) ease,
+    color var(--lx-dur-sm) ease;
+}
+
+html body .st-meta-pill:hover,
+html body .st-badge:hover {
+  transform: translateY(-1px) scale(1.035);
+}
+
+html body .st-progress-fill {
+  background-image: linear-gradient(
+    100deg,
+    transparent 20%,
+    color-mix(in srgb, #fff 40%, transparent) 45%,
+    transparent 70%
+  );
+  background-size: 200% 100%;
+  transition: width var(--lx-dur) var(--lx-out);
+  animation: lx-progress-shine 1.7s linear infinite;
+}
+
+html body .st-toast {
+  animation: lx-toast-in var(--lx-dur) var(--lx-spring) backwards;
+}
+
+html body .st-toast:hover {
+  transform: translateY(-2px) scale(1.015);
+}
+
+html body .st-save-pill,
+html body .st-theme-open {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) ease,
+    border-color var(--lx-dur-sm) ease,
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur) var(--lx-spring);
+}
+
+html body .st-theme-open:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px -10px color-mix(in srgb, var(--lx-accent) 55%, transparent);
+}
+
+html body .st-theme-open-dot {
+  animation: lx-soft-pulse 2.6s ease-in-out infinite;
+}
+
+html body .st-skill-row,
+html body .st-catalog-row,
+html body .st-info-row {
+  transition:
+    background-color var(--lx-dur-sm) var(--lx-out),
+    border-color var(--lx-dur-sm) ease,
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur) var(--lx-spring);
+}
+
+html body .st-catalog-row:hover {
+  background-color: color-mix(in srgb, var(--lx-accent) 7%, var(--lx-surface-muted)) !important;
+}
+
+html body .st-skill-row:hover {
+  transform: translateY(-1px);
+}
+
+/* ---- 3. Theme gallery -------------------------------------------------- */
+
+html body .tg-backdrop {
+  animation: lx-backdrop-in 220ms ease backwards;
+}
+
+html body .tg-dialog {
+  animation: lx-dialog-in 320ms var(--lx-spring) backwards;
+}
+
+html body .tg-style-card {
+  transition:
+    transform var(--lx-dur) var(--lx-spring),
+    box-shadow var(--lx-dur) var(--lx-out),
+    border-color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) ease;
+}
+
+html body .tg-style-card:hover {
+  transform: translateY(-4px) scale(1.018);
+  box-shadow: 0 16px 28px -18px color-mix(in srgb, var(--lx-ink) 48%, transparent);
+}
+
+html body .tg-style-card:active {
+  transform: translateY(-1px) scale(0.99);
+}
+
+html body .tg-style-card.is-active {
+  animation: lx-fade-up 260ms var(--lx-spring) backwards;
+}
+
+html body .tg-style-card .tg-preview {
+  transition: transform var(--lx-dur-slow) var(--lx-out), filter var(--lx-dur) ease;
+}
+
+html body .tg-style-card:hover .tg-preview {
+  transform: scale(1.035) translateY(-1px);
+}
+
+html body .tg-family,
+html body .tg-palette {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) var(--lx-out),
+    border-color var(--lx-dur-sm) ease,
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur) var(--lx-spring);
+}
+
+html body .tg-family:hover {
+  transform: translateY(-1px);
+}
+
+html body .tg-palette:hover {
+  transform: translateX(3px);
+}
+
+html body .tg-palette:hover .tg-swatch-accent {
+  animation: lx-swatches 520ms var(--lx-spring) 1;
+}
+
+html body .tg-palette:hover .tg-swatch-bg {
+  transform: scale(1.06);
+}
+
+html body .tg-swatch-bg,
+html body .tg-swatch-surface,
+html body .tg-swatch-accent,
+html body .tg-swatch-ink {
+  transition: transform var(--lx-dur) var(--lx-spring);
+}
+
+html body .tg-empty {
+  animation: lx-fade-up var(--lx-dur-slow) var(--lx-out) backwards;
+}
+
+/* ---- 4. Quick translate ------------------------------------------------ */
+
+html body .qt-shell {
+  animation: lx-fade-up 300ms var(--lx-out) backwards;
+}
+
+html body .qt-source-pane {
+  animation: lx-fade-up 320ms var(--lx-out) 40ms backwards;
+}
+
+html body .qt-result-pane {
+  animation: lx-fade-up 320ms var(--lx-out) 80ms backwards;
+}
+
+html body .qt-source-box,
+html body .qt-result-pane {
+  transition: background-color var(--lx-dur) ease, box-shadow var(--lx-dur) var(--lx-out);
+}
+
+html body .qt-source-box:focus-within,
+html body .qt-result-pane:focus-within {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lx-accent) 16%, transparent);
+}
+
+html body .qt-markdown > :first-child {
+  animation: lx-fade-up 220ms var(--lx-out) backwards;
+}
+
+html body .qt-toast {
+  animation: lx-toast-in var(--lx-dur) var(--lx-spring) backwards;
+}
+
+html body .qt-history-drawer {
+  animation: lx-panel-in 240ms var(--lx-out) backwards;
+}
+
+html body .qt-history-item {
+  transition:
+    background-color var(--lx-dur-sm) ease,
+    transform var(--lx-dur) var(--lx-spring),
+    box-shadow var(--lx-dur) var(--lx-out);
+}
+
+html body .qt-history-item:hover {
+  transform: translateX(2px);
+}
+
+/* ---- 5. Picker panel / toolbar ---------------------------------------- */
+
+html body .pk-panel:not([hidden]) {
+  animation: lx-panel-pop var(--lx-dur) var(--lx-out) backwards;
+}
+
+html body .pk-toolbar:not([hidden]) {
+  animation: lx-toolbar-in var(--lx-dur) var(--lx-out) backwards;
+}
+
+html body .pk-skill:hover:not(:disabled),
+html body .pk-tool:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.06);
+}
+
+html body .pk-skill:active:not(:disabled),
+html body .pk-tool:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+html body .pk-skill.is-active,
+html body .pk-skill[aria-pressed="true"] {
+  animation: lx-fade-up 190ms var(--lx-spring) backwards;
+}
+
+html body .pk-icon-btn {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) var(--lx-out),
+    transform var(--lx-dur) var(--lx-spring);
+}
+
+html body .pk-icon-btn:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.06);
+}
+
+html body .pk-panel-emblem {
+  transition: transform var(--lx-dur-slow) var(--lx-spring), background-color var(--lx-dur) ease;
+}
+
+html body .pk-panel:hover .pk-panel-emblem {
+  transform: rotate(-5deg) scale(1.06);
+}
+
+html body .pk-menu:not([hidden]),
+html body .pk-panel-menu:not([hidden]),
+html body .taste-select-menu,
+html body .pin-context-menu {
+  animation: lx-pop-in 165ms var(--lx-out) backwards;
+  transform-origin: top center;
+}
+
+html body .pk-menu-scrim {
+  animation: lx-backdrop-in 160ms ease backwards;
+}
+
+html body .taste-select-option {
+  transition:
+    background-color var(--lx-dur-xs) ease,
+    color var(--lx-dur-xs) ease,
+    transform var(--lx-dur-sm) var(--lx-spring);
+}
+
+html body .taste-select-option:hover:not(:disabled) {
+  transform: translateX(2px);
+}
+
+html body .taste-select-option:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+html body .pk-suggestion {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) var(--lx-out),
+    border-color var(--lx-dur-sm) ease,
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur) var(--lx-spring);
+}
+
+html body .pk-suggestion:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px -10px color-mix(in srgb, var(--lx-accent) 55%, transparent);
+}
+
+html body .pk-suggestion:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+html body .pk-turn,
+html body .followup-block {
+  animation: lx-fade-up var(--lx-dur) var(--lx-out) backwards;
+}
+
+html body .pk-toast {
+  animation: lx-toast-in var(--lx-dur) var(--lx-spring) backwards;
+}
+
+html body .pk-spinner,
+html body .qt-spinner,
+html body .capture-spinner,
+html body .st-spinner {
+  animation: lx-spin var(--lx-dur-slow) linear infinite;
+}
+
+html body .pk-followup-send:hover:not(:disabled),
+html body .pk-foot-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+html body .pk-error-panel,
+html body .pk-panel-body[data-state="error"] {
+  animation: lx-shake 300ms ease backwards;
+}
+
+/* ---- 6. Capture overlay ------------------------------------------------- */
+
+html body .capture-tool:hover:not(:disabled),
+html body .palette-icon-toggle:hover:not(:disabled),
+html body .palette-shape:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.06);
+}
+
+html body .capture-tool:active:not(:disabled),
+html body .palette-icon-toggle:active:not(:disabled),
+html body .palette-shape:active:not(:disabled),
+html body .palette-seg:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+html body .capture-tool.is-active {
+  animation: lx-fade-up 180ms var(--lx-spring) backwards;
+}
+
+html body .palette-seg {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) var(--lx-out),
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur-sm) var(--lx-spring);
+}
+
+html body .palette-seg:hover:not(.is-active):not(:disabled) {
+  transform: translateY(-1px);
+}
+
+html body .palette-seg.is-active {
+  animation: lx-fade-up 180ms var(--lx-spring) backwards;
+}
+
+html body .selection-handle {
+  transition:
+    opacity var(--lx-dur-xs) ease,
+    background-color var(--lx-dur-sm) ease,
+    box-shadow var(--lx-dur-sm) var(--lx-out);
+}
+
+html body .selection-handle:hover {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lx-accent) 22%, transparent);
+}
+
+html body .capture-toast {
+  animation: lx-toast-in var(--lx-dur) var(--lx-spring) backwards;
+}
+
+html body .capture-error {
+  animation: lx-dialog-in var(--lx-dur) var(--lx-spring) backwards;
+}
+
+/* ---- 7. Pin window ----------------------------------------------------- */
+
+html body .pin-root {
+  animation: lx-backdrop-in 220ms ease backwards;
+}
+
+html body .pin-chrome {
+  animation: lx-panel-pop 240ms var(--lx-out) backwards;
+}
+
+html body .pin-tool:hover:not(:disabled),
+html body .pin-bar-btn:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.06);
+}
+
+html body .pin-bar-btn:active:not(:disabled),
+html body .pin-tool:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+html body .pin-preset-color {
+  transition: transform var(--lx-dur) var(--lx-spring), box-shadow var(--lx-dur) var(--lx-out),
+    opacity var(--lx-dur-sm) ease;
+}
+
+html body .pin-preset-color:hover:not(:disabled) {
+  transform: scale(1.16) rotate(3deg);
+  box-shadow: 0 0 0 2px var(--lx-surface), 0 0 0 4px var(--lx-accent);
+  z-index: 2;
+}
+
+html body .pin-color-button .pin-swatch {
+  transition: transform var(--lx-dur) var(--lx-spring), box-shadow var(--lx-dur) var(--lx-out);
+}
+
+html body .pin-color-button:hover .pin-swatch {
+  transform: scale(1.12) rotate(-4deg);
+}
+
+html body .pin-swatch {
+  transition: transform var(--lx-dur) var(--lx-spring);
+}
+
+/* ---- 8. Long-shot window ---------------------------------------------- */
+
+html body .ls-bar {
+  animation: lx-pop-in 240ms var(--lx-out) backwards;
+}
+
+html body .ls-seg,
+html body .ls-auto,
+html body .ls-action {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) var(--lx-out),
+    border-color var(--lx-dur-sm) ease,
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur-sm) var(--lx-spring),
+    opacity var(--lx-dur-sm) ease !important;
+}
+
+html body .ls-seg:hover:not(:disabled),
+html body .ls-auto:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+html body .ls-seg.is-active {
+  animation: lx-fade-up 190ms var(--lx-spring) backwards;
+}
+
+html body .ls-auto.is-active svg {
+  animation: lx-soft-pulse 1.1s ease-in-out infinite;
+}
+
+html body .ls-action:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+html body .ls-action:active:not(:disabled),
+html body .ls-seg:active:not(:disabled),
+html body .ls-auto:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+html body .ls-status[data-tone="error"] {
+  animation: lx-shake 280ms ease backwards;
+}
+
+html body .longshot-root[data-has-frame="true"] .longshot-frame {
+  animation: lx-fade-in-frame 220ms var(--lx-out) backwards;
+}
+
+html body .longshot-root.is-tall {
+  scroll-behavior: smooth;
+}
+
+@keyframes lx-fade-in-frame {
+  from { opacity: 0; transform: scale(0.992); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* ---- 9. Global motion off switch -------------------------------------- */
+
+html[data-animations="off"] {
+  --taste-motion: 0ms !important;
+  --lx-dur-xs: 0ms !important;
+  --lx-dur-sm: 0ms !important;
+  --lx-dur: 0ms !important;
+  --lx-dur-slow: 0ms !important;
+}
+
+html[data-animations="off"] *,
+html[data-animations="off"] *::before,
+html[data-animations="off"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  transition-delay: 0ms !important;
+  scroll-behavior: auto !important;
 }

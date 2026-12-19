@@ -297,7 +297,7 @@ async function main() {
       },
       local: { selectedModel: "", contextSize: 4096, threads: 0, gpuLayers: 0, autoStart: false, keepRunning: false },
     },
-    app: { closeToTray: true, startAtLogin: false, theme: "light", language: "zh" },
+    app: { closeToTray: true, startAtLogin: false, animations: true, theme: "light", language: "zh" },
     quick: { enabled: true, hotkey: "Alt+Space", sourceLang: "auto", targetLang: "zh", prompt: "", wordLookupPrompt: "", pinned: false },
     capture: { regionShortcut: "Win+Shift+X" },
   };
@@ -799,6 +799,15 @@ async function main() {
     await waitSetting("closeToTray toggled", `r.settings.app.closeToTray === ${!tray0}`);
     await click("#close-to-tray");
     await waitSetting("closeToTray restored", `r.settings.app.closeToTray === ${tray0}`);
+
+    /* 界面动画开关：立即切到根 data 属性并持久化 */
+    assert((await readSettings("r.settings.app.animations")) === true, "界面动画默认应开启");
+    await click("#app-animations");
+    await waitSetting("animations off persisted", `r.settings.app.animations === false`);
+    await waitFor("animations off applied to root", `document.documentElement.dataset.animations === "off"`);
+    await click("#app-animations");
+    await waitSetting("animations on persisted", `r.settings.app.animations === true`);
+    await waitFor("animations on applied to root", `document.documentElement.dataset.animations === "on"`);
 
     /* 便携模式下开机自启禁用并提示 */
     const login = JSON.parse(await evalPage(`JSON.stringify({ disabled: document.querySelector('#start-at-login').disabled, noteHidden: document.querySelector('#start-at-login-note').hidden, hint: document.querySelector('#start-at-login-hint').textContent.trim() })`));

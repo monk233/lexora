@@ -99,6 +99,7 @@ export type ThemeSetting = "system" | "light" | "dark";
 export interface AppSettings {
   closeToTray: boolean;
   startAtLogin: boolean;
+  animations: boolean;
   theme: string;
   language: AppLanguageSetting;
 }

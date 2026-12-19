@@ -417,6 +417,9 @@ pub struct AppSettings {
     pub close_to_tray: bool,
     #[serde(default)]
     pub start_at_login: bool,
+    /// UI motion preference: transitions and micro-interactions on/off.
+    #[serde(default = "default_true")]
+    pub animations: bool,
     pub theme: String,
     /// UI language: "system" (detect at startup), or a supported code (`zh`/`en`).
     pub language: String,
@@ -511,6 +514,7 @@ impl Default for AppSettings {
         Self {
             close_to_tray: true,
             start_at_login: true,
+            animations: true,
             theme: "system".to_string(),
             language: "system".to_string(),
         }
@@ -1313,7 +1317,7 @@ mod tests {
             .update_json(json!({
                 "picker": {"enabled": false, "compact": false, "panelMode": "scroll",
                     "skills": ["polish", "screenshot"], "captureSkills": ["number", "longshot"]},
-                "app": {"startAtLogin": false, "closeToTray": false}
+                "app": {"startAtLogin": false, "closeToTray": false, "animations": false}
             }))
             .unwrap();
         let reloaded = SettingsStore::load(dir.path().join("settings.json"));
@@ -1321,13 +1325,16 @@ mod tests {
         assert!(!reloaded.get().picker.compact);
         assert!(!reloaded.get().app.start_at_login);
         assert!(!reloaded.get().app.close_to_tray);
+        assert!(!reloaded.get().app.animations);
         assert_eq!(reloaded.get().picker.panel_mode, "scroll");
         assert_eq!(reloaded.get().picker.skills, vec!["polish", "screenshot"]);
         assert_eq!(
             reloaded.get().picker.capture_skills,
             vec!["number", "longshot"]
         );
-        assert_eq!(reloaded.reset(), Settings::default().normalize());
+        let reset = reloaded.reset();
+        assert!(reset.app.animations);
+        assert_eq!(reset, Settings::default().normalize());
     }
 
     #[test]

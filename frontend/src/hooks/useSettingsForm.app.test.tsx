@@ -128,6 +128,19 @@ describe("app and startup panel", () => {
     await waitFor(() => expect(api.state.settings.app.closeToTray).toBe(false));
     expect(lastUpdate(api)).toEqual({ app: { closeToTray: false } });
     expect(tray).toHaveAttribute("aria-checked", "false");
+
+    /* Interface animations: persisted app flag + immediate root data attribute. */
+    const animations = byId<HTMLButtonElement>("app-animations");
+    expect(animations).toHaveAttribute("aria-checked", "true");
+    expect(document.documentElement.dataset.animations).toBe("on");
+    fireEvent.click(animations);
+    await waitFor(() => expect(api.state.settings.app.animations).toBe(false));
+    expect(lastUpdate(api)).toEqual({ app: { animations: false } });
+    expect(animations).toHaveAttribute("aria-checked", "false");
+    expect(document.documentElement.dataset.animations).toBe("off");
+    fireEvent.click(animations);
+    await waitFor(() => expect(api.state.settings.app.animations).toBe(true));
+    expect(document.documentElement.dataset.animations).toBe("on");
   });
 
   function lastLoginToast(): HTMLElement {

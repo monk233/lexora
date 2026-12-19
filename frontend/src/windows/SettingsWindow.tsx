@@ -36,6 +36,7 @@ import { I18nProvider, useI18n, type Locale } from "@/lib/i18n";
 import { settingsApi, type SettingsApi } from "@/lib/settings/api";
 import { SECTION_META, type SectionId } from "@/lib/settings/nav";
 import { initTasteTheme } from "@/lib/taste/theme";
+import { setAnimationsEnabled } from "@/lib/motion/preferences";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -112,9 +113,15 @@ function SettingsChrome() {
   const [themeOpen, setThemeOpen] = useState(false);
   const meta = SECTION_META[section];
 
-  useEffect(() => {
-    initTasteTheme();
-  }, []);
+useEffect(() => {
+  initTasteTheme();
+}, []);
+
+useEffect(() => {
+  if (form.settings?.app) {
+    setAnimationsEnabled(form.settings.app.animations !== false);
+  }
+}, [form.settings?.app?.animations]);
 
   useEffect(() => {
     document.title = t("settings.windowTitle");
@@ -186,6 +193,7 @@ function SettingsChrome() {
           <div className="st-topbar-title">
             <div className="st-topbar-text">
               <h1
+                key={section}
                 id="workspace-title"
                 className={section === "overview" ? "sr-only" : "st-topbar-h1"}
               >

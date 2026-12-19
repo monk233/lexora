@@ -244,8 +244,9 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
         },
       },
       app: {
-        closeToTray: true,
-        startAtLogin: true,
+    closeToTray: true,
+    startAtLogin: true,
+    animations: true,
         theme: "system",
         language: "system",
       },

@@ -208,6 +208,22 @@ export function AppPanel({ hidden }: { hidden?: boolean }) {
         />
 
         <Field
+          label={t("settings.field.animations")}
+          hint={t("settings.hint.animations")}
+          action={
+            <Switch
+              id="app-animations"
+              size="sm"
+              checked={app.animations !== false}
+              aria-label={t("settings.field.animations")}
+              onCheckedChange={(checked) =>
+                form.save({ app: { animations: checked === true } })
+              }
+            />
+          }
+        />
+
+        <Field
           label={t("settings.field.dataDirs")}
           hint={t("settings.hint.dataDirs")}
         >
