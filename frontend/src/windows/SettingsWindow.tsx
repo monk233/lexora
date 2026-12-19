@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 
 import { SaveStatusPill, ToastStack } from "@/components/settings/ui";
+import { ThemeGallery } from "@/components/settings/ThemeGallery";
 import { AboutPanel } from "@/components/settings/panels/AboutPanel";
 import { AppPanel } from "@/components/settings/panels/AppPanel";
 import { HotkeyPanel } from "@/components/settings/panels/HotkeyPanel";
@@ -38,6 +39,7 @@ import { I18nProvider, useI18n, type Locale } from "@/lib/i18n";
 import { settingsApi, type SettingsApi } from "@/lib/settings/api";
 import { SECTION_META, type SectionId } from "@/lib/settings/nav";
 import { normalizeTheme, watchTheme } from "@/lib/settings/theme";
+import { clearTasteTheme } from "@/lib/taste/theme";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -116,6 +118,7 @@ function ThemeSwitch() {
             data-testid={`theme-${value}`}
             onClick={() => {
               if (active) return;
+              clearTasteTheme();
               form.save({ app: { theme: value } });
             }}
           >
@@ -156,6 +159,7 @@ function SettingsChrome() {
   const form = useSettingsForm();
   const { t } = useI18n();
   const [section, setSection] = useState<SectionId>("overview");
+  const [themeOpen, setThemeOpen] = useState(false);
   const meta = SECTION_META[section];
 
   /* Saved app.theme (system | light | dark) drives data-theme immediately;
@@ -236,9 +240,6 @@ function SettingsChrome() {
       <div className="st-main">
         <header className="st-topbar">
           <div className="st-topbar-title">
-            <span className="st-topbar-index" aria-hidden="true">
-              {meta.index}
-            </span>
             <div className="st-topbar-text">
               <h1 id="workspace-title" className="st-topbar-h1">
                 {t(meta.titleKey)}
@@ -247,6 +248,15 @@ function SettingsChrome() {
             </div>
           </div>
           <div className="st-topbar-actions">
+            <button
+              type="button"
+              className="st-theme-open"
+              data-testid="theme-open"
+              onClick={() => setThemeOpen(true)}
+            >
+              <span className="st-theme-open-dot" aria-hidden="true" />
+              {t("theme.open")}
+            </button>
             <ThemeSwitch />
             <SaveStatusPill />
           </div>
@@ -276,6 +286,7 @@ function SettingsChrome() {
       </div>
 
       <ToastStack />
+      <ThemeGallery open={themeOpen} onClose={() => setThemeOpen(false)} />
     </div>
   );
 }

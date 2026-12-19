@@ -29,9 +29,9 @@ function Probe() {
 describe("message catalogs", () => {
   it("have the same key set in zh and en", () => {
     expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort());
-    // 839 keys ported from web/shared + 3 pin colour-picker keys added in P2.
-    expect(Object.keys(zh)).toHaveLength(842);
-    expect(Object.keys(en)).toHaveLength(842);
+    // 839 ported keys + 3 pin colour-picker keys + 25 Taste theme keys.
+    expect(Object.keys(zh)).toHaveLength(867);
+    expect(Object.keys(en)).toHaveLength(867);
     expect(MESSAGES.zh).toBe(zh);
     expect(MESSAGES.en).toBe(en);
   });

@@ -344,12 +344,6 @@ function QuickTranslateBody({
           >
             <div className="flex h-8 shrink-0 items-center justify-between gap-2">
               <div className="flex items-baseline gap-2">
-                <span
-                  aria-hidden="true"
-                  className="font-mono text-[10px] font-semibold tracking-[0.14em] text-ink-muted"
-                >
-                  01
-                </span>
                 <h2
                   id="quick-source-title"
                   className="font-display text-[15px] font-semibold tracking-tight text-foreground"
@@ -435,12 +429,6 @@ function QuickTranslateBody({
               className="flex h-8 shrink-0 items-center justify-between gap-2"
             >
               <div className="flex items-baseline gap-2">
-                <span
-                  aria-hidden="true"
-                  className="font-mono text-[10px] font-semibold tracking-[0.14em] text-primary"
-                >
-                  02
-                </span>
                 <h2
                   id="quick-result-title"
                   className="font-display text-[15px] font-semibold tracking-tight text-foreground"

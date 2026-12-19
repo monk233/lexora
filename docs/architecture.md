@@ -171,3 +171,7 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 ## R2 前端架构现状（2026-12-19）
 
 `web/` 已被删除；所有前端窗口由 `frontend/` 的 Vite 多页 React 应用提供：`index`（settings）、`picker`（picker + picker-toolbar）、`quicktranslate`、`capture`、`longshot`、`longshot-bar`、`pin`。共享能力位于 `frontend/src/lib/`（`tauri.ts` 的 `invokeSafe` / `subscribeWindowEvent`、`i18n/`、`markdown.ts`、`theme.ts`、`annotation-editor.js` 及各窗口 model/controller），窗口位于 `frontend/src/windows/`，样式以 `frontend/src/styles/` 的 token 与窗口级 CSS 分层。Rust 侧命令、事件、settings schema 与窗口 label 保持不变；本文档前面关于 `web/*.js` 的段落可作为历史实现说明，迁移后的行为以各处 `docs/r2/parity/*.md` 与 `tests/r2/*-e2e.mjs` 为准。构建与测试命令见 `docs/building.md`。
+
+### Taste 2.6 主题运行时（2026-12-19）
+
+视觉基准由 `frontend/src/styles/tokens.css`（中性编辑式默认）与 `frontend/src/styles/taste.css`（覆盖各窗口）组成，字体为 `frontend/src/assets/fonts/` 的离线 Instrument Sans / Figtree / Familjen Grotesk / Public Sans。主题目录由 `scripts/generate-taste-data.mjs` 从本地 `design-taste-frontend` skill 的 `library/styles.json`（76 项）和 `library/palettes.json`（64 项）生成到 `frontend/src/lib/taste/taste-data.json`；`frontend/src/lib/taste/theme.ts` 负责组合 style + palette、派生 `--taste-*` / `--lx-*` / `--rare-*` 变量、localStorage 持久化与 BroadcastChannel 跨窗口同步。所有入口的 `initSystemTheme()` 与 settings 的 `watchTheme()` 都会在该运行时之上重放主题，因此 palette 决定明暗、style 决定圆角/字体/密度/动效；`app.theme` 保持兼容，用户切换它时清除自定义主题。设置顶栏「主题」按钮打开 `ThemeGallery`（全部 76 风格 + 64 配色，可搜索/按 family 过滤）。

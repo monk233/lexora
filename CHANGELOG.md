@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Taste 2.6 主题系统
+
+- 按 design-taste-frontend 2.6 重做前端基准视觉：克制的编辑式工作区、充足留白、中性近白/深墨配色与单一青绿强调；移除上一版工业风中的巨型 `01/02` 编号、红色顶线、大写等宽标签、装饰边线与卡片套路。
+- 新增「主题库」：设置顶栏 **主题** 入口打开全屏画廊，内置 Taste `styles.json` 全部 **76 种风格方向** 与 `palettes.json` 全部 **64 套配色**（76 × 64 = 4864 种组合）。风格控制圆角、字体、字重、字距、尺度、密度与动效；配色控制 ground/surface/ink/accent 并同步 Rare UI 组件。
+- 主题选择保存在 localStorage，通过 BroadcastChannel/storage 事件即时同步到 settings、picker、picker-toolbar、quicktranslate、capture、longshot、longshot-bar、pin 全部窗口；可一键恢复 Lexora 默认主题，既有 `system|light|dark` 应用设置仍可用并会清除自定义主题。
+- 离线打包 Taste 自带字体 Instrument Sans、Figtree、Familjen Grotesk、Public Sans（含 OFL 许可证）；新增 `scripts/generate-taste-data.mjs` 用于从本地 Taste skill 刷新主题目录。
+
 ### R2 前端重设计
 
 - 全部 8 个窗口迁移到 Vite + React + TypeScript + Tailwind 多页前端（`frontend/`），Rare UI 与 shadcn/ui 源码组件共用 Lexora 暖纸/深墨/朱砂 token；全新设置页左侧导航工作区、划词胶囊与结果纸面、双栏快捷翻译、钉图/标注属性栏、长截图胶囊控制条。旧 `web/` 静态前端、迁移清单与过时测试已删除。

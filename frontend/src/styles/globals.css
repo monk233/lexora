@@ -1,3 +1,7 @@
+@import "../assets/fonts/instrument-sans/font.css";
+@import "../assets/fonts/figtree/font.css";
+@import "../assets/fonts/familjen-grotesk/font.css";
+@import "../assets/fonts/public-sans/font.css";
 @import "./tokens.css";
 
 @tailwind base;

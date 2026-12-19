@@ -1,111 +1,117 @@
 /*
- * Lexora — Swiss Industrial Print tokens.
+ * Lexora — Taste 2.6 editorial baseline.
  *
- * One archetype everywhere: unbleached documentation paper, carbon ink and a
- * single hazard red. Corners are 90°, shadows are forbidden, and secondary
- * information is carried by monospace labels and hard divider rules.
- * Dark mode is the same print system on carbon stock — never a neon terminal.
+ * Base appearance follows design-taste-frontend's neutral, spacious tool UI:
+ * near-white ground, quiet ink, one restrained teal accent and bundled Taste
+ * fonts. A selected Taste theme overrides these tokens at runtime from
+ * `library/taste/theme.ts`.
  */
 :root {
-  --rare-gray-iron-25: #faf8f2;
-  --rare-gray-iron-50: #f2efe6;
-  --rare-gray-iron-100: #e9e4d9;
-  --rare-gray-iron-200: #d5cfc2;
-  --rare-gray-iron-300: #b6afa1;
-  --rare-gray-iron-400: #8b8578;
-  --rare-gray-iron-500: #625d53;
-  --rare-gray-iron-600: #48443c;
-  --rare-gray-iron-700: #33302a;
-  --rare-gray-iron-800: #24221e;
-  --rare-gray-iron-900: #181714;
-  --rare-gray-iron-950: #11110f;
+  --rare-font-sans: "Instrument Sans", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --lx-font-ui: "Instrument Sans", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --lx-font-display: "Instrument Sans", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --lx-font-mono: "Cascadia Mono", Consolas, "Courier New", monospace;
 
-  --rare-gray-iron-alpha-25: rgba(17, 17, 15, 0.02);
-  --rare-gray-iron-alpha-50: rgba(17, 17, 15, 0.04);
-  --rare-gray-iron-alpha-100: rgba(17, 17, 15, 0.06);
-  --rare-gray-iron-alpha-200: rgba(17, 17, 15, 0.1);
-  --rare-gray-iron-alpha-300: rgba(17, 17, 15, 0.2);
-  --rare-gray-iron-alpha-400: rgba(17, 17, 15, 0.36);
-  --rare-gray-iron-alpha-500: rgba(17, 17, 15, 0.5);
-  --rare-gray-iron-alpha-600: rgba(17, 17, 15, 0.62);
+  --lx-bg: #fafaf9;
+  --lx-surface: #ffffff;
+  --lx-surface-muted: #f0f2f2;
+  --lx-ink: #20272a;
+  --lx-ink-secondary: #3f4b50;
+  --lx-ink-muted: #6d787d;
+  --lx-ink-disabled: #a6b0b4;
+  --lx-border: #e2e6e7;
+  --lx-border-strong: #c7d0d3;
+  --lx-accent: #0b7a86;
+  --lx-accent-hover: #08636d;
+  --lx-accent-ink: #ffffff;
+  --lx-accent-soft: #e3f2f3;
+  --lx-hazard: #c3382c;
+  --lx-danger: #c3382c;
+  --lx-danger-hover: #a62d23;
+  --lx-danger-ink: #fffaf7;
+  --lx-danger-soft: #f8e7e4;
+  --lx-ring: #0b7a86;
+  --lx-radius: 10px;
+  --lx-shadow-float: 0 10px 30px rgba(20, 32, 36, 0.12);
 
-  /* Hazard red is the only chromatic accent. */
-  --rare-brand-25: #fff6f4;
-  --rare-brand-50: #ffe9e5;
-  --rare-brand-100: #ffd1cb;
-  --rare-brand-200: #ffa9a1;
-  --rare-brand-300: #fb7b72;
-  --rare-brand-400: #f04a42;
-  --rare-brand-500: #e32b26;
-  --rare-brand-600: #d81e1e;
-  --rare-brand-700: #b51818;
-  --rare-brand-800: #8e1515;
-  --rare-brand-900: #6c1515;
-  --rare-brand-950: #360909;
+  --taste-radius: 10px;
+  --taste-space: 1;
+  --taste-display-scale: 1;
+  --taste-display-tracking: -0.02em;
+  --taste-display-weight: 600;
+  --taste-font-display: "Instrument Sans", "Microsoft YaHei UI", sans-serif;
+  --taste-font-text: "Instrument Sans", "Microsoft YaHei UI", sans-serif;
+  --taste-motion: 180ms;
+  --taste-motion-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
-  /* Neutral states replace green/amber template chips. */
-  --rare-bg-success: #eae5d9;
-  --rare-border-success: #1b1a17;
-  --rare-text-success: #1b1a17;
-  --rare-bg-warning: #f3d9d3;
-  --rare-border-warning: #d81e1e;
-  --rare-text-warning: #8e1515;
-
-  --lx-font-ui: "Bahnschrift", "Arial Narrow", "Microsoft YaHei UI",
-    "Microsoft YaHei", "Segoe UI", sans-serif;
-  --lx-font-display: "Bahnschrift SemiBold", "Bahnschrift", "Arial Narrow",
-    "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
-  --lx-font-mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
-
-  --lx-bg: #eae7dd;
-  --lx-surface: #f6f3ea;
-  --lx-surface-muted: #ded9cb;
-  --lx-ink: #141311;
-  --lx-ink-secondary: #35322c;
-  --lx-ink-muted: #656055;
-  --lx-ink-disabled: #9a9487;
-  --lx-border: #a9a294;
-  --lx-border-strong: #171613;
-  --lx-accent: #171613;
-  --lx-accent-hover: #37332c;
-  --lx-accent-ink: #f8f5ec;
-  --lx-accent-soft: #e2dccc;
-  --lx-hazard: #d81e1e;
-  --lx-hazard-ink: #fff8f2;
-  --lx-danger: #c91d1d;
-  --lx-danger-hover: #a51515;
-  --lx-danger-ink: #fff8f2;
-  --lx-danger-soft: #f2d8d3;
-  --lx-ring: #d81e1e;
-  --lx-radius: 0px;
-  --lx-shadow-float: none;
+  --rare-bg: #ffffff;
+  --rare-bg-secondary: #f5f7f7;
+  --rare-bg-tertiary: #edf0f0;
+  --rare-text: #20272a;
+  --rare-text-secondary: #3f4b50;
+  --rare-text-muted: #6d787d;
+  --rare-text-disabled: #a6b0b4;
+  --rare-text-on-brand: #ffffff;
+  --rare-border: #c7d0d3;
+  --rare-border-secondary: #e2e6e7;
+  --rare-bg-brand-solid: #0b7a86;
+  --rare-bg-brand-solid-hover: #08636d;
+  --rare-bg-brand: #e3f2f3;
+  --rare-border-brand-solid: #0b7a86;
+  --rare-bg-success: #e3f2f3;
+  --rare-border-success: #9cc9ce;
+  --rare-text-success: #0b5d66;
+  --rare-bg-warning: #f8e7e4;
+  --rare-border-warning: #e0b3ad;
+  --rare-text-warning: #8f2d24;
+  --rare-bg-error: #f8e7e4;
+  --rare-border-error: #d9a19a;
+  --rare-text-error: #a62d23;
 }
 
 [data-theme="dark"] {
-  --rare-bg-success: #26251f;
-  --rare-border-success: #ece8dc;
-  --rare-text-success: #ece8dc;
-  --rare-bg-warning: #3b1c17;
-  --rare-border-warning: #f04a42;
-  --rare-text-warning: #ffc1b9;
+  --lx-bg: #121619;
+  --lx-surface: #181d21;
+  --lx-surface-muted: #20262a;
+  --lx-ink: #edf1f2;
+  --lx-ink-secondary: #c7d0d4;
+  --lx-ink-muted: #929ea3;
+  --lx-ink-disabled: #5c666b;
+  --lx-border: #2a3237;
+  --lx-border-strong: #414c53;
+  --lx-accent: #5ac3cf;
+  --lx-accent-hover: #7cd4dd;
+  --lx-accent-ink: #0b1719;
+  --lx-accent-soft: #1b3035;
+  --lx-hazard: #ff8274;
+  --lx-danger: #ff8274;
+  --lx-danger-hover: #ff9c90;
+  --lx-danger-ink: #17100e;
+  --lx-danger-soft: #35201d;
+  --lx-ring: #5ac3cf;
+  --lx-shadow-float: 0 12px 34px rgba(0, 0, 0, 0.38);
 
-  --lx-bg: #12110f;
-  --lx-surface: #1b1a16;
-  --lx-surface-muted: #27251f;
-  --lx-ink: #f0ece0;
-  --lx-ink-secondary: #cfc8b8;
-  --lx-ink-muted: #948d7e;
-  --lx-ink-disabled: #625c51;
-  --lx-border: #514b40;
-  --lx-border-strong: #e7e2d5;
-  --lx-accent: #f0ece0;
-  --lx-accent-hover: #d2cabb;
-  --lx-accent-ink: #151411;
-  --lx-accent-soft: #2e2b23;
-  --lx-hazard: #f04a42;
-  --lx-danger: #f04a42;
-  --lx-danger-hover: #ff6a61;
-  --lx-danger-soft: #3b1c17;
-  --lx-danger-ink: #151411;
-  --lx-ring: #f04a42;
+  --rare-bg: #181d21;
+  --rare-bg-secondary: #20262a;
+  --rare-bg-tertiary: #2a3237;
+  --rare-text: #edf1f2;
+  --rare-text-secondary: #c7d0d4;
+  --rare-text-muted: #929ea3;
+  --rare-text-disabled: #5c666b;
+  --rare-text-on-brand: #0b1719;
+  --rare-border: #414c53;
+  --rare-border-secondary: #2a3237;
+  --rare-bg-brand-solid: #5ac3cf;
+  --rare-bg-brand-solid-hover: #7cd4dd;
+  --rare-bg-brand: #1b3035;
+  --rare-border-brand-solid: #5ac3cf;
+  --rare-bg-success: #1b3035;
+  --rare-border-success: #35626a;
+  --rare-text-success: #9edfe5;
+  --rare-bg-warning: #35201d;
+  --rare-border-warning: #6d3a31;
+  --rare-text-warning: #ffb5a9;
+  --rare-bg-error: #35201d;
+  --rare-border-error: #6d3a31;
+  --rare-text-error: #ffb5a9;
 }
