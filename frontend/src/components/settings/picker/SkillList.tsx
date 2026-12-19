@@ -199,8 +199,9 @@ export function SkillList({
           return (
             <PromptEditor
               key={slot}
-              draftId={`prompt:${kind}:${meta.id}:${slot}`}
               title={title}
+              draftId={`prompt:${kind}:${meta.id}:${slot}`}
+              
               hint={hint}
               value={String(current[slot] ?? "")}
               defaultPrompt={defaultPrompt}
@@ -293,7 +294,7 @@ export function SkillList({
               matchedCustom && isImage ? (
                 <span
                   className="st-skill-kind-badge"
-                  title={t("settings.badge.imageSkillTitle")}
+                  
                 >
                   {t("settings.skillKind.image")}
                 </span>

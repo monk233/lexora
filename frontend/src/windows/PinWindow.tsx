@@ -787,7 +787,7 @@ function PinBody({
               key={mode}
               type="button"
               data-shape={mode}
-              title={t(key)}
+              
               aria-label={t(key)}
               aria-pressed={options.shapeMode === mode}
               className={cn("pin-mini-toggle", options.shapeMode === mode && "is-active")}
@@ -846,7 +846,7 @@ function PinBody({
             type="button"
             className={cn("pin-mini-toggle", options.bold && "is-active")}
             aria-label={t("capture.bold")}
-            title={t("capture.bold")}
+            
             aria-pressed={options.bold}
             onClick={() => setOption("bold", !options.bold)}
           >
@@ -861,7 +861,7 @@ function PinBody({
             <button
               key={color || "none"}
               type="button"
-              title={backgroundLabel(color)}
+              
               aria-label={backgroundLabel(color)}
               aria-pressed={options.textBg === color}
               className={cn("pin-bg-swatch", options.textBg === color && "is-active")}
@@ -895,7 +895,7 @@ function PinBody({
             data-testid="palette-color-button"
             className="pin-color-button"
             aria-label={t("capture.currentColor")}
-            title={t("capture.colorWithValue", { color: options.color })}
+            
             aria-expanded={colorPanel !== "none"}
             onClick={() => {
               if (colorPanel === "none") {
@@ -1086,7 +1086,7 @@ function PinBody({
             size="icon"
             data-testid="pin-edit"
             className="pin-icon-action h-8 w-8"
-            title={t("pin.edit")}
+            
             aria-label={t("pin.edit")}
             onClick={enterEdit}
           >
@@ -1098,7 +1098,7 @@ function PinBody({
             size="icon"
             data-testid="pin-copy"
             className="pin-icon-action h-8 w-8"
-            title={t("pin.copyImage")}
+            
             aria-label={t("pin.copyImage")}
             onClick={() => void copyImage()}
           >
@@ -1110,7 +1110,7 @@ function PinBody({
             size="icon"
             data-testid="pin-close"
             className="pin-icon-action h-8 w-8"
-            title={t("pin.closeHint")}
+            
             aria-label={t("pin.closeHint")}
             onClick={closePin}
           >
@@ -1145,7 +1145,7 @@ function PinBody({
                 key={id}
                 type="button"
                 data-edit-tool={id}
-                title={t(key)}
+                
                 aria-label={t(key)}
                 aria-pressed={tool === id}
                 disabled={editBusy}
@@ -1157,15 +1157,15 @@ function PinBody({
               </button>
             ))}
             <span className="pin-bar-sep" aria-hidden="true" />
-            <button type="button" data-edit-skill="ocr" title={t("capture.ocr")} aria-label={t("capture.ocr")} disabled={editBusy} className={toolStyleBase} onClick={() => void runSkill("ocr")}>
+            <button type="button" data-edit-skill="ocr"  aria-label={t("capture.ocr")} disabled={editBusy} className={toolStyleBase} onClick={() => void runSkill("ocr")}>
               <ScanText size={15} aria-hidden="true" />
               <span className="pin-label">{t("capture.ocr")}</span>
             </button>
-            <button type="button" data-edit-skill="translate" title={t("capture.translate")} aria-label={t("capture.translate")} disabled={editBusy} className={toolStyleBase} onClick={() => void runSkill("translate")}>
+            <button type="button" data-edit-skill="translate"  aria-label={t("capture.translate")} disabled={editBusy} className={toolStyleBase} onClick={() => void runSkill("translate")}>
               <Languages size={15} aria-hidden="true" />
               <span className="pin-label">{t("capture.translate")}</span>
             </button>
-            <button type="button" data-edit-skill="explain" title={t("capture.explain")} aria-label={t("capture.explain")} disabled={editBusy} className={toolStyleBase} onClick={() => void runSkill("explain")}>
+            <button type="button" data-edit-skill="explain"  aria-label={t("capture.explain")} disabled={editBusy} className={toolStyleBase} onClick={() => void runSkill("explain")}>
               <ImageIcon size={15} aria-hidden="true" />
               <span className="pin-label">{t("capture.explain")}</span>
             </button>
@@ -1175,7 +1175,7 @@ function PinBody({
                 type="button"
                 data-edit-skill="custom"
                 data-skill-id={skill.id}
-                title={skill.label || skill.id}
+                
                 aria-label={skill.label || skill.id}
                 disabled={editBusy}
                 className={toolStyleBase}
@@ -1192,7 +1192,7 @@ function PinBody({
               size="icon"
               data-testid="pin-edit-undo"
               className="pin-bar-btn h-8 w-8"
-              title={t("capture.undoHint")}
+              
               aria-label={t("capture.undo")}
               disabled={editBusy || undoRedoDisabled || !history.canUndo}
               onClick={() => editorRef.current?.undo()}
@@ -1205,7 +1205,7 @@ function PinBody({
               size="icon"
               data-testid="pin-edit-redo"
               className="pin-bar-btn h-8 w-8"
-              title={t("capture.redoHint")}
+              
               aria-label={t("capture.redo")}
               disabled={editBusy || undoRedoDisabled || !history.canRedo}
               onClick={() => editorRef.current?.redo()}
@@ -1213,11 +1213,11 @@ function PinBody({
               <Redo2 size={16} aria-hidden="true" />
             </Button>
             <span className="pin-bar-sep" aria-hidden="true" />
-            <button type="button" data-testid="pin-edit-cancel" disabled={editBusy} title={t("pin.cancelEditHint")} aria-label={t("common.cancel")} className="pin-tool pin-cancel" onClick={exitEdit}>
+            <button type="button" data-testid="pin-edit-cancel" disabled={editBusy}  aria-label={t("common.cancel")} className="pin-tool pin-cancel" onClick={exitEdit}>
               <X size={16} aria-hidden="true" />
               <span className="pin-label">{t("common.cancel")}</span>
             </button>
-            <button type="button" data-testid="pin-edit-confirm" disabled={editBusy} title={t("pin.confirmHint")} aria-label={t("pin.confirmHint")} className="pin-tool pin-confirm" onClick={() => void confirmEdit()}>
+            <button type="button" data-testid="pin-edit-confirm" disabled={editBusy}  aria-label={t("pin.confirmHint")} className="pin-tool pin-confirm" onClick={() => void confirmEdit()}>
               <Check size={16} aria-hidden="true" />
               <span className="pin-label">{t("pin.confirmHint")}</span>
             </button>

@@ -1002,7 +1002,7 @@ describe("cross-monitor selection", () => {
        owner page instead by checking the disabled tool states on this page. */
     const longshot = screen.getByTestId("capture-action-longshot") as HTMLButtonElement;
     expect(longshot.disabled).toBe(true);
-    expect(longshot.title).toContain("跨屏选区");
+    expect(longshot.getAttribute("aria-label")).toBe("长截图");
     expect((screen.getByTestId("capture-tool-shape") as HTMLButtonElement).disabled).toBe(true);
     expect(fake.spies.longshotStart).not.toHaveBeenCalled();
   });

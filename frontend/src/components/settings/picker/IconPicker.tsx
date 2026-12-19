@@ -93,11 +93,6 @@ export function IconPicker({ value, onChange }: IconPickerProps) {
     close();
   };
 
-  const selectedLabelKey = FRIENDLY_LABEL_KEYS[selected];
-  const friendlyTitle = selectedLabelKey
-    ? t("settings.icon.title", { key: selected, label: t(selectedLabelKey) })
-    : selected;
-
   return (
     <div className="st-icon-picker" data-testid="icon-picker" onKeyDown={onKeyDown}>
       <div className="st-icon-current-row">
@@ -111,7 +106,7 @@ export function IconPicker({ value, onChange }: IconPickerProps) {
         <span
           id="custom-skill-icon-current"
           className="st-icon-current"
-          title={friendlyTitle}
+          
         >
           {selected}
         </span>
@@ -168,7 +163,7 @@ export function IconPicker({ value, onChange }: IconPickerProps) {
                 role="radio"
                 aria-checked={checked}
                 aria-label={t("settings.aria.icon", { label })}
-                title={key}
+                
                 data-icon-key={key}
                 className={cn("st-icon-option", checked && "is-selected")}
                 onClick={() => choose(key)}

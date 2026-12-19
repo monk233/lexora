@@ -261,9 +261,6 @@ function QuickTranslateBody({
             >
               译
             </div>
-            <span className="qt-lang-label hidden shrink-0 pl-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-muted min-[760px]:inline">
-              {t("quick.lang.label")}
-            </span>
             <QuickSelect
               label={t("quick.lang.sourceAria")}
               value={sourceValue}
@@ -284,7 +281,7 @@ function QuickTranslateBody({
             <button
               type="button"
               data-testid="quick-swap"
-              title={swapLabel}
+              
               aria-label={swapLabel}
               disabled={swapDisabled}
               className={cn(
@@ -307,7 +304,7 @@ function QuickTranslateBody({
                 "h-8 w-8 rounded-full text-ink-muted hover:bg-muted hover:text-foreground",
                 config.pinned && "bg-accent text-primary hover:bg-accent hover:text-primary"
               )}
-              title={pinLabel}
+              
               aria-label={pinLabel}
               aria-pressed={config.pinned}
               onClick={() => actions.togglePin()}
@@ -331,7 +328,7 @@ function QuickTranslateBody({
               size="icon"
               data-testid="quick-close"
               className="h-8 w-8 rounded-full text-ink-muted hover:bg-muted hover:text-foreground"
-              title={t("quick.action.close")}
+              
               aria-label={t("quick.action.closeAria")}
               onClick={() => actions.hideWindow()}
             >
@@ -398,16 +395,7 @@ function QuickTranslateBody({
             </div>
 
             <div className="mt-3 flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-2">
-              <span className="hidden text-[10px] leading-4 text-ink-muted sm:block">
-                {t("quick.source.limitHint", {
-                  count: LANGUAGES.length,
-                  limit: MAX_CHARS,
-                })}
-              </span>
               <div className="ml-auto flex items-center gap-2">
-                <kbd className="qt-kbd font-mono text-[10px] font-medium text-ink-muted">
-                  Ctrl+Enter
-                </kbd>
                 <Button
                   type="button"
                   data-testid="quick-translate"
@@ -415,7 +403,7 @@ function QuickTranslateBody({
                   size="lg"
                   className="h-9 rounded-xl px-4 text-xs font-semibold"
                   aria-label={translateLabel}
-                  title={translateLabel}
+                  
                   onClick={() => {
                     if (translating) actions.stopTranslate(true);
                     else actions.startTranslate();
@@ -473,7 +461,7 @@ function QuickTranslateBody({
                   disabled={!raw && !speaking}
                   aria-pressed={speaking}
                   aria-label={speakLabel}
-                  title={speakLabel}
+                  
                   className={cn(
                     ICON_BUTTON,
                     "h-7 w-7",
@@ -488,7 +476,7 @@ function QuickTranslateBody({
                   data-testid="quick-copy"
                   disabled={!raw}
                   aria-label={t("quick.result.copy")}
-                  title={t("quick.result.copy")}
+                  
                   className={cn(ICON_BUTTON, "h-7 w-7")}
                   onClick={() => actions.copyResult()}
                 >
@@ -531,9 +519,6 @@ function QuickTranslateBody({
                     </span>
                     <p className="font-display text-[15px] font-semibold tracking-tight text-foreground">
                       {t("quick.empty.title")}
-                    </p>
-                    <p className="text-[11px] leading-5 text-ink-muted">
-                      {t("quick.empty.hint")}
                     </p>
                   </div>
                 )}

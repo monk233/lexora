@@ -104,7 +104,7 @@ export function PromptEditor({
             type="button"
             aria-label={t("settings.action.editPrompt")}
             aria-expanded={open}
-            title={t("settings.action.editPrompt")}
+            
             className="st-icon-btn"
             onClick={toggle}
           >

@@ -838,7 +838,6 @@ describe("hotkey panel", () => {
     fireEvent.click(capture);
     expect(capture).toHaveAttribute("data-recording", "true");
     expect(capture).toHaveTextContent(zh("settings.hotkey.recording"));
-    expect(capture).toHaveAttribute("title", zh("settings.hotkey.recordingTitle"));
     expect(quick).toBeDisabled();
 
     /* Modifier-only keydown keeps waiting without an error. */

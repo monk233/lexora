@@ -354,3 +354,9 @@
     animation-iteration-count: 1 !important;
   }
 }
+
+/* R2 minimal language: only task content and actionable controls are visible. */
+.qt-lang-label,
+.qt-kbd {
+  display: none !important;
+}

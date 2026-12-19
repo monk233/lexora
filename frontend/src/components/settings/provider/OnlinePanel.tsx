@@ -334,7 +334,7 @@ export function OnlinePanel() {
             size="icon"
             aria-pressed={revealed}
             aria-label={t(revealed ? "settings.apiKey.hide" : "settings.apiKey.show")}
-            title={t(revealed ? "settings.apiKey.hide" : "settings.apiKey.show")}
+            
             onClick={handleReveal}
           >
             {revealed ? (

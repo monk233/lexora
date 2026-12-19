@@ -121,7 +121,7 @@ export function SkillRow({
         <span
           role="img"
           aria-label={dragLabel}
-          title={dragLabel}
+          
           data-testid={`skill-handle-${id}`}
           className={cn("st-skill-handle", canDrag && "can-drag")}
         >
@@ -151,7 +151,7 @@ export function SkillRow({
               data-capture-prompt-toggle={kind === "image" ? id : undefined}
               aria-label={t("settings.action.editPrompt")}
               aria-expanded={promptOpen}
-              title={t("settings.action.editPrompt")}
+              
               onClick={onPromptToggle}
             >
               <Pencil size={14} aria-hidden="true" />
@@ -165,7 +165,7 @@ export function SkillRow({
               data-search-config="1"
               aria-label={t("settings.action.configureSearch")}
               aria-expanded={searchConfig.open}
-              title={t("settings.action.configureSearch")}
+              
               onClick={searchConfig.onToggle}
             >
               <SlidersHorizontal size={14} aria-hidden="true" />
@@ -179,7 +179,7 @@ export function SkillRow({
               data-custom-edit={id}
               aria-label={t("settings.action.editSkill")}
               aria-expanded={editing}
-              title={t("settings.action.editSkill")}
+              
               onClick={onEdit}
             >
               <Pencil size={14} aria-hidden="true" />
@@ -193,7 +193,7 @@ export function SkillRow({
               data-custom-delete={id}
               data-armed={remove.armed ? "1" : undefined}
               aria-label={deleteLabel}
-              title={deleteLabel}
+              
               onClick={remove.arm}
             >
               <Trash2 size={14} aria-hidden="true" />

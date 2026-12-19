@@ -1543,3 +1543,12 @@ body.is-resizing-panel * {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* R2 minimal language: no descriptive sublabels, eyebrows or hint lines. */
+.pk-menu-item-sub,
+.pk-panel-eyebrow,
+.pk-note,
+.pk-turn-error-hint,
+.pk-error-hint {
+  display: none !important;
+}

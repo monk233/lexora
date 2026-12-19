@@ -224,7 +224,7 @@ export function PickerPanel({ hidden }: { hidden?: boolean }) {
       </PanelCard>
 
       <PanelCard
-        title={t("settings.field.toolbarSkills")}
+        
         description={t("settings.hint.toolbarSkills")}
       >
         <div className="st-skill-tabs-row">

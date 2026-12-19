@@ -133,7 +133,7 @@ export function CaptureToolbar({
           data-action="custom"
           data-skill-id={custom.id}
           data-testid={`capture-custom-${custom.id}`}
-          title={custom.label}
+          
           aria-label={custom.label}
           disabled={disabled.actions}
           onClick={() => onAction("custom", custom.id)}
@@ -151,7 +151,6 @@ export function CaptureToolbar({
     if ((ANNOTATION_TOOLS as readonly string[]).includes(entry)) {
       const active = snapshot.tool === entry;
       const label = t(toolLabelKey(entry));
-      const crossTitle = t("capture.crossScreenAnnotate");
       nodes.push(
         <span
           key={`tool-${entry}`}
@@ -169,7 +168,7 @@ export function CaptureToolbar({
             )}
             aria-pressed={active}
             aria-label={label}
-            title={disabled.tools && snapshot.crossScreen ? crossTitle : label}
+            
             disabled={disabled.tools}
             onClick={() => onSelectTool(entry as AnnotationTool)}
           >
@@ -191,7 +190,7 @@ export function CaptureToolbar({
           data-testid="capture-action-pin"
           data-action="pin"
           className="capture-tool capture-tool-btn tool-btn"
-          title={t("capture.pin")}
+          
           aria-label={t("capture.pin")}
           disabled={disabled.actions}
           onClick={() => onAction("pin")}
@@ -205,7 +204,6 @@ export function CaptureToolbar({
       continue;
     }
     if (entry === "longshot") {
-      const cross = snapshot.crossScreen;
       nodes.push(
         <button
           key="longshot"
@@ -214,7 +212,7 @@ export function CaptureToolbar({
           data-testid="capture-action-longshot"
           data-action="longshot"
           className="capture-tool capture-tool-btn tool-btn"
-          title={cross ? t("capture.crossScreenLongshot") : t("capture.longshot")}
+          
           aria-label={t("capture.longshot")}
           disabled={disabled.longshot || disabled.actions}
           onClick={() => onAction("longshot")}
@@ -236,7 +234,7 @@ export function CaptureToolbar({
         data-testid={`capture-action-${entry}`}
         data-action={entry}
         className="capture-tool capture-tool-btn tool-btn"
-        title={label}
+        
         aria-label={label}
         disabled={disabled.actions}
         onClick={() => onAction(entry)}
@@ -267,7 +265,7 @@ export function CaptureToolbar({
         className="capture-tool capture-tool-btn capture-tool-preset tool-btn tool-btn-preset"
         hidden={!presetVisible}
         disabled={disabled.preset}
-        title={presetLabel}
+        
         aria-label={presetLabel}
         onClick={onPreset}
       >
@@ -299,7 +297,7 @@ export function CaptureToolbar({
         data-testid="capture-undo"
         data-action="undo"
         className="capture-tool capture-tool-btn capture-tool-icon-btn tool-btn tool-btn-icon"
-        title={t("capture.undoHint")}
+        
         aria-label={t("capture.undo")}
         disabled={disabled.undo}
         onClick={() => onAction("undo")}
@@ -314,7 +312,7 @@ export function CaptureToolbar({
         data-testid="capture-redo"
         data-action="redo"
         className="capture-tool capture-tool-btn capture-tool-icon-btn tool-btn tool-btn-icon"
-        title={t("capture.redoHint")}
+        
         aria-label={t("capture.redo")}
         disabled={disabled.redo}
         onClick={() => onAction("redo")}
@@ -329,7 +327,7 @@ export function CaptureToolbar({
         data-testid="capture-cancel"
         data-action="cancel"
         className="capture-tool capture-tool-btn capture-tool-cancel tool-btn tool-btn-danger"
-        title={t("capture.cancelHint")}
+        
         aria-label={t("common.cancel")}
         onClick={() => onAction("cancel")}
       >
@@ -343,7 +341,7 @@ export function CaptureToolbar({
         data-testid="capture-confirm"
         data-action="confirm"
         className="capture-tool capture-tool-btn capture-tool-confirm tool-btn tool-btn-confirm"
-        title={t("capture.confirmHint")}
+        
         aria-label={t("capture.confirm")}
         disabled={disabled.actions}
         onClick={() => onAction("confirm")}

@@ -115,7 +115,7 @@ export function ModelCatalog({
                         />
                         <span
                           data-testid="catalog-progress-text"
-                          title={String(download.filename ?? "")}
+                          
                           className="st-progress-text"
                         >
                           {catalogProgressText(download, t)}

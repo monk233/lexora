@@ -174,7 +174,7 @@ export function SegmentedControl<T extends string>({
             aria-pressed={isTab ? undefined : active}
             aria-label={option.ariaLabel}
             aria-controls={option.ariaControls}
-            title={option.title}
+            
             data-testid={option.testId}
             data-state={active ? "active" : "inactive"}
             className="st-segment"
@@ -361,7 +361,7 @@ export function ToastStack() {
             type="button"
             className="st-toast-close"
             aria-label={t("common.close")}
-            title={t("common.close")}
+            
             onClick={() => dismissToast(toast.id)}
           >
             ×

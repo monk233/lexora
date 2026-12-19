@@ -400,7 +400,7 @@ export function AboutPanel({ hidden }: { hidden?: boolean }) {
           <div className="st-about-wide">
             <dt>{t("settings.about.dataDir")}</dt>
             <dd>
-              <code id="about-data-dir" title={app.dataDir || ""}>
+              <code id="about-data-dir" >
                 {app.dataDir || "—"}
               </code>
               <Button
@@ -445,7 +445,7 @@ export function AboutPanel({ hidden }: { hidden?: boolean }) {
       </PanelCard>
 
       <PanelCard
-        title={t("settings.update.title")}
+        
         action={
           <Button
             id="check-update"
@@ -511,7 +511,7 @@ export function AboutPanel({ hidden }: { hidden?: boolean }) {
           ) : null}
 
           {showMeta ? (
-            <div id="update-meta" className="st-update-meta" title={info?.assetName || ""}>
+            <div id="update-meta" className="st-update-meta" >
               <span id="update-time" data-testid="update-time" className="st-meta-pill">
                 {timeText}
               </span>

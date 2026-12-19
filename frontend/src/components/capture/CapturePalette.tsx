@@ -225,7 +225,7 @@ export function CapturePalette({
                   type="button"
                   className={cn("palette-shape palette-icon-toggle", active && "is-active")}
                   data-shape={mode}
-                  title={t(labelKey)}
+                  
                   aria-label={t(labelKey)}
                   aria-pressed={active}
                   onClick={() => onShapeMode(mode)}
@@ -312,7 +312,7 @@ export function CapturePalette({
                 className={cn("palette-toggle palette-icon-toggle", options.bold && "is-active")}
                 id="palette-bold"
                 aria-pressed={options.bold}
-                title={t("capture.bold")}
+                
                 aria-label={t("capture.bold")}
                 onClick={() => onOption("bold", !options.bold)}
               >
@@ -341,7 +341,7 @@ export function CapturePalette({
                   className={cn("palette-bg", active && "is-active")}
                   data-bg-color={value}
                   aria-pressed={active}
-                  title={label}
+                  
                   aria-label={label}
                   style={value ? { backgroundColor: value } : undefined}
                   onClick={() => onOption("textBg", value)}
@@ -365,7 +365,7 @@ export function CapturePalette({
               className="palette-color-button"
               id="palette-color-button"
               data-testid="palette-color-button"
-              title={t("capture.colorWithValue", { color: currentColor })}
+              
               aria-label={t("capture.color")}
               aria-haspopup="dialog"
               aria-expanded={snapshot.colorPanel !== "none"}
@@ -425,7 +425,7 @@ export function CapturePalette({
                   type="button"
                   className={cn("palette-color", active && "is-active")}
                   data-color={color}
-                  title={label}
+                  
                   aria-label={label}
                   aria-pressed={active}
                   style={{ backgroundColor: color }}
@@ -442,7 +442,7 @@ export function CapturePalette({
             className="palette-color-custom"
             id="palette-color-custom"
             data-testid="palette-color-custom"
-            title={t("capture.customColor")}
+            
             aria-label={t("capture.customColor")}
             onClick={() => onColorPanel("custom")}
           >
@@ -519,7 +519,7 @@ export function CapturePalette({
               className="palette-custom-preview"
               id="palette-custom-preview"
               style={{ backgroundColor: customHex }}
-              title={t("capture.currentColor")}
+              
               aria-label={t("capture.currentColor")}
             />
             <span className="capture-color-hex" aria-hidden="true">
@@ -530,7 +530,7 @@ export function CapturePalette({
               className="palette-eyedropper"
               id="palette-eyedropper"
               data-testid="palette-eyedropper"
-              title={t("capture.eyedropper")}
+              
               aria-label={t("capture.eyedropper")}
               onClick={onPickColor}
             >

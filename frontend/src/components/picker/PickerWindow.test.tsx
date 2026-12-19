@@ -187,7 +187,7 @@ describe("PickerWindow (React R2)", () => {
     expect(enToolbar.getAttribute("data-compact")).toBe("true");
     const custom = enToolbar.querySelector('[data-skill="custom-keywords"]')!;
     expect(custom.textContent).toContain("Keywords");
-    expect(custom.getAttribute("title")).toBe("Keywords");
+    expect(custom.getAttribute("aria-label")).toBe("Keywords");
     expect(enToolbar.querySelector('[data-skill="translate"]')!.textContent).toContain("Translate");
     expect(enToolbar.querySelector('[data-skill="screenshot"]')!.getAttribute("data-kind")).toBe("image");
 
@@ -301,11 +301,11 @@ describe("PickerWindow (React R2)", () => {
     fireEvent.click(screen.getByTestId("picker-toolbar").querySelector('[data-skill="explain"]')!);
     const pin = screen.getByTestId("picker-pin");
     expect(pin.getAttribute("aria-pressed")).toBe("false");
-    expect(pin.getAttribute("title")).toBe("固定到桌面");
+    expect(pin.getAttribute("aria-label")).toBe("固定到桌面");
     fireEvent.click(pin);
     await waitFor(() => expect(pin.getAttribute("aria-pressed")).toBe("true"));
     expect(h.callsOf("pin")[0].args).toEqual([true, true]);
-    expect(pin.getAttribute("title")).toBe("取消固定");
+    expect(pin.getAttribute("aria-label")).toBe("取消固定");
     expect(screen.getByTestId("picker-toast").textContent).toBe("面板已固定到桌面");
 
     // Panel overflow menu opens as an overlay; Esc closes it first, then the panel.

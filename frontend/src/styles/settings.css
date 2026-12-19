@@ -2400,3 +2400,22 @@ textarea.st-input-invalid,
     padding: 0 9px;
   }
 }
+
+/* R2 minimal language: remove explanatory microcopy. Functional labels,
+ * values, status, errors and release notes remain. */
+.st-hint,
+.st-skill-desc,
+.st-topbar-desc,
+.st-hero-desc,
+.st-card-desc,
+.st-engine-sub,
+.st-catalog-sub,
+.st-catalog-desc,
+.st-editor-sub,
+.st-prompt-foot,
+.st-prompt-hint,
+.st-stat-sub,
+.st-side-foot,
+.st-update-meta {
+  display: none !important;
+}

@@ -74,7 +74,7 @@ export function BlacklistInput({ entries, onChange }: BlacklistInputProps) {
               className="st-chip-remove"
               data-blacklist-entry={entry}
               aria-label={t("settings.aria.removeBlacklist", { name: entry })}
-              title={t("settings.aria.removeBlacklist", { name: entry })}
+              
               onClick={() => onChange(entries.filter((item) => item !== entry))}
             >
               ×

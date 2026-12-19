@@ -111,7 +111,7 @@ function ThemeSwitch() {
             className={cn("st-theme-btn", active && "is-active")}
             aria-pressed={active}
             aria-label={label}
-            title={label}
+            
             data-theme-option={value}
             data-testid={`theme-${value}`}
             onClick={() => {

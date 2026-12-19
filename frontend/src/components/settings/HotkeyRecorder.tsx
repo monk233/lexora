@@ -231,15 +231,6 @@ export function HotkeyRecorder({
     : saving
       ? t("settings.hotkey.savingAriaWithLabel", { label })
       : t("settings.hotkey.currentAriaWithLabel", { label, shortcut: display });
-  const title = recording
-    ? t("settings.hotkey.recordingTitle")
-    : saving
-      ? undefined
-      : t(
-          target === "quick"
-            ? "settings.action.quickHotkeyTitle"
-            : "settings.action.captureHotkeyTitle"
-        );
   const shown = saving
     ? t("settings.hotkey.saving")
     : recording
@@ -266,7 +257,7 @@ export function HotkeyRecorder({
           data-recording={recording ? "true" : "false"}
           disabled={blocked || saving}
           aria-label={ariaLabel}
-          title={title}
+          
           className={cn("st-hotkey-btn", recording && "st-hotkey-recording")}
           onClick={recording ? cancelRecording : startRecording}
         >

@@ -31,7 +31,7 @@ export function QuickSelect({
       <select
         className="qt-select"
         aria-label={label}
-        title={label}
+        
         value={value}
         disabled={disabled}
         data-testid={testId}

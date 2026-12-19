@@ -110,8 +110,9 @@ export function QuickPanel({ hidden }: { hidden?: boolean }) {
           return (
             <div className="st-quick-prompt" key={config.slot}>
               <PromptEditor
-                draftId={config.draftId}
                 title={t(config.labelKey)}
+                draftId={config.draftId}
+                
                 headingHint={t(config.hintKey)}
                 hint={t(config.detailKey)}
                 placeholder={t("settings.quick.promptPlaceholder")}

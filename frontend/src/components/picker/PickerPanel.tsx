@@ -314,7 +314,7 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
             className={cn("pk-icon-btn icon-btn", state.panelPinned && "is-active")}
             data-testid="picker-pin"
             aria-pressed={state.panelPinned}
-            title={state.panelPinned ? t("picker.action.unpin") : t("picker.action.pin")}
+            
             aria-label={state.panelPinned ? t("picker.action.unpin") : t("picker.action.pin")}
             onClick={() => controller.togglePanelPinned()}
           >
@@ -326,7 +326,7 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
             data-testid="picker-panel-menu-toggle"
             aria-haspopup="menu"
             aria-expanded={state.panelMenuOpen}
-            title={t("picker.toolbar.more")}
+            
             aria-label={t("picker.toolbar.more")}
             onClick={(event) => {
               event.stopPropagation();
@@ -339,7 +339,7 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
             type="button"
             className="pk-icon-btn pk-icon-btn-quiet icon-btn"
             data-testid="picker-close"
-            title={t("picker.action.close")}
+            
             aria-label={t("picker.action.close")}
             onClick={() => controller.closePanel()}
           >
@@ -462,7 +462,7 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
           type="button"
           className={cn("pk-foot-btn panel-foot-btn", speech.speaking && "is-active")}
           data-testid="picker-speak"
-          title={speakLabel}
+          
           aria-label={speakLabel}
           aria-pressed={speech.speaking}
           disabled={!state.panelSpeakText}
@@ -474,7 +474,7 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
           type="button"
           className="pk-foot-btn panel-foot-btn"
           data-testid="picker-copy"
-          title={t("picker.action.copy")}
+          
           aria-label={t("picker.action.copy")}
           disabled={copyDisabled}
           onClick={() => controller.copyResult()}
@@ -485,7 +485,7 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
           type="button"
           className="pk-foot-btn panel-foot-btn"
           data-testid="picker-retry"
-          title={t("picker.action.retry")}
+          
           aria-label={t("picker.action.retry")}
           hidden={!showRetry}
           onClick={() => controller.retryPanel()}
@@ -496,7 +496,7 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
           type="button"
           className={cn("pk-foot-btn pk-foot-stop panel-foot-btn panel-foot-stop", streaming && "is-streaming")}
           data-testid="picker-stop"
-          title={t("picker.action.stop")}
+          
           aria-label={t("picker.action.stop")}
           disabled={stopDisabled}
           onClick={() => controller.stopActiveRequest()}
@@ -528,7 +528,7 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
         hidden={mode !== "scroll"}
         role="separator"
         aria-label={t("picker.aria.resize")}
-        title={t("picker.title.resize")}
+        
         onMouseDown={(event) => controller.beginPanelResize(event.nativeEvent)}
         onDoubleClick={(event) => controller.resetPanelSize(event)}
       />

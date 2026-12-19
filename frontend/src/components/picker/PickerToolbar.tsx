@@ -178,8 +178,6 @@ export function PickerToolbar({ controller, t, speaking = false }: PickerToolbar
   const renderButton = (id: string, meta: ReturnType<PickerController["skillMeta"]>, measure = false) => {
     const isDragging = draggingId === id;
     const drop = dropTarget && dropTarget.id === id ? dropTarget : null;
-    const fallbackKey = `skill.${id}`;
-    const tooltip = meta.description || meta.label || (t(fallbackKey) === fallbackKey ? id : meta.label);
     return (
       <button
         key={measure ? `measure-${id}` : id}
@@ -188,7 +186,7 @@ export function PickerToolbar({ controller, t, speaking = false }: PickerToolbar
         data-kind={meta.kind === "image" ? "image" : "text"}
         data-measure-skill={measure ? "1" : undefined}
         tabIndex={measure ? -1 : undefined}
-        title={tooltip}
+        
         aria-label={meta.label}
         aria-hidden={measure ? "true" : undefined}
         aria-pressed={!measure && id === "read" ? speaking : undefined}
@@ -227,7 +225,7 @@ export function PickerToolbar({ controller, t, speaking = false }: PickerToolbar
           type="button"
           className={cn("pk-tool more-btn", menuOpen && "is-active")}
           data-testid="picker-more"
-          title={t("picker.toolbar.more")}
+          
           aria-label={t("picker.toolbar.more")}
           aria-haspopup="menu"
           aria-expanded={menuOpen}

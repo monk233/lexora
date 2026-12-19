@@ -81,7 +81,7 @@ function LongshotBarBody({ api }: { api: LongshotApi }) {
               data-direction="vertical"
               data-testid="longshot-direction-vertical"
               aria-pressed={verticalActive}
-              title={t("longshot.verticalHint")}
+              
               disabled={disabled}
               onClick={() => actions.setDirection("vertical")}
             >
@@ -94,7 +94,7 @@ function LongshotBarBody({ api }: { api: LongshotApi }) {
               data-direction="horizontal"
               data-testid="longshot-direction-horizontal"
               aria-pressed={horizontalActive}
-              title={t("longshot.horizontalHint")}
+              
               disabled={disabled}
               onClick={() => actions.setDirection("horizontal")}
             >
@@ -112,7 +112,7 @@ function LongshotBarBody({ api }: { api: LongshotApi }) {
           data-testid="longshot-autoscroll"
           className={cn("ls-auto", state.autoscroll && "is-active")}
           aria-pressed={state.autoscroll}
-          title={state.autoscrollTitle}
+          
           disabled={disabled}
           onClick={actions.toggleAutoscroll}
         >
@@ -140,7 +140,7 @@ function LongshotBarBody({ api }: { api: LongshotApi }) {
             data-testid="longshot-status"
             data-tone={state.statusTone || undefined}
             role={state.statusTone === "error" ? "alert" : undefined}
-            title={state.statusText}
+            
           >
             {state.statusText}
           </span>
@@ -154,7 +154,7 @@ function LongshotBarBody({ api }: { api: LongshotApi }) {
             id="ls-cancel"
             data-testid="longshot-cancel"
             className="ls-action ls-action-cancel"
-            title={t("longshot.cancelHint")}
+            
             disabled={disabled}
             onClick={actions.cancel}
             leadingIcon={<X size={14} aria-hidden="true" />}
@@ -168,7 +168,7 @@ function LongshotBarBody({ api }: { api: LongshotApi }) {
             id="ls-finish"
             data-testid="longshot-finish"
             className="ls-action ls-action-finish"
-            title={t("longshot.finishHint")}
+            
             aria-label={t("longshot.finish")}
             disabled={disabled}
             onClick={actions.finish}

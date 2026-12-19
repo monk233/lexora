@@ -167,14 +167,11 @@ describe("LongshotBarWindow — boot, layout hooks and i18n", () => {
     expect(vertical.getAttribute("aria-pressed")).toBe("true");
     expect(vertical.className).toContain("is-active");
     expect(horizontal.getAttribute("aria-pressed")).toBe("false");
-    expect(vertical.title).toBe("竖向滚动拼接");
-    expect(horizontal.title).toBe("横向滚动拼接");
 
     const auto = screen.getByTestId("longshot-autoscroll");
     expect(auto.id).toBe("ls-autoscroll");
     expect(auto.getAttribute("aria-pressed")).toBe("false");
     expect(auto.className).not.toContain("is-active");
-    expect(auto.title).toBe("自动滚动：程序按稳定步长滚动页面并拼接（推荐）");
     expect(screen.getByTestId("longshot-autoscroll").querySelector("#ls-autoscroll-label")?.textContent).toBe(
       "自动滚动"
     );
@@ -185,8 +182,6 @@ describe("LongshotBarWindow — boot, layout hooks and i18n", () => {
     expect(finish.id).toBe("ls-finish");
     expect(cancel.textContent).toBe("取消");
     expect(finish.textContent).toBe("完成");
-    expect(cancel.title).toBe("取消长截图（恢复截图界面）");
-    expect(finish.title).toBe("完成（复制到剪贴板并钉在桌面）");
     expectDisabled(false);
 
     expect(document.title).toBe("Lexora 长截图控制");
@@ -322,7 +317,6 @@ describe("LongshotBarWindow — direction switch", () => {
     expect(status.textContent).toBe("方向不可用：请重试");
     expect(status.getAttribute("data-tone")).toBe("error");
     expect(status.getAttribute("role")).toBe("alert");
-    expect(status.title).toBe("方向不可用：请重试");
     expect(screen.getByTestId("longshot-bar").dataset.busy).toBe("false");
     expectDisabled(false);
     expect(window.__longshotBarState?.lastError).toBe("方向不可用：请重试");
@@ -369,7 +363,6 @@ describe("LongshotBarWindow — autoscroll toggle", () => {
     expect(harness.autoscroll).toHaveBeenCalledWith(true);
     expect(auto.getAttribute("aria-pressed")).toBe("true");
     expect(auto.className).toContain("is-active");
-    expect(auto.title).toBe("停止自动滚动");
     expect(label()).toBe("停止滚动");
     expectDisabled(true);
     expect(window.__longshotBarState).toMatchObject({ autoscroll: true, busy: true, autoscrollCalls: 1 });
@@ -396,7 +389,6 @@ describe("LongshotBarWindow — autoscroll toggle", () => {
     });
     expect(auto.getAttribute("aria-pressed")).toBe("false");
     expect(auto.className).not.toContain("is-active");
-    expect(auto.title).toBe("自动滚动：程序按稳定步长滚动页面并拼接（推荐）");
     expect(label()).toBe("自动滚动");
     expect(status.textContent).toBe("第 3 帧 · 520 × 1100");
     expect(window.__longshotBarState).toMatchObject({ autoscroll: false, frames: 3, height: 1100 });

@@ -374,7 +374,6 @@ describe("about and updater panel", () => {
       zh("settings.update.available", { version: "0.5.0", current: "0.4.3" })
     );
     expect(byId("update-status")).not.toHaveAttribute("hidden");
-    expect(byId("update-meta")).toHaveAttribute("title", "Lexora-0.5.0-win-x64.exe");
     expect(byId("update-time")).not.toBeEmptyDOMElement();
     expect(byId("update-size")).toHaveTextContent("12 MB");
 

@@ -1197,3 +1197,9 @@ html[data-window="capture"] body.is-longshot-live .capture-hover {
     animation: none;
   }
 }
+
+/* R2 minimal language: instruction and loupe hints are redundant with the UI. */
+.capture-hint,
+.loupe-hint {
+  display: none !important;
+}

@@ -397,7 +397,6 @@ describe("online provider panel", () => {
     expect(input.type).toBe("text");
     expect(button).toHaveAttribute("aria-pressed", "true");
     expect(button).toHaveAttribute("aria-label", zh("settings.apiKey.hide"));
-    expect(button.getAttribute("title")).toBe(zh("settings.apiKey.hide"));
     fireEvent.click(button);
     expect(input.type).toBe("password");
   });
