@@ -314,8 +314,9 @@ pub fn translate_messages(text: &str, target_lang: &str, custom_prompt: &str) ->
     (system, text.to_string())
 }
 
-/// Prompt mode of the quick panel: a single word / short fixed term uses the
-/// word-entry prompt, everything else the paragraph prompt. The classification
+/// Prompt mode metadata for the quick panel. Translation now uses one prompt
+/// for every input shape; the classification is kept for logging/backwards
+/// compatibility only. The classification
 /// reuses [`single_word_kind`] (input shape only, never spelling validation), so
 /// the panel and the picker agree on what counts as a "word".
 pub fn quick_prompt_mode(text: &str) -> &'static str {
@@ -330,11 +331,9 @@ pub fn quick_prompt_mode(text: &str) -> &'static str {
 ///
 /// `source_lang` may be `auto`/empty: the shell then resolves it with the
 /// offline detector ([`crate::quicktranslate::resolve_source_lang`]) so the
-/// resolved source is always concrete. The input shape picks the prompt:
-/// - a single word / short term → `word_prompt` (or
-///   [`DEFAULT_QUICK_WORD_TRANSLATE_PROMPT`]);
-/// - everything else → `paragraph_prompt` (or
-///   [`DEFAULT_QUICK_TRANSLATE_PROMPT`]).
+/// resolved source is always concrete. Every input uses the single
+/// `paragraph_prompt` (or [`DEFAULT_QUICK_TRANSLATE_PROMPT`]); `_word_prompt`
+/// is retained in the signature for callers but intentionally ignored.
 ///
 /// Both prompts support `{source}` / `{target}` placeholders (English language
 /// names, e.g. `Swedish`, `Simplified Chinese`); the legacy `{language}` is kept
@@ -347,20 +346,16 @@ pub fn quick_translate_messages(
     source_lang: &str,
     target_lang: &str,
     paragraph_prompt: &str,
-    word_prompt: &str,
+    _word_prompt: &str,
 ) -> (String, String) {
     let source_code = crate::quicktranslate::resolve_source_lang(text, source_lang);
     let source_name = language_name(source_code);
     let target_name = language_name(target_lang);
     let word_mode = quick_prompt_mode(text) == "word";
-    let custom_prompt = if word_mode { word_prompt } else { paragraph_prompt };
+    let custom_prompt = paragraph_prompt;
     let custom_prompt = custom_prompt.trim();
     let template = if custom_prompt.is_empty() {
-        if word_mode {
-            DEFAULT_QUICK_WORD_TRANSLATE_PROMPT
-        } else {
-            DEFAULT_QUICK_TRANSLATE_PROMPT
-        }
+        DEFAULT_QUICK_TRANSLATE_PROMPT
     } else {
         custom_prompt
     };
@@ -436,10 +431,10 @@ pub const PROMPT_VERSION: &str = "12";
 /// or summary request. Image and custom skills must use their existing prompt
 /// paths and never call this function.
 ///
-/// Translation and explanation switch automatically between two prompts: a
-/// single word or short term (classified by [`single_word_kind`]) uses the
-/// dictionary prompt, everything else uses the ordinary skill prompt. The
-/// classification only reads the input shape and never validates spelling.
+/// Translation now always uses the single translation prompt, regardless of
+/// input shape. Explanation keeps automatic dictionary lookup for single words
+/// (classified by [`single_word_kind`]) and uses the ordinary explain prompt
+/// otherwise. The classification only reads input shape and never validates spelling.
 ///
 /// `answer_language_code` is the user's local language (`zh`/`en`): it decides
 /// the dictionary entry language for explanation lookups and the answer
@@ -458,7 +453,7 @@ pub fn resolve_text_prompt(
         single_word_kind(text),
         Some(SingleWordKind::English | SingleWordKind::Chinese)
     );
-    if eligible && candidate {
+    if eligible && candidate && action != "translate" {
         let selected = word_lookup_prompt.trim();
         let prompt = if selected.is_empty() {
             DEFAULT_WORD_LOOKUP_PROMPT
@@ -1040,17 +1035,18 @@ mod tests {
         assert_eq!(user, paragraph);
         assert_eq!(quick_prompt_mode(paragraph), "paragraph");
 
-        // A single word → word prompt; explicit `sv` source is rendered.
+        // A single word now uses the same translation prompt; explicit `sv`
+        // source is still rendered from the template placeholders.
         let (system, user) = quick_translate_messages("häst", "sv", "en", "", "");
         assert_eq!(
             system,
-            DEFAULT_QUICK_WORD_TRANSLATE_PROMPT
+            DEFAULT_QUICK_TRANSLATE_PROMPT
                 .replace("{source}", "Swedish")
                 .replace("{target}", "English")
         );
         assert_eq!(user, "häst");
         assert_eq!(quick_prompt_mode("häst"), "word");
-        // Chinese words also use the word-entry prompt.
+        // The classification remains metadata only.
         assert_eq!(quick_prompt_mode("银行"), "word");
         assert_eq!(quick_prompt_mode("good morning"), "paragraph");
 
@@ -1072,11 +1068,14 @@ mod tests {
             "",
         );
         assert_eq!(system, "Translate only.\n\nTarget language: French.");
-        // A word prompt without a source placeholder gets a source suffix too.
+        // The legacy word_prompt argument is ignored: a word still uses the
+        // single default translation prompt.
         let (system, _) = quick_translate_messages("häst", "sv", "en", "", "Give 3 meanings.");
         assert_eq!(
             system,
-            "Give 3 meanings.\n\nTarget language: English.\n\nSource language: Swedish."
+            DEFAULT_QUICK_TRANSLATE_PROMPT
+                .replace("{source}", "Swedish")
+                .replace("{target}", "English")
         );
         // The legacy `{language}` placeholder still means the target language.
         let (system, _) = quick_translate_messages(
@@ -1325,15 +1324,15 @@ mod tests {
     }
 
     #[test]
-    fn translation_and_dictionary_prompts_switch_on_input_shape() {
+    fn translation_always_uses_one_prompt_while_explanation_keeps_word_lookup() {
         assert_eq!(PROMPT_VERSION, "12");
         for text in ["crazy", "carzy", "银行", "重庆"] {
             let resolved = resolve_text_prompt("translate", text, "ja", "", "", "zh").unwrap();
-            assert_eq!(resolved.mode, "word_lookup", "{text}");
+            assert_eq!(resolved.mode, "translate", "{text}");
             assert_eq!(resolved.prompt_source, "default");
             assert_eq!(resolved.prompt_version, PROMPT_VERSION);
             assert!(resolved.system.contains("Japanese"));
-            assert!(resolved.system.contains("dictionary assistant"));
+            assert!(resolved.system.contains("professional translator"));
             assert_eq!(resolved.user, text);
         }
         for text in [
@@ -1359,7 +1358,8 @@ mod tests {
         assert_eq!(custom.mode, "translate");
         assert_eq!(custom.prompt_source, "custom");
         assert_eq!(custom.system, "Custom Japanese");
-        // A custom dictionary prompt applies to the word path.
+        // Translation uses the single custom prompt for words too; word_lookup
+        // is not selected for translation anymore.
         let custom_word = resolve_text_prompt(
             "translate",
             "crazy",
@@ -1369,9 +1369,9 @@ mod tests {
             "zh",
         )
         .unwrap();
-        assert_eq!(custom_word.mode, "word_lookup");
+        assert_eq!(custom_word.mode, "translate");
         assert_eq!(custom_word.prompt_source, "custom");
-        assert_eq!(custom_word.system, "Word Japanese");
+        assert_eq!(custom_word.system, "Custom Japanese");
         let explained =
             resolve_text_prompt("explain", "这是一个普通中文短句", "zh", "", "", "zh").unwrap();
         assert_eq!(explained.mode, "explain");
@@ -1402,11 +1402,11 @@ mod tests {
         assert!(english.system.contains("written in English"));
         assert!(!english.system.contains("written in Simplified Chinese"));
 
-        // Translation still uses the dropdown target; `auto` and the answer
-        // language stay independent (complementary auto-target rule).
+        // Translation always uses the dropdown target and single translation
+        // prompt; `aut` and answer language stay independent.
         let translated = resolve_text_prompt("translate", "银行", "ja", "", "", "en").unwrap();
-        assert_eq!(translated.mode, "word_lookup");
-        assert!(translated.system.contains("written in Japanese"));
+        assert_eq!(translated.mode, "translate");
+        assert!(translated.system.contains("Japanese"));
         assert!(!translated.system.contains("written in English"));
     }
 

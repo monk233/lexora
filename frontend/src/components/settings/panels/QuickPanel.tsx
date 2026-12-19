@@ -1,9 +1,9 @@
 /* Quick-translate panel (docs/quick-translate.md §7; legacy quick card
  * bindings web/settings.js:1800-2054, 4843-4870).
  *
- * Enable switch, two prompt editors (paragraph / word-and-phrase) with their
- * own default from `state.promptDefaults`, placeholder guidance and reset
- * button, and the two-step armed clear-history action. The hotkey recorder for
+ * Enable switch, one translation prompt editor with its default from
+ * `state.promptDefaults`, reset button and the two-step armed clear-history
+ * action. Translation no longer exposes a separate word/phrase prompt. The hotkey recorder for
  * `quick.hotkey` lives in the shortcuts panel; source/target/pinned are owned
  * by the quicktranslate window itself.
  */
@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useI18n } from "@/lib/i18n";
 
-type QuickPromptSlot = "prompt" | "wordLookupPrompt";
+type QuickPromptSlot = "prompt";
 
 const PROMPT_SLOTS: Array<{
   slot: QuickPromptSlot;
@@ -38,16 +38,6 @@ const PROMPT_SLOTS: Array<{
     labelKey: "settings.quick.promptLabel",
     hintKey: "settings.quick.promptHint",
     detailKey: "settings.quick.promptHintDetail",
-  },
-  {
-    slot: "wordLookupPrompt",
-    draftId: "quick:wordLookupPrompt",
-    textareaId: "quick-word-prompt",
-    resetId: "quick-word-prompt-reset",
-    defaultKey: "quickTranslateWordLookup",
-    labelKey: "settings.quick.wordPromptLabel",
-    hintKey: "settings.quick.promptHint",
-    detailKey: "settings.quick.wordPromptHintDetail",
   },
 ];
 

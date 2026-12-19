@@ -60,7 +60,6 @@ export function PickerPanel({ hidden }: { hidden?: boolean }) {
 
   const textCount = countTextSkills(customSkills);
   const imageCount = enabledCaptureSkills(picker.captureSkills, customSkills).length;
-  const panelMode: "auto" | "scroll" = picker.panelMode === "scroll" ? "scroll" : "auto";
   const targetLang = TARGET_LANGUAGES.includes(picker.defaultTargetLang)
     ? picker.defaultTargetLang
     : "auto";
@@ -189,38 +188,6 @@ export function PickerPanel({ hidden }: { hidden?: boolean }) {
             />
           }
         />
-        <Field
-          label={t("settings.field.panelMode")}
-          hint={t("settings.hint.panelMode")}
-        >
-          <SegmentedControl
-            ariaLabel={t("settings.field.panelMode")}
-            mode="pressed"
-            value={panelMode}
-            options={[
-              {
-                value: "auto",
-                label: t("settings.panelMode.auto"),
-                id: "panel-mode-auto",
-                ariaLabel: t("settings.panelMode.autoAria"),
-                title: t("settings.panelMode.autoTitle"),
-                data: { "data-panel-mode": "auto" },
-              },
-              {
-                value: "scroll",
-                label: t("settings.panelMode.scroll"),
-                id: "panel-mode-scroll",
-                ariaLabel: t("settings.panelMode.scrollAria"),
-                title: t("settings.panelMode.scrollTitle"),
-                data: { "data-panel-mode": "scroll" },
-              },
-            ]}
-            onChange={(next) => {
-              if (next === panelMode) return;
-              form.save({ picker: { panelMode: next } });
-            }}
-          />
-        </Field>
       </PanelCard>
 
       <PanelCard

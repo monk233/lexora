@@ -1233,11 +1233,9 @@ impl EngineService {
         let source = crate::quicktranslate::resolve_source_lang(&truncated, source_lang);
         let target = prompts::resolve_target_lang(target_lang, &truncated);
         let prompt_mode = prompts::quick_prompt_mode(&truncated);
-        let prompt_origin = if prompt_mode == "word" {
-            prompt_source(word_prompt)
-        } else {
-            prompt_source(paragraph_prompt)
-        };
+        // One translation prompt for every input shape; word_prompt is kept in
+        // the API for settings compatibility but is no longer selected here.
+        let prompt_origin = prompt_source(paragraph_prompt);
         let (system, user) = prompts::quick_translate_messages(
             &truncated,
             source,

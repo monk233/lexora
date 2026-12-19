@@ -3,7 +3,7 @@
  * coordinates, hex colour and the "press C to copy" hint. It follows the
  * pointer, flips near viewport edges and never takes pointer input.
  */
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
 
 import { LOUPE_SPAN, clamp, layoutLoupePosition, localToPhysicalPoint } from "@/lib/capture/model";
@@ -33,11 +33,12 @@ export function CaptureLoupe({ snapshot, imageRef, t }: CaptureLoupeProps) {
       width: node.offsetWidth || 132,
       height: node.offsetHeight || 188,
     });
-    node.style.left = `${position.x}px`;
-    node.style.top = `${position.y}px`;
+    node.style.left = "0px";
+    node.style.top = "0px";
+    node.style.transform = `translate3d(${position.x}px, ${position.y}px, 0)`;
   }, [loupe, snapshot.viewWidth, snapshot.viewHeight]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!loupe) return;
     const canvas = canvasRef.current;
     const image = imageRef.current;

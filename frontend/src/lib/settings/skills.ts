@@ -31,7 +31,7 @@ export const TEXT_SKILLS: SkillMeta[] = [
     icon: "languages",
     labelKey: "skill.translate",
     promptTarget: "prompts",
-    promptSlots: ["translate", "wordLookup"],
+    promptSlots: ["translate"],
   },
   {
     id: "summarize",
@@ -79,7 +79,7 @@ export const IMAGE_SKILLS: SkillMeta[] = [
     icon: "languages",
     labelKey: "capture.translate",
     promptTarget: "capturePrompts",
-    promptSlots: ["translate", "wordLookup"],
+    promptSlots: ["translate"],
   },
   {
     id: "explain",

@@ -39,7 +39,6 @@ import {
   HINT_FADE_MS,
   HINT_VISIBLE_MS,
   HOVER_THROTTLE_MS,
-  LOUPE_THROTTLE_MS,
   MIN_SELECTION_PHYSICAL,
   MONITOR_POLL_ATTEMPTS,
   MONITOR_POLL_INTERVAL,
@@ -332,6 +331,7 @@ export function useCaptureSession({ api, t, onLocale, search }: UseCaptureSessio
   const broadcastAtRef = useRef(0);
   const loupePendingRef = useRef<Point | null>(null);
   const loupeTimerRef = useRef<number | null>(null);
+  const loupeFrameRef = useRef<number | null>(null);
   const loupeCopyTimerRef = useRef<number | null>(null);
   const samplerRef = useRef<CanvasRenderingContext2D | null>(null);
   const hintTimerRef = useRef<number | null>(null);
@@ -448,6 +448,13 @@ export function useCaptureSession({ api, t, onLocale, search }: UseCaptureSessio
       window.clearTimeout(ref.current);
       ref.current = null;
     }
+  }
+
+  function cancelLoupeFrame(): void {
+    if (loupeFrameRef.current === null) return;
+    window.cancelAnimationFrame?.(loupeFrameRef.current);
+    window.clearTimeout(loupeFrameRef.current);
+    loupeFrameRef.current = null;
   }
 
   function hideHint(): void {
@@ -636,6 +643,7 @@ export function useCaptureSession({ api, t, onLocale, search }: UseCaptureSessio
     clearTimer(pollTimerRef);
     clearTimer(hoverTimerRef);
     clearTimer(loupeTimerRef);
+    cancelLoupeFrame();
     clearTimer(loupeCopyTimerRef);
     clearTimer(hintTimerRef);
     clearTimer(hintFadeTimerRef);
@@ -862,6 +870,7 @@ export function useCaptureSession({ api, t, onLocale, search }: UseCaptureSessio
 
   function hideLoupe(): void {
     clearTimer(loupeTimerRef);
+    cancelLoupeFrame();
     clearTimer(loupeCopyTimerRef);
     loupePendingRef.current = null;
     if ((snapRef.current as CaptureSnapshot).loupe !== null) commit({ loupe: null });
@@ -938,11 +947,20 @@ export function useCaptureSession({ api, t, onLocale, search }: UseCaptureSessio
       return;
     }
     loupePendingRef.current = point;
-    if (loupeTimerRef.current !== null) return;
-    loupeTimerRef.current = window.setTimeout(() => {
-      loupeTimerRef.current = null;
-      flushLoupe();
-    }, LOUPE_THROTTLE_MS);
+    // Coalesce pointer moves to one sample per display frame. The old 40ms
+    // timer capped the loupe at ~25fps; rAF keeps the native cursor cadence.
+    if (loupeFrameRef.current !== null) return;
+    if (typeof window.requestAnimationFrame === "function") {
+      loupeFrameRef.current = window.requestAnimationFrame(() => {
+        loupeFrameRef.current = null;
+        flushLoupe();
+      });
+    } else {
+      loupeFrameRef.current = window.setTimeout(() => {
+        loupeFrameRef.current = null;
+        flushLoupe();
+      }, 0);
+    }
   }
 
   function copyLoupeColor(): boolean {
@@ -1317,6 +1335,7 @@ export function useCaptureSession({ api, t, onLocale, search }: UseCaptureSessio
     clearTimer(hoverTimerRef);
     clearTimer(broadcastTimerRef);
     clearTimer(loupeTimerRef);
+    cancelLoupeFrame();
     clearTimer(loupeCopyTimerRef);
     clearTimer(readyTimerRef);
     clearTimer(paintTimerRef);
@@ -1991,6 +2010,7 @@ export function useCaptureSession({ api, t, onLocale, search }: UseCaptureSessio
     if (!s.shotReady) return;
     clearHover();
     clearTimer(loupeTimerRef);
+    cancelLoupeFrame();
     loupePendingRef.current = null;
     commit({
       viewWidth: view.width,

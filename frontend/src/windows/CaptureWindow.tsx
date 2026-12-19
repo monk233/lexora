@@ -111,7 +111,18 @@ function CaptureBody({
     drag: s.drag,
     hoverLocal: s.hoverLocal,
   });
-  const cutout = maskCutoutRect({ selection: s.selection, rect: s.rect, hoverPreview });
+  const rawCutout = maskCutoutRect({ selection: s.selection, rect: s.rect, hoverPreview });
+  // Round once so the four mask pieces share the exact same pixel edges as the
+  // selection outline. Rounding each piece independently overlapped the
+  // cutout's bottom row by 1px and painted a dark line while dragging.
+  const cutout = rawCutout
+    ? {
+        x: Math.round(rawCutout.x),
+        y: Math.round(rawCutout.y),
+        width: Math.max(0, Math.round(rawCutout.width)),
+        height: Math.max(0, Math.round(rawCutout.height)),
+      }
+    : null;
   const pieces = maskPiecesFor(cutout, view);
   const outline = s.selection
     ? selectionOutlineFor({
@@ -150,42 +161,41 @@ function CaptureBody({
     ? t("capture.longshotFrame").replace(/\d+/, String(s.longshotProgress.frame))
     : "";
 
-  const topY = s.selection ? (s.selection.y - monitor.y) / s.dpr : 0;
-  const bottomY = s.selection ? (s.selection.y + s.selection.height - monitor.y) / s.dpr : 0;
-  const leftX = s.selection ? (s.selection.x - monitor.x) / s.dpr : 0;
-  const rightX = s.selection ? (s.selection.x + s.selection.width - monitor.x) / s.dpr : 0;
-
   const edgeStyleFor = (edge: "top" | "bottom" | "left" | "right"): CSSProperties | undefined => {
     const inter = s.rect;
     if (!inter) return undefined;
+    const x = Math.round(inter.x);
+    const y = Math.round(inter.y);
+    const width = Math.max(EDGE_THICKNESS, Math.round(inter.width));
+    const height = Math.max(EDGE_THICKNESS, Math.round(inter.height));
     switch (edge) {
       case "top":
         return {
-          left: `${Math.round(inter.x)}px`,
-          top: `${Math.round(topY)}px`,
-          width: `${Math.round(inter.width)}px`,
+          left: `${x}px`,
+          top: `${y}px`,
+          width: `${width}px`,
           height: `${EDGE_THICKNESS}px`,
         };
       case "bottom":
         return {
-          left: `${Math.round(inter.x)}px`,
-          top: `${Math.round(bottomY - EDGE_THICKNESS)}px`,
-          width: `${Math.round(inter.width)}px`,
+          left: `${x}px`,
+          top: `${y + height - EDGE_THICKNESS}px`,
+          width: `${width}px`,
           height: `${EDGE_THICKNESS}px`,
         };
       case "left":
         return {
-          left: `${Math.round(leftX)}px`,
-          top: `${Math.round(inter.y)}px`,
+          left: `${x}px`,
+          top: `${y}px`,
           width: `${EDGE_THICKNESS}px`,
-          height: `${Math.round(inter.height)}px`,
+          height: `${height}px`,
         };
       default:
         return {
-          left: `${Math.round(rightX - EDGE_THICKNESS)}px`,
-          top: `${Math.round(inter.y)}px`,
+          left: `${x + width - EDGE_THICKNESS}px`,
+          top: `${y}px`,
           width: `${EDGE_THICKNESS}px`,
-          height: `${Math.round(inter.height)}px`,
+          height: `${height}px`,
         };
     }
   };

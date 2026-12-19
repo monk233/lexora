@@ -558,7 +558,7 @@ async function main() {
     await waitSetting("baseUrl final restore", `r.settings.provider.online.baseUrl === ${JSON.stringify(mockBaseUrl)}`);
   });
 
-  await check("C1 划词行为：开关/面板模式/拖拽排序/提示词/搜索引擎/黑名单/目标语言真实持久化", async () => {
+  await check("C1 划词行为：开关/单一提示词/拖拽排序/搜索引擎/黑名单/目标语言真实持久化", async () => {
     await click('[data-testid="nav-picker"]');
     const compact0 = await readSettings("r.settings.picker.compact");
     await click("#picker-compact");
@@ -570,11 +570,9 @@ async function main() {
     await click("#picker-clipboard-fallback");
     await waitSetting("clipboardFallback on", `r.settings.picker.clipboardFallback === true`);
 
-    await click("#panel-mode-scroll");
-    await waitSetting("panelMode scroll", `r.settings.picker.panelMode === "scroll"`);
-    assert((await evalPage(`document.querySelector('#panel-mode-scroll').getAttribute('aria-pressed')`)) === "true", "panel mode aria-pressed 未同步");
-    await click("#panel-mode-auto");
-    await waitSetting("panelMode auto", `r.settings.picker.panelMode === "auto"`);
+    const panelMode = await readSettings("r.settings.picker.panelMode");
+    const panelModeUi = JSON.parse(await evalPage(`JSON.stringify({ auto: !!document.querySelector('#panel-mode-auto'), scroll: !!document.querySelector('#panel-mode-scroll') })`));
+    assert(panelModeUi.auto === false && panelModeUi.scroll === false && panelMode === "auto", `面板模式选项未移除或默认值不是自适应: ${JSON.stringify({ ...panelModeUi, panelMode })}`);
 
     /* 文字技能启停 + 排序（HTML5 drag 在真实 WebView2 中触发） */
     await click('[data-skill-toggle="polish"]');
@@ -627,6 +625,7 @@ async function main() {
     await waitFor("translate prompt editor", `!!document.querySelector('[data-prompt-input="translate"]')`);
     const defaultPrompt = await evalPage(`document.querySelector('[data-prompt-input="translate"]').value`);
     assert(typeof defaultPrompt === "string" && defaultPrompt.length > 10, "默认翻译提示词未预填");
+    assert((await evalPage(`!!document.querySelector('[data-prompt-input="wordLookup"]')`)) === false, "单词查询提示词输入仍存在");
     await setInput('[data-prompt-input="translate"]', "E2E translate {target}");
     await blur('[data-prompt-input="translate"]');
     await waitSetting("prompt persisted", `r.settings.picker.prompts.translate === "E2E translate {target}"`);
@@ -644,6 +643,7 @@ async function main() {
     // The Rust promptDefaults table deliberately shares DEFAULT_TRANSLATE_PROMPT
     // between translate and captureTranslate (engine/prompts.rs default_prompts).
     assert(defaultCapture.length > 10, "截图翻译默认提示词未预填");
+    assert((await evalPage(`!!document.querySelector('[data-capture-prompt-input="wordLookup"]')`)) === false, "截图翻译单词提示词输入仍存在");
     await setInput('[data-capture-prompt-input="translate"]', "E2E capture {target}");
     await blur('[data-capture-prompt-input="translate"]');
     await waitSetting("capture prompt persisted", `r.settings.picker.capturePrompts.translate === "E2E capture {target}"`);
@@ -693,7 +693,7 @@ async function main() {
     await click("#skill-tab-text");
   });
 
-  await check("D 快捷翻译：启用开关、两提示词编辑与重置、清空历史二次确认", async () => {
+  await check("D 快捷翻译：启用开关、单一提示词编辑与重置、清空历史二次确认", async () => {
     await click('[data-testid="nav-quick"]');
     await click("#quick-enabled");
     await waitSetting("quick disabled", `r.settings.quick.enabled === false`);
@@ -709,14 +709,7 @@ async function main() {
     await waitSetting("quick prompt reset", `r.settings.quick.prompt === ""`);
     await waitFor("quick prompt default restored", `document.querySelector('#quick-prompt').value === ${JSON.stringify(defaultQuick)}`);
 
-    const defaultWord = await evalPage(`document.querySelector('#quick-word-prompt').value`);
-    assert(typeof defaultWord === "string" && defaultWord.length > 10, "快捷翻译单词默认提示词未预填");
-    await setInput("#quick-word-prompt", "E2E gloss {source}");
-    await blur("#quick-word-prompt");
-    await waitSetting("quick word prompt persisted", `r.settings.quick.wordLookupPrompt === "E2E gloss {source}"`);
-    await click("#quick-word-prompt-reset");
-    await waitSetting("quick word prompt reset", `r.settings.quick.wordLookupPrompt === ""`);
-    await waitFor("quick word default restored", `document.querySelector('#quick-word-prompt').value === ${JSON.stringify(defaultWord)}`);
+    assert((await evalPage(`!!document.querySelector('#quick-word-prompt')`)) === false, "快捷翻译单词提示词输入仍存在");
 
     await click("#quick-history-clear");
     const armedText = await evalPage(`document.querySelector('#quick-history-clear').textContent.trim()`);

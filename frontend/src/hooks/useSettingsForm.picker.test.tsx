@@ -84,15 +84,10 @@ describe("picker panel: selection behavior", () => {
     fireEvent.click(clipboard);
     await waitFor(() => expect(api.state.settings.picker.clipboardFallback).toBe(false));
 
-    /* Panel mode segmented control: role group + aria-pressed. */
-    expect(byId("panel-mode-auto")).toHaveAttribute("aria-pressed", "true");
-    expect(byId("panel-mode-scroll")).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(byId("panel-mode-scroll"));
-    await waitFor(() => expect(api.state.settings.picker.panelMode).toBe("scroll"));
-    expect(byId("panel-mode-scroll")).toHaveAttribute("aria-pressed", "true");
-    expect(byId("panel-mode-auto")).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(byId("panel-mode-auto"));
-    await waitFor(() => expect(api.state.settings.picker.panelMode).toBe("auto"));
+    /* Panel mode control is removed; the default stays adaptive (auto). */
+    expect(document.querySelector("#panel-mode-auto")).toBeNull();
+    expect(document.querySelector("#panel-mode-scroll")).toBeNull();
+    expect(api.state.settings.picker.panelMode).toBe("auto");
   });
 
   it("toggles text skills, keeps the legacy row order and blocks disabling the last skill", async () => {
@@ -358,11 +353,8 @@ describe("picker panel: prompts and custom skills", () => {
     const translateInput = document.querySelector(
       '[data-prompt-input="translate"]'
     ) as HTMLTextAreaElement;
-    const wordInput = document.querySelector(
-      '[data-prompt-input="wordLookup"]'
-    ) as HTMLTextAreaElement;
     expect(translateInput.value).toBe(defaults.translate);
-    expect(wordInput.value).toBe(defaults.wordLookup);
+    expect(document.querySelector('[data-prompt-input="wordLookup"]')).toBeNull();
 
     fireEvent.focus(translateInput);
     fireEvent.change(translateInput, { target: { value: "  Custom {target} prompt  " } });
@@ -419,31 +411,8 @@ describe("picker panel: prompts and custom skills", () => {
     const captureTranslate = document.querySelector(
       '[data-capture-prompt-input="translate"]'
     ) as HTMLTextAreaElement;
-    const captureWord = document.querySelector(
-      '[data-capture-prompt-input="wordLookup"]'
-    ) as HTMLTextAreaElement;
     expect(captureTranslate.value).toBe(defaults.captureTranslate);
-    expect(captureWord.value).toBe(defaults.captureWordLookup);
-    fireEvent.focus(captureWord);
-    fireEvent.change(captureWord, { target: { value: "Lookup capture {target}" } });
-    fireEvent.blur(captureWord);
-    await waitFor(() =>
-      expect(api.state.settings.picker.capturePrompts.wordLookup).toBe("Lookup capture {target}")
-    );
-    expect(lastUpdate(api)).toEqual({
-      picker: { capturePrompts: { wordLookup: "Lookup capture {target}" } },
-    });
-    fireEvent.click(
-      document.querySelector('[data-capture-prompt-reset="wordLookup"]') as HTMLButtonElement
-    );
-    await waitFor(() => expect(api.state.settings.picker.capturePrompts.wordLookup).toBe(""));
-    expect(
-      (
-        document.querySelector(
-          '[data-capture-prompt-input="wordLookup"]'
-        ) as HTMLTextAreaElement
-      ).value
-    ).toBe(defaults.captureWordLookup);
+    expect(document.querySelector('[data-capture-prompt-input="wordLookup"]')).toBeNull();
 
     /* Explain uses its own capture default. */
     fireEvent.click(
@@ -726,12 +695,10 @@ describe("quick translate panel", () => {
     await waitFor(() => expect(api.state.settings.quick.enabled).toBe(false));
 
     const paragraph = byId<HTMLTextAreaElement>("quick-prompt");
-    const word = byId<HTMLTextAreaElement>("quick-word-prompt");
     expect(paragraph.value).toBe(defaults.quickTranslate);
-    expect(word.value).toBe(defaults.quickTranslateWordLookup);
     expect(paragraph.placeholder).toBe(zh("settings.quick.promptPlaceholder"));
     expect(screen.getByText(zh("settings.quick.promptHintDetail"))).toBeInTheDocument();
-    expect(screen.getByText(zh("settings.quick.wordPromptHintDetail"))).toBeInTheDocument();
+    expect(document.getElementById("quick-word-prompt")).toBeNull();
 
     const quickWrites = api.callsOf("update_settings").length;
     fireEvent.focus(paragraph);
@@ -753,14 +720,6 @@ describe("quick translate panel", () => {
     fireEvent.blur(paragraph);
     await waitFor(() => expect(api.state.settings.quick.prompt).toBe(""));
 
-    /* Ctrl+Enter flushes the word/term prompt textarea. */
-    fireEvent.focus(word);
-    fireEvent.change(word, { target: { value: "Gloss {source} in {target}" } });
-    fireEvent.keyDown(word, { key: "Enter", ctrlKey: true });
-    await waitFor(() =>
-      expect(api.state.settings.quick.wordLookupPrompt).toBe("Gloss {source} in {target}")
-    );
-
     /* Reset discards a draft, writes "" and restores the default text. */
     const paragraphAgain = byId<HTMLTextAreaElement>("quick-prompt");
     fireEvent.focus(paragraphAgain);
@@ -771,14 +730,6 @@ describe("quick translate panel", () => {
     await waitFor(() =>
       expect(byId<HTMLTextAreaElement>("quick-prompt").value).toBe(defaults.quickTranslate)
     );
-    fireEvent.click(byId("quick-word-prompt-reset"));
-    await waitFor(() => expect(api.state.settings.quick.wordLookupPrompt).toBe(""));
-    await waitFor(() =>
-      expect(byId<HTMLTextAreaElement>("quick-word-prompt").value).toBe(
-        defaults.quickTranslateWordLookup
-      )
-    );
-
     /* Clear history: first click arms for 4 seconds, second click calls IPC. */
     const clearButton = byId<HTMLButtonElement>("quick-history-clear");
     expect(clearButton).toHaveTextContent(zh("settings.quick.clearHistory"));

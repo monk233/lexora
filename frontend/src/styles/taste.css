@@ -1999,3 +1999,24 @@ html body .qt-history-search-input:focus-visible {
   outline: none !important;
   box-shadow: none !important;
 }
+
+/* Picker panel fills its native window: no transparent outer gutter. */
+html body #picker[data-surface="panel"] {
+  padding: 0 !important;
+  gap: 0 !important;
+}
+
+html body #picker[data-surface="panel"] .pk-panel {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Pointer-following loupe: composite transform + draw before paint. */
+html body .capture-loupe {
+  will-change: transform;
+  contain: layout paint;
+}
+
+html body .mask-piece {
+  will-change: auto;
+}
