@@ -9,7 +9,7 @@
 | 编号 | 方向 | 状态 | 依赖 |
 | --- | --- | --- | --- |
 | R1 | 多语言支持、时区自动识别与本地语言输出 | 已实现（`feature/r1-localization`，[实施计划](docs/superpowers/plans/2026-10-29-r1-localization.md)） | — |
-| R2 | 使用 Rare UI 重新设计工具面板 | 进行中：React 渐进替换 + 全新 UI/布局/交互（[规格](docs/superpowers/specs/2026-12-19-r2-react-redesign-design.md) · [P0 计划](docs/superpowers/plans/2026-12-19-r2-p0-foundation.md)） | 已选 Vite + React + Rare UI + shadcn/ui |
+| R2 | 使用 Rare UI 重新设计工具面板 | 进行中：React 渐进替换 + 全新 UI/布局/交互；P0 底座与 P1 `quicktranslate` 已切流（[规格](docs/superpowers/specs/2026-12-19-r2-react-redesign-design.md) · [P0 计划](docs/superpowers/plans/2026-12-19-r2-p0-foundation.md) · [P1 计划](docs/superpowers/plans/2026-12-19-r2-p1-quicktranslate.md)） | 已选 Vite + React + Rare UI + shadcn/ui |
 | R3 | 历史记录 | 计划中（0.4.2 快捷翻译自带的历史不覆盖本项） | R1（多语言文案）可并行 |
 | R4 | 快速聊天（快捷键呼出） | 计划中 | R1、R3 |
 | R5 | 网页翻译（浏览器扩展） | 计划中 | R1、本地 HTTP 服务 |

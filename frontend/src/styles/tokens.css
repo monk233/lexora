@@ -58,6 +58,7 @@
   --lx-danger: var(--rare-bg-error-solid);
   --lx-danger-hover: var(--rare-bg-error-solid-hover);
   --lx-danger-ink: #fffaf5;
+  --lx-danger-soft: var(--rare-bg-error);
   --lx-ring: var(--rare-border-brand-solid);
   --lx-radius: var(--rare-radius-xl);
   --lx-shadow-float: var(--rare-shadow-lg);

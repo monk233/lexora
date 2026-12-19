@@ -30,3 +30,9 @@ if (typeof globalThis.ResizeObserver === "undefined") {
   }
   globalThis.ResizeObserver = ResizeObserverStub as unknown as typeof ResizeObserver;
 }
+
+if (typeof window.requestAnimationFrame !== "function") {
+  window.requestAnimationFrame = (callback: FrameRequestCallback) =>
+    window.setTimeout(() => callback(performance.now()), 0) as unknown as number;
+  window.cancelAnimationFrame = (handle: number) => window.clearTimeout(handle);
+}

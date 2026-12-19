@@ -1,0 +1,356 @@
+/*
+ * Quick-translate workbench (R2 P1).
+ *
+ * Everything here is scoped to the quicktranslate entry. The document stays
+ * transparent; only the shell and inner paper cards paint surfaces.
+ */
+
+.qt-win {
+  color: var(--lx-ink);
+}
+
+.qt-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.qt-select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 32px;
+  width: 136px;
+  max-width: 100%;
+  border: 1px solid var(--lx-border);
+  border-radius: 10px;
+  background: var(--lx-surface-muted);
+  padding: 0 24px 0 10px;
+  color: var(--lx-ink);
+  font: 500 12px/1.2 var(--lx-font-ui);
+  text-overflow: ellipsis;
+  cursor: pointer;
+  outline: none;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.qt-select:hover:not(:disabled) {
+  border-color: var(--lx-border-strong);
+  background: var(--lx-surface);
+}
+
+.qt-select:focus-visible {
+  outline: 2px solid var(--lx-ring);
+  outline-offset: 1px;
+}
+
+.qt-select:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.qt-select option {
+  background: var(--lx-surface);
+  color: var(--lx-ink);
+}
+
+.qt-textarea,
+.qt-result-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.qt-textarea::-webkit-scrollbar,
+.qt-result-scroll::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+.qt-kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--lx-border);
+  border-radius: 6px;
+  background: var(--lx-surface-muted);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.qt-result-inner {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.qt-error {
+  border: 1px solid color-mix(in srgb, var(--lx-danger) 45%, transparent);
+  background: var(--lx-danger-soft);
+}
+
+.qt-toast {
+  animation: qt-toast-in 180ms ease-out;
+}
+
+.qt-live-dot-active {
+  animation: qt-live-pulse 1.1s ease-in-out infinite;
+}
+
+.qt-history-layer {
+  background: rgba(21, 19, 15, 0.32);
+  backdrop-filter: blur(2px);
+}
+
+.qt-history-drawer {
+  animation: qt-drawer-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.qt-history-list {
+  scrollbar-width: thin;
+  scrollbar-color: var(--lx-border-strong) transparent;
+}
+
+.qt-history-list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.qt-history-list::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--lx-border-strong);
+}
+
+.qt-history-delete {
+  opacity: 0;
+  transition:
+    opacity 140ms ease,
+    color 140ms ease,
+    background-color 140ms ease;
+}
+
+.qt-history-item:hover .qt-history-delete,
+.qt-history-item:focus-within .qt-history-delete {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .qt-history-delete {
+    opacity: 0.7;
+  }
+}
+
+/* Markdown produced by renderMarkdown() (model output is escaped upstream). */
+.qt-markdown {
+  color: var(--lx-ink);
+  font-size: 14px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.qt-markdown > :first-child {
+  margin-top: 0;
+}
+
+.qt-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.qt-markdown p {
+  margin: 0.55em 0;
+  white-space: normal;
+}
+
+.qt-markdown h1,
+.qt-markdown h2,
+.qt-markdown h3,
+.qt-markdown h4,
+.qt-markdown h5,
+.qt-markdown h6 {
+  margin: 0.9em 0 0.35em;
+  font-family: var(--lx-font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  color: var(--lx-ink);
+}
+
+.qt-markdown h1 {
+  font-size: 20px;
+}
+
+.qt-markdown h2 {
+  font-size: 17px;
+}
+
+.qt-markdown h3,
+.qt-markdown h4,
+.qt-markdown h5,
+.qt-markdown h6 {
+  font-size: 15px;
+}
+
+.qt-markdown strong {
+  font-weight: 650;
+  color: var(--lx-ink);
+}
+
+.qt-markdown em {
+  font-style: italic;
+}
+
+.qt-markdown del {
+  text-decoration: line-through;
+  color: var(--lx-ink-muted);
+}
+
+.qt-markdown a {
+  color: var(--lx-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.qt-markdown code {
+  border: 1px solid var(--lx-border);
+  border-radius: 5px;
+  background: var(--lx-surface-muted);
+  padding: 0.1em 0.35em;
+  font-family: var(--lx-font-mono);
+  font-size: 12px;
+  color: var(--lx-ink);
+}
+
+.qt-markdown pre {
+  margin: 0.7em 0;
+  overflow-x: auto;
+  border: 1px solid var(--lx-border);
+  border-radius: 10px;
+  background: var(--lx-surface-muted);
+  padding: 10px 12px;
+}
+
+.qt-markdown pre code {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre;
+}
+
+.qt-markdown ul,
+.qt-markdown ol {
+  margin: 0.5em 0;
+  padding-left: 1.35em;
+}
+
+.qt-markdown ul {
+  list-style: disc;
+}
+
+.qt-markdown ol {
+  list-style: decimal;
+}
+
+.qt-markdown li {
+  margin: 0.18em 0;
+}
+
+.qt-markdown blockquote {
+  margin: 0.7em 0;
+  border-left: 2px solid var(--lx-accent);
+  padding-left: 10px;
+  color: var(--lx-ink-secondary);
+}
+
+.qt-markdown hr {
+  margin: 1em 0;
+  border: 0;
+  border-top: 1px solid var(--lx-border);
+}
+
+.qt-markdown table {
+  width: 100%;
+  margin: 0.7em 0;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.qt-markdown th,
+.qt-markdown td {
+  border: 1px solid var(--lx-border);
+  padding: 5px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.qt-markdown th {
+  background: var(--lx-surface-muted);
+  font-weight: 600;
+}
+
+.qt-markdown .align-center {
+  text-align: center;
+}
+
+.qt-markdown .align-right {
+  text-align: right;
+}
+
+@keyframes qt-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes qt-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes qt-live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (max-width: 759px) {
+  .qt-select {
+    width: 112px;
+    font-size: 11px;
+    padding-left: 8px;
+    padding-right: 21px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qt-toast,
+  .qt-history-drawer,
+  .qt-live-dot-active {
+    animation: none;
+  }
+
+  .qt-win *,
+  .qt-win *::before,
+  .qt-win *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

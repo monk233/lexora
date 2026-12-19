@@ -127,29 +127,34 @@ const PICKER_SNAPSHOT_EXPRESSION = `(() => {
 
 const QUICK_SNAPSHOT_EXPRESSION = `(() => {
   const byId = (id) => document.getElementById(id);
+  const byTestId = (id) => document.querySelector('[data-testid="' + id + '"]');
   const text = (node) => (node ? String(node.textContent || "").trim() : "");
   const value = (id) => {
-    const node = byId(id);
+    const node = byId(id) || byTestId(id.replace(/^qt-/, "quick-"));
     return node ? String(node.value || "") : "";
   };
-  const result = byId("qt-result");
+  const reactWindow = byTestId("quick-window");
+  const result = byId("qt-result") || byTestId("quick-result");
+  const sourceSelect = byId("qt-source-lang") || byTestId("quick-source-lang");
+  const targetSelect = byId("qt-target-lang") || byTestId("quick-target-lang");
+  const toastNodes = document.querySelectorAll("#qt-toast-stack .qt-toast, [data-testid='quick-toasts'] [role]");
   return {
     href: location.href,
     readyState: document.readyState,
     tauri: Boolean(window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === "function"),
-    quickApi: Boolean(window.quickAPI),
+    quickApi: Boolean(window.quickAPI) || Boolean(reactWindow),
     styleSheets: document.styleSheets.length,
-    shell: Boolean(document.querySelector("#qt-win #qt-shell")),
-    sourceTitle: text(byId("qt-source-title")),
-    resultTitle: text(byId("qt-result-title")),
+    shell: Boolean(document.querySelector("#qt-win #qt-shell, [data-testid='quick-window'] .qt-shell")),
+    sourceTitle: text(byId("qt-source-title") || byId("quick-source-title")),
+    resultTitle: text(byId("qt-result-title") || byId("quick-result-title")),
     sourceLang: value("qt-source-lang"),
     targetLang: value("qt-target-lang"),
-    sourceOptions: document.querySelectorAll("#qt-source-lang option").length,
-    targetOptions: document.querySelectorAll("#qt-target-lang option").length,
+    sourceOptions: sourceSelect ? sourceSelect.querySelectorAll("option").length : 0,
+    targetOptions: targetSelect ? targetSelect.querySelectorAll("option").length : 0,
     resultState: result ? String(result.getAttribute("data-state") || "") : "",
-    emptyTitle: text(document.querySelector(".qt-empty-title")),
-    translateLabel: text(byId("qt-translate")),
-    toasts: Array.from(document.querySelectorAll("#qt-toast-stack .qt-toast")).map((node) => text(node)),
+    emptyTitle: text(document.querySelector(".qt-empty-title") || document.querySelector("[data-testid='quick-result'] p")),
+    translateLabel: text(byId("qt-translate") || byTestId("quick-translate")),
+    toasts: Array.from(toastNodes).map((node) => text(node)),
   };
 })()`;
 
