@@ -241,7 +241,9 @@ docs/              架构、契约、构建与使用文档；docs/images 为 REA
 
 ## 致谢
 
-感谢这些开源项目与社区：**Tauri**、**React**、**Vite**、**Tailwind CSS**、**Rare UI**、**Lucide**、**llama.cpp**、**Qwen3.5**、**rdev**、**whatlang**、**xcap**、**screenshot-stitch**、**native-ocr**，以及所有为 Lexora 贡献代码、测试与建议的开发者。
+特别感谢 **Taste Skill（`design-taste-frontend` 2.6）**：其设计方法、76 种风格与 64 套配色目录、工具界面规范、动效基准及随附字体，是 Lexora Rare UI 重设计与 Taste 2.6 主题系统的基础。
+
+同时感谢这些开源项目与社区：**Tauri**、**React**、**Vite**、**Tailwind CSS**、**Rare UI**、**Lucide**、**llama.cpp**、**Qwen3.5**、**rdev**、**whatlang**、**xcap**、**screenshot-stitch**、**native-ocr**，以及所有为 Lexora 贡献代码、测试与建议的开发者。
 
 ## License
 

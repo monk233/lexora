@@ -241,7 +241,9 @@ Issues and pull requests are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING
 
 ## Acknowledgements
 
-Thanks to these open-source projects and communities: **Tauri**, **React**, **Vite**, **Tailwind CSS**, **Rare UI**, **Lucide**, **llama.cpp**, **Qwen3.5**, **rdev**, **whatlang**, **xcap**, **screenshot-stitch**, **native-ocr**, and everyone who contributes code, testing and feedback to Lexora.
+Special thanks to **Taste Skill (`design-taste-frontend` 2.6)**: its design methodology, catalog of 76 styles and 64 palettes, tool-interface guidance, motion benchmarks and bundled fonts form the foundation of Lexora's Rare UI redesign and Taste 2.6 theme system.
+
+Thanks as well to these open-source projects and communities: **Tauri**, **React**, **Vite**, **Tailwind CSS**, **Rare UI**, **Lucide**, **llama.cpp**, **Qwen3.5**, **rdev**, **whatlang**, **xcap**, **screenshot-stitch**, **native-ocr**, and everyone who contributes code, testing and feedback to Lexora.
 
 ## License
 
