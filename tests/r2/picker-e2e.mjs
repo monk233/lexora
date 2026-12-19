@@ -24,7 +24,7 @@
  *
  * Env: LEXORA_E2E_EXE, LEXORA_CDP_PORT (default 9342), LEXORA_E2E_TIMEOUT_MS.
  */
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -244,22 +244,9 @@ async function screenshot(client, name) {
   }
 }
 
-function revealProcessWindows(pid) {
-  const result = spawnSync(
-    "pwsh",
-    [
-      "-NoProfile",
-      "-File",
-      path.join(root, "tests", "r2", "lib", "show-hidden-windows.ps1"),
-      "-ProcessId",
-      String(pid),
-      "-MaxWidth",
-      "1400",
-    ],
-    { encoding: "utf8" }
-  );
-  if (result.status !== 0) throw new Error(`show-hidden-windows failed: ${result.stderr || result.stdout}`);
-  return result.stdout;
+async function revealWindow(client) {
+  await evalOn(client, `window.__TAURI__.window.getCurrentWindow().show().then(() => true)`);
+  await delay(180);
 }
 
 function attachErrorCollection(client, bucket) {
@@ -406,13 +393,10 @@ async function main() {
     `!!document.querySelector('[data-testid="picker-root"]')`
   );
 
-  // The picker windows start hidden and the production capability deliberately
-  // omits core:window:allow-show. Reveal the small test-process windows through
-  // Win32; no app capability or production code is loosened for the test.
-  revealProcessWindows(app.pid);
-  revealProcessWindows(app.pid);
+  // Show through Tauri itself so its window state stays consistent with later
+  // picker_close / Escape hiding commands.
+  await revealWindow(cdp);
   await waitFor(cdp, "picker window visible", `window.__TAURI__.window.getCurrentWindow().isVisible()`);
-  await waitFor(toolbarCdp, "picker-toolbar window visible", `window.__TAURI__.window.getCurrentWindow().isVisible()`);
   await delay(300);
 
   await check("A 初始挂载：透明窗口、真实 React 根、旧冒烟钩子与自适应工具条尺寸", async () => {
@@ -769,8 +753,7 @@ async function main() {
     // Close via the close button (hides the whole picker; API.close).
     await click(cdp, "picker-close");
     await waitFor(cdp, "close button hides picker", `window.__TAURI__.window.getCurrentWindow().isVisible().then(v => v === false)`);
-    revealProcessWindows(app.pid);
-    await delay(200);
+    await revealWindow(cdp);
     await waitFor(cdp, "picker shown again", `window.__TAURI__.window.getCurrentWindow().isVisible()`);
     await delay(200);
     // A fresh panel in scroll mode re-applies the remembered size.
@@ -785,21 +768,20 @@ async function main() {
     await evalOn(cdp, `document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); true`);
     await waitFor(cdp, "Escape closes panel and hides window", `document.querySelector('[data-testid="picker-panel"]')?.hidden === true && window.__TAURI__.window.getCurrentWindow().isVisible().then(v => v === false)`);
     // Show again without data: toolbar returns; Escape with no panel/menu hides the window through picker_close.
-    revealProcessWindows(app.pid);
-    await delay(200);
+    await revealWindow(cdp);
     await waitFor(cdp, "picker visible again with toolbar", `window.__TAURI__.window.getCurrentWindow().isVisible().then(v => v === true && document.getElementById("toolbar").hidden === false)`);
     await evalOn(cdp, `document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); true`);
     await waitFor(cdp, "Escape with toolbar hides window", `window.__TAURI__.window.getCurrentWindow().isVisible().then(v => v === false)`);
     // Restore data for the screenshot pass.
-    revealProcessWindows(app.pid);
-    await delay(200);
+    await revealWindow(cdp);
     await delay(200);
     await emitTo(cdp, "picker", "picker-data", pickerData("安静的桌面工具，像纸面阅读一样专注。"));
   });
 
   await check("L picker-toolbar 独立窗口：surface=toolbar、picker-toolbar-data、委托主 picker 与溢出菜单", async () => {
-    revealProcessWindows(app.pid);
-    await delay(200);
+    await invoke(cdp, "picker_close", { surface: "panel" });
+    await delay(150);
+    await revealWindow(toolbarCdp);
     await waitFor(toolbarCdp, "toolbar window visible", `window.__TAURI__.window.getCurrentWindow().isVisible()`);
     await emitTo(cdp, "picker-toolbar", "picker-toolbar-data", pickerData("工具栏窗口选中文本", { config: { compact: true } }));
     await waitFor(toolbarCdp, "toolbar surface renders picker-toolbar-data", `document.documentElement.lang === "zh-CN" && document.querySelector('[data-testid="picker-root"]')?.dataset.surface === "toolbar" && document.getElementById("toolbar")?.dataset.compact === "true" && !!document.querySelector('#toolbar [data-skill="translate"]')`);
@@ -869,8 +851,7 @@ async function main() {
   });
 
   await check("M 视觉证据：面板有译文/追问与工具栏截图", async () => {
-    revealProcessWindows(app.pid);
-    await delay(200);
+    await revealWindow(cdp);
     await waitFor(cdp, "picker visible for screenshot", `window.__TAURI__.window.getCurrentWindow().isVisible()`);
     const geom = await geometry(cdp);
     if (geom.x < 0 || geom.y < 0 || geom.x > 900 || geom.y > 700) {

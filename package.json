@@ -21,7 +21,6 @@
     "typecheck:web": "tsc --noEmit -p frontend/tsconfig.json",
     "test:web": "vitest run --config frontend/vitest.config.mts",
     "fetch:llama": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-llama.ps1",
-    "icons:skills": "node scripts/make_skill_icons.mjs",
     "build:portable": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-portable.ps1"
   },
   "devDependencies": {

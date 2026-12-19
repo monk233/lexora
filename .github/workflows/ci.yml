@@ -47,6 +47,12 @@ jobs:
           if (Test-Path package-lock.json) { npm ci } else { npm install }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Typecheck React frontend
+        run: npm run typecheck:web
+
+      - name: Test React frontend
+        run: npm run test:web
+
       - name: Cargo check
         working-directory: src-tauri
         run: cargo check --all-targets

@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### R2 前端重设计
+
+- 全部 8 个窗口迁移到 Vite + React + TypeScript + Tailwind 多页前端（`frontend/`），Rare UI 与 shadcn/ui 源码组件共用 Lexora 暖纸/深墨/朱砂 token；全新设置页左侧导航工作区、划词胶囊与结果纸面、双栏快捷翻译、钉图/标注属性栏、长截图胶囊控制条。旧 `web/` 静态前端、迁移清单与过时测试已删除。
+- 各窗口真实 Tauri/CDP 回归脚本位于 `tests/r2/`：quicktranslate 16/16、pin 10/10、picker 14/14、settings 11/11、capture 12/12、longshot 9/9。新增前端 Vitest 套件与 CI typecheck/test 步骤。
+- 为让 picker 隐藏流程与真实显示状态一致，`core:window:allow-show` 加入默认 capability；所有页面仍受 CSP `script-src 'self'` 与本地资源约束，无 CDN、无遥测、settings schema 保持 11。
+
 ### Added
 
 - 界面多语言：首批简体中文与英文，覆盖设置页、划词工具栏、结果面板、截图工具条、长截图预览/控制栏与钉图窗口；首次启动按 Windows 区域与时区自动识别界面语言（`zh-Hant`/`zh-TW` 等繁体区域暂用简体中文，无法判断时回退英文），设置 → 应用与启动可手动选择「跟随系统 / 简体中文 / English」，切换立即生效、无需重启。settings schema 升为 **11**（在 0.4.2 已发布的 `10` 之上新增 `app.language`，取值 `system|zh|en`，默认 `system`）。

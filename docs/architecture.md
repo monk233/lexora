@@ -167,3 +167,7 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 `engine.rs` 对本地和在线调用统一计算有效输出预算：默认解释/图片解释 512、总结 768 tokens，均与用户配置上限取较小值；翻译（含单词/短语）、润色、自定义提示词、自由追问、OCR 沿用用户上限，不修改持久化配置。日志增加 `effective_max_tokens`、模式、来源和提示词版本，不记录提示词或回答正文。
 
 循环保护在 `web/picker.js` 累计流式正文后执行，因而支持跨 chunk 检测。连续重复段落/列表项至少 3 次，或尾部周期重复至少 4 次时中止；周期扫描尾部窗口约 4096 字符、周期最长 1024 字符。翻译（含单词/短语）与其他 AI 技能都受保护；翻译/润色允许原文已有的合法重复。行内代码、代码围栏、缩进代码、表格、引用不参与检测，OCR 豁免。命中时保留首份内容并取消后端请求，前端标记 `finishReason: repetition`、`partial: true`，显示“检测到重复输出，已停止”，过滤迟到事件。这是前端启发式保护，并非 Rust 全链路新增的结束原因协议，也不保证识别全部循环。自动化测试验证预算和检测规则，不能证明真实模型的释义、读音或生成质量。
+
+## R2 前端架构现状（2026-12-19）
+
+`web/` 已被删除；所有前端窗口由 `frontend/` 的 Vite 多页 React 应用提供：`index`（settings）、`picker`（picker + picker-toolbar）、`quicktranslate`、`capture`、`longshot`、`longshot-bar`、`pin`。共享能力位于 `frontend/src/lib/`（`tauri.ts` 的 `invokeSafe` / `subscribeWindowEvent`、`i18n/`、`markdown.ts`、`theme.ts`、`annotation-editor.js` 及各窗口 model/controller），窗口位于 `frontend/src/windows/`，样式以 `frontend/src/styles/` 的 token 与窗口级 CSS 分层。Rust 侧命令、事件、settings schema 与窗口 label 保持不变；本文档前面关于 `web/*.js` 的段落可作为历史实现说明，迁移后的行为以各处 `docs/r2/parity/*.md` 与 `tests/r2/*-e2e.mjs` 为准。构建与测试命令见 `docs/building.md`。
