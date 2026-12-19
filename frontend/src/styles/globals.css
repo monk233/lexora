@@ -1,0 +1,48 @@
+@import "../assets/fonts/instrument-sans/font.css";
+@import "../assets/fonts/figtree/font.css";
+@import "../assets/fonts/familjen-grotesk/font.css";
+@import "../assets/fonts/public-sans/font.css";
+@import "./tokens.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--lx-font-ui);
+  background: var(--lx-bg);
+  color: var(--lx-ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/*
+ * Floating windows opt into transparency by setting data-window on <html>.
+ * The background lives on the inner surface, never on the document itself.
+ */
+html[data-window],
+html[data-window] body {
+  background: transparent;
+}
+
+html[data-window] body {
+  overflow: hidden;
+}
+
+::selection {
+  background: var(--lx-accent-soft);
+  color: var(--lx-ink);
+}

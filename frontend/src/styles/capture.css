@@ -1,0 +1,1205 @@
+/*
+ * R2 P5 capture overlay (one transparent window per monitor).
+ *
+ * The document, #root and .capture-root never paint a backdrop: only the frozen
+ * screenshot, the dimming mask, the selection outline and the floating cards
+ * below draw pixels. This keeps the window transparent until `capture_ready`
+ * shows it and lets the real application show through the selection cutout
+ * while a manual long screenshot is running.
+ *
+ * Visual language: Lexora's warm paper / ink tokens (Rare UI semantic aliases),
+ * one cinnabar accent for selection borders and active controls, hairline
+ * borders, quiet shadows, and desktop-density controls. The dimming mask and
+ * the loupe stay dark because they sit on top of arbitrary screen content.
+ */
+
+html[data-window="capture"],
+html[data-window="capture"] body,
+html[data-window="capture"] #root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent !important;
+}
+
+html[data-window="capture"] body {
+  cursor: crosshair;
+  color: var(--lx-ink, #201d18);
+  font-family: var(--lx-font-ui, "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif);
+  font-size: 12.5px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+button {
+  font-family: inherit;
+}
+
+/* ---- Cursor states (mirrored on <body> by useCaptureSession) ------------ */
+
+html[data-window="capture"] body.is-over-selection {
+  cursor: move;
+}
+
+html[data-window="capture"] body.annotating,
+html[data-window="capture"] body.annotating.is-over-selection {
+  cursor: crosshair;
+}
+
+html[data-window="capture"] body.picking-color,
+html[data-window="capture"] body.picking-color * {
+  cursor: crosshair !important;
+}
+
+html[data-window="capture"] body.is-longshot-live {
+  cursor: default;
+}
+
+/* ---- Root --------------------------------------------------------------- */
+
+.capture-root {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: var(--lx-ink, #201d18);
+  font-family: var(--lx-font-ui, "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif);
+  font-size: 12.5px;
+  line-height: 1.4;
+  --cv-accent: var(--lx-accent, #d25530);
+  --cv-accent-soft: var(--lx-accent-soft, #fff0e7);
+  --cv-accent-ink: var(--lx-accent-ink, #fffaf5);
+  --cv-accent-hover: var(--lx-accent-hover, #b84023);
+  --cv-surface: var(--lx-surface, #fffdf8);
+  --cv-surface-muted: var(--lx-surface-muted, #f4efe5);
+  --cv-ink: var(--lx-ink, #201d18);
+  --cv-ink-secondary: var(--lx-ink-secondary, #4a4339);
+  --cv-ink-muted: var(--lx-ink-muted, #817666);
+  --cv-border: var(--lx-border, #e9e1d3);
+  --cv-border-strong: var(--lx-border-strong, #d8cdb9);
+  --cv-danger: var(--lx-danger, #b84023);
+  --cv-danger-soft: var(--lx-danger-soft, #fdece6);
+  --cv-success: var(--rare-text-success, #167a52);
+  --cv-shadow: var(--lx-shadow-float, 0 6px 20px rgba(20, 16, 12, 0.16));
+}
+
+.capture-root.is-closed {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.capture-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---- Frozen screenshot + annotation canvas ------------------------------ */
+
+.capture-shot {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  -webkit-user-drag: none;
+  user-select: none;
+  background: transparent;
+}
+
+.capture-annotations {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+
+/* ---- Dimming mask -------------------------------------------------------- */
+
+.capture-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.mask-piece {
+  position: fixed;
+  background: rgba(14, 12, 10, 0.5);
+  will-change: left, top, width, height;
+}
+
+/* ---- Window snap highlight (selection phase) ----------------------------- */
+
+.capture-hover {
+  position: fixed;
+  z-index: 11;
+  border: 2px solid var(--cv-accent);
+  border-radius: 5px;
+  background: rgba(210, 85, 48, 0.06);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.62),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  pointer-events: none;
+}
+
+/* ---- Selection outline --------------------------------------------------- */
+
+.capture-selection {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+}
+
+.selection-edge {
+  position: absolute;
+  z-index: 13;
+  background: var(--cv-accent);
+  border-radius: 1px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7);
+  pointer-events: none;
+}
+
+.selection-handle {
+  position: absolute;
+  z-index: 14;
+  display: block;
+  width: 11px;
+  height: 11px;
+  padding: 0;
+  border: 2px solid var(--cv-accent);
+  border-radius: 3.5px;
+  background: var(--cv-surface);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.78),
+    0 1px 3px rgba(0, 0, 0, 0.32);
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  transition:
+    opacity 120ms ease,
+    background-color 120ms ease,
+    transform 120ms ease;
+}
+
+/* Edge midpoints are slim pills, corners stay square anchors. */
+.selection-handle[data-dir="n"],
+.selection-handle[data-dir="s"] {
+  width: 18px;
+  height: 8px;
+  border-radius: 999px;
+}
+
+.selection-handle[data-dir="e"],
+.selection-handle[data-dir="w"] {
+  width: 8px;
+  height: 18px;
+  border-radius: 999px;
+}
+
+.selection-handle:hover {
+  background: var(--cv-accent);
+}
+
+.selection-handle[data-dir="nw"],
+.selection-handle[data-dir="se"] {
+  cursor: nwse-resize;
+}
+
+.selection-handle[data-dir="ne"],
+.selection-handle[data-dir="sw"] {
+  cursor: nesw-resize;
+}
+
+.selection-handle[data-dir="n"],
+.selection-handle[data-dir="s"] {
+  cursor: ns-resize;
+}
+
+.selection-handle[data-dir="e"],
+.selection-handle[data-dir="w"] {
+  cursor: ew-resize;
+}
+
+html[data-window="capture"] body.is-dragging .selection-handle {
+  opacity: 0.55;
+}
+
+/* While a drawing tool owns the canvas, crop handles pause so they cannot be
+ * mistaken for annotation handles or block strokes at the selection edge. */
+html[data-window="capture"] body.annotating .selection-handle,
+html[data-window="capture"] body.is-selecting .selection-handle {
+  display: none !important;
+}
+
+/* ---- Size label ---------------------------------------------------------- */
+
+.selection-size {
+  position: fixed;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border: 1px solid var(--cv-border-strong);
+  border-radius: 999px;
+  background: var(--cv-surface);
+  color: var(--cv-ink);
+  font-family: var(--lx-font-mono, "Cascadia Mono", Consolas, monospace);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  line-height: 1.45;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+}
+
+/* ---- Hint / toast / error / legacy progress ------------------------------ */
+
+.capture-hint {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  z-index: 25;
+  max-width: calc(100vw - 32px);
+  padding: 6px 14px;
+  transform: translateX(-50%);
+  overflow: hidden;
+  border: 1px solid var(--cv-border-strong);
+  border-radius: 999px;
+  background: var(--cv-surface);
+  color: var(--cv-ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.2);
+  opacity: 1;
+  transition: opacity 400ms ease;
+}
+
+.capture-hint.is-fading {
+  opacity: 0;
+}
+
+.capture-toast {
+  position: fixed;
+  top: 58px;
+  left: 50%;
+  z-index: 60;
+  max-width: min(540px, calc(100vw - 32px));
+  padding: 8px 16px;
+  transform: translateX(-50%);
+  border: 1px solid var(--cv-border-strong);
+  border-radius: 12px;
+  background: var(--cv-surface);
+  color: var(--cv-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  box-shadow:
+    var(--cv-shadow),
+    0 6px 18px rgba(0, 0, 0, 0.18);
+  animation: capture-pop-in 140ms ease-out;
+}
+
+.capture-toast[data-tone="error"] {
+  border-color: rgba(190, 60, 50, 0.45);
+  color: var(--cv-danger);
+}
+
+.capture-toast[data-tone="success"] {
+  border-color: rgba(22, 122, 82, 0.42);
+  color: var(--cv-success);
+}
+
+.capture-error-bar {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(600px, calc(100vw - 24px));
+  padding: 7px 8px 7px 14px;
+  transform: translateX(-50%);
+  border: 1px solid var(--cv-border-strong);
+  border-radius: 14px;
+  background: var(--cv-surface);
+  color: var(--cv-ink);
+  font-size: 12.5px;
+  box-shadow:
+    var(--cv-shadow),
+    0 8px 24px rgba(0, 0, 0, 0.2);
+}
+
+.capture-error-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--cv-ink);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.capture-error-btn {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--cv-border);
+  border-radius: 9px;
+  background: var(--cv-surface-muted);
+  color: var(--cv-ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.capture-error-btn:hover {
+  color: var(--cv-ink);
+  border-color: var(--cv-border-strong);
+}
+
+.capture-error-btn:focus-visible {
+  outline: 2px solid var(--lx-ring, var(--cv-accent));
+  outline-offset: 1px;
+}
+
+.capture-error-btn-primary {
+  border-color: transparent;
+  background: var(--cv-accent);
+  color: var(--cv-accent-ink);
+}
+
+.capture-error-btn-primary:hover {
+  background: var(--cv-accent-hover);
+  color: var(--cv-accent-ink);
+}
+
+.capture-longshot-progress {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 16px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--cv-border-strong);
+  border-radius: 999px;
+  background: var(--cv-surface);
+  color: var(--cv-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow:
+    var(--cv-shadow),
+    0 10px 30px rgba(0, 0, 0, 0.25);
+}
+
+.capture-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  border: 2px solid var(--cv-border-strong);
+  border-top-color: var(--cv-accent);
+  border-radius: 999px;
+  animation: capture-spin 800ms linear infinite;
+}
+
+.capture-longshot-frame {
+  color: var(--cv-ink-muted);
+  font-family: var(--lx-font-mono, "Cascadia Mono", Consolas, monospace);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Floating action bar -------------------------------------------------- */
+
+.capture-bar {
+  position: fixed;
+  z-index: 30;
+  left: 10px;
+  top: 10px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 2px;
+  max-width: calc(100vw - 16px);
+  padding: 5px 6px;
+  border: 1px solid var(--cv-border-strong);
+  border-radius: 15px;
+  background: var(--cv-surface);
+  color: var(--cv-ink);
+  box-shadow:
+    var(--cv-shadow),
+    0 1px 2px rgba(20, 16, 12, 0.08);
+  -webkit-user-select: none;
+  user-select: none;
+  animation: capture-chrome-in 140ms ease-out;
+}
+
+.capture-bar-items {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex: 0 1 auto;
+  gap: 2px;
+  min-width: 0;
+}
+
+.capture-tool-split {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.capture-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  flex: 0 0 auto;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--cv-ink-secondary);
+  font-family: var(--lx-font-ui, "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    background-color 120ms ease,
+    opacity 120ms ease;
+}
+
+.capture-tool:hover:not(:disabled) {
+  background: var(--cv-surface-muted);
+  color: var(--cv-ink);
+}
+
+.capture-tool:active:not(:disabled) {
+  background: var(--lx-border, #e9e1d3);
+}
+
+.capture-tool:focus-visible {
+  outline: 2px solid var(--lx-ring, var(--cv-accent));
+  outline-offset: -2px;
+}
+
+.capture-tool:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.capture-tool.is-active {
+  background: var(--cv-accent-soft);
+  color: var(--lx-accent, #b84023);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--cv-border-strong);
+}
+
+.capture-tool-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+.capture-skill-svg svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.capture-tool-label {
+  line-height: 1;
+}
+
+.capture-tool-icon-btn {
+  width: 32px;
+  padding: 0;
+}
+
+.capture-bar-sep {
+  display: inline-block;
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  flex: 0 0 auto;
+  align-self: center;
+  background: var(--cv-border);
+  border-radius: 999px;
+}
+
+.capture-tool-cancel {
+  color: var(--cv-danger);
+}
+
+.capture-tool-cancel:hover:not(:disabled) {
+  background: var(--cv-danger-soft);
+  color: var(--cv-danger);
+}
+
+.capture-tool-confirm {
+  background: rgba(22, 122, 82, 0.1);
+  color: var(--cv-success);
+  font-weight: 600;
+}
+
+.capture-tool-confirm:hover:not(:disabled) {
+  background: rgba(22, 122, 82, 0.18);
+  color: var(--cv-success);
+}
+
+.capture-bar.compact .capture-tool,
+.capture-bar.is-compact .capture-tool {
+  padding: 0 8px;
+}
+
+.capture-bar.compact .capture-tool-label,
+.capture-bar.is-compact .capture-tool-label,
+.capture-bar.compact .label,
+.capture-bar.is-compact .label {
+  display: none;
+}
+
+.capture-bar.compact .capture-tool-icon-btn,
+.capture-bar.is-compact .capture-tool-icon-btn {
+  width: 32px;
+  padding: 0;
+}
+
+/* ---- Annotation property palette ----------------------------------------- */
+
+.capture-palette {
+  position: fixed;
+  z-index: 31;
+  left: 10px;
+  top: 60px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 0;
+  max-width: calc(100vw - 16px);
+  padding: 5px 8px;
+  border: 1px solid var(--cv-border-strong);
+  border-radius: 14px;
+  background: var(--cv-surface);
+  color: var(--cv-ink);
+  box-shadow:
+    var(--cv-shadow),
+    0 1px 2px rgba(20, 16, 12, 0.08);
+  white-space: nowrap;
+  animation: capture-chrome-in 140ms ease-out;
+}
+
+.palette-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.capture-palette > .palette-group + .palette-group {
+  margin-left: 6px;
+  padding-left: 9px;
+  border-left: 1px solid var(--cv-border);
+}
+
+.palette-label {
+  padding: 0 1px;
+  color: var(--cv-ink-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.palette-value {
+  min-width: 30px;
+  color: var(--cv-ink-secondary);
+  font-family: var(--lx-font-mono, "Cascadia Mono", Consolas, monospace);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  line-height: 1;
+}
+
+.palette-field input[type="range"] {
+  width: 72px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--cv-accent);
+  cursor: pointer;
+}
+
+.palette-icon-toggle,
+.palette-shape {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cv-ink-secondary);
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    background-color 120ms ease;
+}
+
+.palette-icon-toggle:hover,
+.palette-shape:hover {
+  background: var(--cv-surface-muted);
+  color: var(--cv-ink);
+}
+
+.palette-icon-toggle.is-active,
+.palette-shape.is-active {
+  background: var(--cv-accent-soft);
+  color: var(--lx-accent, #b84023);
+  box-shadow: inset 0 0 0 1px var(--cv-border-strong);
+}
+
+.palette-segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--cv-surface-muted);
+}
+
+.palette-seg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--cv-ink-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    background-color 120ms ease;
+}
+
+.palette-seg:hover {
+  color: var(--cv-ink);
+}
+
+.palette-seg.is-active {
+  background: var(--cv-surface);
+  color: var(--cv-ink);
+  box-shadow:
+    0 1px 2px rgba(20, 16, 12, 0.12),
+    0 0 0 1px var(--cv-border);
+}
+
+.palette-bg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 1px solid var(--cv-border-strong);
+  border-radius: 7px;
+  color: var(--cv-ink-muted);
+  background-image:
+    linear-gradient(45deg, var(--cv-surface-muted) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--cv-surface-muted) 25%, transparent 25%);
+  background-size: 8px 8px;
+  cursor: pointer;
+  transition:
+    transform 100ms ease,
+    box-shadow 120ms ease;
+}
+
+.palette-bg[data-bg-color]:not([data-bg-color=""]) {
+  background-image: none;
+}
+
+.palette-bg:hover {
+  transform: scale(1.06);
+}
+
+.palette-bg.is-active {
+  outline: 2px solid var(--cv-accent);
+  outline-offset: 1px;
+}
+
+.palette-color-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  min-width: 46px;
+  flex: 0 0 auto;
+  padding: 0 8px;
+  border: 1px solid var(--cv-border);
+  border-radius: 9px;
+  background: var(--cv-surface-muted);
+  color: var(--cv-ink-secondary);
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    color 120ms ease,
+    background-color 120ms ease;
+}
+
+.palette-color-button:hover {
+  border-color: var(--cv-border-strong);
+  color: var(--cv-ink);
+}
+
+.palette-color-swatch {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+.palette-icon-toggle:focus-visible,
+.palette-shape:focus-visible,
+.palette-seg:focus-visible,
+.palette-bg:focus-visible,
+.palette-color-button:focus-visible,
+.palette-color:focus-visible,
+.palette-color-custom:focus-visible,
+.palette-eyedropper:focus-visible,
+.palette-rgb-field input:focus-visible {
+  outline: 2px solid var(--lx-ring, var(--cv-accent));
+  outline-offset: 1px;
+}
+
+/* ---- Colour popovers (fixed; positioned by CaptureWindow) ---------------- */
+
+.palette-color-popover,
+.palette-custom-color {
+  position: fixed;
+  z-index: 70;
+  top: 0;
+  left: 0;
+  padding: 10px;
+  border: 1px solid var(--cv-border-strong);
+  border-radius: 14px;
+  background: var(--cv-surface);
+  color: var(--cv-ink);
+  box-shadow:
+    var(--cv-shadow),
+    0 10px 30px rgba(20, 16, 12, 0.18);
+  animation: capture-pop-in 120ms ease-out;
+}
+
+.palette-color-popover {
+  width: 176px;
+}
+
+.palette-color-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 24px);
+  gap: 7px;
+  justify-content: space-between;
+}
+
+.palette-color {
+  display: inline-block;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  cursor: pointer;
+  transition: transform 100ms ease;
+}
+
+.palette-color:hover {
+  transform: scale(1.08);
+}
+
+.palette-color.is-active {
+  outline: 2px solid var(--cv-accent);
+  outline-offset: 1px;
+}
+
+.palette-color-custom {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 30px;
+  margin-top: 9px;
+  border: 1px solid var(--cv-border);
+  border-radius: 9px;
+  background: var(--cv-surface-muted);
+  color: var(--cv-ink-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.palette-color-custom:hover {
+  color: var(--cv-ink);
+  border-color: var(--cv-border-strong);
+}
+
+.palette-color-custom-rainbow {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: conic-gradient(#f44336, #ff9800, #ffeb3b, #8bc34a, #00bcd4, #2196f3, #9c27b0, #f44336);
+}
+
+.palette-custom-color {
+  width: 242px;
+}
+
+.palette-hsv {
+  position: relative;
+  height: 132px;
+  border-radius: 9px;
+  cursor: crosshair;
+  touch-action: none;
+  background-image:
+    linear-gradient(to top, #000, rgba(0, 0, 0, 0)),
+    linear-gradient(to right, #fff, rgba(255, 255, 255, 0));
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+
+.palette-hsv-cursor {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.45),
+    0 1px 3px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.palette-hue {
+  position: relative;
+  height: 12px;
+  margin-top: 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  touch-action: none;
+  background: linear-gradient(
+    to right,
+    #f00 0%,
+    #ff0 17%,
+    #0f0 33%,
+    #0ff 50%,
+    #00f 67%,
+    #f0f 83%,
+    #f00 100%
+  );
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+
+.palette-hue-thumb {
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: var(--cv-surface);
+  transform: translate(-50%, -50%);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.3),
+    0 1px 3px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.palette-rgb-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.palette-rgb-field {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  color: var(--cv-ink-muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.palette-rgb-field input {
+  width: 100%;
+  height: 28px;
+  padding: 0 2px;
+  border: 1px solid var(--cv-border);
+  border-radius: 8px;
+  background: var(--lx-bg, var(--cv-surface-muted));
+  color: var(--cv-ink);
+  font-family: var(--lx-font-mono, "Cascadia Mono", Consolas, monospace);
+  font-size: 11px;
+  text-align: center;
+  outline: none;
+}
+
+.palette-rgb-field input:focus {
+  border-color: var(--lx-ring, var(--cv-accent));
+  box-shadow: 0 0 0 1px var(--lx-ring, var(--cv-accent));
+}
+
+.palette-custom-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.palette-custom-preview {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+
+.capture-color-hex {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--cv-ink-muted);
+  font-family: var(--lx-font-mono, "Cascadia Mono", Consolas, monospace);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.palette-eyedropper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  flex: 0 0 auto;
+  padding: 0 8px;
+  border: 1px solid var(--cv-border);
+  border-radius: 8px;
+  background: var(--cv-surface-muted);
+  color: var(--cv-ink-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.palette-eyedropper:hover {
+  color: var(--cv-ink);
+  border-color: var(--cv-border-strong);
+}
+
+/* ---- Colour loupe -------------------------------------------------------- */
+
+.capture-loupe {
+  position: fixed;
+  z-index: 35;
+  width: 136px;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(17, 15, 13, 0.94);
+  color: #f1ece4;
+  font-family: var(--lx-font-ui, "Segoe UI Variable Text", "Segoe UI", sans-serif);
+  pointer-events: none;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
+}
+
+.loupe-canvas {
+  display: block;
+  width: 120px;
+  height: 120px;
+  border-radius: 8px;
+  background: #0b0d12;
+  image-rendering: pixelated;
+}
+
+.loupe-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 2px 1px;
+}
+
+.loupe-line {
+  color: #f1ece4;
+  font-size: 11px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#loupe-color {
+  color: #ffd9b8;
+  font-family: var(--lx-font-mono, "Cascadia Mono", Consolas, monospace);
+  font-weight: 600;
+}
+
+.loupe-hint {
+  margin-top: 2px;
+  color: #b9b1a5;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.capture-loupe.is-copied .loupe-hint {
+  color: #7ee2b8;
+}
+
+/* ---- Manual long screenshot live mode (contract §11.14.1) ---------------- */
+
+/* The overlay stays visible but the frozen screenshot, annotations and every
+ * piece of chrome disappear, so the selection cutout shows the real
+ * application underneath and only the border + outside mask remain. */
+html[data-window="capture"] body.is-longshot-live .capture-shot,
+html[data-window="capture"] body.is-longshot-live .capture-annotations,
+html[data-window="capture"] body.is-longshot-live .selection-handle,
+html[data-window="capture"] body.is-longshot-live .selection-size,
+html[data-window="capture"] body.is-longshot-live .capture-bar,
+html[data-window="capture"] body.is-longshot-live .capture-palette,
+html[data-window="capture"] body.is-longshot-live .palette-color-popover,
+html[data-window="capture"] body.is-longshot-live .palette-custom-color,
+html[data-window="capture"] body.is-longshot-live .capture-hint,
+html[data-window="capture"] body.is-longshot-live .capture-toast,
+html[data-window="capture"] body.is-longshot-live .capture-longshot-progress,
+html[data-window="capture"] body.is-longshot-live .capture-loupe,
+html[data-window="capture"] body.is-longshot-live .capture-hover {
+  display: none !important;
+}
+
+/* ---- Motion -------------------------------------------------------------- */
+
+@keyframes capture-chrome-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes capture-pop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes capture-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .capture-bar,
+  .capture-palette,
+  .capture-toast,
+  .palette-color-popover,
+  .palette-custom-color {
+    animation: none;
+  }
+
+  .capture-hint,
+  .capture-tool,
+  .selection-handle,
+  .palette-bg,
+  .palette-color,
+  .capture-error-btn {
+    transition: none;
+  }
+
+  .capture-spinner {
+    animation: none;
+  }
+}
+
+/* R2 minimal language: instruction and loupe hints are redundant with the UI. */
+.capture-hint,
+.loupe-hint {
+  display: none !important;
+}

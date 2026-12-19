@@ -1,0 +1,445 @@
+/* P2 pinned-image window: transparent document, image on top, minimal chrome. */
+
+.pin-root {
+  background: transparent;
+  color: var(--lx-ink);
+  scrollbar-width: thin;
+  scrollbar-color: var(--lx-border-strong) transparent;
+}
+
+.pin-root::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.pin-root::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.pin-root::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--lx-border-strong);
+  background-clip: content-box;
+}
+
+.pin-root.is-picking-color,
+.pin-root.is-picking-color * {
+  cursor: crosshair !important;
+}
+
+.pin-root.is-closing {
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.pin-image {
+  background: transparent;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+.pin-root.is-dragging .pin-image {
+  cursor: grabbing;
+}
+
+/* Hover controls: fully transparent plate, white glyphs with a soft shadow so
+ * they stay readable on both bright screenshots and dark images. */
+.pin-actions {
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.pin-root:hover .pin-actions,
+.pin-root:focus-within .pin-actions {
+  opacity: 1;
+}
+
+.pin-actions .pin-icon-action {
+  color: #ffffff;
+  background: transparent;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75)) drop-shadow(0 0 5px rgba(0, 0, 0, 0.35));
+}
+
+.pin-actions .pin-icon-action:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.18);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.85));
+}
+
+@media (hover: none) {
+  .pin-actions {
+    opacity: 1;
+  }
+}
+
+.pin-chrome {
+  animation: pin-chrome-in 140ms ease-out;
+}
+
+.pin-bar {
+  white-space: nowrap;
+}
+
+.pin-tool {
+  display: inline-flex;
+  height: 32px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 9px;
+  padding: 0 8px;
+  color: var(--lx-ink-secondary);
+  font: 500 11px/1 var(--lx-font-ui);
+  white-space: nowrap;
+  transition:
+    color 120ms ease,
+    background-color 120ms ease;
+}
+
+.pin-tool:hover:not(:disabled) {
+  background: var(--lx-surface-muted);
+  color: var(--lx-ink);
+}
+
+.pin-tool.is-active {
+  background: var(--lx-accent-soft);
+  color: var(--lx-accent);
+}
+
+.pin-tool:focus-visible {
+  outline: 2px solid var(--lx-ring);
+  outline-offset: -2px;
+}
+
+.pin-tool:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.pin-chrome.is-compact .pin-label {
+  display: none;
+}
+
+.pin-chrome.is-compact .pin-tool {
+  padding: 0 8px;
+}
+
+.pin-bar-sep {
+  display: inline-block;
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  flex-shrink: 0;
+  background: var(--lx-border);
+}
+
+.pin-bar-btn {
+  height: 32px !important;
+  width: 32px !important;
+  border-radius: 9px !important;
+  color: var(--lx-ink-secondary) !important;
+}
+
+.pin-bar-btn:hover:not(:disabled) {
+  background: var(--lx-surface-muted) !important;
+  color: var(--lx-ink) !important;
+}
+
+.pin-cancel {
+  color: var(--lx-danger);
+}
+
+.pin-confirm {
+  color: var(--rare-text-success);
+  font-weight: 600;
+}
+
+.pin-palette {
+  max-width: calc(100vw - 16px);
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: visible;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+
+.pin-palette::-webkit-scrollbar {
+  display: none;
+}
+
+.pin-range-group {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  padding: 0 3px;
+  color: var(--lx-ink-muted);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pin-range-group input[type="range"] {
+  width: 68px;
+  height: 16px;
+  accent-color: var(--lx-accent);
+  cursor: pointer;
+}
+
+.pin-range-value {
+  min-width: 16px;
+  color: var(--lx-ink-secondary);
+  font-family: var(--lx-font-mono);
+  font-size: 11px;
+  text-align: right;
+}
+
+.pin-sep {
+  display: inline-block;
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: var(--lx-border);
+}
+
+.pin-mini-toggle {
+  display: inline-flex;
+  height: 26px;
+  width: 28px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  color: var(--lx-ink-secondary);
+  transition:
+    color 120ms ease,
+    background-color 120ms ease;
+}
+
+.pin-mini-toggle:hover {
+  background: var(--lx-surface-muted);
+  color: var(--lx-ink);
+}
+
+.pin-mini-toggle.is-active {
+  background: var(--lx-accent-soft);
+  color: var(--lx-accent);
+}
+
+.pin-mini-toggle:focus-visible,
+.pin-text-toggle:focus-visible,
+.pin-bg-swatch:focus-visible,
+.pin-color-button:focus-visible,
+.pin-preset-color:focus-visible,
+.pin-menu-item:focus-visible {
+  outline: 2px solid var(--lx-ring);
+  outline-offset: 1px;
+}
+
+.pin-text-toggle {
+  display: inline-flex;
+  height: 26px;
+  flex-shrink: 0;
+  align-items: center;
+  border-radius: 7px;
+  padding: 0 7px;
+  color: var(--lx-ink-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pin-text-toggle:hover {
+  background: var(--lx-surface-muted);
+}
+
+.pin-text-toggle.is-active {
+  background: var(--lx-accent-soft);
+  color: var(--lx-accent);
+}
+
+.pin-bg-swatch {
+  display: inline-flex;
+  height: 22px;
+  width: 22px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--lx-border-strong);
+  border-radius: 6px;
+  color: var(--lx-ink-muted);
+  background-image: linear-gradient(45deg, var(--lx-surface-muted) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--lx-surface-muted) 25%, transparent 25%);
+  background-size: 8px 8px;
+}
+
+.pin-bg-swatch.is-active {
+  outline: 2px solid var(--lx-accent);
+  outline-offset: 1px;
+}
+
+.pin-color-area {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+}
+
+.pin-color-button {
+  display: inline-flex;
+  height: 28px;
+  min-width: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid var(--lx-border);
+  border-radius: 8px;
+  background: var(--lx-surface-muted);
+  color: var(--lx-ink-secondary);
+  transition: border-color 120ms ease;
+}
+
+.pin-color-button:hover {
+  border-color: var(--lx-border-strong);
+}
+
+.pin-swatch {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+
+.pin-color-popover,
+.pin-custom-color {
+  position: absolute;
+  right: 0;
+  z-index: 70;
+  border: 1px solid var(--lx-border-strong);
+  border-radius: 12px;
+  background: var(--lx-surface);
+  color: var(--lx-ink);
+  box-shadow: var(--lx-shadow-float);
+  padding: 10px;
+}
+
+.pin-color-popover {
+  width: 164px;
+}
+
+.pin-custom-color {
+  width: 222px;
+}
+
+.pin-color-popover.is-down,
+.pin-custom-color.is-down {
+  top: calc(100% + 8px);
+}
+
+.pin-color-popover.is-up,
+.pin-custom-color.is-up {
+  bottom: calc(100% + 8px);
+}
+
+.pin-preset-color {
+  display: inline-block;
+  height: 24px;
+  width: 24px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 7px;
+  transition: transform 100ms ease;
+}
+
+.pin-preset-color:hover {
+  transform: scale(1.08);
+}
+
+.pin-preset-color.is-active {
+  outline: 2px solid var(--lx-accent);
+  outline-offset: 1px;
+}
+
+.pin-rainbow-dot {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: conic-gradient(#f44336, #ff9800, #ffeb3b, #8bc34a, #00bcd4, #2196f3, #9c27b0, #f44336);
+}
+
+.pin-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+  color: var(--lx-ink-muted);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.pin-custom-row span {
+  width: 42px;
+  flex-shrink: 0;
+}
+
+.pin-custom-row input[type="range"] {
+  height: 16px;
+  min-width: 0;
+  flex: 1;
+  accent-color: var(--lx-accent);
+}
+
+.pin-custom-preview {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+}
+
+.pin-menu-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+  padding: 7px 9px;
+  text-align: left;
+  color: var(--lx-ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.pin-menu-item:hover {
+  background: var(--lx-surface-muted);
+}
+
+@keyframes pin-chrome-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pin-chrome,
+  .pin-root.is-closing {
+    animation: none;
+    transition: none;
+  }
+
+  .pin-tool,
+  .pin-mini-toggle,
+  .pin-color-button,
+  .pin-preset-color,
+  .pin-actions {
+    transition: none;
+  }
+}

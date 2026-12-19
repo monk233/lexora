@@ -1,0 +1,117 @@
+/*
+ * Lexora — Taste 2.6 editorial baseline.
+ *
+ * Base appearance follows design-taste-frontend's neutral, spacious tool UI:
+ * near-white ground, quiet ink, one restrained teal accent and bundled Taste
+ * fonts. A selected Taste theme overrides these tokens at runtime from
+ * `library/taste/theme.ts`.
+ */
+:root {
+  --rare-font-sans: "Instrument Sans", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --lx-font-ui: "Instrument Sans", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --lx-font-display: "Instrument Sans", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --lx-font-mono: "Cascadia Mono", Consolas, "Courier New", monospace;
+
+  --lx-bg: #fafaf9;
+  --lx-surface: #ffffff;
+  --lx-surface-muted: #f0f2f2;
+  --lx-ink: #20272a;
+  --lx-ink-secondary: #3f4b50;
+  --lx-ink-muted: #6d787d;
+  --lx-ink-disabled: #a6b0b4;
+  --lx-border: #e2e6e7;
+  --lx-border-strong: #c7d0d3;
+  --lx-accent: #0b7a86;
+  --lx-accent-hover: #08636d;
+  --lx-accent-ink: #ffffff;
+  --lx-accent-soft: #e3f2f3;
+  --lx-hazard: #c3382c;
+  --lx-danger: #c3382c;
+  --lx-danger-hover: #a62d23;
+  --lx-danger-ink: #fffaf7;
+  --lx-danger-soft: #f8e7e4;
+  --lx-ring: #0b7a86;
+  --lx-radius: 10px;
+  --lx-shadow-float: 0 10px 30px rgba(20, 32, 36, 0.12);
+
+  --taste-radius: 10px;
+  --taste-space: 1;
+  --taste-display-scale: 1;
+  --taste-display-tracking: -0.02em;
+  --taste-display-weight: 600;
+  --taste-font-display: "Instrument Sans", "Microsoft YaHei UI", sans-serif;
+  --taste-font-text: "Instrument Sans", "Microsoft YaHei UI", sans-serif;
+  --taste-motion: 180ms;
+  --taste-motion-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  --rare-bg: #ffffff;
+  --rare-bg-secondary: #f5f7f7;
+  --rare-bg-tertiary: #edf0f0;
+  --rare-text: #20272a;
+  --rare-text-secondary: #3f4b50;
+  --rare-text-muted: #6d787d;
+  --rare-text-disabled: #a6b0b4;
+  --rare-text-on-brand: #ffffff;
+  --rare-border: #c7d0d3;
+  --rare-border-secondary: #e2e6e7;
+  --rare-bg-brand-solid: #0b7a86;
+  --rare-bg-brand-solid-hover: #08636d;
+  --rare-bg-brand: #e3f2f3;
+  --rare-border-brand-solid: #0b7a86;
+  --rare-bg-success: #e3f2f3;
+  --rare-border-success: #9cc9ce;
+  --rare-text-success: #0b5d66;
+  --rare-bg-warning: #f8e7e4;
+  --rare-border-warning: #e0b3ad;
+  --rare-text-warning: #8f2d24;
+  --rare-bg-error: #f8e7e4;
+  --rare-border-error: #d9a19a;
+  --rare-text-error: #a62d23;
+}
+
+[data-theme="dark"] {
+  --lx-bg: #121619;
+  --lx-surface: #181d21;
+  --lx-surface-muted: #20262a;
+  --lx-ink: #edf1f2;
+  --lx-ink-secondary: #c7d0d4;
+  --lx-ink-muted: #929ea3;
+  --lx-ink-disabled: #5c666b;
+  --lx-border: #2a3237;
+  --lx-border-strong: #414c53;
+  --lx-accent: #5ac3cf;
+  --lx-accent-hover: #7cd4dd;
+  --lx-accent-ink: #0b1719;
+  --lx-accent-soft: #1b3035;
+  --lx-hazard: #ff8274;
+  --lx-danger: #ff8274;
+  --lx-danger-hover: #ff9c90;
+  --lx-danger-ink: #17100e;
+  --lx-danger-soft: #35201d;
+  --lx-ring: #5ac3cf;
+  --lx-shadow-float: 0 12px 34px rgba(0, 0, 0, 0.38);
+
+  --rare-bg: #181d21;
+  --rare-bg-secondary: #20262a;
+  --rare-bg-tertiary: #2a3237;
+  --rare-text: #edf1f2;
+  --rare-text-secondary: #c7d0d4;
+  --rare-text-muted: #929ea3;
+  --rare-text-disabled: #5c666b;
+  --rare-text-on-brand: #0b1719;
+  --rare-border: #414c53;
+  --rare-border-secondary: #2a3237;
+  --rare-bg-brand-solid: #5ac3cf;
+  --rare-bg-brand-solid-hover: #7cd4dd;
+  --rare-bg-brand: #1b3035;
+  --rare-border-brand-solid: #5ac3cf;
+  --rare-bg-success: #1b3035;
+  --rare-border-success: #35626a;
+  --rare-text-success: #9edfe5;
+  --rare-bg-warning: #35201d;
+  --rare-border-warning: #6d3a31;
+  --rare-text-warning: #ffb5a9;
+  --rare-bg-error: #35201d;
+  --rare-border-error: #6d3a31;
+  --rare-text-error: #ffb5a9;
+}

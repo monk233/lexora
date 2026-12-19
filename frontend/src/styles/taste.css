@@ -1,0 +1,3166 @@
+/* ==========================================================================
+ * LEXORA — TASTE 2.6 EDITORIAL TOOL INTERFACE
+ *
+ * Base: quiet, spacious, typographic product UI from design-taste-frontend.
+ * No decorative rules, giant 01/02 numerals, uppercase mono labels, red bars,
+ * card trios, glow or gradient grounds.
+ *
+ * A selected Taste theme writes `--taste-*` and `--lx-*` variables on <html>:
+ * style direction controls radius, type/weight/tracking/scale, density and
+ * motion; palette controls ground, surface, ink and accent for all windows.
+ * ======================================================================== */
+
+html body {
+  font-family: var(--taste-font-text);
+  font-feature-settings: "kern" 1;
+  letter-spacing: -0.003em;
+  color: var(--lx-ink);
+}
+
+html body *,
+html body *::before,
+html body *::after {
+  border-radius: var(--taste-radius) !important;
+}
+
+html body [class*="shadow-"],
+html body [class*="shadow_"] {
+  box-shadow: none !important;
+}
+
+html body button,
+html body select,
+html body input,
+html body textarea {
+  font-family: inherit;
+}
+
+html body h1,
+html body h2,
+html body h3,
+html body h4,
+html body .st-topbar-h1,
+html body .st-hero-title,
+html body .st-brand-title,
+html body .st-card-title,
+html body .pk-panel-title,
+html body .qt-win h2,
+html body .qt-history-drawer h2 {
+  font-family: var(--taste-font-display);
+  font-weight: var(--taste-display-weight);
+  letter-spacing: var(--taste-display-tracking);
+}
+
+html body :focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--lx-ring) 72%, transparent);
+  outline-offset: 2px;
+  box-shadow: none !important;
+}
+
+/* --------------------------------------------------------------------------
+ * Settings workspace
+ * ----------------------------------------------------------------------- */
+
+html body .st-shell {
+  background: var(--lx-bg);
+  color: var(--lx-ink);
+}
+
+html body .st-side {
+  width: 236px;
+  flex-basis: 236px;
+  padding: 20px 12px 16px;
+  border-right: 1px solid var(--lx-border) !important;
+  background: var(--lx-bg) !important;
+  background-image: none !important;
+}
+
+html body .st-brand {
+  gap: 10px;
+  padding: 2px 8px 16px;
+}
+
+html body .st-brand-mark {
+  width: 30px;
+  height: 30px;
+  flex-basis: 30px;
+  color: var(--lx-accent);
+  filter: none;
+}
+
+html body .st-brand-title {
+  font-size: 17px;
+  letter-spacing: -0.02em;
+  text-transform: none;
+  color: var(--lx-ink);
+}
+
+html body .st-nav {
+  padding: 8px 0;
+  gap: 0;
+}
+
+html body .st-nav-group {
+  padding: 6px 0;
+  gap: 2px;
+}
+
+html body .st-nav-group + .st-nav-group {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--lx-border);
+}
+
+html body .st-nav-label {
+  margin: 0 0 6px;
+  padding: 0 10px;
+  font-family: var(--taste-font-text);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--lx-ink-muted);
+}
+
+html body .st-nav-item {
+  height: 36px;
+  gap: 9px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--lx-ink-secondary);
+  font-family: var(--taste-font-text);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  transition: background-color var(--taste-motion) var(--taste-motion-ease),
+    color var(--taste-motion) var(--taste-motion-ease);
+}
+
+html body .st-nav-item:hover {
+  background: var(--lx-surface-muted);
+  color: var(--lx-ink);
+}
+
+html body .st-nav-item:hover svg {
+  color: var(--lx-ink-secondary);
+}
+
+html body .st-nav-item.is-active {
+  background: var(--lx-accent-soft) !important;
+  color: var(--lx-ink) !important;
+  font-weight: 600;
+}
+
+html body .st-nav-item.is-active svg {
+  color: var(--lx-accent) !important;
+}
+
+html body .st-nav-item.is-active::before {
+  display: none;
+}
+
+html body .st-nav-item:focus-visible {
+  outline-offset: -2px;
+}
+
+html body .st-main {
+  position: relative;
+  background: var(--lx-bg);
+}
+
+html body .st-main::before {
+  display: none;
+}
+
+html body .st-topbar {
+  align-items: center;
+  gap: 20px;
+  padding: calc(24px * var(--taste-space)) 32px calc(18px * var(--taste-space));
+  border-bottom: 1px solid var(--lx-border) !important;
+  background: var(--lx-bg);
+}
+
+html body .st-topbar-title {
+  align-items: center;
+  gap: 0;
+}
+
+html body .st-topbar-index {
+  display: none;
+}
+
+html body .st-topbar-h1 {
+  font-size: calc(28px * var(--taste-display-scale));
+  font-weight: var(--taste-display-weight);
+  line-height: 1.12;
+  letter-spacing: var(--taste-display-tracking);
+  color: var(--lx-ink);
+}
+
+html body .st-topbar-actions {
+  gap: 10px;
+  padding-top: 0;
+}
+
+html body .st-content {
+  padding: calc(24px * var(--taste-space)) 32px 56px;
+}
+
+html body .st-card,
+html body .st-hero {
+  border: 1px solid var(--lx-border) !important;
+  background-color: var(--lx-surface) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+}
+
+html body .st-card-head {
+  align-items: center;
+  padding: calc(18px * var(--taste-space)) 22px 8px;
+}
+
+html body .st-card-title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+html body .st-card-body {
+  padding: 6px 22px 14px;
+}
+
+html body .st-hero {
+  padding: calc(28px * var(--taste-space)) 30px;
+  border-left: 1px solid var(--lx-border) !important;
+  background-color: var(--lx-surface) !important;
+}
+
+html body .st-eyebrow {
+  display: none;
+}
+
+html body .st-hero-title {
+  font-size: calc(clamp(30px, 3.6vw, 42px) * var(--taste-display-scale));
+  font-weight: var(--taste-display-weight);
+  line-height: 1.06;
+  letter-spacing: var(--taste-display-tracking);
+  text-transform: none;
+  color: var(--lx-ink);
+}
+
+html body .st-hero-mode,
+html body .st-stat-title,
+html body .st-side-foot {
+  font-family: var(--taste-font-text);
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--lx-ink-muted);
+}
+
+html body .st-overview-grid {
+  gap: calc(14px * var(--taste-space));
+  margin-top: calc(14px * var(--taste-space));
+}
+
+html body .st-stat-card .st-card-head {
+  padding: calc(16px * var(--taste-space)) 18px 0;
+}
+
+html body .st-stat-card .st-card-body {
+  padding: 8px 18px 18px;
+}
+
+html body .st-stat-icon {
+  width: 30px;
+  height: 30px;
+  flex-basis: 30px;
+  border: 0;
+  background: var(--lx-accent-soft) !important;
+  color: var(--lx-accent) !important;
+}
+
+html body .st-stat-value,
+html body .st-stat-number {
+  font-family: var(--taste-font-display);
+  font-weight: var(--taste-display-weight);
+  letter-spacing: -0.03em;
+}
+
+html body .st-field {
+  padding: calc(15px * var(--taste-space)) 0;
+  border-bottom: 1px solid var(--lx-border);
+}
+
+html body .st-label {
+  font-family: var(--taste-font-text);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+html body .st-segmented,
+html body .st-theme-switch,
+html body .st-save-pill,
+html body .st-badge,
+html body .st-pill {
+  border: 1px solid var(--lx-border) !important;
+  background: var(--lx-surface) !important;
+  color: var(--lx-ink) !important;
+  font-family: var(--taste-font-text);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+html body .st-segment.is-active,
+html body .st-segmented button[aria-selected="true"],
+html body .st-theme-btn.is-active {
+  background: var(--lx-accent-soft) !important;
+  color: var(--lx-accent) !important;
+}
+
+html body .st-btn-secondary,
+html body .st-btn-primary {
+  border: 1px solid var(--lx-border) !important;
+  background: var(--lx-surface) !important;
+  color: var(--lx-ink) !important;
+  font-family: var(--taste-font-text);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+html body .st-btn-primary {
+  border-color: var(--lx-accent) !important;
+  background: var(--lx-accent) !important;
+  color: var(--lx-accent-ink) !important;
+}
+
+html body .st-btn-secondary:hover {
+  background: var(--lx-surface-muted) !important;
+  color: var(--lx-ink) !important;
+}
+
+html body .st-btn-primary:hover {
+  background: var(--lx-accent-hover) !important;
+  border-color: var(--lx-accent-hover) !important;
+}
+
+html body .st-input,
+html body .st-select,
+html body .st-textarea,
+html body .st-prompt-input,
+html body .st-colored-input {
+  border: 1px solid var(--lx-border) !important;
+  background: var(--lx-bg) !important;
+  color: var(--lx-ink) !important;
+  box-shadow: none !important;
+}
+
+html body .st-input:focus-visible,
+html body .st-select:focus-visible,
+html body .st-textarea:focus-visible,
+html body .st-prompt-input:focus-visible,
+html body .st-colored-input:focus-visible {
+  border-color: var(--lx-accent) !important;
+  outline: 2px solid var(--lx-accent-soft);
+  outline-offset: 0;
+}
+
+html body .st-skill-row,
+html body .st-custom-skill {
+  border: 1px solid var(--lx-border) !important;
+  background: var(--lx-bg) !important;
+  box-shadow: none !important;
+}
+
+html body .st-skill-row + .st-skill-row {
+  margin-top: 8px;
+}
+
+html body .st-skill-row:hover {
+  border-color: var(--lx-border-strong) !important;
+}
+
+html body .st-skill-label {
+  font-family: var(--taste-font-text);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+html body .st-skill-icon {
+  border: 0 !important;
+  background: var(--lx-accent-soft) !important;
+  color: var(--lx-accent) !important;
+}
+
+html body .st-kbd-value,
+html body .st-tag,
+html body .st-chip,
+html body kbd {
+  border: 1px solid var(--lx-border) !important;
+  background: var(--lx-surface-muted) !important;
+  color: var(--lx-ink-secondary) !important;
+  font-family: var(--taste-font-text) !important;
+  box-shadow: none !important;
+}
+
+html body .st-tabs,
+html body .st-tab-list {
+  gap: 2px;
+  border-bottom: 1px solid var(--lx-border) !important;
+  background: transparent !important;
+}
+
+html body .st-tab,
+html body .st-tabs button {
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  font-family: var(--taste-font-text);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+html body .st-tab.is-active,
+html body .st-tab[aria-selected="true"],
+html body .st-tabs button[aria-selected="true"] {
+  background: var(--lx-accent-soft) !important;
+  color: var(--lx-accent) !important;
+}
+
+html body .st-engine-row,
+html body .st-model-row,
+html body .st-catalog-row,
+html body .st-info-row {
+  border: 1px solid var(--lx-border) !important;
+  background: transparent !important;
+}
+
+html body .st-toast {
+  border: 1px solid var(--lx-border) !important;
+  background: var(--lx-ink) !important;
+  color: var(--lx-bg) !important;
+  box-shadow: var(--lx-shadow-float) !important;
+  font-family: var(--taste-font-text);
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+html body .st-toast[data-tone="error"] {
+  background: var(--lx-danger) !important;
+  color: var(--lx-danger-ink) !important;
+}
+
+/* Theme launcher in the settings top bar. */
+html body .st-theme-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--lx-border);
+  background: var(--lx-surface);
+  color: var(--lx-ink);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--taste-motion) var(--taste-motion-ease),
+    border-color var(--taste-motion) var(--taste-motion-ease);
+}
+
+html body .st-theme-open:hover {
+  border-color: var(--lx-border-strong);
+  background: var(--lx-surface-muted);
+}
+
+html body .st-theme-open-dot {
+  width: 12px;
+  height: 12px;
+  display: block;
+  background: var(--lx-accent);
+  box-shadow: inset 0 0 0 3px var(--lx-accent-soft);
+}
+
+/* --------------------------------------------------------------------------
+ * Theme gallery
+ * ----------------------------------------------------------------------- */
+
+html body .tg-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  background: color-mix(in srgb, var(--lx-ink) 32%, transparent);
+  backdrop-filter: blur(3px);
+}
+
+html body .tg-dialog {
+  width: min(1180px, 100%);
+  height: min(790px, calc(100vh - 56px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--lx-border);
+  background: var(--lx-bg);
+  color: var(--lx-ink);
+  box-shadow: 0 24px 70px rgba(12, 20, 24, 0.24);
+}
+
+html body .tg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--lx-border);
+  background: var(--lx-surface);
+}
+
+html body .tg-head-title h2 {
+  margin: 0;
+  font-family: var(--taste-font-display);
+  font-size: calc(22px * var(--taste-display-scale));
+  font-weight: var(--taste-display-weight);
+  letter-spacing: var(--taste-display-tracking);
+}
+
+html body .tg-head-title p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--lx-ink-muted);
+}
+
+html body .tg-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+html body .tg-reset,
+html body .tg-close,
+html body .tg-family {
+  height: 30px;
+  border: 1px solid var(--lx-border);
+  background: transparent;
+  color: var(--lx-ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--taste-motion) var(--taste-motion-ease),
+    color var(--taste-motion) var(--taste-motion-ease),
+    border-color var(--taste-motion) var(--taste-motion-ease);
+}
+
+html body .tg-reset {
+  padding: 0 12px;
+}
+
+html body .tg-close {
+  width: 30px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+}
+
+html body .tg-reset:hover,
+html body .tg-close:hover,
+html body .tg-family:hover {
+  background: var(--lx-surface-muted);
+  color: var(--lx-ink);
+}
+
+html body .tg-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 272px;
+}
+
+html body .tg-styles-pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 18px 14px 22px;
+}
+
+html body .tg-styles-head,
+html body .tg-palette-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+html body .tg-styles-head strong,
+html body .tg-palette-head strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+html body .tg-styles-head span,
+html body .tg-palette-head span {
+  margin-left: 8px;
+  font-size: 11px;
+  color: var(--lx-ink-muted);
+}
+
+html body .tg-search {
+  width: 190px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--lx-border);
+  background: var(--lx-surface);
+  color: var(--lx-ink);
+  font-size: 12px;
+  outline: none;
+}
+
+html body .tg-search:focus {
+  border-color: var(--lx-accent);
+}
+
+html body .tg-families {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+
+html body .tg-family {
+  height: 27px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+html body .tg-family.is-active {
+  border-color: var(--lx-accent);
+  background: var(--lx-accent-soft);
+  color: var(--lx-accent);
+}
+
+html body .tg-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(184px, 1fr));
+  align-content: start;
+  gap: 10px;
+  padding: 2px 6px 8px 2px;
+  scrollbar-width: thin;
+}
+
+html body .tg-style-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--lx-border);
+  background: var(--lx-surface);
+  color: var(--lx-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--taste-motion) var(--taste-motion-ease),
+    transform var(--taste-motion) var(--taste-motion-ease);
+}
+
+html body .tg-style-card:hover {
+  border-color: var(--lx-border-strong);
+  transform: translateY(-1px);
+}
+
+html body .tg-style-card.is-active {
+  border-color: var(--lx-accent);
+  box-shadow: 0 0 0 1px var(--lx-accent);
+}
+
+html body .tg-style-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px 2px;
+}
+
+html body .tg-style-meta strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+html body .tg-style-meta span {
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: var(--lx-ink-muted);
+}
+
+/* Miniature UI preview: each card re-scopes the theme variables locally. */
+html body .tg-preview {
+  display: flex;
+  gap: 7px;
+  height: 92px;
+  padding: 8px;
+  overflow: hidden;
+  background: var(--lx-bg);
+  color: var(--lx-ink);
+  font-family: var(--taste-font-text);
+  border: 1px solid color-mix(in srgb, var(--lx-ink) 8%, transparent);
+}
+
+html body .tg-preview-rail {
+  flex: 0 0 20%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 4px 3px;
+  background: var(--lx-surface);
+  border: 1px solid var(--lx-border);
+}
+
+html body .tg-preview-rail i {
+  display: block;
+  height: 4px;
+  background: var(--lx-ink-muted);
+  opacity: 0.35;
+}
+
+html body .tg-preview-rail i:first-child {
+  background: var(--lx-accent);
+  opacity: 1;
+}
+
+html body .tg-preview-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 1px;
+}
+
+html body .tg-preview-kicker {
+  font-size: 7px;
+  line-height: 1;
+  color: var(--lx-ink-muted);
+}
+
+html body .tg-preview-title {
+  overflow: hidden;
+  font-family: var(--taste-font-display);
+  font-size: calc(15px * var(--taste-display-scale));
+  font-weight: var(--taste-display-weight);
+  letter-spacing: var(--taste-display-tracking);
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+html body .tg-preview-line {
+  display: block;
+  width: 62%;
+  height: 3px;
+  background: var(--lx-ink-muted);
+  opacity: 0.28;
+}
+
+html body .tg-preview-line-wide {
+  width: 84%;
+}
+
+html body .tg-preview-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: auto;
+}
+
+html body .tg-preview-cta {
+  width: 29px;
+  height: 10px;
+  background: var(--lx-accent);
+}
+
+html body .tg-preview-ghost {
+  width: 20px;
+  height: 10px;
+  border: 1px solid var(--lx-border-strong);
+}
+
+html body .tg-preview[data-family="print"] .tg-preview-title,
+html body .tg-preview[data-family="type"] .tg-preview-title {
+  font-size: calc(17px * var(--taste-display-scale));
+}
+
+html body .tg-preview[data-family="space"] {
+  padding: 11px 9px 8px;
+}
+
+html body .tg-preview[data-family="index"] .tg-preview-rail {
+  flex-basis: 24%;
+}
+
+html body .tg-preview[data-family="character"] .tg-preview-title {
+  color: var(--lx-accent);
+}
+
+html body .tg-empty {
+  padding: 28px 8px;
+  color: var(--lx-ink-muted);
+  font-size: 13px;
+}
+
+html body .tg-palette-pane {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 12px 12px 16px;
+  border-left: 1px solid var(--lx-border);
+  background: var(--lx-surface);
+}
+
+html body .tg-palettes {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-right: 4px;
+  scrollbar-width: thin;
+}
+
+html body .tg-palette {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--lx-ink);
+  text-align: left;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+html body .tg-palette:hover {
+  background: var(--lx-bg);
+}
+
+html body .tg-palette.is-active {
+  border-color: var(--lx-accent);
+  background: var(--lx-accent-soft);
+  color: var(--lx-ink);
+}
+
+html body .tg-palette-swatch {
+  flex: 0 0 42px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  width: 42px;
+  height: 22px;
+  overflow: hidden;
+  border: 1px solid var(--lx-border);
+  border-radius: 3px !important;
+  background: var(--lx-bg);
+}
+
+html body .tg-swatch-bg {
+  background: var(--lx-bg);
+}
+html body .tg-swatch-surface {
+  background: var(--lx-surface-muted);
+}
+html body .tg-swatch-accent {
+  background: var(--lx-accent);
+}
+html body .tg-swatch-ink {
+  background: var(--lx-ink);
+}
+
+html body .tg-palette-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html body .tg-palette-foot {
+  padding-top: 10px;
+  border-top: 1px solid var(--lx-border);
+  font-size: 11px;
+  color: var(--lx-ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --------------------------------------------------------------------------
+ * Picker ribbon + result panel
+ * ----------------------------------------------------------------------- */
+
+html body .pk-stage {
+  font-family: var(--taste-font-text);
+}
+
+html body .pk-toolbar {
+  padding: 5px 6px;
+  gap: 2px;
+  border: 1px solid var(--lx-border);
+  background: var(--lx-surface);
+  box-shadow: var(--lx-shadow-float) !important;
+}
+
+html body .pk-skill,
+html body .pk-tool {
+  border: 0;
+  color: var(--lx-ink-secondary);
+  font-family: var(--taste-font-text);
+  font-weight: 500;
+}
+
+html body .pk-skill:hover,
+html body .pk-tool:hover {
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .pk-skill.is-active,
+html body .pk-skill[aria-pressed="true"] {
+  background: var(--lx-accent-soft) !important;
+  color: var(--lx-accent) !important;
+}
+
+html body .pk-panel {
+  border: 1px solid var(--lx-border);
+  background: var(--lx-surface);
+  box-shadow: var(--lx-shadow-float) !important;
+}
+
+html body .pk-panel.is-dragging-panel,
+html body .pk-panel.is-resizing-panel {
+  box-shadow: var(--lx-shadow-float) !important;
+}
+
+html body .pk-panel-head {
+  min-height: 50px;
+  padding: 10px 12px 10px 16px;
+  border-bottom: 1px solid var(--lx-border);
+  background: transparent;
+}
+
+html body .pk-panel-title {
+  font-family: var(--taste-font-display);
+  font-weight: var(--taste-display-weight);
+  letter-spacing: var(--taste-display-tracking);
+}
+
+html body .pk-panel-eyebrow {
+  display: none;
+}
+
+html body .pk-icon-btn:hover {
+  background: var(--lx-surface-muted) !important;
+  color: var(--lx-ink) !important;
+}
+
+html body .pk-source-card,
+html body .pk-user-bubble,
+html body .pk-panel-menu,
+html body .pk-menu,
+html body .pk-composer,
+html body .pk-followup-bar {
+  border: 1px solid var(--lx-border) !important;
+  background: var(--lx-bg) !important;
+  box-shadow: var(--lx-shadow-float) !important;
+}
+
+html body .pk-menu {
+  background: var(--lx-surface) !important;
+}
+
+html body .pk-menu-item:hover:not(:disabled) {
+  background: var(--lx-surface-muted) !important;
+  color: var(--lx-ink) !important;
+}
+
+html body .pk-menu-divider {
+  height: 1px;
+  background: var(--lx-border) !important;
+}
+
+html body .pk-result {
+  font-family: var(--taste-font-text);
+  font-size: 14.5px;
+  line-height: 1.72;
+}
+
+html body .pk-result h1,
+html body .pk-result h2,
+html body .pk-result h3,
+html body .pk-result h4 {
+  font-family: var(--taste-font-display);
+  font-weight: var(--taste-display-weight);
+  letter-spacing: var(--taste-display-tracking);
+}
+
+html body .pk-result a {
+  color: var(--lx-accent) !important;
+  text-underline-offset: 3px;
+}
+
+html body .pk-result code,
+html body .pk-result pre {
+  border: 1px solid var(--lx-border);
+  background: var(--lx-bg) !important;
+}
+
+html body .pk-foot-live {
+  background: var(--lx-accent) !important;
+}
+
+html body .pk-foot-btn:hover:not(:disabled) {
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .pk-toast {
+  border: 1px solid var(--lx-border);
+  background: var(--lx-ink) !important;
+  color: var(--lx-bg) !important;
+  box-shadow: var(--lx-shadow-float) !important;
+  font-family: var(--taste-font-text);
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+/* --------------------------------------------------------------------------
+ * Quick translate
+ * ----------------------------------------------------------------------- */
+
+html body .qt-shell {
+  border: 1px solid var(--lx-border);
+  background: var(--lx-surface);
+  box-shadow: var(--lx-shadow-float) !important;
+}
+
+html body .qt-topbar {
+  height: 56px;
+  border-bottom: 1px solid var(--lx-border) !important;
+  background: var(--lx-surface) !important;
+}
+
+html body .qt-select {
+  border: 1px solid var(--lx-border);
+  background: var(--lx-bg) !important;
+  color: var(--lx-ink);
+  font-family: var(--taste-font-text);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+html body .qt-select:hover:not(:disabled) {
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .qt-source-input,
+html body .qt-textarea {
+  font-family: var(--taste-font-text);
+  font-size: 15px;
+  line-height: 1.75;
+  letter-spacing: 0;
+}
+
+html body .qt-result-inner {
+  border: 1px solid var(--lx-border);
+  background: var(--lx-bg) !important;
+}
+
+html body .qt-win .border-border {
+  border-color: var(--lx-border);
+}
+
+html body .qt-win section:nth-of-type(2) {
+  border-left: 1px solid var(--lx-border) !important;
+}
+
+html body .qt-markdown h1,
+html body .qt-markdown h2,
+html body .qt-markdown h3 {
+  font-family: var(--taste-font-display);
+  font-weight: var(--taste-display-weight);
+  letter-spacing: var(--taste-display-tracking);
+}
+
+html body .qt-markdown a {
+  color: var(--lx-accent) !important;
+}
+
+html body .qt-markdown code,
+html body .qt-markdown pre {
+  border: 1px solid var(--lx-border);
+  background: var(--lx-surface) !important;
+}
+
+html body .qt-win [aria-hidden="true"].font-mono {
+  font-family: var(--taste-font-display);
+  font-weight: var(--taste-display-weight);
+  letter-spacing: var(--taste-display-tracking);
+  color: var(--lx-accent);
+}
+
+html body .qt-history-drawer {
+  border: 1px solid var(--lx-border);
+  background: var(--lx-surface);
+  box-shadow: var(--lx-shadow-float) !important;
+}
+
+html body .qt-history-layer {
+  background: color-mix(in srgb, var(--lx-ink) 34%, transparent) !important;
+  backdrop-filter: none !important;
+}
+
+html body .qt-history-item:hover {
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .qt-win button,
+html body .qt-history-drawer button {
+  transition: background-color var(--taste-motion) var(--taste-motion-ease),
+    color var(--taste-motion) var(--taste-motion-ease),
+    border-color var(--taste-motion) var(--taste-motion-ease),
+    transform var(--taste-motion) var(--taste-motion-ease);
+}
+
+/* --------------------------------------------------------------------------
+ * Pin & capture
+ * ----------------------------------------------------------------------- */
+
+html body .pin-actions {
+  gap: 2px;
+  border: 1px solid var(--lx-border);
+  background: var(--lx-surface);
+  box-shadow: var(--lx-shadow-float) !important;
+}
+
+html body .pin-actions .pin-icon-action {
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--lx-ink) !important;
+  filter: none !important;
+  opacity: 1 !important;
+}
+
+html body .pin-actions .pin-icon-action:hover {
+  background: var(--lx-accent-soft) !important;
+  color: var(--lx-accent) !important;
+}
+
+html body .pin-bar,
+html body .pin-palette,
+html body .capture-bar,
+html body .capture-palette {
+  border: 1px solid var(--lx-border) !important;
+  background: var(--lx-surface) !important;
+  box-shadow: var(--lx-shadow-float) !important;
+}
+
+html body .pin-tool,
+html body .capture-tool,
+html body .pin-text-toggle,
+html body .pin-mini-toggle {
+  border: 0;
+  color: var(--lx-ink-secondary);
+  font-family: var(--taste-font-text);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+html body .pin-tool:hover:not(:disabled),
+html body .capture-tool:hover:not(:disabled),
+html body .pin-text-toggle:hover,
+html body .pin-mini-toggle:hover {
+  background: var(--lx-surface-muted) !important;
+  color: var(--lx-ink) !important;
+}
+
+html body .pin-tool.is-active,
+html body .capture-tool.is-active,
+html body .pin-text-toggle.is-active,
+html body .pin-mini-toggle.is-active {
+  background: var(--lx-accent-soft) !important;
+  color: var(--lx-accent) !important;
+}
+
+html body .pin-cancel {
+  color: var(--lx-danger) !important;
+}
+
+html body .pin-confirm {
+  color: var(--lx-accent) !important;
+  font-weight: 600;
+}
+
+html body .pin-color-popover,
+html body .pin-custom-color,
+html body .capture-palette .palette-color-popover,
+html body .capture-palette .palette-custom-color {
+  border: 1px solid var(--lx-border) !important;
+  background: var(--lx-surface) !important;
+  box-shadow: var(--lx-shadow-float) !important;
+}
+
+html body .pin-color-button,
+html body .capture-palette .palette-color-button {
+  border: 1px solid var(--lx-border-strong) !important;
+  background: var(--lx-bg) !important;
+}
+
+html body .capture-toast,
+html body .pin-toast {
+  border: 1px solid var(--lx-border) !important;
+  background: var(--lx-ink) !important;
+  color: var(--lx-bg) !important;
+  box-shadow: var(--lx-shadow-float) !important;
+  font-family: var(--taste-font-text);
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+html body .capture-toast[data-tone="error"],
+html body .pin-toast[data-tone="error"] {
+  background: var(--lx-danger) !important;
+  color: var(--lx-danger-ink) !important;
+}
+
+/* --------------------------------------------------------------------------
+ * Long screenshot controls
+ * ----------------------------------------------------------------------- */
+
+html body .ls-bar {
+  inset: 3px;
+  padding: 0 8px 0 10px;
+  gap: 6px;
+  border: 1px solid var(--lx-border) !important;
+  background: var(--lx-surface) !important;
+  color: var(--lx-ink) !important;
+  box-shadow: var(--lx-shadow-float) !important;
+  font-family: var(--taste-font-text);
+  font-size: 11px;
+}
+
+html[data-theme="dark"] body .ls-bar {
+  border-color: var(--lx-border) !important;
+  background: var(--lx-surface) !important;
+  box-shadow: var(--lx-shadow-float) !important;
+}
+
+html body .ls-segmented {
+  border: 1px solid var(--lx-border) !important;
+  background: transparent !important;
+}
+
+html body .ls-seg {
+  border: 0;
+  font-family: var(--taste-font-text);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+html body .ls-seg.is-active,
+html body .ls-seg[aria-pressed="true"] {
+  background: var(--lx-accent-soft) !important;
+  color: var(--lx-accent) !important;
+}
+
+html body .ls-auto {
+  border: 1px solid var(--lx-border) !important;
+  background: transparent !important;
+  font-family: var(--taste-font-text);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+html body .ls-auto.is-active {
+  border-color: var(--lx-accent) !important;
+  background: var(--lx-accent) !important;
+  color: var(--lx-accent-ink) !important;
+}
+
+html body .ls-status {
+  font-family: var(--taste-font-text);
+  font-size: 11px;
+  letter-spacing: 0;
+}
+
+html body .ls-status[data-tone="error"] {
+  color: var(--lx-danger) !important;
+}
+
+html body .ls-action {
+  border: 1px solid var(--lx-border) !important;
+  background: transparent !important;
+  font-family: var(--taste-font-text);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+html body .ls-action-finish {
+  border-color: var(--lx-accent) !important;
+  background: var(--lx-accent) !important;
+  color: var(--lx-accent-ink) !important;
+}
+
+html body .ls-action-cancel {
+  color: var(--lx-danger) !important;
+}
+
+/* --------------------------------------------------------------------------
+ * Selection and motion
+ * ----------------------------------------------------------------------- */
+
+html body ::selection {
+  background: var(--lx-accent-soft);
+  color: var(--lx-ink);
+}
+
+html body .st-save-pill[data-state="saved"] {
+  border-color: var(--lx-border) !important;
+  color: var(--lx-ink-muted) !important;
+}
+
+/* --------------------------------------------------------------------------
+ * Overview simplification: one page title, one consistent text scale.
+ * The sidebar keeps only the brand mark; the active nav item says "Overview".
+ * The redundant hero title and repeated "Open" labels are gone; every card
+ * uses the same title / value / label sizes.
+ * ----------------------------------------------------------------------- */
+
+html body .st-brand-title {
+  display: none;
+}
+
+html body .st-brand {
+  padding: 2px 8px 18px;
+}
+
+html body .st-topbar-h1 {
+  font-size: calc(26px * var(--taste-display-scale));
+}
+
+html body .st-overview-grid {
+  margin-top: 0;
+  gap: calc(16px * var(--taste-space));
+}
+
+html body .st-stat-card {
+  display: flex;
+  flex-direction: column;
+}
+
+html body .st-stat-card .st-card-head {
+  align-items: center;
+  min-height: 34px;
+  padding: calc(14px * var(--taste-space)) 18px 0;
+}
+
+html body .st-stat-card .st-card-body {
+  flex: 1;
+  padding: 2px 18px calc(18px * var(--taste-space));
+}
+
+html body .st-stat-head {
+  gap: 10px;
+  margin-top: 0;
+}
+
+html body .st-stat-icon {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+}
+
+html body .st-stat-title {
+  margin: 0;
+  font-family: var(--taste-font-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0;
+  color: var(--lx-ink);
+}
+
+html body .st-stat-value {
+  margin: 14px 0 0;
+  font-family: var(--taste-font-text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: -0.005em;
+  color: var(--lx-ink);
+  overflow-wrap: anywhere;
+}
+
+html body .st-stat-rows {
+  gap: 8px;
+  margin: 14px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+html body .st-stat-rows dt {
+  color: var(--lx-ink-muted);
+}
+
+html body .st-stat-rows dd {
+  font-weight: 600;
+  color: var(--lx-ink);
+}
+
+html body .st-link-btn {
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  gap: 0;
+  background: transparent;
+  color: var(--lx-ink-muted);
+  font-size: 0;
+}
+
+html body .st-link-btn:hover {
+  background: var(--lx-surface-muted);
+  color: var(--lx-ink);
+}
+
+@media (max-width: 900px) {
+  html body .tg-body {
+    grid-template-columns: minmax(0, 1fr) 220px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-animations="on"]) body *,
+  html:not([data-animations="on"]) body *::before,
+  html:not([data-animations="on"]) body *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ==========================================================================
+ * Taste 2.6 doc pass: lower boundaries, clearer task groups, fixed brand,
+ * one scrollbar language and a symmetrical quick-translate spread.
+ * ======================================================================== */
+
+/* Brand mark keeps its own vermilion regardless of the active palette. */
+html body .st-brand-mark {
+  color: #d81e1e !important;
+}
+
+/* One scrollbar language across every window, menu and scroll container. */
+html body * {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--lx-ink) 24%, transparent) transparent;
+}
+
+html body *::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+html body *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html body *::-webkit-scrollbar-thumb {
+  min-height: 32px;
+  border: 3px solid transparent;
+  border-radius: 999px !important;
+  background: color-mix(in srgb, var(--lx-ink) 24%, transparent) !important;
+  background-clip: padding-box !important;
+}
+
+html body *::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--lx-ink) 38%, transparent) !important;
+  background-clip: padding-box !important;
+}
+
+html body *::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Custom combobox: native mirror stays for automation, visible menu is themed. */
+html body .taste-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+html body .taste-select-native {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+}
+
+html body .taste-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+html body .taste-select-trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+html body .taste-select-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html body .taste-select-chevron {
+  flex: 0 0 auto;
+  opacity: 0.64;
+  pointer-events: none;
+}
+
+html body .qt-select-wrap .qt-select {
+  width: 142px;
+  padding: 0 10px 0 12px;
+}
+
+html body .pk-select-wrap .taste-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  border: 0 !important;
+  border-radius: calc(var(--taste-radius) * 0.7) !important;
+  background: var(--lx-surface-muted);
+  color: var(--lx-ink);
+  font-family: var(--taste-font-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+html body .pk-select-wrap .taste-select-trigger:hover {
+  background: var(--lx-accent-soft);
+  color: var(--lx-accent);
+}
+
+html body .taste-select-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 288px;
+  padding: 6px !important;
+  overflow-y: auto;
+  border: 0 !important;
+  border-radius: var(--taste-radius) !important;
+  background: var(--lx-surface) !important;
+  color: var(--lx-ink);
+  box-shadow: var(--lx-shadow-float) !important;
+}
+
+html body .taste-select-option {
+  display: block;
+  width: 100%;
+  flex: 0 0 auto;
+  padding: 7px 10px !important;
+  border: 0 !important;
+  border-radius: calc(var(--taste-radius) * 0.55) !important;
+  background: transparent;
+  color: var(--lx-ink);
+  font-family: var(--taste-font-text);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+html body .taste-select-option.is-active,
+html body .taste-select-option:hover:not(:disabled) {
+  background: var(--lx-surface-muted);
+  color: var(--lx-ink);
+}
+
+html body .taste-select-option.is-selected {
+  background: var(--lx-accent-soft);
+  color: var(--lx-accent);
+  font-weight: 600;
+}
+
+html body .taste-select-option:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Settings: spacing and tonal surfaces replace the boxed-edge feeling. */
+html body .st-side {
+  border-right: 0 !important;
+  background: transparent !important;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+html body .st-topbar {
+  border-bottom: 0 !important;
+  padding-bottom: 10px;
+}
+
+html body .st-content {
+  padding-top: 12px;
+}
+
+html body .st-nav-group + .st-nav-group {
+  margin-top: 10px;
+  padding-top: 6px;
+  border-top: 0 !important;
+}
+
+html body .st-card,
+html body .st-hero {
+  border: 0 !important;
+  background-color: var(--lx-surface) !important;
+}
+
+html body .st-field {
+  border-bottom: 0 !important;
+  padding: calc(11px * var(--taste-space)) 0;
+}
+
+html body .st-card-body {
+  padding-bottom: 16px;
+}
+
+html body .st-theme-open,
+html body .st-btn-secondary,
+html body .st-segmented,
+html body .st-badge,
+html body .st-pill,
+html body .st-tag,
+html body .st-chip,
+html body .st-kbd-value,
+html body kbd,
+html body .st-toast {
+  border: 0 !important;
+}
+
+html body .st-theme-open,
+html body .st-btn-secondary,
+html body .st-segmented {
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .st-theme-open:hover,
+html body .st-btn-secondary:hover,
+html body .st-tag:hover {
+  background: var(--lx-accent-soft) !important;
+  color: var(--lx-ink) !important;
+}
+
+html body .st-btn-primary {
+  border: 0 !important;
+}
+
+html body .st-save-pill {
+  padding-left: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--lx-ink-muted) !important;
+}
+
+html body .st-input,
+html body .st-select,
+html body .st-textarea,
+html body .st-prompt-input,
+html body .st-colored-input {
+  border: 0 !important;
+  background: var(--lx-surface-muted) !important;
+  box-shadow: none !important;
+}
+
+html body .st-input:focus-visible,
+html body .st-select:focus-visible,
+html body .st-textarea:focus-visible,
+html body .st-prompt-input:focus-visible,
+html body .st-colored-input:focus-visible {
+  outline: none !important;
+  box-shadow: inset 0 0 0 1.5px var(--lx-accent) !important;
+}
+
+html body .st-skill-row,
+html body .st-custom-skill {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+html body .st-skill-row:hover {
+  border: 0 !important;
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .st-engine-row,
+html body .st-model-row,
+html body .st-catalog-row,
+html body .st-info-row {
+  border: 0 !important;
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .st-tabs,
+html body .st-tab-list {
+  border-bottom: 0 !important;
+}
+
+html body .st-tab,
+html body .st-tabs button {
+  border: 0 !important;
+}
+
+html body .st-tab.is-active,
+html body .st-tab[aria-selected="true"],
+html body .st-tabs button[aria-selected="true"] {
+  border: 0 !important;
+  background: var(--lx-accent-soft) !important;
+  color: var(--lx-accent) !important;
+}
+
+/* Floating surfaces: no outlines, only a quiet depth shadow. */
+html body .pk-toolbar,
+html body .pk-panel,
+html body .pk-menu,
+html body .pk-source-card,
+html body .pk-user-bubble,
+html body .pk-panel-menu,
+html body .pk-composer,
+html body .pk-followup-bar,
+html body .pk-toast,
+html body .pk-panel-head,
+html body .pk-menu-item {
+  border: 0 !important;
+}
+
+html body .pk-panel-head,
+html body .pk-menu-item {
+  border-bottom: 0 !important;
+}
+
+html body .pk-result code,
+html body .pk-result pre {
+  border: 0 !important;
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .qt-shell,
+html body .qt-history-drawer,
+html body .qt-topbar,
+html body .qt-result-inner,
+html body .qt-markdown code,
+html body .qt-markdown pre {
+  border: 0 !important;
+}
+
+html body .qt-topbar {
+  background: transparent !important;
+}
+
+html body .qt-win .qt-result-pane {
+  border-left: 0 !important;
+  background: transparent !important;
+}
+
+html body .qt-win section.qt-result-pane {
+  border-left: 0 !important;
+  background: transparent !important;
+}
+
+html body .qt-source-box,
+html body .qt-result-scroll {
+  padding: 16px !important;
+  border: 0 !important;
+  border-radius: var(--taste-radius) !important;
+  background: var(--lx-surface) !important;
+}
+
+html body .qt-result-scroll {
+  overflow-y: auto;
+}
+
+html body .qt-result-inner {
+  min-height: 100% !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+html body .qt-result-inner[data-state="empty"],
+html body .qt-result-inner[data-state="loading"] {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+html body .qt-source-box textarea {
+  padding: 0 !important;
+  background: transparent !important;
+}
+
+html body .qt-select {
+  border: 0 !important;
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .qt-select:hover:not(:disabled) {
+  background: var(--lx-accent-soft) !important;
+}
+
+html body .pin-bar,
+html body .pin-palette,
+html body .capture-bar,
+html body .capture-palette,
+html body .pin-actions,
+html body .pin-color-popover,
+html body .pin-custom-color,
+html body .capture-palette .palette-color-popover,
+html body .capture-palette .palette-custom-color,
+html body .pin-color-button,
+html body .capture-palette .palette-color-button,
+html body .capture-toast,
+html body .pin-toast,
+html body .ls-bar,
+html body .ls-segmented,
+html body .ls-auto,
+html body .ls-action {
+  border: 0 !important;
+}
+
+html body .ls-action-finish {
+  border: 0 !important;
+}
+
+html body .pin-actions {
+  background: var(--lx-surface) !important;
+}
+
+/* Theme gallery: lighter separation, soft active state instead of boxes. */
+html body .tg-dialog,
+html body .tg-head,
+html body .tg-style-card,
+html body .tg-palette-swatch {
+  border: 0 !important;
+}
+
+html body .tg-dialog {
+  box-shadow: 0 24px 64px rgba(12, 20, 24, 0.18) !important;
+}
+
+html body .tg-palette-pane {
+  border-left: 0 !important;
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .tg-style-card {
+  background: var(--lx-surface-muted) !important;
+}
+
+html body .tg-style-card:hover {
+  border: 0 !important;
+  background: var(--lx-accent-soft) !important;
+  transform: none;
+}
+
+html body .tg-style-card.is-active {
+  box-shadow: 0 0 0 2px var(--lx-accent) !important;
+}
+
+html body .tg-palette.is-active {
+  border: 0 !important;
+}
+
+/* Final detail pass requested from real-window screenshots. */
+html body .st-brand-title {
+  display: inline-block;
+  font-family: var(--taste-font-display);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  color: var(--lx-ink);
+}
+
+html body .st-brand {
+  gap: 11px;
+  padding: 2px 8px 20px;
+}
+
+/* Overview: every unit uses the same two-column label/value rows; only the
+ * module heading keeps semibold weight. */
+html body .st-stat-title {
+  font-weight: 600;
+}
+
+html body .st-stat-rows {
+  margin-top: 14px;
+  gap: 8px;
+}
+
+html body .st-stat-rows dt,
+html body .st-stat-rows dd,
+html body .st-stat-rows .st-kbd-value {
+  font-weight: 400 !important;
+}
+
+html body .st-stat-rows dt {
+  color: var(--lx-ink-muted);
+}
+
+html body .st-stat-rows dd {
+  color: var(--lx-ink);
+}
+
+/* Local model runtime: status badge and actions stay on one row. */
+html body .st-runtime-row {
+  flex-wrap: nowrap !important;
+  justify-content: flex-start;
+  gap: 8px !important;
+}
+
+html body .st-runtime-row #local-state-badge,
+html body .st-runtime-row [data-testid="local-state-badge"] {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+html body .st-runtime-row > button {
+  flex: 0 0 auto;
+}
+
+/* Quick translate fills the window: no outer transparent gutter or frame. */
+html body .qt-win {
+  padding: 0 !important;
+}
+
+html body .qt-shell {
+  max-width: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+/* History search: one quiet focus ring around the whole field, never nested. */
+html body .qt-history-search-box {
+  border: 0 !important;
+  border-radius: var(--taste-radius) !important;
+  background: var(--lx-surface-muted) !important;
+  box-shadow: none !important;
+}
+
+html body .qt-history-search-box:focus-within {
+  outline: none !important;
+  box-shadow: inset 0 0 0 1.5px var(--lx-accent) !important;
+  background: var(--lx-bg) !important;
+}
+
+html body .qt-history-search-input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Picker panel fills its native window: no transparent outer gutter. */
+html body #picker[data-surface="panel"] {
+  padding: 0 !important;
+  gap: 0 !important;
+}
+
+html body #picker[data-surface="panel"] .pk-panel {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Pointer-following loupe: composite transform + draw before paint. */
+html body .capture-loupe {
+  will-change: transform;
+  contain: layout paint;
+}
+
+html body .mask-piece {
+  will-change: auto;
+}
+
+/* Capture toolbar follows the active theme's accent and radius; the confirm
+ * action no longer uses a fixed green tint. */
+html body .capture-root {
+  font-family: var(--taste-font-text) !important;
+}
+
+html body .capture-bar,
+html body .capture-palette,
+html body .capture-toast {
+  border-radius: var(--taste-radius) !important;
+  font-family: var(--taste-font-text) !important;
+}
+
+html body .capture-tool,
+html body .capture-tool-icon-btn,
+html body .capture-bar-sep,
+html body .capture-palette .palette-icon-toggle,
+html body .capture-palette .palette-shape,
+html body .capture-palette .palette-seg {
+  border-radius: calc(var(--taste-radius) * 0.7) !important;
+  font-family: inherit !important;
+}
+
+html body .capture-tool-confirm {
+  background: var(--cv-accent-soft) !important;
+  color: var(--lx-accent) !important;
+}
+
+html body .capture-tool-confirm:hover:not(:disabled) {
+  background: var(--cv-accent) !important;
+  color: var(--cv-accent-ink) !important;
+}
+
+html body .capture-toast[data-tone="success"] {
+  border-color: var(--cv-accent) !important;
+  background: var(--cv-accent-soft) !important;
+  color: var(--lx-accent) !important;
+}
+
+/* Picker ribbon fills its own native window: no transparent gutter, border,
+ * rounded capsule or shadow around it. */
+html body #picker[data-surface="toolbar"] {
+  padding: 0 !important;
+  gap: 0 !important;
+}
+
+html body #picker[data-surface="toolbar"] .pk-toolbar {
+  align-self: stretch;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: var(--lx-surface) !important;
+  font-family: var(--taste-font-text) !important;
+}
+
+html body #picker[data-surface="toolbar"] .pk-skill,
+html body #picker[data-surface="toolbar"] .pk-tool {
+  border-radius: calc(var(--taste-radius) * 0.7) !important;
+  font-family: var(--taste-font-text) !important;
+}
+
+/* Picker result header stays on one row: title | language selector | actions. */
+html body .pk-panel-head.has-lang {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "title lang actions";
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 10px 8px 12px;
+}
+
+html body .pk-panel-head.has-lang .pk-lang-control {
+  grid-area: lang;
+  justify-self: start;
+  max-width: 100%;
+  min-width: 0;
+  height: 28px;
+  margin-left: 0;
+  padding: 0 4px 0 8px;
+  border: 0;
+  background: var(--lx-surface-muted);
+}
+
+html body .pk-panel-head.has-lang .pk-lang-auto {
+  max-width: 56px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html body .pk-panel-head.has-lang .pk-select-wrap {
+  min-width: 0;
+  max-width: 140px;
+}
+
+html body .pk-panel-head.has-lang .pk-select-wrap .taste-select-trigger {
+  min-width: 0;
+  max-width: 140px;
+}
+
+html body .pk-panel-head.has-lang .pk-panel-actions {
+  gap: 0;
+}
+
+/* Source -> target language pair: both selectors are real dropdowns. */
+html body .pk-panel-head.has-lang .pk-lang-control {
+  justify-self: stretch;
+  width: 100%;
+  gap: 2px;
+  padding: 0 2px;
+  overflow: hidden;
+}
+
+html body .pk-panel-head.has-lang .pk-lang-control .pk-select-wrap {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 132px;
+}
+
+html body .pk-panel-head.has-lang .pk-lang-control .pk-select-wrap .taste-select-trigger {
+  width: 100%;
+  min-width: 0;
+  max-width: 132px;
+  height: 26px;
+  gap: 2px;
+  padding: 0 4px 0 8px;
+  font-size: 11.5px;
+}
+
+/* Pin edit chrome fills its expanded strip: no transparent border, rounded
+ * capsule or drop shadow around the toolbar/palette. */
+html body .pin-chrome {
+  gap: 8px !important;
+}
+
+html body .pin-chrome .pin-bar,
+html body .pin-chrome .pin-palette,
+html body .pin-chrome .capture-palette {
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: var(--lx-surface) !important;
+  font-family: var(--taste-font-text) !important;
+}
+
+html body .pin-chrome .pin-tool,
+html body .pin-chrome .pin-bar-btn,
+html body .pin-chrome .palette-icon-toggle,
+html body .pin-chrome .palette-shape,
+html body .pin-chrome .palette-seg {
+  border-radius: calc(var(--taste-radius) * 0.7) !important;
+  font-family: inherit !important;
+}
+
+html body .pin-chrome .pin-bar-sep {
+  background: var(--lx-border) !important;
+}
+
+html body .pin-chrome .pin-cancel {
+  color: var(--lx-danger) !important;
+}
+
+html body .pin-chrome .pin-confirm {
+  color: var(--lx-accent) !important;
+}
+
+html body .pk-skill-svg,
+html body .pin-skill-svg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+html body .pin-skill-svg {
+  width: 15px;
+  height: 15px;
+}
+
+html body .pk-skill-svg svg,
+html body .pin-skill-svg svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ==========================================================================
+ * Motion layer (Rare-UI inspired springs, staggered entrances, hover lift)
+ * Everything here is switched off globally by html[data-animations="off"].
+ * ========================================================================== */
+
+:root {
+  --lx-dur-xs: 110ms;
+  --lx-dur-sm: 170ms;
+  --lx-dur: 240ms;
+  --lx-dur-slow: 380ms;
+  --lx-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --lx-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --lx-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+@keyframes lx-fade-up {
+  from { opacity: 0; transform: translateY(9px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes lx-panel-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.992); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes lx-title-in {
+  from { opacity: 0; transform: translateX(-10px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes lx-pop-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes lx-panel-pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.982); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes lx-toolbar-in {
+  from { opacity: 0; transform: translateY(5px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes lx-dialog-in {
+  from { opacity: 0; transform: translateY(18px) scale(0.965); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes lx-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes lx-toast-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes lx-progress-shine {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@keyframes lx-soft-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.62; transform: scale(0.94); }
+}
+
+@keyframes lx-swatches {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  40% { transform: translateY(-3px) rotate(5deg); }
+  70% { transform: translateY(-1px) rotate(-3deg); }
+}
+
+@keyframes lx-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  55% { transform: translateX(3px); }
+  80% { transform: translateX(-1px); }
+}
+
+@keyframes lx-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ---- 1. Universal press / hover feedback -------------------------------- */
+
+html body button:not(:disabled),
+html body [role="button"]:not([aria-disabled="true"]),
+html body a[href],
+html body summary {
+  transition:
+    color var(--lx-dur-sm) var(--lx-out),
+    background-color var(--lx-dur-sm) var(--lx-out),
+    border-color var(--lx-dur-sm) var(--lx-out),
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur-sm) var(--lx-spring),
+    opacity var(--lx-dur-sm) ease;
+}
+
+html body button:not(:disabled):active,
+html body [role="button"]:not([aria-disabled="true"]):active {
+  transform: scale(0.975);
+}
+
+html body input,
+html body textarea,
+html body select {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) ease,
+    border-color var(--lx-dur-sm) ease,
+    box-shadow var(--lx-dur) var(--lx-out),
+    opacity var(--lx-dur-sm) ease;
+}
+
+html body input[type="checkbox"],
+html body input[type="radio"] {
+  accent-color: var(--lx-accent);
+  transition: transform var(--lx-dur-sm) var(--lx-spring);
+}
+
+html body input[type="checkbox"]:hover,
+html body input[type="radio"]:hover {
+  transform: scale(1.08);
+}
+
+/* Rare Switch / custom switches: springy thumb and press bounce. */
+html body [role="switch"] {
+  transition:
+    background-color var(--lx-dur) var(--lx-out),
+    border-color var(--lx-dur) var(--lx-out),
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur-sm) var(--lx-spring) !important;
+}
+
+html body [role="switch"]:hover:not(:disabled) {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lx-accent) 14%, transparent);
+}
+
+html body [role="switch"]:active:not(:disabled) {
+  transform: scale(0.985) !important;
+}
+
+html body [role="switch"] * {
+  transition:
+    transform 380ms var(--lx-spring),
+    scale 220ms var(--lx-spring),
+    background-color var(--lx-dur-sm) ease,
+    color var(--lx-dur-sm) ease,
+    left var(--lx-dur) var(--lx-spring),
+    right var(--lx-dur) var(--lx-spring),
+    box-shadow var(--lx-dur-sm) ease !important;
+}
+
+/* Thumb squash-and-glide: individual `scale` composes with the
+ * data-[state=checked]:translate-x-* transform from the Rare switch. */
+html body [role="switch"] > span {
+  transform-origin: center;
+  transform: translateX(0);
+  box-shadow: 0 1px 2px rgba(20, 16, 12, 0.16), 0 0 0 0.5px rgba(20, 16, 12, 0.05);
+  will-change: transform, scale;
+}
+
+/* Explicit left↔right glide (sm travel 16px, md travel 20px), independent of
+ * the Tailwind transform variables so the motion is always visible. */
+html body [role="switch"][data-state="checked"] > span {
+  transform: translateX(16px);
+}
+
+html body [role="switch"].w-11 > span {
+  transform: translateX(0);
+}
+
+html body [role="switch"].w-11[data-state="checked"] > span {
+  transform: translateX(20px);
+}
+
+html body [role="switch"]:active:not(:disabled) > span {
+  scale: 1.24 0.8;
+  box-shadow: 0 2px 5px rgba(20, 16, 12, 0.2), 0 0 0 0.5px rgba(20, 16, 12, 0.06);
+}
+
+html body [role="switch"][data-state="checked"] > span {
+  box-shadow: 0 1px 4px rgba(20, 16, 12, 0.24), 0 0 0 0.5px rgba(20, 16, 12, 0.08);
+}
+
+html body [role="switch"][data-state="checked"] {
+  animation: lx-switch-glow 460ms var(--lx-out) backwards;
+}
+
+@keyframes lx-switch-glow {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--lx-accent) 34%, transparent); }
+  100% { box-shadow: 0 0 0 7px transparent; }
+}
+
+/* ---- 2. Settings shell / cards / navigation --------------------------- */
+
+html body .st-main {
+  scroll-behavior: smooth;
+}
+
+html body .st-topbar-h1 {
+  animation: lx-title-in var(--lx-dur-slow) var(--lx-out) backwards;
+}
+
+html body .st-topbar-desc {
+  animation: lx-fade-up var(--lx-dur-slow) var(--lx-out) 45ms backwards;
+}
+
+html body .st-topbar-actions {
+  animation: lx-fade-up var(--lx-dur-slow) var(--lx-out) 90ms backwards;
+}
+
+html body .st-panel:not([hidden]) {
+  animation: lx-panel-in var(--lx-dur) var(--lx-out) backwards;
+}
+
+html body .st-panel:not([hidden]) .st-card {
+  animation: lx-fade-up var(--lx-dur-slow) var(--lx-out) backwards;
+}
+
+html body .st-panel:not([hidden]) .st-card:nth-child(2) {
+  animation-delay: 55ms;
+}
+
+html body .st-panel:not([hidden]) .st-card:nth-child(3) {
+  animation-delay: 105ms;
+}
+
+html body .st-panel:not([hidden]) .st-card:nth-child(n + 4) {
+  animation-delay: 145ms;
+}
+
+html body .st-card {
+  transition:
+    transform var(--lx-dur) var(--lx-spring),
+    box-shadow var(--lx-dur) var(--lx-out),
+    background-color var(--lx-dur-sm) ease,
+    border-color var(--lx-dur-sm) ease;
+}
+
+html body .st-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 30px -24px color-mix(in srgb, var(--lx-ink) 36%, transparent);
+}
+
+html body .st-nav-item {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) var(--lx-out),
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur) var(--lx-spring);
+}
+
+html body .st-nav-item:hover {
+  transform: translateY(-1px);
+}
+
+html body .st-nav-item:active {
+  transform: scale(0.99);
+}
+
+html body .st-nav-item svg {
+  transition: transform var(--lx-dur) var(--lx-spring);
+}
+
+html body .st-nav-item:hover svg {
+  transform: scale(1.06);
+}
+
+html body .st-nav-item.is-active svg {
+  transform: scale(1.04);
+}
+
+/* Navigation never shows scrollbars (hover translations used to create a
+ * horizontal one); active state is a single shared spring-animated pill. */
+html body .st-nav {
+  position: relative;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+  overscroll-behavior: contain;
+}
+
+html body .st-nav::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+html body .st-nav-pill {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 0;
+  z-index: 0;
+  height: 34px;
+  border-radius: calc(var(--taste-radius) * 1.1);
+  background: var(--lx-accent-soft);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(0);
+  transition:
+    transform 440ms var(--lx-spring),
+    height 320ms var(--lx-out),
+    opacity 180ms ease;
+  will-change: transform, height;
+}
+
+html body .st-nav-pill.is-ready {
+  opacity: 1;
+}
+
+html body .st-nav-group {
+  position: relative;
+  z-index: 1;
+}
+
+html body .st-nav-item {
+  position: relative;
+  z-index: 1;
+  background: transparent !important;
+}
+
+html body .st-nav-item:hover {
+  background: color-mix(in srgb, var(--lx-surface-muted) 72%, transparent) !important;
+  color: var(--lx-ink);
+  transform: translateY(-1px);
+}
+
+html body .st-nav-item.is-active,
+html body .st-nav-item.is-active:hover {
+  background: transparent !important;
+  color: var(--lx-accent);
+  transform: none;
+}
+
+html body .st-brand-mark {
+  transition: transform var(--lx-dur-slow) var(--lx-spring), box-shadow var(--lx-dur) ease;
+}
+
+html body .st-brand-mark:hover {
+  transform: scale(1.04);
+}
+
+html body .st-field {
+  transition: background-color var(--lx-dur-sm) ease, border-color var(--lx-dur-sm) ease;
+}
+
+html body .st-field:hover > .st-field-head .st-label {
+  color: var(--lx-accent);
+}
+
+html body .st-label,
+html body .st-card-title {
+  transition: color var(--lx-dur-sm) ease;
+}
+
+html body .st-segment {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur) var(--lx-out),
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur-sm) var(--lx-spring);
+}
+
+html body .st-segment:hover:not(.is-active):not(:disabled) {
+  transform: translateY(-1px);
+}
+
+html body .st-segment.is-active {
+  animation: lx-fade-up 190ms var(--lx-spring) backwards;
+}
+
+html body .st-select,
+html body .st-input,
+html body .st-textarea,
+html body .qt-select,
+html body .taste-select-trigger {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) var(--lx-out),
+    border-color var(--lx-dur-sm) ease,
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur-sm) var(--lx-spring);
+}
+
+html body .st-select:hover:not(:disabled),
+html body .st-input:hover:not(:disabled),
+html body .st-textarea:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--lx-accent) 40%, var(--lx-border));
+}
+
+html body .st-dir-grid button {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) var(--lx-out),
+    border-color var(--lx-dur-sm) ease,
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur) var(--lx-spring);
+}
+
+html body .st-dir-grid button:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--lx-accent) 45%, var(--lx-border));
+  box-shadow: 0 5px 14px -9px color-mix(in srgb, var(--lx-accent) 60%, transparent);
+}
+
+html body .st-meta-row .st-meta-pill,
+html body .st-catalog-name-row .st-badge,
+html body .st-info-row .st-badge {
+  transition: transform var(--lx-dur) var(--lx-spring), background-color var(--lx-dur-sm) ease,
+    color var(--lx-dur-sm) ease;
+}
+
+html body .st-meta-pill:hover,
+html body .st-badge:hover {
+  transform: none;
+}
+
+html body .st-progress-fill {
+  background-image: linear-gradient(
+    100deg,
+    transparent 20%,
+    color-mix(in srgb, #fff 40%, transparent) 45%,
+    transparent 70%
+  );
+  background-size: 200% 100%;
+  transition: width var(--lx-dur) var(--lx-out);
+  animation: lx-progress-shine 1.7s linear infinite;
+}
+
+html body .st-toast {
+  animation: lx-toast-in var(--lx-dur) var(--lx-spring) backwards;
+}
+
+html body .st-toast:hover {
+  transform: translateY(-2px) scale(1.015);
+}
+
+html body .st-save-pill,
+html body .st-theme-open {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) ease,
+    border-color var(--lx-dur-sm) ease,
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur) var(--lx-spring);
+}
+
+html body .st-theme-open:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px -10px color-mix(in srgb, var(--lx-accent) 55%, transparent);
+}
+
+html body .st-theme-open-dot {
+  animation: none;
+}
+
+html body .st-skill-row,
+html body .st-catalog-row,
+html body .st-info-row {
+  transition:
+    background-color var(--lx-dur-sm) var(--lx-out),
+    border-color var(--lx-dur-sm) ease,
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur) var(--lx-spring);
+}
+
+html body .st-catalog-row:hover {
+  background-color: color-mix(in srgb, var(--lx-accent) 7%, var(--lx-surface-muted)) !important;
+}
+
+html body .st-skill-row:hover {
+  transform: none;
+}
+
+/* ---- 3. Theme gallery -------------------------------------------------- */
+
+html body .tg-backdrop {
+  animation: lx-backdrop-in 220ms ease backwards;
+}
+
+html body .tg-dialog {
+  animation: lx-dialog-in 320ms var(--lx-spring) backwards;
+}
+
+html body .tg-style-card {
+  transition:
+    transform var(--lx-dur) var(--lx-spring),
+    box-shadow var(--lx-dur) var(--lx-out),
+    border-color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) ease;
+}
+
+html body .tg-style-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 28px -20px color-mix(in srgb, var(--lx-ink) 42%, transparent);
+}
+
+html body .tg-style-card:active {
+  transform: translateY(-1px) scale(0.99);
+}
+
+html body .tg-style-card.is-active {
+  animation: lx-fade-up 260ms var(--lx-spring) backwards;
+}
+
+html body .tg-style-card .tg-preview {
+  transition: transform var(--lx-dur-slow) var(--lx-out), filter var(--lx-dur) ease;
+}
+
+html body .tg-style-card:hover .tg-preview {
+  transform: scale(1.018);
+}
+
+html body .tg-family,
+html body .tg-palette {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) var(--lx-out),
+    border-color var(--lx-dur-sm) ease,
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur) var(--lx-spring);
+}
+
+html body .tg-family:hover {
+  transform: translateY(-1px);
+}
+
+html body .tg-palette:hover {
+  transform: translateX(3px);
+}
+
+html body .tg-palette:hover .tg-swatch-accent {
+  transform: scale(1.12);
+}
+
+html body .tg-palette:hover .tg-swatch-bg {
+  transform: scale(1.06);
+}
+
+html body .tg-swatch-bg,
+html body .tg-swatch-surface,
+html body .tg-swatch-accent,
+html body .tg-swatch-ink {
+  transition: transform var(--lx-dur) var(--lx-spring);
+}
+
+html body .tg-empty {
+  animation: lx-fade-up var(--lx-dur-slow) var(--lx-out) backwards;
+}
+
+/* ---- 4. Quick translate ------------------------------------------------ */
+
+html body .qt-shell {
+  animation: lx-fade-up 300ms var(--lx-out) backwards;
+}
+
+html body .qt-source-pane {
+  animation: lx-fade-up 320ms var(--lx-out) 40ms backwards;
+}
+
+html body .qt-result-pane {
+  animation: lx-fade-up 320ms var(--lx-out) 80ms backwards;
+}
+
+html body .qt-source-box {
+  transition:
+    background-color var(--lx-dur) ease,
+    box-shadow var(--lx-dur) var(--lx-out);
+}
+
+/* One focus ring lives on the editor card; the inner textarea never draws a
+ * second outline (fixes the nested double red border). */
+html body .qt-source-box:focus-within {
+  outline: none !important;
+  box-shadow: inset 0 0 0 1.5px var(--lx-accent) !important;
+  background: var(--lx-surface) !important;
+}
+
+html body .qt-source-box textarea:focus,
+html body .qt-source-box textarea:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+html body .qt-markdown > :first-child {
+  animation: lx-fade-up 220ms var(--lx-out) backwards;
+}
+
+html body .qt-toast {
+  animation: lx-toast-in var(--lx-dur) var(--lx-spring) backwards;
+}
+
+html body .qt-history-drawer {
+  animation: lx-panel-in 240ms var(--lx-out) backwards;
+}
+
+html body .qt-history-item {
+  transition:
+    background-color var(--lx-dur-sm) ease,
+    transform var(--lx-dur) var(--lx-spring),
+    box-shadow var(--lx-dur) var(--lx-out);
+}
+
+html body .qt-history-item:hover {
+  transform: translateX(2px);
+}
+
+/* ---- 5. Picker panel / toolbar ---------------------------------------- */
+
+html body .pk-panel:not([hidden]) {
+  animation: lx-panel-pop var(--lx-dur) var(--lx-out) backwards;
+}
+
+html body .pk-toolbar:not([hidden]) {
+  animation: lx-toolbar-in var(--lx-dur) var(--lx-out) backwards;
+}
+
+html body .pk-skill:hover:not(:disabled),
+html body .pk-tool:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.025);
+}
+
+html body .pk-skill:active:not(:disabled),
+html body .pk-tool:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+html body .pk-skill.is-active,
+html body .pk-skill[aria-pressed="true"] {
+  animation: lx-fade-up 190ms var(--lx-spring) backwards;
+}
+
+html body .pk-icon-btn {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) var(--lx-out),
+    transform var(--lx-dur) var(--lx-spring);
+}
+
+html body .pk-icon-btn:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.03);
+}
+
+html body .pk-panel-emblem {
+  transition: transform var(--lx-dur-slow) var(--lx-spring), background-color var(--lx-dur) ease;
+}
+
+html body .pk-panel:hover .pk-panel-emblem {
+  transform: scale(1.035);
+}
+
+html body .pk-menu:not([hidden]),
+html body .pk-panel-menu:not([hidden]),
+html body .taste-select-menu,
+html body .pin-context-menu {
+  animation: lx-pop-in 165ms var(--lx-out) backwards;
+  transform-origin: top center;
+}
+
+html body .pk-menu-scrim {
+  animation: lx-backdrop-in 160ms ease backwards;
+}
+
+html body .taste-select-option {
+  transition:
+    background-color var(--lx-dur-xs) ease,
+    color var(--lx-dur-xs) ease,
+    transform var(--lx-dur-sm) var(--lx-spring);
+}
+
+html body .taste-select-option:hover:not(:disabled) {
+  transform: translateX(2px);
+}
+
+html body .taste-select-option:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+html body .pk-suggestion {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) var(--lx-out),
+    border-color var(--lx-dur-sm) ease,
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur) var(--lx-spring);
+}
+
+html body .pk-suggestion:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px -10px color-mix(in srgb, var(--lx-accent) 55%, transparent);
+}
+
+html body .pk-suggestion:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+html body .pk-turn,
+html body .followup-block {
+  animation: lx-fade-up var(--lx-dur) var(--lx-out) backwards;
+}
+
+html body .pk-toast {
+  animation: lx-toast-in var(--lx-dur) var(--lx-spring) backwards;
+}
+
+html body .pk-spinner,
+html body .qt-spinner,
+html body .capture-spinner,
+html body .st-spinner {
+  animation: lx-spin var(--lx-dur-slow) linear infinite;
+}
+
+html body .pk-followup-send:hover:not(:disabled),
+html body .pk-foot-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+html body .pk-error-panel,
+html body .pk-panel-body[data-state="error"] {
+  animation: none;
+}
+
+/* ---- 6. Capture overlay ------------------------------------------------- */
+
+html body .capture-tool:hover:not(:disabled),
+html body .palette-icon-toggle:hover:not(:disabled),
+html body .palette-shape:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.025);
+}
+
+html body .capture-tool:active:not(:disabled),
+html body .palette-icon-toggle:active:not(:disabled),
+html body .palette-shape:active:not(:disabled),
+html body .palette-seg:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+html body .capture-tool.is-active {
+  animation: lx-fade-up 180ms var(--lx-spring) backwards;
+}
+
+html body .palette-seg {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) var(--lx-out),
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur-sm) var(--lx-spring);
+}
+
+html body .palette-seg:hover:not(.is-active):not(:disabled) {
+  transform: translateY(-1px);
+}
+
+html body .palette-seg.is-active {
+  animation: lx-fade-up 180ms var(--lx-spring) backwards;
+}
+
+html body .selection-handle {
+  transition:
+    opacity var(--lx-dur-xs) ease,
+    background-color var(--lx-dur-sm) ease,
+    box-shadow var(--lx-dur-sm) var(--lx-out);
+}
+
+html body .selection-handle:hover {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lx-accent) 22%, transparent);
+}
+
+html body .capture-toast {
+  animation: lx-toast-in var(--lx-dur) var(--lx-spring) backwards;
+}
+
+html body .capture-error {
+  animation: lx-dialog-in var(--lx-dur) var(--lx-spring) backwards;
+}
+
+/* ---- 7. Pin window ----------------------------------------------------- */
+
+html body .pin-root {
+  animation: lx-backdrop-in 220ms ease backwards;
+}
+
+html body .pin-chrome {
+  animation: lx-panel-pop 240ms var(--lx-out) backwards;
+}
+
+html body .pin-tool:hover:not(:disabled),
+html body .pin-bar-btn:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.025);
+}
+
+html body .pin-bar-btn:active:not(:disabled),
+html body .pin-tool:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+html body .pin-preset-color {
+  transition: transform var(--lx-dur) var(--lx-spring), box-shadow var(--lx-dur) var(--lx-out),
+    opacity var(--lx-dur-sm) ease;
+}
+
+html body .pin-preset-color:hover:not(:disabled) {
+  transform: scale(1.12);
+  box-shadow: 0 0 0 2px var(--lx-surface), 0 0 0 4px var(--lx-accent);
+  z-index: 2;
+}
+
+html body .pin-color-button .pin-swatch {
+  transition: transform var(--lx-dur) var(--lx-spring), box-shadow var(--lx-dur) var(--lx-out);
+}
+
+html body .pin-color-button:hover .pin-swatch {
+  transform: scale(1.12) rotate(-4deg);
+}
+
+html body .pin-swatch {
+  transition: transform var(--lx-dur) var(--lx-spring);
+}
+
+/* ---- 8. Long-shot window ---------------------------------------------- */
+
+html body .ls-bar {
+  animation: lx-pop-in 240ms var(--lx-out) backwards;
+}
+
+html body .ls-seg,
+html body .ls-auto,
+html body .ls-action {
+  transition:
+    color var(--lx-dur-sm) ease,
+    background-color var(--lx-dur-sm) var(--lx-out),
+    border-color var(--lx-dur-sm) ease,
+    box-shadow var(--lx-dur) var(--lx-out),
+    transform var(--lx-dur-sm) var(--lx-spring),
+    opacity var(--lx-dur-sm) ease !important;
+}
+
+html body .ls-seg:hover:not(:disabled),
+html body .ls-auto:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+html body .ls-seg.is-active {
+  animation: lx-fade-up 190ms var(--lx-spring) backwards;
+}
+
+html body .ls-auto.is-active svg {
+  animation: none;
+}
+
+html body .ls-action:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+html body .ls-action:active:not(:disabled),
+html body .ls-seg:active:not(:disabled),
+html body .ls-auto:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+html body .ls-status[data-tone="error"] {
+  animation: none;
+}
+
+html body .longshot-root[data-has-frame="true"] .longshot-frame {
+  animation: lx-fade-in-frame 220ms var(--lx-out) backwards;
+}
+
+html body .longshot-root.is-tall {
+  scroll-behavior: smooth;
+}
+
+@keyframes lx-fade-in-frame {
+  from { opacity: 0; transform: scale(0.992); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* ---- Consistent single focus rings ------------------------------------ */
+
+html body .pk-followup-input:focus,
+html body .pk-followup-input:focus-visible {
+  outline: none !important;
+  border-color: var(--lx-accent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lx-accent) 16%, transparent) !important;
+}
+
+html body .qt-select:focus-visible,
+html body .taste-select-trigger:focus-visible {
+  outline: none !important;
+  box-shadow: inset 0 0 0 1.5px var(--lx-accent) !important;
+}
+
+html body .taste-select-native:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* ---- AI streaming output ------------------------------------------------ */
+
+@keyframes lx-stream-enter {
+  from { opacity: 0; transform: translateY(5px); filter: blur(2px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+
+@keyframes lx-stream-caret {
+  0%, 45% { opacity: 1; }
+  46%, 100% { opacity: 0.18; }
+}
+
+html body .lx-stream-enter {
+  animation: lx-stream-enter 300ms var(--lx-out) backwards;
+}
+
+html body .pk-result-text[data-streaming="true"] .pk-markdown-inner > :last-child::after,
+html body .followup-answer[data-streaming="true"] > :last-child::after,
+html body .qt-markdown[data-streaming="true"] > :last-child::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 3px;
+  vertical-align: -0.17em;
+  border-radius: 2px;
+  background: var(--lx-accent);
+  animation: lx-stream-caret 920ms steps(1, end) infinite;
+}
+
+html body .pk-markdown-inner > *,
+html body .qt-markdown > * {
+  transition: opacity 160ms ease-out;
+}
+
+/* ---- 9. Global motion off switch -------------------------------------- */
+
+html[data-animations="off"]:root {
+  --taste-motion: 0ms !important;
+  --lx-dur-xs: 0ms !important;
+  --lx-dur-sm: 0ms !important;
+  --lx-dur: 0ms !important;
+  --lx-dur-slow: 0ms !important;
+}
+
+html[data-animations="off"]:root *,
+html[data-animations="off"]:root *::before,
+html[data-animations="off"]:root *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+  will-change: auto !important;
+}

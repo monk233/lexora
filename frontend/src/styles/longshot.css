@@ -1,0 +1,513 @@
+/*
+ * R2 P6 long screenshot windows: preview surface + floating control capsule.
+ *
+ * Scoped to html[data-window="longshot"] / html[data-window="longshot-bar"].
+ * Both are transparent frameless Tauri webviews: html, body and #root must
+ * compute to rgba(0, 0, 0, 0); only the inner frame / capsule paints a surface.
+ *
+ * Preview: the blue 2px #4f46e5 frame is fixed by contract §11.14.4 (same
+ * colour/width as the capture selection border) so it stays an explicit
+ * constant instead of the cinnabar product accent. Everything else uses the
+ * Lexora warm-paper / deep-ink tokens.
+ */
+
+html[data-window="longshot"],
+html[data-window="longshot"] body,
+html[data-window="longshot"] #root,
+html[data-window="longshot-bar"],
+html[data-window="longshot-bar"] body,
+html[data-window="longshot-bar"] #root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent !important;
+}
+
+html[data-window="longshot"] body,
+html[data-window="longshot-bar"] body {
+  color: var(--lx-ink);
+  font-family: var(--lx-font-ui);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+
+html[data-window="longshot"] [hidden],
+html[data-window="longshot-bar"] [hidden] {
+  display: none !important;
+}
+
+/* ---- Preview window (image only) --------------------------------------- */
+
+.longshot-root {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+}
+
+/*
+ * The shell sizes this window to the stitched image (fixed height, width from
+ * the aspect ratio), so the frame fills the window edge to edge. Rounded
+ * corners are transparent on the desktop rather than letterboxed on white.
+ */
+.longshot-frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border: 2px solid #4f46e5;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: 0 6px 20px rgba(21, 19, 15, 0.22);
+}
+
+/*
+ * Two stacked layers: the incoming frame decodes on the back layer (opacity 0,
+ * still laid out) and is promoted with .is-front only once decoded. No fade
+ * transition: a long screenshot must never flash or flicker while growing.
+ */
+.longshot-image {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  opacity: 0;
+  background: transparent;
+  pointer-events: none;
+  -webkit-user-drag: none;
+  user-select: none;
+  transition: none;
+  animation: none;
+}
+
+.longshot-image.is-front {
+  opacity: 1;
+}
+
+/* Very tall results keep a readable minimum width instead of shrinking into a
+ * blurry sliver. The frame keeps the image's natural aspect ratio and the
+ * preview page scrolls vertically through the full stitched image. */
+.longshot-root.is-tall {
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--lx-border-strong) transparent;
+}
+
+.longshot-root.is-tall::-webkit-scrollbar {
+  width: 6px;
+}
+
+.longshot-root.is-tall::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.longshot-root.is-tall::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--lx-border-strong);
+}
+
+.longshot-root.is-tall .longshot-frame {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+}
+
+/* First-frame placeholder: a deep-ink translucent pill, never a white surface. */
+.longshot-empty {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: calc(100% - 24px);
+  padding: 6px 13px;
+  transform: translate(-50%, -50%);
+  border: 1px solid rgba(250, 247, 241, 0.16);
+  border-radius: 999px;
+  background: rgba(21, 19, 15, 0.76);
+  box-shadow: 0 8px 24px rgba(21, 19, 15, 0.28);
+  color: #faf7f1;
+  font: 500 11px/1.25 var(--lx-font-ui);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.longshot-empty-dot {
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: #e9a17f;
+  animation: longshot-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes longshot-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ---- Control bar window (660 × 56 logical px) --------------------------- */
+
+.ls-stage {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+}
+
+/*
+ * One floating warm-paper capsule. The shell gives this window a fixed 660×56
+ * logical size and places it below the selection, so the bar uses a single
+ * non-wrapping row: direction group | autoscroll | live readout | actions.
+ */
+.ls-bar {
+  position: absolute;
+  inset: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: auto;
+  padding: 0 10px 0 12px;
+  border: 1px solid color-mix(in srgb, var(--lx-border-strong) 62%, transparent);
+  border-radius: 20px;
+  background: var(--lx-bg);
+  color: var(--lx-ink);
+  box-shadow:
+    0 10px 24px -8px rgba(21, 19, 15, 0.42),
+    0 2px 8px rgba(21, 19, 15, 0.16),
+    inset 0 1px 0 color-mix(in srgb, #fff 55%, transparent);
+  font-family: var(--lx-font-ui);
+  font-size: 11.5px;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: default;
+}
+
+[data-theme="dark"] .ls-bar {
+  border-color: color-mix(in srgb, var(--lx-border-strong) 70%, transparent);
+  box-shadow:
+    0 12px 28px -8px rgba(0, 0, 0, 0.62),
+    0 2px 8px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.ls-bar button {
+  font-family: inherit;
+}
+
+.ls-bar [hidden] {
+  display: none !important;
+}
+
+/* Direction group: a warm segmented control (its accessible name carries the
+ * "choose direction" wording, so no caption steals width from the readout). */
+.ls-dir {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-width: 0;
+}
+
+.ls-segmented {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 1px;
+  height: 32px;
+  padding: 2px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--lx-ink) 7%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lx-ink) 5%, transparent);
+}
+
+.ls-seg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--lx-ink-secondary);
+  font: 600 11.5px/1 var(--lx-font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.ls-seg .ls-icon {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  color: currentColor;
+}
+
+.ls-seg:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--lx-ink) 6%, transparent);
+  color: var(--lx-ink);
+}
+
+.ls-seg.is-active,
+.ls-seg[aria-pressed="true"] {
+  background: var(--lx-surface);
+  color: var(--lx-accent);
+  box-shadow:
+    0 1px 2px rgba(21, 19, 15, 0.16),
+    inset 0 0 0 1px color-mix(in srgb, var(--lx-ink) 8%, transparent);
+}
+
+.ls-seg:focus-visible {
+  outline: 2px solid var(--lx-ring);
+  outline-offset: 1px;
+}
+
+.ls-seg:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ls-sep {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 18px;
+  background: color-mix(in srgb, var(--lx-ink) 11%, transparent);
+}
+
+/* Autoscroll toggle: cinnabar soft fill while the shell is scrolling. */
+.ls-auto {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--lx-ink-secondary);
+  font: 500 11.5px/1 var(--lx-font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.ls-auto .ls-icon {
+  flex: 0 0 auto;
+  color: currentColor;
+}
+
+.ls-auto:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--lx-ink) 6%, transparent);
+  color: var(--lx-ink);
+}
+
+.ls-auto.is-active,
+.ls-auto[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--lx-accent) 30%, transparent);
+  background: var(--lx-accent-soft);
+  color: var(--lx-accent);
+  font-weight: 600;
+}
+
+.ls-auto:focus-visible {
+  outline: 2px solid var(--lx-ring);
+  outline-offset: 1px;
+}
+
+.ls-auto:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+/*
+ * Live readout. Digits are tabular/monospaced so frame counters and
+ * width × height never jitter while the long screenshot grows. The same slot
+ * shows errors (tone="error") for 2.6s and ellipsizes long messages; the full
+ * text stays available via title.
+ */
+.ls-status-slot {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 2px;
+}
+
+.ls-status-icon {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  color: var(--lx-danger);
+}
+
+.ls-status {
+  flex: 1 1 auto;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  min-width: 0;
+  max-height: 29px;
+  overflow: hidden;
+  color: var(--lx-ink-secondary);
+  font: 500 11px/1.3 var(--lx-font-ui);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings:
+    "tnum" 1,
+    "lnum" 1;
+  letter-spacing: 0.005em;
+  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  /* Single-line readouts stay on one line; longer English auto-scroll text and
+   * error+hint messages wrap to a second line inside the 32px slot instead of
+   * silently losing the height/counter at the end. Full text is in title. */
+  white-space: normal;
+}
+
+.ls-status[data-tone="error"] {
+  color: var(--lx-danger);
+  font-weight: 600;
+}
+
+.ls-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+}
+
+/*
+ * Finish / cancel are Rare UI Buttons (hierarchy primary / tertiary-gray) for
+ * focus, disabled and motion semantics; the tight 660×56 capsule overrides
+ * their box metrics so both sit at 32px next to the native segmented control.
+ * `.ls-bar .ls-action` is intentionally more specific than utility classes.
+ */
+.ls-bar .ls-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px !important;
+  padding: 0 11px !important;
+  border: 1px solid transparent !important;
+  border-radius: 11px !important;
+  font: 600 12px/1 var(--lx-font-ui) !important;
+  white-space: nowrap;
+  box-shadow: none !important;
+  transform: none !important;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease,
+    opacity 120ms ease !important;
+}
+
+.ls-bar .ls-action svg {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+}
+
+.ls-bar .ls-action-cancel {
+  background: transparent !important;
+  color: var(--lx-danger) !important;
+}
+
+.ls-bar .ls-action-cancel:hover:not(:disabled) {
+  background: var(--lx-danger-soft) !important;
+  color: var(--lx-danger) !important;
+}
+
+.ls-bar .ls-action-finish {
+  background: var(--lx-accent) !important;
+  color: var(--lx-accent-ink) !important;
+  box-shadow: 0 1px 2px rgba(21, 19, 15, 0.18) !important;
+}
+
+.ls-bar .ls-action-finish:hover:not(:disabled) {
+  background: var(--lx-accent-hover) !important;
+  color: var(--lx-accent-ink) !important;
+}
+
+.ls-bar .ls-action:focus-visible {
+  outline: 2px solid var(--lx-ring);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lx-accent) 22%, transparent) !important;
+}
+
+.ls-bar .ls-action:disabled {
+  opacity: 0.42 !important;
+  cursor: not-allowed;
+}
+
+/* Busy micro-state: a hairline sheen under the capsule while a command runs. */
+.ls-bar[data-busy="true"]::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 3px;
+  height: 1px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--lx-accent) 55%, transparent) 50%,
+    transparent 100%
+  );
+  opacity: 0.7;
+  animation: ls-busy-sheen 900ms ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes ls-busy-sheen {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ls-seg,
+  .ls-auto,
+  .ls-bar .ls-action {
+    transition: none !important;
+  }
+  .longshot-empty-dot,
+  .ls-bar[data-busy="true"]::after {
+    animation: none;
+  }
+}

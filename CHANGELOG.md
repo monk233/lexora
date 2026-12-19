@@ -4,6 +4,35 @@
 
 ## [Unreleased]
 
+### Taste 2.6 主题系统
+
+- 按 design-taste-frontend 2.6 重做前端基准视觉：克制的编辑式工作区、充足留白、中性近白/深墨配色与单一青绿强调；移除上一版工业风中的巨型 `01/02` 编号、红色顶线、大写等宽标签、装饰边线与卡片套路。
+- 新增「主题库」：设置顶栏 **主题** 入口打开全屏画廊，内置 Taste `styles.json` 全部 **76 种风格方向** 与 `palettes.json` 全部 **64 套配色**（76 × 64 = 4864 种组合）。风格控制圆角、字体、字重、字距、尺度、密度与动效；配色控制 ground/surface/ink/accent 并同步 Rare UI 组件。
+- 默认主题为 **Horizon + Signal red, white**；主题选择保存在 localStorage，通过 BroadcastChannel/storage 事件即时同步到 settings、picker、picker-toolbar、quicktranslate、capture、longshot、longshot-bar、pin 全部窗口。设置顶栏原有的浅色/深色/跟随系统切换已移除，全部窗口只跟随 Taste 主题的配色明暗；「恢复默认主题」会回到 Horizon + Signal red, white。
+- 概览页去重与排版统一：侧栏只保留品牌图标，导航项改为「概览」，内容区只显示一次页面标题；移除重复的 hero 大标题和四张卡片上的重复「打开」文字（保留 aria-label）；「本地模型」不再同时作为模式值和卡片标题/值重复出现，统一为「已安装模型」+「{count} 个 · {name}」；所有概览卡片主值统一 15px、标签统一 13px。
+- 参考 Taste docs 的 kind 与工具界面原则重组任务分类：侧栏分为「翻译」（翻译服务、快捷翻译）、「划词与截图」（划词行为、快捷键）、「应用」（应用与启动、关于），概览独立置顶。移除设置侧栏/顶栏/卡片/输入框/picker/quick/截图/长截图等常驻硬边框，改用留白、浅色表面和柔和浮动阴影区分层次；品牌 Logo 固定朱红不随主题变色。
+- 全局统一细滚动条样式（隐藏原先生硬的原生粗滚动条）；Picker 目标语言和快捷翻译源/目标语言改为主题化 `TasteSelect` 自定义下拉（保留隐藏原生 select 镜像以兼容自动化）。快捷翻译重排为等宽 50/50 双栏、等高内容区与对齐的标题/底部栏，移除中缝线。
+- 细节修正：Logo 的 SVG 直接绑定固定朱红/浅色，彻底不依赖主题变量；侧栏品牌文字恢复为 Logo 右侧的「Lexora」，概览页移除右上方重复的「Lexora 设置」标题（其它分区仍显示各自页面标题）；概览四张卡片全部改为 label/value 两列行，仅模块标题保持半粗体，所有值/标签为常规字重；本地模型「运行状态」徽标与按钮保持单行；快捷翻译外壳铺满窗口、去掉外围透明留边与圆角框，移除译文空态说明文字；翻译历史搜索改为单一焦点内环，消除嵌套边框。
+- 移除「面板模式」设置控件（自适应为默认）；文本翻译、快捷翻译与截图翻译统一只保留并使用一个翻译提示词，单字/短语不再切换到独立词典提示词（解释类技能仍保留其单词释义路径）；快捷翻译与截图翻译的单词提示词 UI 已移除。截图放大镜改用 requestAnimationFrame 合并移动、`useLayoutEffect` 绘制和 `translate3d` 合成定位以消除跟随卡顿；遮罩切块与选区边缘统一取整，修复拖动选区底部 1px 黑线；划词结果面板铺满窗口并去除外围透明留白/圆角阴影框。
+- 截图工具栏确认按钮改用当前主题 accent / accent-soft 与主题字体/圆角；Picker 工具栏窗口同样铺满窗口（STAGE_PADDING=0，无透明留白/圆角/阴影）；统一应用图标（朱红 Lexora 标，重新生成 png/ico）；Picker 结果面板头部改为单行「标题｜目标语言｜操作」；移除划词行为「默认目标语言」控件，默认由 Picker 面板自动识别；自动目标改为识别输入/划词语言：非界面语言→译为界面语言，等于界面语言→译为英文；快捷翻译新增目标语言「自动识别」并设为默认，后端/前端统一应用该规则；移除快捷翻译源/结果字符统计显示。
+- 钉图编辑窗口按工具栏/属性栏实际尺寸扩展，去掉 4–8px 透明留白、圆角与阴影；`build.rs` 监听 `icons/*` 变化，修复 release 继续嵌入旧紫色图标的问题（重新构建后标题栏/任务栏均为朱红 Lexora 图标）；Picker/Pin/Capture 工具图标统一使用设置页同一套 SVG（修正 pen/mosaic/explain/longshot 与自定义技能图标不一致）；快捷翻译窗口失去焦点自动隐藏（置顶 pin 时保持显示）；Picker 顶部目标语言下拉加入「自动识别」选项并保持可手动切换，截图翻译也支持切回自动识别。
+- 任务栏图标修复：Tauri 默认只设置窗口小图标（ICON_SMALL），现启动时通过 `ExtractIconExW` + `WM_SETICON` 为所有窗口同时设置 ICON_BIG 与 ICON_SMALL，任务栏不再回退旧紫色图标；Picker/截图翻译面板头部改为与快捷翻译一致的双下拉「源语言 → 目标语言」，源语言默认自动识别且可手动切换，目标语言保持自动/手动可选，文本翻译与截图翻译均支持重新解析目标语言。
+- 目标语言下拉（快捷翻译、Picker、截图翻译）移除「自动识别」选项，仅保留具体语言；源语言下拉仍保留自动识别；目标在自动模式下直接显示解析后的具体语言（如中文/英文），手动选择后固定。
+- 长截图重构：引入 `screenshot-stitch` 作为离线/自动滚动的多帧验证拼接引擎（固定页眉页脚、小范围 2D 漂移、重复内容严格校验；无法确认链路时回退增量结果），并补充固定侧栏检测与单次保留（避免每屏重复侧栏）。自动滚动改为点击即滚动，不要求鼠标悬停在选区内：注入前把光标移入选区并聚焦目标窗口；每步等待 WGC 帧真正稳定后再拼接，避免半滚动/动画中帧；结束时自动停止并回放验证后的成图。预览模糊修复三处根因：`preview_target_size` 之前误把窗口屏幕坐标当尺寸（已改按逻辑尺寸×DPI），预览缩放由最近邻改为 Lanczos3，编码由低质 JPEG 改为无损 PNG；同时修正 WGC 帧 alpha=0 导致的预览变暗，并在长截图期间对遮罩覆盖层启用 `WDA_EXCLUDEFROMCAPTURE` 防止遮罩被拍进成图。
+- 长截图二轮修复：预览最小宽度从 90 提升到 240 CSS px，并保持宽高比（宽图缩高、不拉伸；极长图按最小宽度满宽显示并可纵向滚动，预览按窗口物理像素无损编码，最高 6000px）；每帧（含手动来回滚动）都对去重后的唯一帧做验证重组，预览与最终导出一致；帧历史按"变化像素比例"去重，修复同一位置反复上下滚动生成重复帧导致图库拒绝而回退错拼的问题，并补横向重复滚动测试；自动滚动每步稳定采样，垂直双向与横向旋转复用同一验证；`library_verified` 命中时点击完成不再同步重算，直接导出已验证成图，显著缩短完成等待。
+- 模型目录列表行与标题增加左右 12px 内边距，文字/下载按钮不再贴边；修复任务栏旧图标根因：开始菜单 `Lexora.lnk` 仍指向旧安装版本并保留旧 AppUserModelID 图标缓存，现保留旧安装目标不变，但将共享快捷方式图标位置刷新到 `%LOCALAPPDATA%\Lexora\notification\lexora.ico`（新版朱红标）、同步更新通知图标 PNG 与 AUMID 注册项，并调用 `SHChangeNotify` 刷新 Shell/任务栏图标缓存。
+- 全局动效层：新增 `app.animations` 设置（默认开启）及「应用与启动 → 界面动画」开关，立即写入 `html[data-animations=on/off]` 并通过 localStorage + BroadcastChannel 同步到所有窗口；关闭时以 0 时长禁用全部 CSS 动画/过渡/平滑滚动。Rare-UI 风格动效覆盖：按钮/开关/分段控件的弹簧按压与悬浮、设置卡片与导航的错落入场/悬浮抬升、主题画廊弹窗与样式卡/调色板/色块动效、快捷翻译左右面板与 toast、Picker 面板/工具条/菜单/建议 chip、截图工具条/调色板/选区手柄、Pin 工具条与色板、长截图控制条与状态抖动、进度条流光、保存/提示脉冲；保留 `prefers-reduced-motion` 仅在未显式开启时生效。
+- 动效体验修正：关闭动画现在用更高优先级 `animation:none/transition:none` 彻底停用（包括 Switch 滑块和长截图按钮等带 `!important` 的规则），并由 Rust `app-animations-changed` 全局事件同步所有窗口；导航栏隐藏滚动条并禁止横向溢出，活跃项改为单一共享 pill 弹性滑动（FLIP 式测量），移除导航图标旋转/循环脉冲等花哨动效，收敛全站按压缩放/卡片悬浮/色块摆动幅度；Rare Switch 增加基于独立 `scale` 的按下挤压回弹、弹簧滑块与勾选光圈扩散；修复快捷翻译输入框双焦点环，统一为编辑器容器单一内嵌 accent 焦点环，并清理 Picker 追问输入框与 TasteSelect 触发器的重复焦点样式。
+- 动效再精修：Picker 面板「更多」菜单从旧双行头部 `top:86px` 改为单行头部 `top:52px`，与按钮对齐不再悬空错位；Switch 滑块改为显式左右位移（`translateX(0)→16px/20px`，380ms 弹簧缓动）并保留轻微挤压/光圈；AI Streaming 输出统一改用 `StreamingMarkdown` 增量 DOM morph：已存在段落原地更新不闪烁，新出现的 Markdown 块/元素以一次性 `lx-stream-enter`（上浮+淡入+去模糊）入场，流式期间显示 accent 光标，并接入 Picker 主译文、追问回答、快捷翻译；Picker、Quick 的窗口自适应高度改为约 20ms 一帧的指数缓动连续 resize（关闭动画时瞬切），消除流式输出时高度阶梯跳动与闪动。
+- 长截图技能改为默认开启：`default_capture_skills()` 只排除 `number`，新安装/重置后的默认截图工具栏包含 `pin/shape/arrow/pen/text/mosaic/ocr/translate/explain/longshot`；settings schema 升至 12，v11 且仍保留完整旧默认九项的配置自动追加 `longshot`（自定义/禁用列表不强制改变）；前端设置默认值、fake API 与测试同步更新。
+- 离线打包 Taste 自带字体 Instrument Sans、Figtree、Familjen Grotesk、Public Sans（含 OFL 许可证）；新增 `scripts/generate-taste-data.mjs` 用于从本地 Taste skill 刷新主题目录。
+
+### R2 前端重设计
+
+- 全部 8 个窗口迁移到 Vite + React + TypeScript + Tailwind 多页前端（`frontend/`），Rare UI 与 shadcn/ui 源码组件共用 Lexora 暖纸/深墨/朱砂 token；全新设置页左侧导航工作区、划词胶囊与结果纸面、双栏快捷翻译、钉图/标注属性栏、长截图胶囊控制条。旧 `web/` 静态前端、迁移清单与过时测试已删除。
+- 各窗口真实 Tauri/CDP 回归脚本位于 `tests/r2/`：quicktranslate 16/16、pin 10/10、picker 14/14、settings 11/11、capture 12/12、longshot 9/9。新增前端 Vitest 套件与 CI typecheck/test 步骤。
+- 为让 picker 隐藏流程与真实显示状态一致，`core:window:allow-show` 加入默认 capability；所有页面仍受 CSP `script-src 'self'` 与本地资源约束，无 CDN、无遥测、settings schema 保持 11。
+
 ### Added
 
 - 界面多语言：首批简体中文与英文，覆盖设置页、划词工具栏、结果面板、截图工具条、长截图预览/控制栏与钉图窗口；首次启动按 Windows 区域与时区自动识别界面语言（`zh-Hant`/`zh-TW` 等繁体区域暂用简体中文，无法判断时回退英文），设置 → 应用与启动可手动选择「跟随系统 / 简体中文 / English」，切换立即生效、无需重启。settings schema 升为 **11**（在 0.4.2 已发布的 `10` 之上新增 `app.language`，取值 `system|zh|en`，默认 `system`）。

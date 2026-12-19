@@ -120,6 +120,10 @@ fn main() {
                 }
             }
 
+            // Tauri only sets the small title-bar icon; also set ICON_BIG so
+            // the Windows taskbar stops showing the cached old purple icon.
+            crate::win32::apply_brand_icons(app.handle());
+
             sync_autostart(&state);
             // Kill a llama-server orphaned by an earlier crash before restoring.
             state.engine.cleanup_stale_local();

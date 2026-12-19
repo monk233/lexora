@@ -2291,7 +2291,11 @@ async fn run_capture_job(
                 None => transcribe_screenshot(&app, &state, &job.image, &job.data_url).await?,
             };
             log_ocr_source(&app, source, &text);
-            let target = crate::engine::resolve_target_lang(&job.target_lang, &text);
+            let target = crate::engine::resolve_target_lang_for(
+                &job.target_lang,
+                &text,
+                state.settings.get().effective_language(),
+            );
             emit_target_lang(&app, &request_id, &target);
             if let Some(log) = log_of(&app) {
                 log.info(&format!(

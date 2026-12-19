@@ -40,7 +40,8 @@ mod prompts;
 pub use llama::LocalState;
 pub use prompts::{
     answer_language_prompt, default_prompts, language_name, render_answer_language,
-    render_image_prompt, resolve_target_lang, truncate_chars, DEFAULT_EXPLAIN_IMAGE_PROMPT,
+    render_image_prompt, resolve_auto_target_lang, resolve_target_lang, resolve_target_lang_for,
+    truncate_chars, DEFAULT_EXPLAIN_IMAGE_PROMPT,
     DEFAULT_OCR_PROMPT, DEFAULT_QUICK_TRANSLATE_PROMPT, QUICK_MAX_TEXT_CHARS,
 };
 
@@ -1103,7 +1104,8 @@ impl EngineService {
             ));
         }
         let truncated = prompts::truncate_chars(cleaned, settings.picker.max_chars as usize);
-        let target = prompts::resolve_target_lang(target_lang, &truncated);
+        let target =
+            prompts::resolve_target_lang_for(target_lang, &truncated, settings.effective_language());
         let resolved = prompts::resolve_text_prompt(
             "translate",
             &truncated,
@@ -1164,7 +1166,8 @@ impl EngineService {
             ));
         }
         let truncated = prompts::truncate_chars(cleaned, settings.picker.max_chars as usize);
-        let target = prompts::resolve_target_lang(target_lang, &truncated);
+        let target =
+            prompts::resolve_target_lang_for(target_lang, &truncated, settings.effective_language());
         let resolved = prompts::resolve_text_prompt(
             "translate",
             &truncated,
@@ -1231,13 +1234,12 @@ impl EngineService {
         }
         let truncated = prompts::truncate_chars(cleaned, QUICK_MAX_TEXT_CHARS);
         let source = crate::quicktranslate::resolve_source_lang(&truncated, source_lang);
-        let target = prompts::resolve_target_lang(target_lang, &truncated);
+        let target =
+            prompts::resolve_target_lang_for(target_lang, &truncated, settings.effective_language());
         let prompt_mode = prompts::quick_prompt_mode(&truncated);
-        let prompt_origin = if prompt_mode == "word" {
-            prompt_source(word_prompt)
-        } else {
-            prompt_source(paragraph_prompt)
-        };
+        // One translation prompt for every input shape; word_prompt is kept in
+        // the API for settings compatibility but is no longer selected here.
+        let prompt_origin = prompt_source(paragraph_prompt);
         let (system, user) = prompts::quick_translate_messages(
             &truncated,
             source,
@@ -1479,7 +1481,8 @@ impl EngineService {
             ));
         }
         let truncated = prompts::truncate_chars(cleaned, settings.picker.max_chars as usize);
-        let target = prompts::resolve_target_lang(target_lang, &truncated);
+        let target =
+            prompts::resolve_target_lang_for(target_lang, &truncated, settings.effective_language());
         let system = prompts::render_custom_prompt(&skill.prompt, &truncated, &target, program);
         let messages = vec![
             json!({"role": "system", "content": system}),

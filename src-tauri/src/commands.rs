@@ -149,6 +149,13 @@ fn notify_changed(app: &AppHandle) {
     }
 }
 
+fn notify_animations(app: &AppHandle, enabled: bool) {
+    let _ = app.emit(
+        "app-animations-changed",
+        json!({ "animations": enabled }),
+    );
+}
+
 fn normalize_program_name(value: &str) -> String {
     value
         .trim()
@@ -179,6 +186,9 @@ pub fn update_settings(
     let previous_language = previous.effective_language();
     let previous_shortcut = previous.capture.region_shortcut;
     let settings = state.settings.update_json(patch)?;
+    if settings.app.animations != previous.app.animations {
+        notify_animations(&app, settings.app.animations);
+    }
     state.selection.apply_settings(&settings);
     state.abort_translate();
     if settings.capture.region_shortcut != previous_shortcut {
@@ -227,6 +237,9 @@ pub fn reset_settings(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result
     let previous_language = previous.effective_language();
     let previous_shortcut = previous.capture.region_shortcut;
     let settings = state.settings.reset();
+    if settings.app.animations != previous.app.animations {
+        notify_animations(&app, settings.app.animations);
+    }
     let autostart_result = sync_reset_autostart(
         portable_mode(),
         settings.app.start_at_login,
@@ -1778,16 +1791,19 @@ pub fn picker_disable_tool(app: AppHandle, state: State<'_, Arc<AppState>>) -> V
 /// Resolves the target of a `quick_translate` request: an explicit concrete
 /// language wins, anything else (`auto`, unknown, empty) falls back to the
 /// remembered panel target (which settings normalization keeps concrete).
-fn resolve_quick_target(requested: &str, remembered: &str) -> String {
+fn resolve_quick_target(requested: &str, remembered: &str, text: &str, ui_lang: &str) -> String {
     let requested = requested.trim().to_ascii_lowercase();
-    if requested != "auto" && crate::settings::TARGET_LANGS.contains(&requested.as_str()) {
+    if requested == "auto" {
+        return crate::engine::resolve_auto_target_lang(text, ui_lang);
+    }
+    if !requested.is_empty() && crate::settings::TARGET_LANGS.contains(&requested.as_str()) {
         return requested;
     }
     let remembered = remembered.trim().to_ascii_lowercase();
     if remembered != "auto" && crate::settings::TARGET_LANGS.contains(&remembered.as_str()) {
         remembered
     } else {
-        crate::settings::DEFAULT_QUICK_TARGET_LANG.to_string()
+        crate::engine::resolve_auto_target_lang(text, ui_lang)
     }
 }
 
@@ -1923,16 +1939,15 @@ pub fn quick_set_hotkey(app: AppHandle, shortcut: String) -> Value {
     }
 }
 
-/// Remembers the panel's target language (never `auto`: the panel always
-/// translates into one concrete language).
+/// Remembers the panel's target language (`auto` = detect per request).
 #[tauri::command]
 pub fn quick_set_target_lang(state: State<'_, Arc<AppState>>, target_lang: String) -> Value {
     let language = target_lang.trim().to_ascii_lowercase();
-    if language == "auto" || !crate::settings::TARGET_LANGS.contains(&language.as_str()) {
+    if !crate::settings::TARGET_LANGS.contains(&language.as_str()) {
         return json!({
             "ok": false,
             "error": "不支持的目标语言。",
-            "hint": "请选择一种具体的目标语言。",
+            "hint": "请选择自动识别或一种受支持的目标语言。",
         });
     }
     match state
@@ -1995,7 +2010,12 @@ pub fn quick_translate(
         });
     }
     let settings = state.settings.get();
-    let target = resolve_quick_target(&target_lang, &settings.quick.target_lang);
+    let target = resolve_quick_target(
+        &target_lang,
+        &settings.quick.target_lang,
+        &text,
+        settings.effective_language(),
+    );
     let remembered_source = settings.quick.source_lang.clone();
     let paragraph_prompt = settings.quick.prompt.clone();
     let word_prompt = settings.quick.word_lookup_prompt.clone();
@@ -2249,23 +2269,25 @@ mod tests {
     }
 
     #[test]
-    fn quick_translate_target_falls_back_to_the_remembered_language() {
+    fn quick_translate_target_uses_interface_language_rule() {
         // A concrete requested language wins.
-        assert_eq!(resolve_quick_target("ja", "zh"), "ja");
-        assert_eq!(resolve_quick_target(" ZH-HANT ", "zh"), "zh-hant");
-        // `auto`, unknown and empty values fall back to the remembered target.
-        assert_eq!(resolve_quick_target("auto", "ja"), "ja");
-        assert_eq!(resolve_quick_target("", "de"), "de");
-        assert_eq!(resolve_quick_target("xx", "fr"), "fr");
-        // Finally the schema default when both values are unusable.
+        assert_eq!(resolve_quick_target("ja", "zh", "hello", "zh"), "ja");
+        assert_eq!(resolve_quick_target(" ZH-HANT ", "zh", "hello", "zh"), "zh-hant");
+        // Explicit `auto` ignores the remembered target and follows the new rule.
+        assert_eq!(resolve_quick_target("auto", "ja", "这是中文。", "zh"), "en");
+        assert_eq!(resolve_quick_target("auto", "ja", "Hello world.", "zh"), "zh");
         assert_eq!(
-            resolve_quick_target("auto", "auto"),
-            crate::settings::DEFAULT_QUICK_TARGET_LANG
+            resolve_quick_target("auto", "zh", "日本語のテキストです。", "zh"),
+            "zh"
         );
-        assert_eq!(
-            resolve_quick_target("", "nonsense"),
-            crate::settings::DEFAULT_QUICK_TARGET_LANG
-        );
+        // English interface: foreign text → English; English → English.
+        assert_eq!(resolve_quick_target("auto", "zh", "Hello world.", "en"), "en");
+        // Unknown/empty requests fall back to the remembered concrete target.
+        assert_eq!(resolve_quick_target("", "de", "hello", "zh"), "de");
+        assert_eq!(resolve_quick_target("xx", "fr", "hello", "zh"), "fr");
+        // No usable remembered target: auto rule again.
+        assert_eq!(resolve_quick_target("", "nonsense", "Hello world.", "zh"), "zh");
+        assert_eq!(resolve_quick_target("auto", "auto", "这是中文。", "zh"), "en");
     }
 
     #[test]

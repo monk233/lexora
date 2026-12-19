@@ -129,3 +129,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release-notes.ps1 -V
 - **Rust crate 下载慢**：可配置国内 crates.io 镜像（rsproxy），见 `docs/contracts.md` 环境说明。
 - **Windows 构建要求合法 .ico**：图标由 `scripts/make_icons.py` 生成（需要 Pillow），仓库已内置生成结果。
 - **`data/` 数据目录**：便携版是 exe 同级 `data/`；开发/调试可用 `LEXORA_DATA_DIR` 指向临时目录做隔离测试。
+
+## R2 前端构建（当前，2026-12-19）
+
+前端已全部迁移到 `frontend/`（Vite + React + TypeScript + Tailwind，多页入口 7 个，覆盖 8 个 Tauri 窗口）。旧 `web/` 已删除，不再需要混合拼装。
+
+- `npm install`；`npm run dev:web` 启动 Vite dev server（`?` 各入口或 `smoke.html` 样式实验页）；`npm run build:web` 由 `scripts/assemble-frontend.mjs` 构建并复制到 `frontend/dist`，`tauri.conf.json` 的 `frontendDist` 为 `../frontend/dist`，Tauri `beforeBuildCommand` / `beforeDevCommand` 自动调用它。
+- `npm run typecheck:web`；`npm run test:web`（Vitest）。其他常用命令：`npm run build:debug`（普通 debug）、`npm run build:e2e`（临时 identifier `io.github.monk233.lexora.r2e2e`，用于不干扰常驻实例的真实测试）。
+- 真实 Tauri 回归：先 `npm run build:e2e`，再按需运行 `node tests/r2/quicktranslate-e2e.mjs`、`pin-e2e.mjs`、`picker-e2e.mjs`、`settings-e2e.mjs`、`capture-e2e.mjs`、`longshot-e2e.mjs`；各脚本使用独立临时数据目录/端口，只清理自己启动的进程。CI（`.github/workflows/ci.yml`）在 release tag/manual dispatch 时运行 `typecheck:web`、`test:web`、Cargo check/test 和 Tauri build。
+- 下面「旧构建说明」章节中有关 `web/` 的路径与 `node --check web/...` 仅保留为历史参考，已不再适用。

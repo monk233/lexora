@@ -28,7 +28,7 @@ use tauri::{
 };
 
 use crate::capture::{
-    clamp_rect, find_overlap, find_overlap_prepend, frames_identical, preview_jpeg_data_url,
+    clamp_rect, find_overlap, find_overlap_prepend, frames_identical, png_data_url,
     write_clipboard_image, HitRect, LongshotSeed, Stitched,
 };
 use crate::engine::EngineError;
@@ -54,7 +54,7 @@ pub const EVENT_CANCELLED: &str = "longshot-cancelled";
 const PREVIEW_MAX_WORK_RATIO: f64 = 0.62;
 const PREVIEW_MAX_LOGICAL_HEIGHT: f64 = 760.0;
 const PREVIEW_MIN_LOGICAL_HEIGHT: f64 = 240.0;
-const PREVIEW_WIDTH_MIN: u32 = 90;
+const PREVIEW_WIDTH_MIN: u32 = 240;
 const PREVIEW_WIDTH_MAX: u32 = 560;
 /// Throttle for preview window resizes: the width follows the aspect ratio and
 /// changes with every stitch, so resize at most every 200ms and only for
@@ -84,6 +84,10 @@ const AUTOSCROLL_STOP_STREAK: u32 = 2;
 const MAX_VERTICAL_HEIGHT: u32 = 30_000;
 const MAX_HORIZONTAL_WIDTH: u32 = 40_000;
 const MAX_PIXELS: u64 = 64_000_000;
+/// Upper bound for retained full-resolution frames used by the offline
+/// recomposition; 80 frames already covers far more than the height limit for
+/// typical selections, and keeps memory bounded for very long sessions.
+const MAX_HISTORY_FRAMES: usize = 80;
 /// Grab inset on each side of the selection in CSS pixels, converted to physical
 /// pixels with the monitor DPI scale so the selection border never lands in the
 /// stitched image (contract §11.14.1).
@@ -166,6 +170,12 @@ struct Shared {
     direction: Direction,
     /// First frame in its original orientation; direction switches reset from it.
     first_frame: RgbaImage,
+    /// Every settled, distinct frame in stitch space since the last reset.
+    /// Used for the high-quality offline recomposition (screenshot-stitch) at
+    /// the end of a session or when auto-scrolling stops.
+    history: Vec<RgbaImage>,
+    /// True when `stitched` is the verified library composition of `history`.
+    library_verified: bool,
     /// Stitched image in **stitch space** (rotated for horizontal scrolling).
     stitched: Stitched,
     /// Last grabbed frame in stitch space (used for the identical-frame check).
@@ -235,6 +245,7 @@ pub fn forget_session(app: &AppHandle) {
         runtime.stop.store(true, Ordering::SeqCst);
     }
     set_overlay_click_through(app, false);
+        set_overlay_capture_excluded(app, false);
 }
 
 fn not_running_error() -> EngineError {
@@ -275,6 +286,19 @@ fn set_overlay_click_through(app: &AppHandle, ignore: bool) -> usize {
     updated
 }
 
+fn set_overlay_capture_excluded(app: &AppHandle, excluded: bool) -> usize {
+    let mut updated = 0;
+    for (label, window) in app.webview_windows() {
+        if !label.starts_with(crate::windows::CAPTURE_PREFIX) {
+            continue;
+        }
+        if win32::set_capture_excluded(&window, excluded) {
+            updated += 1;
+        }
+    }
+    updated
+}
+
 // ---------------------------------------------------------------------------
 // Pure layout / direction helpers (unit-tested below)
 // ---------------------------------------------------------------------------
@@ -308,8 +332,22 @@ fn preview_placement(
         .min(PREVIEW_MAX_LOGICAL_HEIGHT)
         .max(PREVIEW_MIN_LOGICAL_HEIGHT);
     let selection_height = (sel_height.max(1) as f64) / scale;
-    let height = max_height.min(selection_height.max(PREVIEW_MIN_LOGICAL_HEIGHT));
-    let width = (height * aspect).clamp(PREVIEW_WIDTH_MIN as f64, PREVIEW_WIDTH_MAX as f64);
+    let desired_height = max_height.min(selection_height.max(240.0));
+    let min_width = PREVIEW_WIDTH_MIN as f64;
+    let max_width = PREVIEW_WIDTH_MAX as f64;
+    let aspect_width = desired_height * aspect;
+    let (width, height) = if aspect_width > max_width {
+        // Wide images: keep the aspect ratio and shrink the height instead of
+        // stretching them into the maximum width.
+        (max_width, (max_width / aspect).clamp(120.0, max_height))
+    } else if aspect_width < min_width {
+        // Tall images keep a readable minimum width; the frontend makes the
+        // preview vertically scrollable when the natural image is taller than
+        // this aspect-preserving window.
+        (min_width, desired_height)
+    } else {
+        (aspect_width, desired_height)
+    };
     let physical = (
         ((width * scale).round() as i32).max(1),
         ((height * scale).round() as i32).max(1),
@@ -446,13 +484,266 @@ fn display_image(shared: &Shared) -> RgbaImage {
 /// growing IPC payload. The finish path uses the full-resolution
 /// [`display_image`].
 fn display_preview_image(shared: &Shared, target_width: u32, target_height: u32) -> RgbaImage {
+    let target_width = target_width.max(1);
+    let target_height = target_height.max(1);
     match shared.direction {
-        Direction::Vertical => shared.stitched.resized_to(target_width, target_height),
+        Direction::Vertical => image::imageops::resize(
+            &shared.stitched.to_image(),
+            target_width,
+            target_height,
+            image::imageops::FilterType::Lanczos3,
+        ),
         Direction::Horizontal => {
-            let rotated = shared.stitched.resized_to(target_height, target_width);
+            let rotated = image::imageops::resize(
+                &shared.stitched.to_image(),
+                target_height,
+                target_width,
+                image::imageops::FilterType::Lanczos3,
+            );
             image::imageops::rotate270(&rotated)
         }
     }
+}
+
+/// Offline recomposition through `screenshot-stitch`: it works from raw frame
+/// pixels, handles fixed headers/footers/sidebars, small 2D drift and repeated
+/// content, and refuses rather than guessing when a chain is not reliable.
+/// Frames are already in stitch space (rotated for horizontal scrolling).
+fn library_plan_compose(frames: &[RgbaImage]) -> Option<RgbaImage> {
+    if frames.is_empty() {
+        return None;
+    }
+    if frames.len() == 1 {
+        return Some(frames[0].clone());
+    }
+    let mut lib_frames = Vec::with_capacity(frames.len());
+    for frame in frames {
+        let width = frame.width() as usize;
+        let height = frame.height() as usize;
+        if width == 0 || height == 0 {
+            return None;
+        }
+        let pixels: Vec<[u8; 4]> = frame
+            .as_raw()
+            .chunks_exact(4)
+            .map(|pixel| [pixel[0], pixel[1], pixel[2], pixel[3]])
+            .collect();
+        lib_frames.push(screenshot_stitch::Frame::new(width, pixels).ok()?);
+    }
+    let plan = screenshot_stitch::plan(&lib_frames).ok()?;
+    let composed = screenshot_stitch::compose(&lib_frames, &plan).ok()?;
+    let width = composed.width() as u32;
+    let height = composed.height() as u32;
+    let mut raw = Vec::with_capacity(width as usize * height as usize * 4);
+    for y in 0..composed.height() {
+        for pixel in composed.row(y) {
+            raw.extend_from_slice(pixel);
+        }
+    }
+    RgbaImage::from_raw(width, height, raw)
+}
+
+fn mean_channel_diff(a: &[u8; 4], b: &[u8; 4]) -> u32 {
+    (a[0] as i16 - b[0] as i16).unsigned_abs() as u32
+        + (a[1] as i16 - b[1] as i16).unsigned_abs() as u32
+        + (a[2] as i16 - b[2] as i16).unsigned_abs() as u32
+}
+
+/// Near-exact duplicate check for frame history (animations like a clock or a
+/// blinking caret should collapse onto the same scroll position, while even a
+/// 1–2 px scroll changes enough sampled text edges to stay distinct).
+fn frames_near_duplicate(a: &RgbaImage, b: &RgbaImage) -> bool {
+    if a.dimensions() != b.dimensions() {
+        return false;
+    }
+    let (width, height) = a.dimensions();
+    if width == 0 || height == 0 {
+        return true;
+    }
+    let step_x = (width / 64).max(1);
+    let step_y = (height / 64).max(1);
+    let mut changed = 0u64;
+    let mut samples = 0u64;
+    let mut y = 0u32;
+    while y < height {
+        let mut x = 0u32;
+        while x < width {
+            // Count genuinely changed pixels rather than the mean difference:
+            // scrolling mostly-white UI can have a tiny mean but still changes
+            // hundreds of text-edge pixels, while a clock/caret only changes a
+            // handful of pixels.
+            if mean_channel_diff(&a.get_pixel(x, y).0, &b.get_pixel(x, y).0) > 18 {
+                changed += 1;
+            }
+            samples += 1;
+            x += step_x;
+        }
+        y += step_y;
+    }
+    samples > 0 && changed as f64 / samples as f64 <= 0.003
+}
+
+/// Fixed sidebars (browser navigation rails, editor file trees) are stationary
+/// columns outside the scrolling body. `screenshot-stitch` detects many of
+/// them, but partially selected / nested-scroll sidebars can be missed and then
+/// repeat once per viewport. Detect persistent edge columns ourselves, compose
+/// only the scrolling centre with the library, and restore the sidebar chrome
+/// once at the top (background colour continues below the first viewport).
+fn library_stitch_frames(frames: &[RgbaImage]) -> Option<RgbaImage> {
+    let mut unique: Vec<RgbaImage> = Vec::with_capacity(frames.len());
+    for frame in frames {
+        if !unique.iter().any(|existing| frames_near_duplicate(existing, frame)) {
+            unique.push(frame.clone());
+        }
+    }
+    let frames = unique.as_slice();
+    if frames.len() < 2 {
+        return frames.first().cloned();
+    }
+    let width = frames[0].width();
+    let height = frames[0].height();
+    if width < 8 || height < 8 || frames.iter().any(|f| f.dimensions() != (width, height)) {
+        return library_plan_compose(frames);
+    }
+    let max_band = (width * 42 / 100).max(1);
+    let column_fixed = |x: u32| -> bool {
+        let mut diff = 0u64;
+        let mut samples = 0u64;
+        let step_y = (height / 160).max(1);
+        for frame in frames.iter().skip(1) {
+            let mut y = 0;
+            while y < height {
+                diff += mean_channel_diff(
+                    &frames[0].get_pixel(x, y).0,
+                    &frame.get_pixel(x, y).0,
+                ) as u64;
+                samples += 3;
+                y += step_y;
+            }
+        }
+        samples > 0 && diff as f64 / samples as f64 <= 0.35
+    };
+    let mut left = 0u32;
+    while left < max_band && column_fixed(left) {
+        left += 1;
+    }
+    let mut right = 0u32;
+    while right < max_band && left + right + 8 < width && column_fixed(width - 1 - right) {
+        right += 1;
+    }
+    if left == 0 && right == 0 {
+        return library_plan_compose(frames);
+    }
+    let center_width = width - left - right;
+    let cropped: Vec<RgbaImage> = frames
+        .iter()
+        .map(|frame| image::imageops::crop_imm(frame, left, 0, center_width, height).to_image())
+        .collect();
+    let composed = library_plan_compose(&cropped)?;
+    let out_height = composed.height();
+    let mut output = RgbaImage::new(width, out_height);
+    // Centre body from the verified library composition.
+    for y in 0..out_height {
+        for x in 0..center_width {
+            output.put_pixel(x + left, y, *composed.get_pixel(x, y));
+        }
+    }
+    // Fixed edge columns: chrome once at the top, first frame's bottom-most
+    // body background for rows below it, footer rows once at the bottom.
+    let row_is_fixed = |y: u32| -> bool {
+        let mut diff = 0u64;
+        let mut samples = 0u64;
+        let step_x = (center_width / 160).max(1);
+        for frame in frames.iter().skip(1) {
+            let mut x = left;
+            while x < left + center_width {
+                diff += mean_channel_diff(
+                    &frames[0].get_pixel(x, y).0,
+                    &frame.get_pixel(x, y).0,
+                ) as u64;
+                samples += 3;
+                x += step_x;
+            }
+        }
+        samples > 0 && diff as f64 / samples as f64 <= 0.35
+    };
+    let max_rows = (height * 42 / 100).max(1);
+    let mut top_fixed = 0u32;
+    while top_fixed < max_rows && row_is_fixed(top_fixed) {
+        top_fixed += 1;
+    }
+    let mut bottom_fixed = 0u32;
+    while bottom_fixed < max_rows
+        && top_fixed + bottom_fixed + 8 < height
+        && row_is_fixed(height - 1 - bottom_fixed)
+    {
+        bottom_fixed += 1;
+    }
+    let first = &frames[0];
+    let bottom_start_out = out_height.saturating_sub(bottom_fixed);
+    let bg_row = height.saturating_sub(bottom_fixed + 1);
+    let bands: [(u32, u32); 2] = [(0, left), (left + center_width, width)];
+    for (band_start, band_end) in bands {
+        if band_end <= band_start {
+            continue;
+        }
+        for y in 0..out_height {
+            let source_y = if y >= bottom_start_out {
+                let offset = y - bottom_start_out;
+                if offset < bottom_fixed {
+                    Some(height - bottom_fixed + offset)
+                } else {
+                    None
+                }
+            } else if y < height.saturating_sub(bottom_fixed) {
+                Some(y)
+            } else {
+                None
+            };
+            for x in band_start..band_end {
+                let pixel = match source_y {
+                    Some(sy) if sy < height => *first.get_pixel(x, sy),
+                    _ => *first.get_pixel(x, bg_row.min(height - 1)),
+                };
+                output.put_pixel(x, y, pixel);
+            }
+        }
+    }
+    Some(output)
+}
+
+/// Replaces the incremental preview/export buffer with the offline library
+/// composition when the retained frames form a verified chain. Returns `true`
+/// when the stitched buffer was updated. An unchanged session is left alone so
+/// a concurrent reset or new direction is never clobbered.
+fn recompose_with_library(runtime: &Arc<Runtime>, app: Option<&AppHandle>) -> bool {
+    let (frames, direction, revision) = {
+        let shared = lock(&runtime.shared);
+        if shared.history.len() < 2 {
+            return false;
+        }
+        (shared.history.clone(), shared.direction, shared.revision)
+    };
+    let Some(composed) = library_stitch_frames(&frames) else {
+        return false;
+    };
+    let payload = {
+        let mut shared = lock(&runtime.shared);
+        if shared.direction != direction || shared.revision != revision {
+            return false;
+        }
+        shared.stitched = Stitched::from_image(&composed);
+        shared.frames = shared.frames.max(shared.history.len() as u32);
+        shared.revision = shared.revision.wrapping_add(1);
+        shared.preview = None;
+        shared.stalled = false;
+        shared.library_verified = true;
+        progress_payload(&shared)
+    };
+    if let Some(app) = app {
+        emit_progress(app, payload);
+    }
+    true
 }
 
 /// Window layout (logical size + physical position) of the preview for a stitched
@@ -476,9 +767,44 @@ fn preview_placement_for(
 /// the stitched image (fixed height, aspect-ratio width), so the target is the
 /// window's client size, capped so the JPEG stays cheap to encode/send.
 fn preview_target_size(runtime: &Runtime, display_width: u32, display_height: u32) -> (u32, u32) {
-    let (_, physical) = preview_placement_for(runtime, display_width, display_height);
-    let width = (physical.0 as u32).clamp(60, 900);
-    let height = (physical.1 as u32).clamp(60, 1200);
+    let ((logical_w, logical_h), _) = preview_placement_for(runtime, display_width, display_height);
+    let scale = if runtime.scale.is_finite() && runtime.scale > 0.1 {
+        runtime.scale
+    } else {
+        1.0
+    };
+    // The 2px frame border on each side is not part of the image content box.
+    let content_w = (logical_w - 4.0).max(1.0);
+    let content_h = (logical_h - 4.0).max(1.0);
+    let image_aspect = display_width.max(1) as f64 / display_height.max(1) as f64;
+    let window_aspect = content_w / content_h;
+    let (mut width, mut height) = if image_aspect < window_aspect * 0.985 {
+        // Very tall result: the preview page scrolls vertically and renders the
+        // whole image at the window's width, so encode the full-height image at
+        // that width (not stretched/cropped to the viewport aspect).
+        let width = (content_w * scale).round().max(60.0) as u32;
+        let height = ((width as f64) / image_aspect).round().max(60.0) as u32;
+        (width, height)
+    } else {
+        (
+            (content_w * scale).round().max(60.0) as u32,
+            (content_h * scale).round().max(60.0) as u32,
+        )
+    };
+    // Keep the preview IPC payload bounded for extremely long pages while
+    // preserving the encoded aspect ratio (CSS scales it back to fit width).
+    let width_cap = 1600u32;
+    if width > width_cap {
+        let factor = width_cap as f64 / width as f64;
+        width = width_cap;
+        height = ((height as f64 * factor).round() as u32).max(60);
+    }
+    let height_cap = 6000u32;
+    if height > height_cap {
+        let factor = height_cap as f64 / height as f64;
+        height = height_cap;
+        width = ((width as f64 * factor).round() as u32).max(60);
+    }
     (width, height)
 }
 
@@ -492,6 +818,8 @@ fn reset_stitch(shared: &mut Shared, direction: Direction) {
     *shared = Shared {
         direction,
         first_frame: shared.first_frame.clone(),
+        history: vec![first.clone()],
+        library_verified: false,
         stitched: Stitched::from_image(&first),
         last_frame: first,
         last_append_overlap: None,
@@ -542,6 +870,8 @@ fn stitch_frame(runtime: &Runtime, frame: RgbaImage) -> Option<Value> {
         *shared = Shared {
             direction,
             first_frame: first_frame.clone(),
+            history: vec![first_frame.clone()],
+            library_verified: false,
             stitched: Stitched::from_image(&oriented),
             last_frame: oriented,
             last_append_overlap: None,
@@ -559,6 +889,15 @@ fn stitch_frame(runtime: &Runtime, frame: RgbaImage) -> Option<Value> {
     }
     if frames_identical(&shared.last_frame, &oriented) {
         return None;
+    }
+    if shared.history.len() < MAX_HISTORY_FRAMES
+        && !shared
+            .history
+            .iter()
+            .any(|existing| frames_near_duplicate(existing, &oriented))
+    {
+        shared.history.push(oriented.clone());
+        shared.library_verified = false;
     }
     let append = find_overlap(&shared.stitched, &oriented, shared.last_append_overlap);
     let prepend = find_overlap_prepend(&shared.stitched, &oriented, shared.last_prepend_overlap);
@@ -690,10 +1029,58 @@ fn capture_loop(app: AppHandle, runtime: Arc<Runtime>) {
         let _ = recorder;
     }
     let mut grab_failures = 0u32;
-    // True once auto-scrolling actually started (the pointer entered the
-    // selection). While false the loop waits for the pointer instead of stopping
-    // immediately: the user has just clicked the control bar below the selection.
-    let mut autoscroll_armed = false;
+    // Stable-frame probe used while auto-scrolling: after each wheel step we
+    // wait until two consecutive grabs are identical instead of stitching a
+    // mid-animation / sub-pixel blurred frame.
+    struct ScrollWait {
+        started: std::time::Instant,
+        probe: Option<RgbaImage>,
+        probe_at: std::time::Instant,
+        stable_since: Option<std::time::Instant>,
+    }
+    let mut scroll_wait: Option<ScrollWait> = None;
+    let mut autoscroll_started = false;
+    let grab_frame = |failures: &mut u32| -> Option<RgbaImage> {
+        if let Some(receiver) = &receiver {
+            match receiver.recv_timeout(FRAME_WAIT) {
+                Ok(first) => {
+                    // Drain the backlog: only the newest frame matters.
+                    let mut latest = first;
+                    while let Ok(next) = receiver.try_recv() {
+                        latest = next;
+                    }
+                    RgbaImage::from_raw(latest.width, latest.height, latest.raw).map(|mut image| {
+                        // WGC's D3D11 BGRA surface can carry alpha=0 even though
+                        // the desktop pixels are opaque. Leaving that alpha in
+                        // the stitched PNG made the preview render semi-dark on
+                        // a transparent webview; normalize every frame to opaque.
+                        for pixel in image.pixels_mut() {
+                            pixel[3] = 255;
+                        }
+                        image
+                    })
+                }
+                Err(_) => None,
+            }
+        } else {
+            match monitor.capture_image() {
+                Ok(mut captured) => {
+                    *failures = 0;
+                    for pixel in captured.pixels_mut() {
+                        pixel[3] = 255;
+                    }
+                    Some(captured)
+                }
+                Err(error) => {
+                    *failures = failures.saturating_add(1);
+                    if *failures == 3 {
+                        log_warn(&app, &format!("longshot: frame grab failed: {error}"));
+                    }
+                    None
+                }
+            }
+        }
+    };
 
     while !runtime.stop.load(Ordering::SeqCst) {
         // Esc cancels the whole long screenshot (the overlay is click-through and
@@ -703,102 +1090,54 @@ fn capture_loop(app: AppHandle, runtime: Arc<Runtime>) {
             crate::longshot::cancel(&app);
             break;
         }
-        let (autoscroll, direction) = {
+        let (autoscroll, direction, limit_reached) = {
             let shared = lock(&runtime.shared);
-            (shared.autoscroll, shared.direction)
+            (shared.autoscroll, shared.direction, shared.limit_reached)
         };
         if !autoscroll {
-            autoscroll_armed = false;
+            scroll_wait = None;
+            autoscroll_started = false;
         }
-        let mut scrolled_this_round = false;
-        if autoscroll {
-            let pointer_inside =
-                win32::cursor_inside(selection_x, selection_y, selection_w, selection_h);
-            if pointer_inside {
-                autoscroll_armed = true;
-                match direction {
-                    Direction::Horizontal => {
-                        win32::scroll_wheel_horizontal(AUTOSCROLL_NOTCHES);
-                    }
-                    Direction::Vertical => {
-                        win32::scroll_wheel_notches(AUTOSCROLL_NOTCHES);
-                    }
+        if autoscroll && !autoscroll_started {
+            autoscroll_started = true;
+            // Wheel input from SendInput is routed using the physical pointer
+            // position (and the focused window). Move it into the selection once
+            // when auto-scroll starts; the user can still move it out to click
+            // stop/cancel on the bar afterwards.
+            win32::set_cursor_position(selection_center.0, selection_center.1);
+            let _ = win32::focus_window_at(selection_center.0, selection_center.1);
+        }
+        // Start each auto-scroll step immediately; do not require the pointer to
+        // hover over the selection. Clicking the control-bar button leaves the
+        // pointer on the bar, which previously made auto-scroll appear dead.
+        if autoscroll && scroll_wait.is_none() && !limit_reached {
+            let _ = win32::focus_window_at(selection_center.0, selection_center.1);
+            match direction {
+                Direction::Horizontal => {
+                    win32::scroll_wheel_horizontal(AUTOSCROLL_NOTCHES);
                 }
-                scrolled_this_round = true;
-                std::thread::sleep(AUTOSCROLL_SETTLE);
-            } else if autoscroll_armed {
-                // The pointer left the selection after scrolling started: stop.
-                let progress = {
-                    let mut shared = lock(&runtime.shared);
-                    shared.autoscroll = false;
-                    progress_payload(&shared)
-                };
-                emit_progress(&app, progress);
-                autoscroll_armed = false;
-                log_info(
-                    &app,
-                    "longshot: auto-scroll stopped (pointer left the selection)",
-                );
-            } else {
-                // Waiting for the pointer to come back into the selection; do not
-                // scroll other windows and do not stop the mode.
-                std::thread::sleep(Duration::from_millis(120));
+                Direction::Vertical => {
+                    win32::scroll_wheel_notches(AUTOSCROLL_NOTCHES);
+                }
             }
+            let now = std::time::Instant::now();
+            scroll_wait = Some(ScrollWait {
+                started: now,
+                probe: None,
+                probe_at: now,
+                stable_since: None,
+            });
         }
 
-        let captured = if let Some(receiver) = &receiver {
-            match receiver.recv_timeout(FRAME_WAIT) {
-                Ok(first) => {
-                    // Drain the backlog: only the newest frame matters.
-                    let mut latest = first;
-                    while let Ok(next) = receiver.try_recv() {
-                        latest = next;
-                    }
-                    RgbaImage::from_raw(latest.width, latest.height, latest.raw)
-                }
-                Err(_) => None,
-            }
-        } else {
-            match monitor.capture_image() {
-                Ok(captured) => {
-                    grab_failures = 0;
-                    Some(captured)
-                }
-                Err(error) => {
-                    grab_failures = grab_failures.saturating_add(1);
-                    if grab_failures == 3 {
-                        log_warn(&app, &format!("longshot: frame grab failed: {error}"));
-                    }
-                    None
-                }
-            }
-        };
-
-        let Some(captured) = captured else {
-            if autoscroll && scrolled_this_round {
-                identical_streak = identical_streak.saturating_add(1);
-                if identical_streak >= AUTOSCROLL_STOP_STREAK {
-                    identical_streak = 0;
-                    let progress = {
-                        let mut shared = lock(&runtime.shared);
-                        shared.autoscroll = false;
-                        progress_payload(&shared)
-                    };
-                    emit_progress(&app, progress);
-                    log_info(&app, "longshot: auto-scroll reached the end");
-                }
-            }
-            maybe_show_preview_fallback(
-                &preview_window,
-                &mut fallback_shown,
-                loop_started.elapsed(),
-            );
-            continue;
-        };
-        identical_streak = 0;
-
-        let Some((left, top, width, height)) = clamp_rect(&captured, &capture_rect) else {
-            if grab_failures <= 3 {
+        let captured = grab_frame(&mut grab_failures);
+        let now = std::time::Instant::now();
+        let mut process_frame: Option<RgbaImage> = None;
+        let mut cropped_frame: Option<RgbaImage> = None;
+        if let Some(captured) = captured {
+            if let Some((left, top, width, height)) = clamp_rect(&captured, &capture_rect) {
+                cropped_frame =
+                    Some(image::imageops::crop_imm(&captured, left, top, width, height).to_image());
+            } else if grab_failures <= 3 {
                 grab_failures = grab_failures.saturating_add(1);
                 log_warn(
                     &app,
@@ -811,15 +1150,105 @@ fn capture_loop(app: AppHandle, runtime: Arc<Runtime>) {
                     ),
                 );
             }
-            maybe_show_preview_fallback(
-                &preview_window,
-                &mut fallback_shown,
-                loop_started.elapsed(),
-            );
+        }
+        if autoscroll {
+            if let Some(wait) = scroll_wait.as_mut() {
+                let settle_limit = AUTOSCROLL_SETTLE + Duration::from_millis(900);
+                if let Some(frame) = cropped_frame {
+                    match wait.probe.as_ref() {
+                        None => {
+                            wait.probe = Some(frame);
+                            wait.probe_at = now;
+                            wait.stable_since = None;
+                        }
+                        Some(probe) => {
+                            if frames_identical(probe, &frame) {
+                                let stable_since = *wait.stable_since.get_or_insert(now);
+                                if now.duration_since(stable_since) >= Duration::from_millis(80)
+                                    || now.duration_since(wait.started) >= settle_limit
+                                {
+                                    process_frame = Some(frame);
+                                } else {
+                                    wait.probe = Some(frame);
+                                }
+                            } else {
+                                wait.probe = Some(frame);
+                                wait.probe_at = now;
+                                wait.stable_since = None;
+                                if now.duration_since(wait.started) >= settle_limit {
+                                    process_frame = wait.probe.clone();
+                                }
+                            }
+                        }
+                    }
+                } else if let Some(probe) = wait.probe.as_ref() {
+                    // The capture session went quiet: wait a full settle window
+                    // after both the wheel step and the last delivered frame
+                    // before accepting the probe (WGC frames can arrive a little
+                    // later than the 160ms read timeout).
+                    if now.duration_since(wait.started) >= AUTOSCROLL_SETTLE
+                        && now.duration_since(wait.probe_at) >= AUTOSCROLL_SETTLE
+                    {
+                        process_frame = Some(probe.clone());
+                    }
+                }
+                if process_frame.is_some() {
+                    scroll_wait = None;
+                }
+            } else if let Some(frame) = cropped_frame {
+                // Auto-scroll was switched off between wheel steps; treat the
+                // frame as a normal manual frame.
+                process_frame = Some(frame);
+            }
+        } else {
+            process_frame = cropped_frame;
+        }
+
+        maybe_show_preview_fallback(&preview_window, &mut fallback_shown, loop_started.elapsed());
+        let Some(frame) = process_frame else {
             continue;
         };
-        let frame = image::imageops::crop_imm(&captured, left, top, width, height).to_image();
-        if let Some(progress) = stitch_frame(&runtime, frame) {
+
+        if autoscroll {
+            let same_as_last = {
+                let shared = lock(&runtime.shared);
+                frames_identical(&shared.last_frame, &frame)
+            };
+            if same_as_last {
+                identical_streak = identical_streak.saturating_add(1);
+            } else {
+                identical_streak = 0;
+            }
+            if identical_streak >= AUTOSCROLL_STOP_STREAK {
+                identical_streak = 0;
+                let progress = {
+                    let mut shared = lock(&runtime.shared);
+                    shared.autoscroll = false;
+                    progress_payload(&shared)
+                };
+                emit_progress(&app, progress);
+                log_info(&app, "longshot: auto-scroll reached the end");
+                // Auto-scroll finished: replace the live incremental result with
+                // the verified full-history composition (if it can be planned).
+                let _ = recompose_with_library(&runtime, Some(&app));
+                continue;
+            }
+            if same_as_last {
+                continue;
+            }
+        } else {
+            identical_streak = 0;
+        }
+
+        if let Some(mut progress) = stitch_frame(&runtime, frame) {
+            // Keep both live preview and final export on the verified
+            // multi-frame composition (fixed headers/footers/sidebars and
+            // sub-pixel drift are handled by screenshot-stitch). The incremental
+            // stitcher remains the fast fallback if the library cannot plan.
+            if recompose_with_library(&runtime, None) {
+                let shared = lock(&runtime.shared);
+                progress = progress_payload(&shared);
+            }
             // Log stall/limit transitions once instead of per frame.
             let (stalled, limit) = {
                 let shared = lock(&runtime.shared);
@@ -847,7 +1276,6 @@ fn capture_loop(app: AppHandle, runtime: Arc<Runtime>) {
             }
             emit_progress(&app, progress);
         }
-        maybe_show_preview_fallback(&preview_window, &mut fallback_shown, loop_started.elapsed());
     }
     if let Some(recorder) = recorder {
         let _ = recorder.stop();
@@ -1112,6 +1540,8 @@ fn start_impl(app: &AppHandle, index: u32, rect: &HitRect) -> Result<Value, Engi
     // application: make every capture window click-through (contract §11.14.1).
     // The control bar is a separate, clickable window below the selection.
     set_overlay_click_through(app, true);
+    // Keep the visible mask/border out of the WGC frames used for stitching.
+    set_overlay_capture_excluded(app, true);
     // Neither long-shot window has a backend state query: pass the effective UI
     // language through the URL, like the capture overlays.
     let language = state.settings.get().effective_language();
@@ -1128,6 +1558,7 @@ fn start_impl(app: &AppHandle, index: u32, rect: &HitRect) -> Result<Value, Engi
         Ok(window) => window,
         Err(error) => {
             set_overlay_click_through(app, false);
+        set_overlay_capture_excluded(app, false);
             return Err(error);
         }
     };
@@ -1145,6 +1576,7 @@ fn start_impl(app: &AppHandle, index: u32, rect: &HitRect) -> Result<Value, Engi
         Err(error) => {
             let _ = preview.destroy();
             set_overlay_click_through(app, false);
+        set_overlay_capture_excluded(app, false);
             return Err(error);
         }
     };
@@ -1160,6 +1592,8 @@ fn start_impl(app: &AppHandle, index: u32, rect: &HitRect) -> Result<Value, Engi
 
     let shared = Shared {
         direction: Direction::Vertical,
+        history: vec![first_frame.clone()],
+        library_verified: false,
         stitched: Stitched::from_image(&first_frame),
         last_frame: first_frame.clone(),
         first_frame,
@@ -1309,6 +1743,15 @@ pub fn longshot_autoscroll(app: AppHandle, enabled: bool) -> Value {
         (progress_payload(&shared), shared.autoscroll)
     };
     emit_progress(&app, payload);
+    if !active {
+        // Manual stop: recompute in the background so the final preview already
+        // reflects the library-verified composition before the user clicks finish.
+        let runtime = runtime.clone();
+        let thread_app = app.clone();
+        std::thread::spawn(move || {
+            let _ = recompose_with_library(&runtime, Some(&thread_app));
+        });
+    }
     json!({ "ok": true, "autoscroll": active })
 }
 
@@ -1362,7 +1805,7 @@ fn preview_payload() -> Result<Value, EngineError> {
             display_preview_image(&shared, target_width, target_height),
         )
     };
-    let data_url = preview_jpeg_data_url(&image, 78)?;
+    let data_url = png_data_url(&image)?;
     {
         let mut shared = lock(&runtime.shared);
         if shared.revision == revision {
@@ -1441,6 +1884,16 @@ fn finish_impl(app: &AppHandle) -> Result<Value, EngineError> {
         }
         std::thread::sleep(Duration::from_millis(30));
     }
+    // The live loop already recomposes verified frames, so finishing is just a
+    // snapshot. Only fall back to a blocking recomposition if the buffer was
+    // never verified (for example a single-frame session).
+    let verified = {
+        let shared = lock(&runtime.shared);
+        shared.library_verified
+    };
+    if !verified {
+        let _ = recompose_with_library(&runtime, None);
+    }
     let (image, width, height, frames, direction) = {
         let shared = lock(&runtime.shared);
         let (width, height) = display_dimensions(&shared);
@@ -1462,6 +1915,7 @@ fn finish_impl(app: &AppHandle) -> Result<Value, EngineError> {
             // The overlay is visible again from the cancel path; finish closes
             // the whole capture UI, so restore its normal mouse handling first.
             set_overlay_click_through(app, false);
+        set_overlay_capture_excluded(app, false);
             destroy_longshot_windows(app);
             if let Some(state) = app.try_state::<Arc<AppState>>() {
                 // The screenshot session is finished: hide the overlays and release
@@ -1513,6 +1967,7 @@ pub fn cancel(app: &AppHandle) {
     // re-show them as a safety net; the page switches back from the live mode on
     // the `longshot-cancelled` event (contract §11.14.1).
     set_overlay_click_through(app, false);
+        set_overlay_capture_excluded(app, false);
     destroy_longshot_windows(app);
     crate::windows::show_all_capture_windows(app);
     let _ = app.emit(EVENT_CANCELLED, json!({}));
@@ -1525,10 +1980,10 @@ pub fn cancel(app: &AppHandle) {
 mod tests {
     use super::{
         choose_merge, control_bar_position, display_dimensions, exceeds_limits, inset_crop,
-        orient_frame, preview_placement, progress_payload, reset_stitch, Direction, Geometry,
-        MergeSide, Shared, BAR_LOGICAL_HEIGHT, BAR_LOGICAL_WIDTH, EVENT_CANCELLED, EVENT_STARTED,
-        LONG_SHOT_BAR_LABEL, LONG_SHOT_LABEL, MAX_PIXELS, PREVIEW_MIN_LOGICAL_HEIGHT,
-        PREVIEW_WIDTH_MAX, PREVIEW_WIDTH_MIN,
+        library_stitch_frames, orient_frame, preview_placement, progress_payload, reset_stitch,
+        Direction, Geometry, MergeSide, Shared, BAR_LOGICAL_HEIGHT, BAR_LOGICAL_WIDTH,
+        EVENT_CANCELLED, EVENT_STARTED, LONG_SHOT_BAR_LABEL, LONG_SHOT_LABEL, MAX_PIXELS,
+        PREVIEW_MIN_LOGICAL_HEIGHT, PREVIEW_WIDTH_MAX, PREVIEW_WIDTH_MIN,
     };
     use crate::capture::{find_overlap, find_overlap_prepend, Stitched};
     use crate::win32::WorkArea;
@@ -1594,18 +2049,18 @@ mod tests {
 
     #[test]
     fn preview_sits_beside_the_selection_bottom_aligned() {
-        // Selection 600×300 at (100,100): preview to its right (700+8), bottom
-        // aligned with the selection bottom (400), height = selection height,
-        // width = height × aspect (2:1, capped at 560).
+        // Selection 600×300 at (100,100): a 2:1 image is wider than the
+        // max preview width, so width is capped at 560 and height shrinks to
+        // 280 to preserve the aspect ratio; bottom aligned with the selection.
         let selection = (100, 100, 600, 300);
         let bar = (BAR_LOGICAL_WIDTH as i32, BAR_LOGICAL_HEIGHT as i32);
         let ((width, height), position) = preview_placement(600, 300, 1.0, &work(), selection, bar);
-        assert!((height - 300.0).abs() < 0.01, "height={height}");
+        assert!((height - 280.0).abs() < 0.01, "height={height}");
         assert!(
             (width - PREVIEW_WIDTH_MAX as f64).abs() < 0.01,
             "width={width}"
         );
-        assert_eq!(position, (708, 100));
+        assert_eq!(position, (708, 120));
 
         // A very long image keeps height/bottom alignment and narrows.
         let ((tall_width, tall_height), tall_position) =
@@ -1702,6 +2157,8 @@ mod tests {
         let first = noise_image(80, 60, 5);
         let mut shared = Shared {
             direction: Direction::Vertical,
+            history: vec![first.clone()],
+            library_verified: false,
             first_frame: first.clone(),
             stitched: Stitched::from_image(&first),
             last_frame: first.clone(),
@@ -1848,6 +2305,8 @@ mod tests {
         let first = noise_image(10, 10, 1);
         let shared = Shared {
             direction: Direction::Vertical,
+            history: vec![first.clone()],
+            library_verified: false,
             first_frame: first.clone(),
             stitched: Stitched::from_image(&first),
             last_frame: first,
@@ -1868,5 +2327,124 @@ mod tests {
         assert_eq!(payload["frames"], 2);
         assert_eq!(payload["width"], 10);
         assert_eq!(payload["height"], 10);
+    }
+
+    #[test]
+    fn library_recompose_removes_fixed_chrome_and_has_no_duplicate_rows() {
+        let width = 240u32;
+        let header_h = 36u32;
+        let footer_h = 24u32;
+        let body_h = 600u32;
+        let view_body_h = 240u32;
+        let mut body = RgbaImage::new(width, body_h);
+        for y in 0..body_h {
+            for x in 0..width {
+                let grid = ((x / 12) * 37 + (y / 7) * 53 + (x * y) % 29) % 256;
+                let text_bar = if (y % 19 == 0) && x % 13 < 9 { 20 } else { grid };
+                body.put_pixel(
+                    x,
+                    y,
+                    image::Rgba([text_bar as u8, grid as u8, ((grid * 3) % 256) as u8, 255]),
+                );
+            }
+        }
+        let header = noise_image(width, header_h, 4);
+        let footer = noise_image(width, footer_h, 9);
+        let frame = |start: u32| -> RgbaImage {
+            let mut out = RgbaImage::new(width, header_h + view_body_h + footer_h);
+            for y in 0..header_h {
+                for x in 0..width {
+                    out.put_pixel(x, y, *header.get_pixel(x, y));
+                }
+            }
+            for y in 0..view_body_h {
+                for x in 0..width {
+                    out.put_pixel(x, header_h + y, *body.get_pixel(x, start + y));
+                }
+            }
+            for y in 0..footer_h {
+                for x in 0..width {
+                    out.put_pixel(x, header_h + view_body_h + y, *footer.get_pixel(x, y));
+                }
+            }
+            out
+        };
+        // Scroll down, back up to the top, then down again: repeated positions
+        // must not be treated as new page content or break the plan.
+        let frames: Vec<RgbaImage> = [0u32, 90, 180, 90, 0, 90, 180, 270, 180, 90, 0, 90, 180, 270, 360]
+            .into_iter()
+            .map(frame)
+            .collect();
+        let stitched = library_stitch_frames(&frames).expect("library should join clean scroll frames");
+        assert_eq!(stitched.width(), width);
+        assert!(stitched.height() >= body_h + header_h, "height {}", stitched.height());
+        assert!(stitched.height() <= body_h + header_h + footer_h + 4, "height {}", stitched.height());
+        // Fixed header and footer appear exactly once, regardless of frame count.
+        let header_count = (0..stitched.height())
+            .filter(|y| (0..width).all(|x| stitched.get_pixel(x, *y) == header.get_pixel(x, 2)))
+            .count();
+        assert_eq!(header_count, 1, "fixed header repeated");
+        let footer_count = (0..stitched.height())
+            .filter(|y| (0..width).all(|x| stitched.get_pixel(x, *y) == footer.get_pixel(x, 2)))
+            .count();
+        assert_eq!(footer_count, 1, "fixed footer repeated");
+        // Every covered body row exists; no duplicated page row remains.
+        let mut duplicates = 0;
+        for y in 0..(90 * 4 + view_body_h - 1) {
+            let matches = (0..stitched.height())
+                .filter(|oy| (0..width).all(|x| stitched.get_pixel(x, *oy) == body.get_pixel(x, y)))
+                .count();
+            if matches > 1 {
+                duplicates += 1;
+            }
+        }
+        assert_eq!(duplicates, 0, "duplicated body rows found");
+    }
+
+    #[test]
+    fn library_recompose_handles_repeated_horizontal_scroll() {
+        let body_w = 600u32;
+        let body_h = 200u32;
+        let view = 220u32;
+        let left_w = 26u32;
+        let right_w = 22u32;
+        let mut body = RgbaImage::new(body_w, body_h);
+        for y in 0..body_h {
+            for x in 0..body_w {
+                let pattern = ((x / 9) * 43 + (y / 7) * 29 + (x * y) % 31) % 256;
+                let bar = if x % 17 == 0 && y % 11 < 6 { 18 } else { pattern };
+                body.put_pixel(x, y, Rgba([bar as u8, pattern as u8, ((pattern * 5) % 256) as u8, 255]));
+            }
+        }
+        let left = noise_image(left_w, body_h, 4);
+        let right = noise_image(right_w, body_h, 7);
+        let frame = |start: u32| -> RgbaImage {
+            let mut out = RgbaImage::new(left_w + view + right_w, body_h);
+            for y in 0..body_h {
+                for x in 0..left_w {
+                    out.put_pixel(x, y, *left.get_pixel(x, y));
+                }
+                for x in 0..view {
+                    out.put_pixel(left_w + x, y, *body.get_pixel(start + x, y));
+                }
+                for x in 0..right_w {
+                    out.put_pixel(left_w + view + x, y, *right.get_pixel(x, y));
+                }
+            }
+            out
+        };
+        let frames: Vec<RgbaImage> = [0u32, 80, 160, 80, 0, 80, 160, 240, 160, 80, 240, 320, 380]
+            .into_iter()
+            .map(|start| orient_frame(frame(start), Direction::Horizontal))
+            .collect();
+        let stitched = library_stitch_frames(&frames).expect("horizontal library plan");
+        assert_eq!(stitched.width(), body_h);
+        assert!(stitched.height() >= body_w - 4 && stitched.height() <= body_w + 80, "height {}", stitched.height());
+        // Fixed left/right chrome from the original orientation must not repeat
+        // as a horizontal stripe in stitch space.
+        let left_count = (0..stitched.height())
+            .filter(|y| (0..stitched.width()).all(|x| stitched.get_pixel(x, *y) == orient_frame(left.clone(), Direction::Horizontal).get_pixel(x, 0)))
+            .count();
+        assert!(left_count <= 1, "fixed horizontal chrome repeated: {left_count}");
     }
 }

@@ -5,9 +5,11 @@
 //! pixels, so callers divide by the monitor scale factor.
 
 use std::time::Duration;
+use std::os::windows::ffi::OsStrExt;
 
+use windows::core::PCWSTR;
 use windows::Win32::Foundation::POINT;
-use windows::Win32::Foundation::{HANDLE, HGLOBAL};
+use windows::Win32::Foundation::{HANDLE, HGLOBAL, LPARAM, WPARAM};
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromPoint, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST,
@@ -17,8 +19,9 @@ use windows::Win32::System::DataExchange::{
     SetClipboardData,
 };
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
-use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetSystemMetricsForDpi, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::Shell::ExtractIconExW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetDoubleClickTime, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT,
     KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_WHEEL, MOUSEINPUT,
@@ -26,8 +29,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, GetAncestor, GetCursorPos, GetForegroundWindow, GetSystemMetrics,
-    GetWindowLongPtrW, GetWindowThreadProcessId, SetCursorPos, SetForegroundWindow,
-    SetWindowLongPtrW, SetWindowPos, WindowFromPoint, GA_ROOT, GWL_EXSTYLE, HWND_TOP,
+    GetTopWindow, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId,
+    IsWindowVisible, SetCursorPos, SetForegroundWindow, SendMessageW, SetWindowLongPtrW,
+    SetWindowDisplayAffinity, SetWindowPos, WindowFromPoint, GA_ROOT, GWL_EXSTYLE, GW_HWNDNEXT,
+    HWND_TOP, ICON_BIG, ICON_SMALL, WM_SETICON, WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
     SM_CXDOUBLECLK, SM_CXDRAG, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
     SM_YVIRTUALSCREEN, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
     SYSTEM_METRICS_INDEX, WHEEL_DELTA, WS_EX_NOACTIVATE,
@@ -56,6 +61,79 @@ pub fn cursor_physical() -> (i32, i32) {
         let _ = GetCursorPos(&mut point);
     }
     (point.x, point.y)
+}
+
+/// Applies the embedded vermilion brand icon as both the large (taskbar) and
+/// small (title-bar) window icon. Tauri's default only sets ICON_SMALL, so the
+/// taskbar kept falling back to the old purple executable/class icon cached by
+/// Explorer.
+pub fn apply_brand_icons(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let wide: Vec<u16> = exe
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut large = windows::Win32::UI::WindowsAndMessaging::HICON::default();
+    let mut small = windows::Win32::UI::WindowsAndMessaging::HICON::default();
+    let count = unsafe {
+        ExtractIconExW(
+            PCWSTR(wide.as_ptr()),
+            0,
+            Some(&mut large),
+            Some(&mut small),
+            1,
+        )
+    };
+    if count == 0 {
+        return;
+    }
+    for (_, window) in app.webview_windows() {
+        let Ok(hwnd) = window.hwnd() else {
+            continue;
+        };
+        unsafe {
+            if !large.is_invalid() {
+                let _ = SendMessageW(
+                    hwnd,
+                    WM_SETICON,
+                    Some(WPARAM(ICON_BIG as usize)),
+                    Some(LPARAM(large.0 as isize)),
+                );
+            }
+            if !small.is_invalid() {
+                let _ = SendMessageW(
+                    hwnd,
+                    WM_SETICON,
+                    Some(WPARAM(ICON_SMALL as usize)),
+                    Some(LPARAM(small.0 as isize)),
+                );
+            }
+        }
+    }
+}
+
+/// Excludes a Lexora window from Windows Graphics Capture (or restores it).
+/// Used for the live long-shot overlay: its dimming mask must stay visible to
+/// the user but must not be baked into frames captured for stitching.
+pub fn set_capture_excluded(window: &tauri::WebviewWindow, excluded: bool) -> bool {
+    let Ok(hwnd) = window.hwnd() else {
+        return false;
+    };
+    unsafe {
+        SetWindowDisplayAffinity(
+            hwnd,
+            if excluded {
+                WDA_EXCLUDEFROMCAPTURE
+            } else {
+                WDA_NONE
+            },
+        )
+        .is_ok()
+    }
 }
 
 /// Moves the physical cursor position (used to aim the long-screenshot scroll).
@@ -172,12 +250,47 @@ pub fn set_no_activate(window: &tauri::WebviewWindow) -> bool {
 /// setting).
 pub fn focus_window_at(x: i32, y: i32) -> bool {
     unsafe {
-        let hwnd = WindowFromPoint(POINT { x, y });
-        if hwnd.is_invalid() {
-            return false;
+        // WindowFromPoint can return our own click-through/topmost capture or
+        // long-shot overlay sitting above the real target. Walk the top-level
+        // z-order instead and pick the first visible window of another process
+        // whose bounds contain the point.
+        let mut target = windows::Win32::Foundation::HWND::default();
+        let mut current = GetTopWindow(None).unwrap_or_default();
+        while !current.is_invalid() {
+            if IsWindowVisible(current).as_bool() {
+                let mut pid = 0u32;
+                GetWindowThreadProcessId(current, Some(&mut pid));
+                if pid != GetCurrentProcessId() {
+                    let mut rect = windows::Win32::Foundation::RECT::default();
+                    if GetWindowRect(current, &mut rect).is_ok()
+                        && x >= rect.left
+                        && x < rect.right
+                        && y >= rect.top
+                        && y < rect.bottom
+                    {
+                        target = current;
+                        break;
+                    }
+                }
+            }
+            current = match GetWindow(current, GW_HWNDNEXT) {
+                Ok(next) => next,
+                Err(_) => break,
+            };
         }
-        let root = GetAncestor(hwnd, GA_ROOT);
-        let target = if root.is_invalid() { hwnd } else { root };
+        if target.is_invalid() {
+            let hwnd = WindowFromPoint(POINT { x, y });
+            if hwnd.is_invalid() {
+                return false;
+            }
+            let root = GetAncestor(hwnd, GA_ROOT);
+            target = if root.is_invalid() { hwnd } else { root };
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(target, Some(&mut pid));
+            if pid == GetCurrentProcessId() {
+                return false;
+            }
+        }
         // Raise it in the z-order (works even when another app owns the
         // foreground), then hand focus over by temporarily attaching to the
         // foreground thread's input queue (bypasses the foreground lock without
