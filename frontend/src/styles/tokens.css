@@ -1,0 +1,68 @@
+/*
+ * R2 design tokens.
+ *
+ * Rare UI owns the primitive scales. Lexora replaces its cool default ramp
+ * with a warm paper / ink / cinnabar palette and exposes product aliases that
+ * shadcn-style components consume through Tailwind. One source drives both
+ * component families; Rare's own data-theme="dark" mapping switches the
+ * semantic values automatically.
+ */
+:root {
+  /* Warm neutral ramp overriding Rare UI's iron-gray scale. */
+  --rare-gray-iron-25: #fdfbf7;
+  --rare-gray-iron-50: #faf7f1;
+  --rare-gray-iron-100: #f4efe5;
+  --rare-gray-iron-200: #e9e1d3;
+  --rare-gray-iron-300: #d8cdb9;
+  --rare-gray-iron-400: #ad9f89;
+  --rare-gray-iron-500: #817666;
+  --rare-gray-iron-600: #62594c;
+  --rare-gray-iron-700: #4a4339;
+  --rare-gray-iron-800: #2e2a24;
+  --rare-gray-iron-900: #201d18;
+  --rare-gray-iron-950: #15130f;
+
+  /* Cinnabar accent replacing Rare UI's default blue brand ramp. */
+  --rare-brand-25: #fff8f4;
+  --rare-brand-50: #fff0e7;
+  --rare-brand-100: #ffddcc;
+  --rare-brand-200: #ffba9d;
+  --rare-brand-300: #f99170;
+  --rare-brand-400: #e56c48;
+  --rare-brand-500: #d25530;
+  --rare-brand-600: #b84023;
+  --rare-brand-700: #96331d;
+  --rare-brand-800: #772b1a;
+  --rare-brand-900: #5e2519;
+  --rare-brand-950: #32120c;
+
+  --lx-font-ui: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI",
+    "Microsoft YaHei", system-ui, sans-serif;
+  --lx-font-display: "Segoe UI Variable Display", "Segoe UI",
+    "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --lx-font-mono: "Cascadia Mono", Consolas, "Courier New", monospace;
+
+  --lx-bg: var(--rare-bg-secondary);
+  --lx-surface: var(--rare-bg);
+  --lx-surface-muted: var(--rare-bg-tertiary);
+  --lx-ink: var(--rare-text);
+  --lx-ink-secondary: var(--rare-text-secondary);
+  --lx-ink-muted: var(--rare-text-muted);
+  --lx-ink-disabled: var(--rare-text-disabled);
+  --lx-border: var(--rare-border-secondary);
+  --lx-border-strong: var(--rare-border);
+  --lx-accent: var(--rare-bg-brand-solid);
+  --lx-accent-hover: var(--rare-bg-brand-solid-hover);
+  --lx-accent-ink: var(--rare-text-on-brand);
+  --lx-accent-soft: var(--rare-bg-brand);
+  --lx-danger: var(--rare-bg-error-solid);
+  --lx-danger-hover: var(--rare-bg-error-solid-hover);
+  --lx-danger-ink: #fffaf5;
+  --lx-ring: var(--rare-border-brand-solid);
+  --lx-radius: var(--rare-radius-xl);
+  --lx-shadow-float: var(--rare-shadow-lg);
+}
+
+[data-theme="dark"] {
+  --lx-danger-ink: #1c100c;
+}

@@ -3,6 +3,8 @@ src-tauri/target/
 src-tauri/gen/
 node_modules/
 dist/
+frontend/dist/
+frontend/.vite-out/
 *.log
 *.tmp
 *.part

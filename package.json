@@ -15,11 +15,40 @@
     "dev": "tauri dev",
     "build": "tauri build --no-bundle",
     "build:debug": "tauri build --debug --no-bundle",
+    "build:e2e": "tauri build --debug --no-bundle --config scripts/r2-e2e-identifier.json",
+    "dev:web": "vite --config frontend/vite.config.mts",
+    "build:web": "node scripts/assemble-frontend.mjs",
+    "typecheck:web": "tsc --noEmit -p frontend/tsconfig.json",
+    "test:web": "vitest run --config frontend/vitest.config.mts",
     "fetch:llama": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-llama.ps1",
     "icons:skills": "node scripts/make_skill_icons.mjs",
     "build:portable": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-portable.ps1"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "2.12.4"
+    "@tauri-apps/cli": "2.12.4",
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.6",
+    "@types/react": "^18.3.31",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^6.3.0",
+    "autoprefixer": "^10.6.2",
+    "jsdom": "^31.0.1",
+    "postcss": "^8.5.33",
+    "tailwindcss": "3.4.19",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0"
+  },
+  "dependencies": {
+    "@radix-ui/react-slot": "^1.5.0",
+    "@rare-ui/core": "0.1.1",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "1.72.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "tailwind-merge": "^3.7.0",
+    "tailwindcss-animate": "^1.0.7"
   }
 }
