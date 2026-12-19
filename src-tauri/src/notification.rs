@@ -62,13 +62,14 @@ mod native {
     use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
     use windows::Win32::System::Com::{
         CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IPersistFile,
-        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, STGM_READ,
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, STGM_READ, STGM_READWRITE,
     };
     use windows::Win32::System::Variant::VT_LPWSTR;
     use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
     use windows::Win32::UI::Shell::{
-        FOLDERID_LocalAppData, FOLDERID_Programs, IShellLinkW, SHGetKnownFolderPath, SHStrDupW,
-        ShellLink, KF_FLAG_DEFAULT, SLGP_RAWPATH,
+        FOLDERID_LocalAppData, FOLDERID_Programs, IShellLinkW, SHChangeNotify,
+        SHGetKnownFolderPath, SHStrDupW, ShellLink, KF_FLAG_DEFAULT, SHCNE_ASSOCCHANGED,
+        SHCNE_UPDATEITEM, SHCNF_IDLIST, SHCNF_PATHW, SLGP_RAWPATH,
     };
 
     static IDENTITY: OnceLock<PathBuf> = OnceLock::new();
@@ -128,32 +129,19 @@ mod native {
                     Err(error) => Err(error.to_string()),
                 }
             })?;
-        // Another valid installation owns the shared identity. Do not change it.
-        if !repair {
-            return winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
-                .open_subkey(registry_path())
-                .and_then(|key| key.get_value::<String, _>("IconUri"))
-                .map(PathBuf::from)
-                .and_then(|icon| {
-                    if icon.is_absolute() && icon.is_file() {
-                        Ok(icon)
-                    } else {
-                        Err(std::io::Error::other(
-                            "existing notification icon is unavailable",
-                        ))
-                    }
-                })
-                .map_err(|error| format!("preserved existing notification identity: {error}"));
-        }
-        // A raster appLogoOverride must not refer to the executable. Keep the embedded
-        // PNG outside the executable directory so in-place updates preserve its path.
+        // A raster appLogoOverride must not refer to the executable. Keep the
+        // brand PNG + ICO outside the executable directory so in-place updates
+        // preserve their paths. The ICO is referenced by the Start Menu
+        // shortcut, which is also what the Windows taskbar uses for the
+        // AppUserModelID icon. Refresh both even when another valid installation
+        // owns the shortcut target (we never change that target).
         let local = known_folder(&FOLDERID_LocalAppData).map_err(|error| error.to_string())?;
-        let icon = local.join("Lexora").join("notification").join("icon.png");
-        let bytes = include_bytes!("../icons/128x128.png");
-        std::fs::create_dir_all(icon.parent().unwrap()).map_err(|error| error.to_string())?;
-        if std::fs::read(&icon).ok().as_deref() != Some(bytes.as_slice()) {
-            std::fs::write(&icon, bytes).map_err(|error| error.to_string())?;
-        }
+        let brand_dir = local.join("Lexora").join("notification");
+        let icon = brand_dir.join("icon.png");
+        let ico = brand_dir.join("lexora.ico");
+        write_if_changed(&icon, include_bytes!("../icons/128x128.png"))?;
+        write_if_changed(&ico, include_bytes!("../icons/icon.ico"))?;
+
         let key = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
             .create_subkey(registry_path())
             .map_err(|error| format!("create notification identity: {error}"))?
@@ -161,8 +149,62 @@ mod native {
         key.set_value("DisplayName", &"Lexora")
             .and_then(|_| key.set_value("IconUri", &icon.as_os_str()))
             .map_err(|error| format!("register notification identity: {error}"))?;
-        create_shortcut(&exe).map_err(|error| format!("register Start Menu shortcut: {error}"))?;
+
+        if repair {
+            create_shortcut(&exe, &ico).map_err(|error| format!("register Start Menu shortcut: {error}"))?;
+        } else if shortcut.exists() {
+            update_shortcut_icon(&shortcut, &ico)
+                .map_err(|error| format!("refresh shared shortcut icon: {error}"))?;
+        }
+        notify_shell_icon_change(&[&shortcut, &ico, &icon, &exe]);
         Ok(icon)
+    }
+
+    fn write_if_changed(path: &Path, bytes: &[u8]) -> Result<(), String> {
+        if std::fs::create_dir_all(path.parent().unwrap_or(Path::new("."))).is_err() {
+            return Err("create brand icon directory failed".into());
+        }
+        if std::fs::read(path).ok().as_deref() != Some(bytes) {
+            std::fs::write(path, bytes).map_err(|error| format!("write brand icon: {error}"))?;
+        }
+        Ok(())
+    }
+
+    /// Rewrites only the icon location of an existing shortcut, preserving its
+    /// target, working directory and AppUserModelID.
+    fn update_shortcut_icon(shortcut: &Path, icon: &Path) -> windows::core::Result<()> {
+        unsafe {
+            let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+            let file: IPersistFile = link.cast()?;
+            file.Load(&HSTRING::from(shortcut.as_os_str()), STGM_READWRITE)?;
+            link.SetIconLocation(&HSTRING::from(icon.as_os_str()), 0)?;
+            let store: IPropertyStore = link.cast()?;
+            store.Commit()?;
+            file.Save(&HSTRING::from(shortcut.as_os_str()), true)?;
+        }
+        Ok(())
+    }
+
+    /// Asks Explorer to drop cached shortcut/executable icons and refresh the
+    /// taskbar/Start Menu immediately after a brand icon update.
+    fn notify_shell_icon_change(paths: &[&Path]) {
+        for path in paths {
+            let mut wide: Vec<u16> =
+                <std::ffi::OsStr as std::os::windows::ffi::OsStrExt>::encode_wide(path.as_os_str())
+                    .collect();
+            wide.push(0);
+            unsafe {
+                SHChangeNotify(
+                    SHCNE_UPDATEITEM,
+                    SHCNF_PATHW,
+                    Some(wide.as_ptr().cast()),
+                    None,
+                );
+            }
+        }
+        unsafe {
+            SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
+        }
     }
 
     pub(super) fn should_repair_target(
@@ -219,7 +261,7 @@ mod native {
         }
     }
 
-    fn create_shortcut(exe: &Path) -> windows::core::Result<()> {
+    fn create_shortcut(exe: &Path, icon: &Path) -> windows::core::Result<()> {
         unsafe {
             CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
             let _apartment = Apartment;
@@ -229,7 +271,7 @@ mod native {
             link.SetPath(&exe_string)?;
             link.SetWorkingDirectory(&HSTRING::from(exe.parent().unwrap_or(exe).as_os_str()))?;
             link.SetDescription(&HSTRING::from("Lexora"))?;
-            link.SetIconLocation(&exe_string, 0)?;
+            link.SetIconLocation(&HSTRING::from(icon.as_os_str()), 0)?;
             let store: IPropertyStore = link.cast()?;
             // The Shell property expects VT_LPWSTR. PROPVARIANT owns the COM allocation.
             let mut identity = PROPVARIANT::default();

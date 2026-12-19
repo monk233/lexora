@@ -1406,6 +1406,7 @@ textarea.st-input-invalid,
   flex-direction: column;
   gap: 2px;
   margin-bottom: 6px;
+  padding: 0 12px;
 }
 
 .st-catalog-title {
@@ -1432,7 +1433,7 @@ textarea.st-input-invalid,
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 11px 0;
+  padding: 11px 12px;
   border-top: 1px solid var(--lx-border);
 }
 
