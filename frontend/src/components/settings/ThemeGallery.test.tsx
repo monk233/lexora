@@ -59,4 +59,24 @@ describe("ThemeGallery", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByTestId("theme-gallery")).not.toBeInTheDocument());
   });
+
+  it("keeps the selected Taste theme when switching light, dark or system", async () => {
+    await renderSettings();
+    setTasteTheme({ styleId: "horizon", paletteId: "black-crimson" }, { broadcast: false });
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    for (const option of ["light", "dark", "system"]) {
+      const button = document.querySelector(`#theme-${option}`) as HTMLButtonElement;
+      expect(button).toBeTruthy();
+      fireEvent.click(button);
+      await waitFor(() =>
+        expect(document.documentElement.dataset.tasteStyle).toBe("horizon")
+      );
+      expect(document.documentElement.dataset.tastePalette).toBe("black-crimson");
+      expect(document.documentElement.dataset.theme).toBe("dark");
+      expect(JSON.parse(localStorage.getItem("lexora.taste.theme.v1")!)).toEqual({
+        styleId: "horizon",
+        paletteId: "black-crimson",
+      });
+    }
+  });
 });
