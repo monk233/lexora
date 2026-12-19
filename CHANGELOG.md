@@ -31,6 +31,7 @@
 - 修复截图 AI 技能（翻译/解释/OCR/自定义图片技能）结果面板总在选区右下侧打开：截图选区 anchor 由右下角改为选区中心（单屏与跨屏选择均居中），`PickerPayload.centered` 标记让面板初始及每次随内容/流式高度 resize 时都围绕选区中心重新居中并限制在工作区内；手动拖动面板后退出自动居中，文本划词工具栏与 Pin 技能保持原有定位。新增真实截图 E2E 检查面板窗口中心与选区物理中心一致。
 - AI 结果面板新增「技能快切」：点击左上角当前技能图标，以放射状 bloom（图标从图标中心沿椭圆弧逐个旋转弹出，stagger 72ms/38ms，spring 回弹）展开纯图标选项（与工具栏技能图标一致，仅悬浮/可访问标签显示名称）；文字面板列出已启用的可出结果文字技能（翻译/总结/解释/润色/自定义文字技能），截图面板列出已启用的图片 AI 技能（OCR/翻译/解释图片/自定义图片技能），不显示只读/复制/搜索/截图等非面板技能；点击选项原地重跑：文字技能复用当前选区文本，图片技能通过新增 `capture_switch_skill` 复用后端 `LastCapture` 图片与 OCR 缓存（支持 OCR/翻译/解释/自定义图片技能，无需重新截图）；支持 Esc/点击毛玻璃遮罩关闭；`PickerConfig` 新增 `captureSkills`，自定义技能元数据按文字/图片各自启用列表下发；active 图标随当前技能高亮，自定义技能显示其自身图标。
 - 技能快切体验精修：移除展开时的 sonar 同心圆环；左上角入口常驻 accent 圆形下拉角标（展开时翻转向上），明显提示可点击；鼠标悬浮入口时按钮、内部技能图标与角标联动做 Q 弹跳动（`pk-skill-trigger-boing` 560ms：上跳 -5px + 挤压拉伸 1.16/0.94 → 回弹 0.92/1.08 → 二次小跳 → 稳态 1.06；图标旋转摆动 `pk-skill-icon-bop`；角标跳跃 `pk-skill-caret-hop`），同时增强 accent 描边、背景着色、外圈光晕与悬浮阴影。
+- 修复技能快切悬浮标题重复/遮挡：移除选项与入口的原生 `title` 属性（不再与自定义 tooltip 双重叠加），移除逐选项伪元素气泡（不再盖住相邻图标）；改为画布右上留白区唯一共享 caption（`picker-skill-bloom-caption`），随 hover/focus 图标淡入并显示当前技能名，移开/失焦立即收起，长名称省略且保留完整 `aria-label`。
 - 离线打包 Taste 自带字体 Instrument Sans、Figtree、Familjen Grotesk、Public Sans（含 OFL 许可证）；新增 `scripts/generate-taste-data.mjs` 用于从本地 Taste skill 刷新主题目录。
 
 ### R2 前端重设计

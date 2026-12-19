@@ -288,7 +288,6 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
               aria-haspopup="menu"
               aria-expanded={state.skillSwitchOpen}
               aria-label={`${t("picker.skillSwitch.label")} · ${title}`}
-              title={t("picker.skillSwitch.label")}
               onMouseDown={(event) => event.stopPropagation()}
               onClick={(event) => {
                 event.stopPropagation();

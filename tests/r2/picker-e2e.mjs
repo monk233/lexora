@@ -577,6 +577,19 @@ async function main() {
     assert(bloom.rects.every((r) => r.animation.includes("pk-skill-bloom-in")), `技能选项缺少放射绽放动画: ${JSON.stringify(bloom.rects.map((r) => r.animation))}`);
     const positions = new Set(bloom.rects.map((r) => `${r.x},${r.y}`));
     assert(positions.size === 5 && new Set(bloom.rects.map((r) => r.x)).size >= 4 && new Set(bloom.rects.map((r) => r.y)).size >= 4, `技能选项不是放射/弧形展开: ${JSON.stringify(bloom.rects)}`);
+    // Hovering an icon shows one shared caption in the free top-right area —
+    // no native title tooltip duplicate and no overlap with the icons or header title.
+    const first = bloom.rects[0];
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: first.x + first.w / 2, y: first.y + first.h / 2 });
+    await delay(160);
+    const caption = JSON.parse(await evalOn(cdp, `(() => { const cap = document.querySelector('[data-testid="picker-skill-bloom-caption"]'); const opts = Array.from(document.querySelectorAll('[data-testid^="picker-skill-option-"]')); const cr = cap?.getBoundingClientRect(); const overlap = cr ? opts.some((o) => { const r = o.getBoundingClientRect(); return !(cr.right <= r.left || cr.left >= r.right || cr.bottom <= r.top || cr.top >= r.bottom); }) : false; return JSON.stringify({ text: cap?.textContent.trim() || "", count: document.querySelectorAll('[data-testid="picker-skill-bloom-caption"]').length, overlap, nativeTitles: opts.filter((o) => o.hasAttribute('title')).length, triggerTitle: document.querySelector('[data-testid="picker-skill-switch"]').hasAttribute('title'), pseudo: getComputedStyle(opts[0], '::after').content }); })()`));
+    assert(caption.text === "翻译" && caption.count === 1, `技能选项悬浮标题缺失或重复: ${JSON.stringify(caption)}`);
+    assert(caption.overlap === false && caption.nativeTitles === 0 && caption.triggerTitle === false && (caption.pseudo === "none" || caption.pseudo === "normal"), `技能标题与图标重叠或出现原生 tooltip 重复: ${JSON.stringify(caption)}`);
+    await screenshot(cdp, "r2-picker-skill-caption.png");
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 265, y: 245 });
+    await delay(160);
+    const captionCleared = await evalOn(cdp, `document.querySelectorAll('[data-testid="picker-skill-bloom-caption"]').length === 0`);
+    assert(captionCleared === true, "鼠标移开后悬浮标题未收起");
     // Switch to summarize: the same selected text is processed without a new picker-data event.
     await click(cdp, "picker-skill-option-summarize");
     await waitFor(cdp, "summarize skill switched on same selection", `document.querySelector('[data-testid="picker-panel-title"]')?.textContent === "总结" && document.querySelector('[data-testid="picker-source"]')?.textContent.includes("这是中文原文") && !document.querySelector('[data-testid="picker-skill-switcher"]')`);

@@ -1,4 +1,4 @@
-import { useEffect, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 
 import { useI18n } from "@/lib/i18n";
 import type { PickerController } from "@/lib/picker/controller";
@@ -63,6 +63,7 @@ export function SkillSwitch({ controller }: { controller: PickerController }) {
   const { t } = useI18n();
   const state = controller.state;
   const open = state.panelOpen && state.skillSwitchOpen;
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -76,11 +77,16 @@ export function SkillSwitch({ controller }: { controller: PickerController }) {
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [open, controller]);
 
+  useEffect(() => {
+    if (!open) setHoveredId(null);
+  }, [open]);
+
   if (!open) return null;
   const options = controller.skillSwitchOptions();
   if (!options.length) return null;
   const activeId = controller.currentPanelSkill();
   const points = skillBloomPoints(options.length);
+  const hovered = options.find((option) => option.id === hoveredId) || null;
 
   return (
     <div className="pk-skill-switcher" data-testid="picker-skill-switcher">
@@ -118,8 +124,6 @@ export function SkillSwitch({ controller }: { controller: PickerController }) {
               role="menuitemradio"
               aria-checked={active}
               aria-label={option.label}
-              title={option.label}
-              data-label={option.label}
               data-testid={`picker-skill-option-${option.id}`}
               data-skill-switch-option={option.id}
               data-skill-kind={option.kind}
@@ -127,6 +131,10 @@ export function SkillSwitch({ controller }: { controller: PickerController }) {
               className={cn("pk-skill-option", active && "is-active")}
               style={style}
               onMouseDown={(event) => event.stopPropagation()}
+              onMouseEnter={() => setHoveredId(option.id)}
+              onMouseLeave={() => setHoveredId((current) => (current === option.id ? null : current))}
+              onFocus={() => setHoveredId(option.id)}
+              onBlur={() => setHoveredId((current) => (current === option.id ? null : current))}
               onClick={(event) => {
                 event.stopPropagation();
                 controller.switchSkill(option.id);
@@ -136,6 +144,16 @@ export function SkillSwitch({ controller }: { controller: PickerController }) {
             </button>
           );
         })}
+        {hovered ? (
+          <div
+            key={hovered.id}
+            className="pk-skill-bloom-caption"
+            data-testid="picker-skill-bloom-caption"
+            role="tooltip"
+          >
+            {hovered.label}
+          </div>
+        ) : null}
       </div>
     </div>
   );
