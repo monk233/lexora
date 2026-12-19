@@ -3,7 +3,7 @@
  * (no extra IPC), so it updates live after each save / state-changed event. */
 import { ArrowUpRight, HardDrive, Keyboard, Languages, ShieldCheck } from "lucide-react";
 
-import { InfoBadge, PanelCard, type Tone } from "@/components/settings/ui";
+import { PanelCard } from "@/components/settings/ui";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useI18n } from "@/lib/i18n";
 import { formatShortcut, CAPTURE_FALLBACK, QUICK_FALLBACK, resolveShortcut } from "@/lib/settings/hotkeys";
@@ -13,7 +13,6 @@ import {
   enabledCaptureSkills,
   normalizeCustomSkills,
 } from "@/lib/settings/skills";
-import { providerBadge } from "./ProviderPanel";
 
 export function OverviewPanel({
   hidden,
@@ -28,8 +27,6 @@ export function OverviewPanel({
   const engine = form.state?.engine;
   if (!settings) return null;
 
-  const badge = engine ? providerBadge(engine) : null;
-  const providerTone: Tone = badge ? badge.tone : "muted";
   const mode = settings.provider.mode === "local" ? "local" : "online";
   const customSkills = normalizeCustomSkills(settings.picker.customSkills);
   const textSkillCount = countTextSkills(customSkills);
@@ -51,24 +48,6 @@ export function OverviewPanel({
       aria-labelledby="workspace-title"
       hidden={hidden}
     >
-      <section className="st-hero">
-        <div className="st-hero-text">
-          <p className="st-eyebrow" aria-hidden="true">
-            {t("settings.page.title")}
-          </p>
-          <h2 className="st-hero-title">{t("settings.windowTitle")}</h2>
-          <p className="st-hero-desc">{t("settings.page.subtitle")}</p>
-        </div>
-        <div className="st-hero-status">
-          {badge ? (
-            <InfoBadge tone={providerTone} data-testid="overview-provider-badge">
-              {t(badge.key)}
-            </InfoBadge>
-          ) : null}
-          <span className="st-hero-mode">{t(`settings.mode.${mode}`)}</span>
-        </div>
-      </section>
-
       <div className="st-overview-grid">
         <PanelCard
           className="st-stat-card"
@@ -79,8 +58,7 @@ export function OverviewPanel({
               aria-label={`${t("settings.action.open")} ${t("settings.card.services.title")}`}
               onClick={openSection("provider")}
             >
-              <ArrowUpRight size={14} aria-hidden="true" />
-              {t("settings.action.open")}
+              <ArrowUpRight size={16} aria-hidden="true" />
             </button>
           }
         >
@@ -103,8 +81,7 @@ export function OverviewPanel({
               aria-label={`${t("settings.action.open")} ${t("settings.card.picker.title")}`}
               onClick={openSection("picker")}
             >
-              <ArrowUpRight size={14} aria-hidden="true" />
-              {t("settings.action.open")}
+              <ArrowUpRight size={16} aria-hidden="true" />
             </button>
           }
         >
@@ -141,8 +118,7 @@ export function OverviewPanel({
               aria-label={`${t("settings.action.open")} ${t("settings.card.shortcuts.title")}`}
               onClick={openSection("hotkey")}
             >
-              <ArrowUpRight size={14} aria-hidden="true" />
-              {t("settings.action.open")}
+              <ArrowUpRight size={16} aria-hidden="true" />
             </button>
           }
         >
@@ -173,8 +149,7 @@ export function OverviewPanel({
               aria-label={`${t("settings.action.open")} ${t("settings.about.localModels")}`}
               onClick={openSection("provider")}
             >
-              <ArrowUpRight size={14} aria-hidden="true" />
-              {t("settings.action.open")}
+              <ArrowUpRight size={16} aria-hidden="true" />
             </button>
           }
         >
@@ -182,11 +157,11 @@ export function OverviewPanel({
             <span className="st-stat-icon" aria-hidden="true">
               <HardDrive size={16} />
             </span>
-            <h3 className="st-stat-title">{t("settings.about.localModels")}</h3>
+            <h3 className="st-stat-title">{t("settings.overview.modelsTitle")}</h3>
           </div>
           <p className="st-stat-value">
             {modelsCount
-              ? t("settings.about.modelsCount", {
+              ? t("settings.overview.modelsCount", {
                   count: modelsCount,
                   name:
                     engine?.localModelName ||
@@ -194,9 +169,8 @@ export function OverviewPanel({
                     form.state?.models?.[0]?.file ||
                     "",
                 })
-              : t("settings.about.modelsNone")}
+              : t("settings.overview.modelsNone")}
           </p>
-          <p className="st-stat-sub">{t("settings.card.services.desc")}</p>
         </PanelCard>
       </div>
     </div>

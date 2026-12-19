@@ -55,7 +55,7 @@ interface NavGroup {
  * has no extra header to avoid duplicating the item titles. */
 const NAV_GROUPS: NavGroup[] = [
   {
-    items: [{ id: "overview", labelKey: "settings.windowTitle", icon: LayoutDashboard }],
+    items: [{ id: "overview", labelKey: "settings.nav.overview", icon: LayoutDashboard }],
   },
   {
     labelKey: "settings.about.engine",

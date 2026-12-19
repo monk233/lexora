@@ -400,6 +400,11 @@ async function main() {
           saveText: document.querySelector('#save-status').textContent.trim(),
           badgeTone: document.querySelector('[data-testid="provider-badge"]')?.getAttribute('data-tone'),
           overviewBadge: document.querySelector('[data-testid="overview-provider-badge"]')?.textContent.trim(),
+          heroCount: document.querySelectorAll('[data-panel="overview"] .st-hero').length,
+          titleCopies: Array.from(document.querySelectorAll('#workspace-title, .st-brand-title')).filter((el) => getComputedStyle(el).display !== 'none' && el.textContent.trim() === 'Lexora 设置').length,
+          brandTextVisible: (() => { const b = document.querySelector('.st-brand-title'); return !!b && getComputedStyle(b).display !== 'none'; })(),
+          openButtonLabels: Array.from(document.querySelectorAll('[data-panel="overview"] .st-link-btn')).map((b) => b.textContent.trim()),
+          cardValueSizes: Array.from(document.querySelectorAll('[data-panel="overview"] .st-stat-value')).map((el) => parseFloat(getComputedStyle(el).fontSize)),
           theme: document.documentElement.dataset.theme,
           hOverflow: document.documentElement.scrollWidth > innerWidth + 1,
         });
@@ -416,7 +421,10 @@ async function main() {
     assert(info.hOverflow === false, "页面存在横向溢出");
     assert(info.saveState === "idle" && info.saveText.length > 0, `保存状态初始异常: ${info.saveState}/${info.saveText}`);
     assert(info.badgeTone === "ok", `在线服务徽标状态异常: ${info.badgeTone}`);
-    assert(info.overviewBadge && info.overviewBadge.length > 0, "overview 未显示服务状态");
+    assert(info.overviewBadge === undefined && info.heroCount === 0, `overview 仍有重复 hero/状态块: ${JSON.stringify(info)}`);
+    assert(info.titleCopies === 1 && info.brandTextVisible === false, `页面标题重复或侧栏仍显示品牌文字: ${JSON.stringify(info)}`);
+    assert(info.openButtonLabels.every((text) => text === ""), `概览卡片仍重复“打开”文字: ${JSON.stringify(info.openButtonLabels)}`);
+    assert(info.cardValueSizes.length >= 2 && info.cardValueSizes.every((size) => Math.abs(size - info.cardValueSizes[0]) < 0.1), `概览卡片主值字号不统一: ${JSON.stringify(info.cardValueSizes)}`);
   });
 
   await check("A2 菜单导航切换唯一工作区、标题与 aria-current；overview 快捷入口可达", async () => {

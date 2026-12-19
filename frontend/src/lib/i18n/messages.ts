@@ -872,6 +872,10 @@ export const zh: MessageCatalog = {
   "theme.activePalette": "配色：{palette}",
   "theme.customHint": "选择风格与配色，所有窗口即时同步。",
   "theme.empty": "没有匹配的风格",
+  "settings.nav.overview": "概览",
+  "settings.overview.modelsTitle": "已安装模型",
+  "settings.overview.modelsCount": "{count} 个 · {name}",
+  "settings.overview.modelsNone": "未安装",
 };
 
 export const en: MessageCatalog = {
@@ -1742,6 +1746,10 @@ export const en: MessageCatalog = {
   "theme.activePalette": "Palette: {palette}",
   "theme.customHint": "Pick a style and palette; every window follows instantly.",
   "theme.empty": "No matching style",
+  "settings.nav.overview": "Overview",
+  "settings.overview.modelsTitle": "Installed models",
+  "settings.overview.modelsCount": "{count} installed · {name}",
+  "settings.overview.modelsNone": "None installed",
 };
 
 export const MESSAGES: Record<MessageLocale, MessageCatalog> = { zh, en };

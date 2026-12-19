@@ -518,15 +518,14 @@ describe("about and updater panel", () => {
 });
 
 describe("overview, events and toasts", () => {
-  it("shows live overview status and updates it after state-changed/commands", async () => {
+  it("shows a clean overview and updates its live shortcuts after state-changed", async () => {
     const { api } = await renderSettings();
     const overview = visiblePanel("overview");
-    expect(screen.getByTestId("overview-provider-badge")).toHaveTextContent(
-      zh("settings.provider.onlineReady")
-    );
+    expect(screen.queryByTestId("overview-provider-badge")).toBeNull();
+    expect(overview.querySelector(".st-hero")).toBeNull();
     expect(within(overview).getByText("Win + Shift + X")).toBeInTheDocument();
     expect(within(overview).getByText("Alt + Space")).toBeInTheDocument();
-    expect(within(overview).getAllByText(zh("settings.mode.online")).length).toBeGreaterThanOrEqual(1);
+    expect(within(overview).getAllByText(zh("settings.mode.online")).length).toBe(1);
     expect(overview.textContent).toContain("8 / 9");
 
     mutateState(api, (state) => {
@@ -535,11 +534,6 @@ describe("overview, events and toasts", () => {
       state.settings.capture.regionShortcut = "Ctrl+Alt+K";
       state.settings.quick.hotkey = "Ctrl+Alt+P";
     });
-    await waitFor(() =>
-      expect(screen.getByTestId("overview-provider-badge")).toHaveTextContent(
-        zh("settings.provider.onlineUnconfigured")
-      )
-    );
     expect(within(overview).getByText("Ctrl + Alt + K")).toBeInTheDocument();
     expect(within(overview).getByText("Ctrl + Alt + P")).toBeInTheDocument();
   });

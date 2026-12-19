@@ -9,6 +9,7 @@
 - 按 design-taste-frontend 2.6 重做前端基准视觉：克制的编辑式工作区、充足留白、中性近白/深墨配色与单一青绿强调；移除上一版工业风中的巨型 `01/02` 编号、红色顶线、大写等宽标签、装饰边线与卡片套路。
 - 新增「主题库」：设置顶栏 **主题** 入口打开全屏画廊，内置 Taste `styles.json` 全部 **76 种风格方向** 与 `palettes.json` 全部 **64 套配色**（76 × 64 = 4864 种组合）。风格控制圆角、字体、字重、字距、尺度、密度与动效；配色控制 ground/surface/ink/accent 并同步 Rare UI 组件。
 - 默认主题为 **Horizon + Signal red, white**；主题选择保存在 localStorage，通过 BroadcastChannel/storage 事件即时同步到 settings、picker、picker-toolbar、quicktranslate、capture、longshot、longshot-bar、pin 全部窗口。设置顶栏原有的浅色/深色/跟随系统切换已移除，全部窗口只跟随 Taste 主题的配色明暗；「恢复默认主题」会回到 Horizon + Signal red, white。
+- 概览页去重与排版统一：侧栏只保留品牌图标，导航项改为「概览」，内容区只显示一次页面标题；移除重复的 hero 大标题和四张卡片上的重复「打开」文字（保留 aria-label）；「本地模型」不再同时作为模式值和卡片标题/值重复出现，统一为「已安装模型」+「{count} 个 · {name}」；所有概览卡片主值统一 15px、标签统一 13px。
 - 离线打包 Taste 自带字体 Instrument Sans、Figtree、Familjen Grotesk、Public Sans（含 OFL 许可证）；新增 `scripts/generate-taste-data.mjs` 用于从本地 Taste skill 刷新主题目录。
 
 ### R2 前端重设计

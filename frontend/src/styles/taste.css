@@ -1340,6 +1340,110 @@ html body .st-save-pill[data-state="saved"] {
   color: var(--lx-ink-muted) !important;
 }
 
+/* --------------------------------------------------------------------------
+ * Overview simplification: one page title, one consistent text scale.
+ * The sidebar keeps only the brand mark; the active nav item says "Overview".
+ * The redundant hero title and repeated "Open" labels are gone; every card
+ * uses the same title / value / label sizes.
+ * ----------------------------------------------------------------------- */
+
+html body .st-brand-title {
+  display: none;
+}
+
+html body .st-brand {
+  padding: 2px 8px 18px;
+}
+
+html body .st-topbar-h1 {
+  font-size: calc(26px * var(--taste-display-scale));
+}
+
+html body .st-overview-grid {
+  margin-top: 0;
+  gap: calc(16px * var(--taste-space));
+}
+
+html body .st-stat-card {
+  display: flex;
+  flex-direction: column;
+}
+
+html body .st-stat-card .st-card-head {
+  align-items: center;
+  min-height: 34px;
+  padding: calc(14px * var(--taste-space)) 18px 0;
+}
+
+html body .st-stat-card .st-card-body {
+  flex: 1;
+  padding: 2px 18px calc(18px * var(--taste-space));
+}
+
+html body .st-stat-head {
+  gap: 10px;
+  margin-top: 0;
+}
+
+html body .st-stat-icon {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+}
+
+html body .st-stat-title {
+  margin: 0;
+  font-family: var(--taste-font-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0;
+  color: var(--lx-ink);
+}
+
+html body .st-stat-value {
+  margin: 14px 0 0;
+  font-family: var(--taste-font-text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: -0.005em;
+  color: var(--lx-ink);
+  overflow-wrap: anywhere;
+}
+
+html body .st-stat-rows {
+  gap: 8px;
+  margin: 14px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+html body .st-stat-rows dt {
+  color: var(--lx-ink-muted);
+}
+
+html body .st-stat-rows dd {
+  font-weight: 600;
+  color: var(--lx-ink);
+}
+
+html body .st-link-btn {
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  gap: 0;
+  background: transparent;
+  color: var(--lx-ink-muted);
+  font-size: 0;
+}
+
+html body .st-link-btn:hover {
+  background: var(--lx-surface-muted);
+  color: var(--lx-ink);
+}
+
 @media (max-width: 900px) {
   html body .tg-body {
     grid-template-columns: minmax(0, 1fr) 220px;
