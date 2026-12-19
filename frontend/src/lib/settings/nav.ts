@@ -1,0 +1,67 @@
+/* Workspace sections and navigation vocabulary.
+ *
+ * Titles/descriptions reuse existing message-pack keys (no new keys were added
+ * to messages.ts during R2 P4): overview uses `settings.windowTitle` /
+ * `settings.page.subtitle`, the other sections use their legacy card titles and
+ * descriptions.
+ */
+export type SectionId = "overview" | "provider" | "picker" | "quick" | "hotkey" | "app" | "about";
+
+export const SECTION_IDS: SectionId[] = [
+  "overview",
+  "provider",
+  "picker",
+  "quick",
+  "hotkey",
+  "app",
+  "about",
+];
+
+export interface SectionMeta {
+  titleKey: string;
+  descriptionKey: string;
+  /** Editorial index shown next to the title (decorative, aria-hidden). */
+  index: string;
+}
+
+export const SECTION_META: Record<SectionId, SectionMeta> = {
+  overview: {
+    titleKey: "settings.windowTitle",
+    descriptionKey: "settings.page.subtitle",
+    index: "00",
+  },
+  provider: {
+    titleKey: "settings.card.services.title",
+    descriptionKey: "settings.card.services.desc",
+    index: "01",
+  },
+  picker: {
+    titleKey: "settings.card.picker.title",
+    descriptionKey: "settings.card.picker.desc",
+    index: "02",
+  },
+  quick: {
+    titleKey: "settings.quick.title",
+    descriptionKey: "settings.quick.desc",
+    index: "03",
+  },
+  hotkey: {
+    titleKey: "settings.card.shortcuts.title",
+    descriptionKey: "settings.card.shortcuts.desc",
+    index: "04",
+  },
+  app: {
+    titleKey: "settings.card.app.title",
+    descriptionKey: "settings.card.app.desc",
+    index: "05",
+  },
+  about: {
+    titleKey: "settings.card.about.title",
+    descriptionKey: "settings.card.about.desc",
+    index: "06",
+  },
+};
+
+export function isSectionId(value: string): value is SectionId {
+  return (SECTION_IDS as string[]).indexOf(value) >= 0;
+}
