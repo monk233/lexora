@@ -7,17 +7,16 @@ import {
   ChevronDown,
   Circle,
   Copy,
-  Grid2X2,
   Hash,
-  Image as ImageIcon,
   Languages,
+  LayoutGrid,
+  Lightbulb,
   Minus,
   Pencil,
   PenLine,
   Pipette,
   Redo2,
   ScanText,
-  Sparkles,
   Square,
   Type,
   Undo2,
@@ -34,6 +33,7 @@ import {
 } from "@/lib/annotation-editor";
 import { I18nProvider, normalizeLocale, useI18n, type Locale } from "@/lib/i18n";
 import { pinAPI, readPinState } from "@/lib/pin/api";
+import { customSkillIconSvg } from "@/lib/capture/skillIcons";
 import {
   clamp,
   makePinRequestId,
@@ -503,8 +503,10 @@ function PinBody({
       const barH = bar.offsetHeight;
       const paletteW = palette?.offsetWidth || 0;
       const paletteH = palette?.offsetHeight || 0;
-      const width = Math.max(barW, paletteW) + 16;
-      const height = scrollable ? 0 : barH + 12 + (palette ? paletteH + 12 : 0);
+      // Size the edit window to the chrome itself: no transparent gutter
+      // around the toolbar or its context palette.
+      const width = Math.max(barW, paletteW);
+      const height = scrollable ? 0 : barH + (palette ? paletteH + 8 : 0);
       const signature = `${width}x${height}`;
       if (signature === lastSignatureRef.current) return;
       lastSignatureRef.current = signature;
@@ -760,8 +762,8 @@ function PinBody({
   const paletteAbove = topPad > 0 || scrollable;
   const chromeStyle: CSSProperties | undefined = editing
     ? scrollable
-      ? { position: "fixed", left: leftPad + 8, bottom: 10 }
-      : { position: "absolute", left: leftPad + 8, top: topPad > 0 ? 4 : editImageHeight + 4 }
+    ? { position: "fixed", left: leftPad, bottom: 0 }
+    : { position: "absolute", left: leftPad, top: topPad > 0 ? 0 : editImageHeight }
     : undefined;
   const stageStyle: CSSProperties = editing && editImageWidth > 0 ? { width: editImageWidth } : { width: "100%" };
   const toolStyleBase = "pin-tool";
@@ -1139,7 +1141,7 @@ function PinBody({
               ["pen", PenLine, "capture.pen"],
               ["text", Type, "capture.text"],
               ["number", Hash, "capture.number"],
-              ["mosaic", Grid2X2, "capture.mosaic"],
+              ["mosaic", LayoutGrid, "capture.mosaic"],
             ] as const).map(([id, Icon, key]) => (
               <button
                 key={id}
@@ -1166,7 +1168,7 @@ function PinBody({
               <span className="pin-label">{t("capture.translate")}</span>
             </button>
             <button type="button" data-edit-skill="explain"  aria-label={t("capture.explain")} disabled={editBusy} className={toolStyleBase} onClick={() => void runSkill("explain")}>
-              <ImageIcon size={15} aria-hidden="true" />
+              <Lightbulb size={15} aria-hidden="true" />
               <span className="pin-label">{t("capture.explain")}</span>
             </button>
             {customSkillList.map((skill) => (
@@ -1181,7 +1183,11 @@ function PinBody({
                 className={toolStyleBase}
                 onClick={() => void runSkill("custom", skill.id)}
               >
-                <Sparkles size={15} aria-hidden="true" />
+                <span
+                  className="pin-skill-svg"
+                  aria-hidden="true"
+                  dangerouslySetInnerHTML={{ __html: customSkillIconSvg(skill.icon || "sparkles") }}
+                />
                 <span className="pin-label">{skill.label || skill.id}</span>
               </button>
             ))}

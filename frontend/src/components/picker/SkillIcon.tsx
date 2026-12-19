@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { resolveSkillIcon } from "@/lib/picker/icons";
+import { customSkillIconSvg } from "@/lib/capture/skillIcons";
 
 export interface SkillIconProps {
   icon?: string | null;
@@ -10,14 +10,13 @@ export interface SkillIconProps {
 
 /** Renders one of the picker's skill icons (built-in or custom gallery key). */
 export function SkillIcon({ icon, size = 15, strokeWidth = 1.8, className }: SkillIconProps) {
-  const Icon = resolveSkillIcon(icon);
   return (
-    <Icon
-      size={size}
-      strokeWidth={strokeWidth}
+    <span
+      className={cn("pk-icon pk-skill-svg shrink-0", className)}
+      style={{ width: size, height: size }}
       aria-hidden="true"
-      focusable="false"
-      className={cn("pk-icon shrink-0", className)}
+      data-stroke={strokeWidth}
+      dangerouslySetInnerHTML={{ __html: customSkillIconSvg(icon || "sparkles") }}
     />
   );
 }

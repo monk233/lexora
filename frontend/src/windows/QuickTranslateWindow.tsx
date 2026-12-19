@@ -105,6 +105,16 @@ function QuickTranslateBody({
     document.title = t("quick.windowTitle");
   }, [t]);
 
+  // The quick panel is a transient picker unless it is pinned on top. Losing
+  // OS focus (clicking another app, Alt+Tab) hides it and aborts any stream.
+  useEffect(() => {
+    const onBlur = () => {
+      if (!config.pinned) actions.hideWindow();
+    };
+    window.addEventListener("blur", onBlur);
+    return () => window.removeEventListener("blur", onBlur);
+  }, [config.pinned, actions.hideWindow]);
+
   const sourceOptions = useMemo(() => buildSourceLanguages(t), [t]);
   const targetOptions = useMemo(
     () => [

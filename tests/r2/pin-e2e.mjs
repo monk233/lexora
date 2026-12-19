@@ -199,15 +199,15 @@ async function main() {
     await waitFor("custom color panel", `!!document.querySelector('[data-testid="palette-custom-color"]')`);
     assert((await evalJson(`document.querySelectorAll('.pin-custom-color input[type="range"]').length`)) === 3, "自定义 HSV 滑条缺失");
     assert((await evalJson(`document.querySelectorAll('.pin-custom-color input[type="number"]').length`)) === 3, "RGB 输入缺失");
-    const beforeTitle = await pinClient.evaluate(`document.querySelector('[data-testid="palette-color-button"]').title`);
+    const beforeColor = await pinClient.evaluate(`getComputedStyle(document.querySelector('[data-testid="palette-color-button"] .pin-swatch')).backgroundColor`);
     await click("palette-eyedropper");
     assert((await pinClient.evaluate(`document.querySelector('[data-testid="pin-root"]').classList.contains("is-picking-color")`)) === true, "未进入吸色模式");
     const center = await evalJson(`(() => { const r = document.querySelector('[data-testid="pin-image"]').getBoundingClientRect(); return {x: r.left + r.width / 2, y: r.top + r.height / 2}; })()`);
     await pinClient.evaluate(`document.dispatchEvent(new PointerEvent("pointerdown", { clientX: ${center.x}, clientY: ${center.y}, button: 0, pointerId: 9, bubbles: true })); true`);
     await waitFor("eyedropper applies a color", `!document.querySelector('[data-testid="pin-root"]').classList.contains("is-picking-color")`);
-    const afterTitle = await pinClient.evaluate(`document.querySelector('[data-testid="palette-color-button"]').title`);
-    assert(afterTitle.startsWith("颜色 ") || afterTitle.startsWith("Color "), `吸管后 title 异常: ${afterTitle}`);
-    assert(beforeTitle !== afterTitle || /^#/.test(afterTitle), "吸管未产生颜色值");
+    const afterColor = await pinClient.evaluate(`getComputedStyle(document.querySelector('[data-testid="palette-color-button"] .pin-swatch')).backgroundColor`);
+    assert(/^rgb/.test(afterColor) && afterColor !== "rgba(0, 0, 0, 0)", `吸管后颜色异常: ${afterColor}`);
+    assert(beforeColor !== afterColor, "吸管未产生新的颜色值");
     await shot("r2-pin-edit-shape.png");
   });
 

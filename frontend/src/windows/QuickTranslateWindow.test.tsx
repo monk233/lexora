@@ -334,6 +334,22 @@ describe("QuickTranslateWindow", () => {
     await waitFor(() => expect(harness.hide).toHaveBeenCalledTimes(2));
   });
 
+  it("hides the quick panel on window blur unless it is pinned", async () => {
+    const harness = createHarness();
+    const first = renderWindow(harness);
+    await waitFor(() => expect(harness.ready).toHaveBeenCalled());
+    fireEvent.blur(window);
+    await waitFor(() => expect(harness.hide).toHaveBeenCalledTimes(1));
+    first.unmount();
+
+    const pinned = createHarness({ quick: { pinned: true } });
+    renderWindow(pinned);
+    await waitFor(() => expect(pinned.ready).toHaveBeenCalled());
+    fireEvent.blur(window);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(pinned.hide).not.toHaveBeenCalled();
+  });
+
   it("opens history, filters, backfills and persists the restored languages", async () => {
     const stamp = new Date(2026, 10, 2, 10, 15, 0).getTime();
     const history: QuickHistoryEntry[] = [

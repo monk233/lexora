@@ -1356,8 +1356,18 @@ export class PickerController {
   onTargetLanguageChange(value: string): void {
     const state = this.state;
     if (!state.panelOpen) return;
+    const requested = String(value || "").trim().toLowerCase();
     if (state.image) {
-      if (state.image.action === "translate") this.switchImageTargetLanguage(value);
+      if (state.image.action !== "translate") return;
+      if (requested === "auto") {
+        this.retryImageRequest("auto");
+      } else {
+        this.switchImageTargetLanguage(value);
+      }
+      return;
+    }
+    if (requested === "auto") {
+      this.translateSkill();
       return;
     }
     this.translateSkill(value);
@@ -2320,7 +2330,8 @@ export class PickerController {
     let targetLang = "";
     if (image.action === "translate") {
       const requested = targetOverride == null ? image.targetLang : targetOverride;
-      targetLang = imageTargetLanguageCode(requested);
+      const raw = String(requested || "").trim().toLowerCase();
+      targetLang = raw === "auto" || raw === "" ? "auto" : imageTargetLanguageCode(requested);
       image.targetLang = targetLang;
     }
     const requestId = this.env.makeCaptureRequestId();

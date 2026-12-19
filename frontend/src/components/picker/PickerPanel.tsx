@@ -8,7 +8,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Button as RareButton } from "@rare-ui/core";
 import {
-  ArrowRight,
   Copy,
   LoaderCircle,
   MoreHorizontal,
@@ -281,8 +280,6 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
           data-testid="picker-lang-control"
           hidden={!state.panelLangVisible}
         >
-          <span className="pk-lang-auto panel-lang-auto">{t("picker.lang.auto")}</span>
-          <ArrowRight size={12} aria-hidden="true" className="pk-lang-arrow" />
           <TasteSelect
             id="panel-target-lang"
             label={t("picker.aria.targetLanguage")}
@@ -291,6 +288,7 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
             className="pk-select-wrap"
             triggerClassName="pk-select panel-target-lang"
             options={[
+              { value: "auto", label: t("picker.lang.auto") },
               ...(state.pendingImageTarget
                 ? [{ value: "", label: t("picker.lang.recognizing"), disabled: true, pending: true }]
                 : []),

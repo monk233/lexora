@@ -12,14 +12,15 @@ import type { ReactNode, RefObject } from "react";
 import {
   ArrowUpRight,
   Check,
-  Grid2X2,
   Hash,
   Languages,
+  LayoutGrid,
+  Lightbulb,
   PenLine,
   Pin,
   Redo2,
   ScanText,
-  ScrollText,
+  Scroll,
   Sparkles,
   Square,
   Type,
@@ -56,15 +57,15 @@ function BuiltinIcon({ id }: { id: string }) {
     case "number":
       return <Hash {...ICON_PROPS} />;
     case "mosaic":
-      return <Grid2X2 {...ICON_PROPS} />;
+      return <LayoutGrid {...ICON_PROPS} />;
     case "ocr":
       return <ScanText {...ICON_PROPS} />;
     case "translate":
       return <Languages {...ICON_PROPS} />;
     case "explain":
-      return <Sparkles {...ICON_PROPS} />;
+      return <Lightbulb {...ICON_PROPS} />;
     case "longshot":
-      return <ScrollText {...ICON_PROPS} />;
+      return <Scroll {...ICON_PROPS} />;
     default:
       return <Sparkles {...ICON_PROPS} />;
   }

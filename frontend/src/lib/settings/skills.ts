@@ -68,7 +68,7 @@ export const IMAGE_SKILLS: SkillMeta[] = [
   { id: "pin", kind: "image", icon: "pin", labelKey: "capture.pin" },
   { id: "shape", kind: "image", icon: "square", labelKey: "capture.shape" },
   { id: "arrow", kind: "image", icon: "arrow-up-right", labelKey: "capture.arrow" },
-  { id: "pen", kind: "image", icon: "pen", labelKey: "capture.pen" },
+  { id: "pen", kind: "image", icon: "pen-line", labelKey: "capture.pen" },
   { id: "text", kind: "image", icon: "type", labelKey: "capture.text" },
   { id: "number", kind: "image", icon: "hash", labelKey: "capture.number" },
   { id: "mosaic", kind: "image", icon: "layout-grid", labelKey: "capture.mosaic" },

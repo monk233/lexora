@@ -911,13 +911,15 @@ describe("PickerController: screenshot result panels", () => {
     expect(h.state.panelLang).toBe("fr");
     expect(h.state.image?.targetLang).toBe("fr");
     expect(h.callsOf("translate")).toHaveLength(0);
-    // "auto" is not a concrete target: it restores the current language.
+    // "auto" is manually selectable too: it re-runs the screenshot translation
+    // with automatic target detection.
     h.controller.onTargetLanguageChange("auto");
-    expect(h.callsOf("captureRetry")).toHaveLength(1);
-    expect(h.state.panelLang).toBe("fr");
+    expect(h.callsOf("captureRetry")).toHaveLength(2);
+    expect(h.callsOf("captureRetry").at(-1)?.args).toEqual(["capture-test-2", "auto"]);
+    expect(["", "auto"]).toContain(h.state.image?.targetLang);
     // Footer retry keeps the current target.
     h.controller.retryPanel();
-    expect(h.callsOf("captureRetry").at(-1)?.args).toEqual(["capture-test-2", "fr"]);
+    expect(h.callsOf("captureRetry").at(-1)?.args).toEqual(["capture-test-3", "auto"]);
     h.stop();
   });
 

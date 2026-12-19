@@ -2124,3 +2124,60 @@ html body .pk-panel-head.has-lang .pk-select-wrap .taste-select-trigger {
 html body .pk-panel-head.has-lang .pk-panel-actions {
   gap: 0;
 }
+
+/* Pin edit chrome fills its expanded strip: no transparent border, rounded
+ * capsule or drop shadow around the toolbar/palette. */
+html body .pin-chrome {
+  gap: 8px !important;
+}
+
+html body .pin-chrome .pin-bar,
+html body .pin-chrome .pin-palette,
+html body .pin-chrome .capture-palette {
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: var(--lx-surface) !important;
+  font-family: var(--taste-font-text) !important;
+}
+
+html body .pin-chrome .pin-tool,
+html body .pin-chrome .pin-bar-btn,
+html body .pin-chrome .palette-icon-toggle,
+html body .pin-chrome .palette-shape,
+html body .pin-chrome .palette-seg {
+  border-radius: calc(var(--taste-radius) * 0.7) !important;
+  font-family: inherit !important;
+}
+
+html body .pin-chrome .pin-bar-sep {
+  background: var(--lx-border) !important;
+}
+
+html body .pin-chrome .pin-cancel {
+  color: var(--lx-danger) !important;
+}
+
+html body .pin-chrome .pin-confirm {
+  color: var(--lx-accent) !important;
+}
+
+html body .pk-skill-svg,
+html body .pin-skill-svg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+html body .pin-skill-svg {
+  width: 15px;
+  height: 15px;
+}
+
+html body .pk-skill-svg svg,
+html body .pin-skill-svg svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
