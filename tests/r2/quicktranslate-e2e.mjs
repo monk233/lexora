@@ -337,6 +337,8 @@ async function main() {
     firstRequestText = "Hello from quicktranslate";
     await setInput("quick-source", firstRequestText);
     assert((await evalPage(`!!document.querySelector('[data-testid="quick-source-count"]')`)) === false, "字符统计文本仍存在");
+    const sourceFocus = JSON.parse(await evalPage(`JSON.stringify({ active: document.activeElement?.getAttribute("data-testid"), boxShadow: getComputedStyle(document.querySelector(".qt-source-box")).boxShadow, boxOutline: getComputedStyle(document.querySelector(".qt-source-box")).outlineStyle, textareaOutline: getComputedStyle(document.querySelector('[data-testid="quick-source"]')).outlineStyle, textareaShadow: getComputedStyle(document.querySelector('[data-testid="quick-source"]')).boxShadow })`));
+    assert(sourceFocus.active === "quick-source" && sourceFocus.boxShadow.includes("inset") && sourceFocus.textareaOutline === "none" && sourceFocus.textareaShadow === "none", `快捷翻译输入框焦点环应只有一个（外框 inset，内层 textarea 无 outline/阴影）: ${JSON.stringify(sourceFocus)}`);
     await click("quick-translate");
     const during = JSON.parse(
       await evalPage(`JSON.stringify({readOnly: document.querySelector('[data-testid="quick-source"]').readOnly, label: document.querySelector('[data-testid="quick-translate"]').getAttribute('aria-label'), clearDisabled: document.querySelector('[data-testid="quick-source-clear"]').disabled})`)

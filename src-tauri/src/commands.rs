@@ -149,6 +149,13 @@ fn notify_changed(app: &AppHandle) {
     }
 }
 
+fn notify_animations(app: &AppHandle, enabled: bool) {
+    let _ = app.emit(
+        "app-animations-changed",
+        json!({ "animations": enabled }),
+    );
+}
+
 fn normalize_program_name(value: &str) -> String {
     value
         .trim()
@@ -179,6 +186,9 @@ pub fn update_settings(
     let previous_language = previous.effective_language();
     let previous_shortcut = previous.capture.region_shortcut;
     let settings = state.settings.update_json(patch)?;
+    if settings.app.animations != previous.app.animations {
+        notify_animations(&app, settings.app.animations);
+    }
     state.selection.apply_settings(&settings);
     state.abort_translate();
     if settings.capture.region_shortcut != previous_shortcut {
@@ -227,6 +237,9 @@ pub fn reset_settings(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result
     let previous_language = previous.effective_language();
     let previous_shortcut = previous.capture.region_shortcut;
     let settings = state.settings.reset();
+    if settings.app.animations != previous.app.animations {
+        notify_animations(&app, settings.app.animations);
+    }
     let autostart_result = sync_reset_autostart(
         portable_mode(),
         settings.app.start_at_login,

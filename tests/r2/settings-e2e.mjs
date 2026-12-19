@@ -805,9 +805,15 @@ async function main() {
     await click("#app-animations");
     await waitSetting("animations off persisted", `r.settings.app.animations === false`);
     await waitFor("animations off applied to root", `document.documentElement.dataset.animations === "off"`);
+    const animationOffStyles = JSON.parse(await evalPage(`JSON.stringify({ root: document.documentElement.dataset.animations, card: getComputedStyle(document.querySelector('.st-panel:not([hidden]) .st-card')).animationName, buttonDuration: getComputedStyle(document.querySelector('#app-animations')).transitionDuration, pillDuration: getComputedStyle(document.querySelector('.st-nav-pill')).transitionDuration, thumbTransition: getComputedStyle(document.querySelector('#app-animations > span')).transitionProperty })`));
+    assert(animationOffStyles.root === "off" && animationOffStyles.card === "none" && animationOffStyles.buttonDuration === "0s" && animationOffStyles.pillDuration === "0s" && animationOffStyles.thumbTransition === "none", `关闭动画后仍有 CSS 动画/过渡: ${JSON.stringify(animationOffStyles)}`);
     await click("#app-animations");
     await waitSetting("animations on persisted", `r.settings.app.animations === true`);
     await waitFor("animations on applied to root", `document.documentElement.dataset.animations === "on"`);
+    const animationOnStyles = JSON.parse(await evalPage(`JSON.stringify({ thumbTransition: getComputedStyle(document.querySelector('#app-animations > span')).transitionProperty, thumbTiming: getComputedStyle(document.querySelector('#app-animations > span')).transitionTimingFunction, pillTransition: getComputedStyle(document.querySelector('.st-nav-pill')).transitionProperty })`));
+    assert(animationOnStyles.thumbTransition.includes("transform") && animationOnStyles.thumbTransition.includes("scale") && /cubic-bezier/.test(animationOnStyles.thumbTiming) && animationOnStyles.pillTransition.includes("transform"), `Switch/导航动效未生效: ${JSON.stringify(animationOnStyles)}`);
+    const navMetrics = JSON.parse(await evalPage(`(() => { const n = document.querySelector('.st-nav'); const cs = getComputedStyle(n); return JSON.stringify({ scrollW: n.scrollWidth, clientW: n.clientWidth, overflowX: cs.overflowX, scrollbarWidth: cs.scrollbarWidth }); })()`));
+    assert(navMetrics.overflowX === "hidden" && navMetrics.scrollbarWidth === "none" && navMetrics.scrollW <= navMetrics.clientW + 1, `导航栏仍存在滚动条或横向溢出: ${JSON.stringify(navMetrics)}`);
 
     /* 便携模式下开机自启禁用并提示 */
     const login = JSON.parse(await evalPage(`JSON.stringify({ disabled: document.querySelector('#start-at-login').disabled, noteHidden: document.querySelector('#start-at-login-note').hidden, hint: document.querySelector('#start-at-login-hint').textContent.trim() })`));

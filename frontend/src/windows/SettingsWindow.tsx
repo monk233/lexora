@@ -10,7 +10,7 @@
  * `SettingsFormProvider` (hooks/useSettingsForm.tsx). This file only composes
  * the chrome, theme application, locale provider and panel switching.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Info,
   Keyboard,
@@ -111,17 +111,47 @@ function SettingsChrome() {
   const { t } = useI18n();
   const [section, setSection] = useState<SectionId>("overview");
   const [themeOpen, setThemeOpen] = useState(false);
+  const navRef = useRef<HTMLElement | null>(null);
+  const [navPill, setNavPill] = useState<{ top: number; height: number } | null>(null);
   const meta = SECTION_META[section];
 
 useEffect(() => {
   initTasteTheme();
 }, []);
 
-useEffect(() => {
-  if (form.settings?.app) {
-    setAnimationsEnabled(form.settings.app.animations !== false);
-  }
-}, [form.settings?.app?.animations]);
+  useEffect(() => {
+    if (form.settings?.app) {
+      setAnimationsEnabled(form.settings.app.animations !== false);
+    }
+  }, [form.settings?.app?.animations]);
+
+  // FLIP-style shared active indicator: a single pill glides between nav items
+  // with spring timing instead of every item snapping its own background.
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const measure = () => {
+      const active = nav.querySelector<HTMLElement>(".st-nav-item.is-active");
+      if (!active) {
+        setNavPill(null);
+        return;
+      }
+      const navRect = nav.getBoundingClientRect();
+      const rect = active.getBoundingClientRect();
+      const top = rect.top - navRect.top + nav.scrollTop;
+      const height = rect.height;
+      setNavPill((previous) =>
+        previous && Math.abs(previous.top - top) < 0.5 && Math.abs(previous.height - height) < 0.5
+          ? previous
+          : { top, height }
+      );
+    };
+    measure();
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => measure());
+    observer?.observe(nav);
+    return () => observer?.disconnect();
+  }, [section, form.locale]);
 
   useEffect(() => {
     document.title = t("settings.windowTitle");
@@ -142,7 +172,12 @@ useEffect(() => {
           <span className="st-brand-title">{t("settings.page.title")}</span>
         </div>
 
-        <nav className="st-nav" aria-label={t("settings.windowTitle")}>
+        <nav ref={navRef} className="st-nav" aria-label={t("settings.windowTitle")}>
+          <span
+            className={`st-nav-pill${navPill ? " is-ready" : ""}`}
+            aria-hidden="true"
+            style={navPill ? { transform: `translateY(${navPill.top}px)`, height: `${navPill.height}px` } : undefined}
+          />
           {NAV_GROUPS.map((group, groupIndex) => {
             const headerId = group.labelKey ? `nav-group-${groupIndex}` : undefined;
             return (

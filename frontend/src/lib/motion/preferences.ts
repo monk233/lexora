@@ -74,10 +74,33 @@ export function initAnimationPreference(): void {
       channel = new BroadcastChannel(ANIMATION_CHANNEL_NAME);
       channel.addEventListener("message", (event: MessageEvent) => {
         const value = event.data && typeof event.data === "object" ? event.data.animations : undefined;
-        if (typeof value === "boolean") applyAttribute(value);
+        if (typeof value === "boolean") {
+          safeStorageSet(value);
+          applyAttribute(value);
+        }
       });
     }
   } catch {
     /* optional cross-window channel */
+  }
+  // Tauri event bus is the authoritative cross-window channel (BroadcastChannel
+  // depends on the WebView storage partition being shared and can be absent).
+  try {
+    const eventApi = (window as unknown as { __TAURI__?: { event?: { listen?: Function } } })
+      .__TAURI__?.event;
+    if (typeof eventApi?.listen === "function") {
+      void Promise.resolve(
+        eventApi.listen("app-animations-changed", (event: { payload?: { animations?: unknown } }) => {
+          const payload = event && typeof event === "object" && "payload" in event ? event.payload : event;
+          const value = payload && typeof payload === "object" ? (payload as { animations?: unknown }).animations : undefined;
+          if (typeof value === "boolean") {
+            safeStorageSet(value);
+            applyAttribute(value);
+          }
+        })
+      ).catch(() => undefined);
+    }
+  } catch {
+    /* browser/test environment without Tauri events */
   }
 }
