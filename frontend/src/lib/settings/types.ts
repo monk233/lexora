@@ -77,7 +77,9 @@ export interface OnlineSettings {
   preset: string;
   baseUrl: string;
   modelsBaseUrl: string;
-  apiKey: string;
+  /** Write-only input; public settings never contain the saved key. */
+  apiKey?: string;
+  apiKeySet?: boolean;
   model: string;
   models: string[];
   timeoutMs: number;
@@ -156,7 +158,8 @@ export interface Settings {
 
 export interface ToolsSettings {
   deepseek: {
-    apiKey: string;
+    apiKey?: string;
+    apiKeySet?: boolean;
     web: { enabled: boolean; count: number; fetchPages: boolean };
     tts: { enabled: boolean; voiceId: "stella" | "tide" | string };
   };

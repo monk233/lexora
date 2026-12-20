@@ -1,5 +1,6 @@
-/* DeepSeek TTS bridge used by chat and picker read-aloud. Falls back to system
- * speech when tools are unavailable, disabled, or the request fails. */
+/* DeepSeek TTS bridge used by chat, picker and quick-translate read-aloud.
+ * Falls back to system speech when tools are unavailable, disabled, or the
+ * request fails. */
 export interface ToolsTtsConfig {
   enabled: boolean;
   voiceId: string;
@@ -28,11 +29,17 @@ export async function getToolsTtsConfig(): Promise<ToolsTtsConfig | null> {
   }
 }
 
-/** Returns a playable data URL, or null when TTS is unavailable/failed. */
+export interface SynthesizedSpeech {
+  /** Blob URL: WebView2 can play it under the media autoplay policy reliably. */
+  url: string;
+  revoke: () => void;
+}
+
+/** Returns a playable Blob URL, or null when TTS is unavailable/failed. */
 export async function synthesizeSpeech(
   text: string,
   voiceId: string
-): Promise<string | null> {
+): Promise<SynthesizedSpeech | null> {
   const core = tauriCore();
   if (typeof core?.invoke !== "function") return null;
   try {
@@ -43,7 +50,15 @@ export async function synthesizeSpeech(
       error?: string;
     }>("tools_tts", { text, voiceId });
     if (result?.ok && result.audioBase64) {
-      return `data:${result.mime || "audio/wav"};base64,${result.audioBase64}`;
+      const binary = window.atob(result.audioBase64);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index += 1) {
+        bytes[index] = binary.charCodeAt(index);
+      }
+      const url = URL.createObjectURL(
+        new Blob([bytes], { type: result.mime || "audio/wav" })
+      );
+      return { url, revoke: () => URL.revokeObjectURL(url) };
     }
     return null;
   } catch {

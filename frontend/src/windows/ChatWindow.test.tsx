@@ -308,7 +308,8 @@ describe("ChatWindow", () => {
     emit({ requestId, type: "done", elapsedMs: 1234 });
     await waitFor(() => expect(screen.getByTestId("chat-copy")).toBeInTheDocument());
     expect(sendButton()).toHaveAttribute("data-state", "send");
-    expect(screen.getByTestId("chat-assistant-message")).toHaveTextContent("用时 1.2 秒");
+    expect(screen.getByTestId("chat-status")).toHaveAttribute("data-state", "done");
+    expect(screen.getByTestId("chat-status")).toHaveTextContent("已完成 · 1s");
     expect(screen.getByTestId("chat-speak")).toBeInTheDocument();
     await waitFor(() =>
       expect(api.saveSession).toHaveBeenCalledWith("session-1", [
@@ -600,23 +601,42 @@ describe("ChatWindow", () => {
     expect(screen.getByTestId("chat-attach-image")).toHaveTextContent("");
     expect(screen.getByTestId("chat-web-search")).toHaveTextContent("");
     expect(screen.getByTestId("chat-web-search")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("chat-attach-image")).toHaveAttribute("data-tip");
+    expect(screen.getByTestId("chat-web-search")).toHaveAttribute("data-tip");
 
     fireEvent.click(screen.getByTestId("chat-web-search"));
     expect(screen.getByTestId("chat-web-search")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("chat-web-search")).toHaveClass("is-active");
     fireEvent.change(textarea(), { target: { value: "火星上有水吗" } });
     fireEvent.click(sendButton());
-    await waitFor(() => expect(api.webSearch).toHaveBeenCalledWith("火星上有水吗"));
+    expect(api.webSearch).not.toHaveBeenCalled();
     await waitFor(() => expect(api.send).toHaveBeenCalledTimes(1));
     const [requestId, wire] = (api.send as ReturnType<typeof vi.fn>).mock.calls[0] as [
       string,
       ChatWireMessage[],
     ];
     expect(wire[0].content).toBe("火星上有水吗");
-    expect(wire[0].webContext).toContain("Mars water evidence");
+    expect(wire[0].webAccess).toBe(true);
+    expect(wire[0].webContext).toBeUndefined();
+    expect(screen.getByTestId("chat-status")).toHaveAttribute("data-state", "thinking");
+    emit({ requestId, type: "status", state: "researching", detail: "火星 水" });
+    await waitFor(() =>
+      expect(screen.getByTestId("chat-status")).toHaveAttribute("data-state", "researching")
+    );
+    expect(screen.getByTestId("chat-status")).toHaveTextContent("火星 水");
+    emit({ requestId, type: "status", state: "analyzing", detail: "https://example.com/mars" });
+    await waitFor(() =>
+      expect(screen.getByTestId("chat-status")).toHaveAttribute("data-state", "analyzing")
+    );
+    expect(screen.getByTestId("chat-status")).toHaveTextContent("https://example.com/mars");
+    emit({ requestId, type: "status", state: "writing" });
+    await waitFor(() =>
+      expect(screen.getByTestId("chat-status")).toHaveAttribute("data-state", "writing")
+    );
     emit({ requestId, type: "chunk", text: "有证据支持。" });
     emit({ requestId, type: "done", elapsedMs: 80 });
     await waitFor(() => expect(sendButton()).toHaveAttribute("data-state", "send"));
+    expect(screen.getByTestId("chat-status")).toHaveAttribute("data-state", "done");
     fireEvent.click(screen.getByTestId("chat-web-search"));
     expect(screen.getByTestId("chat-web-search")).toHaveAttribute("aria-pressed", "false");
   });

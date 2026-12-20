@@ -136,7 +136,7 @@ describe("online provider panel", () => {
             online: {
               preset: "deepseek",
         baseUrl: "https://api.deepseek.com",
-              apiKey: "sk-old",
+              apiKeySet: true,
               model: "deepseek-chat",
             },
           },
@@ -157,7 +157,6 @@ describe("online provider panel", () => {
         preset: "opencode-go",
         baseUrl: "https://opencode.ai/inference/go/openai/v1",
         modelsBaseUrl: "https://opencode.ai/inference/go/v1",
-        apiKey: "",
         model: "",
       })
     );
@@ -167,7 +166,6 @@ describe("online provider panel", () => {
           preset: "opencode-go",
           baseUrl: "https://opencode.ai/inference/go/openai/v1",
           modelsBaseUrl: "https://opencode.ai/inference/go/v1",
-          apiKey: "",
           model: "",
           models: [],
         },
@@ -408,20 +406,27 @@ describe("online provider panel", () => {
     expect(testMock.mock.calls[0][0]).toMatchObject({ model: "custom-model" });
   });
 
-  it("toggles API key visibility and keeps accessibility labels localized", async () => {
-    await renderSettings();
+  it("saves the model API key write-only and offers clearing instead of viewing", async () => {
+    const { api } = await renderSettings();
     go("provider");
     const input = byId<HTMLInputElement>("online-api-key");
-    const button = byId<HTMLButtonElement>("api-key-toggle");
     expect(input.type).toBe("password");
-    expect(button).toHaveAttribute("aria-pressed", "false");
-    expect(button).toHaveAttribute("aria-label", zh("settings.apiKey.show"));
-    fireEvent.click(button);
-    expect(input.type).toBe("text");
-    expect(button).toHaveAttribute("aria-pressed", "true");
-    expect(button).toHaveAttribute("aria-label", zh("settings.apiKey.hide"));
-    fireEvent.click(button);
-    expect(input.type).toBe("password");
+    expect(input.value).toBe("");
+    expect(document.getElementById("api-key-toggle")).toBeNull();
+    fireEvent.change(input, { target: { value: "sk-new-secret" } });
+    fireEvent.click(byId("save-online-key"));
+    await waitFor(() => expect(api.state.settings.provider.online.apiKeySet).toBe(true));
+    expect(lastUpdate(api)).toEqual({ provider: { online: { apiKey: "sk-new-secret" } } });
+    expect((byId<HTMLInputElement>("online-api-key") as HTMLInputElement).value).toBe("");
+    expect(api.state.settings.provider.online.apiKey).toBeUndefined();
+    expect(byId("online-api-key")).toHaveAttribute(
+      "placeholder",
+      zh("settings.onlineKey.replacePlaceholder")
+    );
+    fireEvent.click(byId("clear-online-key"));
+    await waitFor(() => expect(api.state.settings.provider.online.apiKeySet).toBe(false));
+    expect(lastUpdate(api)).toEqual({ provider: { online: { apiKey: "" } } });
+    expect(document.getElementById("clear-online-key")).toBeNull();
   });
 
   it("switches provider mode through the tab contract and updates the service badge", async () => {

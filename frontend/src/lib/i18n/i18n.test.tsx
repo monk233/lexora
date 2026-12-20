@@ -30,8 +30,8 @@ describe("message catalogs", () => {
   it("have the same key set in zh and en", () => {
     expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort());
     // 839 ported keys + 3 pin colour-picker keys + 25 Taste theme keys + overview + nav groups + 2 motion keys + 4 update-channel keys + 3 skill-switch keys.
-    expect(Object.keys(zh)).toHaveLength(1033);
-    expect(Object.keys(en)).toHaveLength(1033);
+    expect(Object.keys(zh)).toHaveLength(1065);
+    expect(Object.keys(en)).toHaveLength(1065);
     expect(MESSAGES.zh).toBe(zh);
     expect(MESSAGES.en).toBe(en);
   });

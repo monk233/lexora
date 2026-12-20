@@ -231,7 +231,7 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
           preset: "deepseek",
         baseUrl: "https://api.deepseek.com",
           modelsBaseUrl: "",
-          apiKey: "",
+          apiKeySet: false,
           model: "deepseek-chat",
           models: [],
           timeoutMs: 60000,
@@ -283,7 +283,7 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
       },
       tools: {
         deepseek: {
-          apiKey: "",
+          apiKeySet: false,
           web: { enabled: true, count: 5, fetchPages: true },
           tts: { enabled: false, voiceId: "stella" },
         },
@@ -345,10 +345,28 @@ export function createFakeSettingsApi(options: FakeSettingsApiOptions = {}): Fak
   };
 
   const applyPatch = (patch: SettingsPatch): StatePayload => {
+    const sanitized = clone(patch) as Record<string, any>;
+    const onlinePatch = sanitized.provider?.online;
+    if (onlinePatch && typeof onlinePatch.apiKey === "string") {
+      onlinePatch.apiKeySet = onlinePatch.apiKey.trim().length > 0;
+      delete onlinePatch.apiKey;
+    }
+    const toolPatch = sanitized.tools?.deepseek;
+    if (toolPatch && typeof toolPatch.apiKey === "string") {
+      toolPatch.apiKeySet = toolPatch.apiKey.trim().length > 0;
+      delete toolPatch.apiKey;
+    }
     current = deepMerge(
       current as unknown as PlainObject,
-      { settings: patch } as PlainObject
+      { settings: sanitized } as PlainObject
     ) as unknown as StatePayload;
+    // Public settings never carry saved keys; only the boolean flag is exposed.
+    delete (current.settings.provider.online as unknown as Record<string, unknown>).apiKey;
+    const toolSettings = current.settings.tools?.deepseek;
+    if (toolSettings) delete (toolSettings as unknown as Record<string, unknown>).apiKey;
+    for (const profile of Object.values(current.settings.provider.onlineProfiles ?? {})) {
+      delete (profile as unknown as Record<string, unknown>).apiKey;
+    }
     const app = current.settings.app;
     const language = app.language === "zh" || app.language === "en" ? app.language : "system";
     app.language = language;

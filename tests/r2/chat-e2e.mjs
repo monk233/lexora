@@ -203,7 +203,7 @@ async function main() {
     path.join(dataDir, "settings.json"),
     JSON.stringify(
       {
-        version: 20,
+        version: 21,
         provider: {
           mode: "online",
           online: {
@@ -314,6 +314,37 @@ async function main() {
     await setComposer("Hello chat");
     await clickSelector(SEND_BUTTON);
     await waitFor("first user message", `document.querySelectorAll('[data-testid="chat-user-message"]').length === 1`);
+    const liveStatus = JSON.parse(
+      await waitFor(
+        "inline AI status animating (icon motion + shimmer label)",
+        `(() => {
+          const root = document.querySelector('.cx-ai-status[data-active]');
+          const icon = root?.querySelector('[data-slot="ai-status-icon"] svg');
+          const label = root?.querySelector('[data-slot="ai-status-label"]');
+          if (!root || !icon || !label) return "";
+          const iconStyle = getComputedStyle(icon);
+          const labelStyle = getComputedStyle(label);
+          if (!iconStyle.animationName.includes("cx-ai-status")) return "";
+          if (!labelStyle.animationName.includes("cx-ai-status-shimmer")) return "";
+          if (!labelStyle.backgroundImage.includes("linear-gradient")) return "";
+          return JSON.stringify({
+            state: root.getAttribute("data-state"),
+            icon: iconStyle.animationName,
+            label: labelStyle.animationName,
+            active: root.hasAttribute("data-active"),
+            testId: root.closest('[data-testid="chat-status"]')?.getAttribute("data-state") || ""
+          });
+        })()`
+      )
+    );
+    assert(
+      liveStatus.active === true &&
+        ["thinking", "researching", "analyzing", "writing"].includes(liveStatus.testId) &&
+        liveStatus.icon.includes("cx-ai-status") &&
+        liveStatus.label.includes("cx-ai-status-shimmer"),
+      `Inline AI Status 未显示连续动效或流光: ${JSON.stringify(liveStatus)}`
+    );
+    await screenshot("r4-chat-live-status.png");
     await waitFor("first assistant streaming", `document.querySelector('[data-testid="chat-assistant-message"]')?.textContent.includes('[MOCK]')`, 15000);
     await waitFor("first answer done", `document.querySelector('[data-testid="chat-send"]').getAttribute('data-state') === 'send' && !!document.querySelector('[data-testid="chat-copy"]')`);
     const first = JSON.parse(await evalPage(`JSON.stringify({ user: document.querySelector('[data-testid="chat-user-message"]').textContent, assistant: document.querySelector('[data-testid="chat-assistant-message"]').textContent, actions: !!document.querySelector('[data-testid="chat-copy"]') && !!document.querySelector('[data-testid="chat-speak"]') })`));
@@ -322,6 +353,47 @@ async function main() {
     assert(ready1.messages.length === 2 && ready1.messages[0].role === "user" && ready1.messages[1].role === "assistant", `首轮未持久化: ${JSON.stringify(ready1.messages)}`);
     await click("chat-copy");
     await waitFor("copy feedback", `document.querySelector('[data-testid="chat-copy"]')?.getAttribute('aria-label') === '已复制'`);
+    await evalPage(`(() => {
+      window.__mediaPlayLog = [];
+      const originalPlay = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () {
+        const entry = { src: String(this.src || ""), ok: null };
+        window.__mediaPlayLog.push(entry);
+        return originalPlay.call(this).then(
+          (value) => { entry.ok = true; return value; },
+          (error) => { entry.ok = false; entry.error = String(error); throw error; }
+        );
+      };
+      return true;
+    })()`);
+    await click("chat-speak");
+    await waitFor(
+      "read-aloud uses TTS with speaking animation",
+      `(() => {
+        const button = document.querySelector('[data-testid="chat-speak"]');
+        const icon = button?.querySelector('svg');
+        if (!button || !icon) return false;
+        return button.getAttribute('aria-pressed') === 'true' &&
+          button.classList.contains('is-speaking') &&
+          getComputedStyle(icon).animationName.includes('lx-speak-wave');
+      })()`
+    );
+    const played = JSON.parse(
+      await waitFor(
+        "TTS audio actually starts playing from a blob URL",
+        `(() => {
+          const entry = (window.__mediaPlayLog || [])[0];
+          return entry && entry.ok === true ? JSON.stringify(entry) : "";
+        })()`
+      )
+    );
+    assert(
+      played.src.startsWith("blob:"),
+      `DeepSeek TTS 未通过 blob URL 播放（可能是 CSP 或解码失败）: ${JSON.stringify(played)}`
+    );
+    await delay(160);
+    await click("chat-speak");
+    await waitFor("read-aloud stops and animation resets", `document.querySelector('[data-testid="chat-speak"]').getAttribute('aria-pressed') === 'false' && !document.querySelector('[data-testid="chat-speak"]').classList.contains('is-speaking')`);
     await screenshot("r4-chat-conversation.png");
 
     await setComposer("Second question");
@@ -375,6 +447,10 @@ async function main() {
     // Slow the mock down only through a long prompt: click send and stop immediately.
     await clickSelector(SEND_BUTTON);
     await waitFor("streaming state", `!!document.querySelector(${JSON.stringify(STOP_BUTTON)})`);
+    await waitFor(
+      "first partial chunk before stopping",
+      `document.querySelectorAll('[data-testid="chat-assistant-message"]')[3]?.textContent.includes('[MOCK]')`
+    );
     await clickSelector(STOP_BUTTON);
     await waitFor("stopped state", `document.querySelector('[data-testid="chat-send"]').getAttribute('data-state') === 'send'`);
     await waitFor("stopped label", `document.querySelectorAll('[data-testid="chat-assistant-message"]').length === 4 && document.querySelectorAll('[data-testid="chat-assistant-message"]')[3]?.textContent.includes('已停止生成')`);
@@ -489,7 +565,7 @@ async function main() {
     await waitFor("branch view rendered", `document.querySelectorAll('[data-testid="chat-assistant-message"]').length === ${before.messages.filter((message) => message.role === "assistant").length}`);
   });
 
-  await check("C4 联网搜索图标仅保留图标、点击高亮并在发送时注入 DeepSeek 搜索结果", async () => {
+  await check("C4 联网仅保留图标与悬浮说明、点击高亮，并通过模型原生 tool calling 实时展示状态", async () => {
     const buttons = JSON.parse(
       await evalPage(`(() => {
         const image = document.querySelector('[data-testid="chat-attach-image"]');
@@ -500,12 +576,18 @@ async function main() {
           webText: web?.textContent.trim() || "",
           webIcon: !!web?.querySelector('svg'),
           pressed: web?.getAttribute('aria-pressed'),
+          imageTip: image?.getAttribute('data-tip') || "",
+          webTip: web?.getAttribute('data-tip') || "",
         });
       })()`)
     );
     assert(
       buttons.imageText === "" && buttons.imageIcon && buttons.webText === "" && buttons.webIcon && buttons.pressed === "false",
       `输入框工具按钮应仅保留图标: ${JSON.stringify(buttons)}`
+    );
+    assert(
+      buttons.imageTip.includes("图片") && buttons.webTip.includes("联网搜索"),
+      `图片/联网按钮缺少悬浮 tips: ${JSON.stringify(buttons)}`
     );
     await clickSelector('[data-testid="chat-web-search"]');
     await waitFor(
@@ -516,19 +598,48 @@ async function main() {
     await screenshot("r4-chat-web-search.png");
     const assistantBefore = await evalPage(`document.querySelectorAll('[data-testid="chat-assistant-message"]').length`);
     await setComposer("火星上有水吗");
+    await evalPage(`(() => {
+      window.__statusLog = [];
+      clearInterval(window.__statusTimer);
+      window.__statusTimer = setInterval(() => {
+        const root = Array.from(document.querySelectorAll('[data-testid="chat-status"]')).at(-1);
+        if (!root) return;
+        const entry = [root.getAttribute('data-state') || "", root.textContent.replace(/\\s+/g, " ").trim()];
+        const last = (window.__statusLog || []).at(-1);
+        if (!last || last[0] !== entry[0] || last[1] !== entry[1]) window.__statusLog.push(entry);
+      }, 20);
+      return true;
+    })()`);
     await clickSelector(SEND_BUTTON);
     await waitFor(
       "web search reply completes",
       `document.querySelector('[data-testid="chat-send"]')?.getAttribute('data-state') === 'send' && document.querySelectorAll('[data-testid="chat-assistant-message"]').length === ${assistantBefore + 1}`,
       15000
     );
+    const statusLog = JSON.parse(
+      await evalPage(`(() => {
+        clearInterval(window.__statusTimer);
+        return JSON.stringify(window.__statusLog || []);
+      })()`)
+    );
+    const statusStates = statusLog.map((entry) => entry[0]);
+    assert(
+      statusStates.includes("researching") && statusStates.includes("writing") && statusStates.includes("done"),
+      `原生 tool calling 期间未实时切换状态: ${JSON.stringify(statusLog)}`
+    );
+    assert(
+      statusLog.some((entry) => entry[0] === "researching" && entry[1].includes("火星上有水吗")),
+      `联网调研状态未展示当前搜索词: ${JSON.stringify(statusLog)}`
+    );
     const after = await invoke("chat_ready");
     const lastUser = [...after.messages].reverse().find((message) => message.role === "user");
     const lastAssistant = [...after.messages].reverse().find((message) => message.role === "assistant");
-    assert(lastUser?.content === "火星上有水吗" && !lastUser?.webContext, `联网上下文不应污染用户消息: ${JSON.stringify(lastUser)}`);
+    assert(lastUser?.content === "火星上有水吗" && !lastUser?.webContext && !lastUser?.webAccess, `联网开关不应污染持久化的用户消息: ${JSON.stringify(lastUser)}`);
     assert(
-      typeof lastAssistant?.content === "string" && lastAssistant.content.includes("DeepSeek web search"),
-      `搜索结果未注入模型请求: ${JSON.stringify(lastAssistant)}`
+      typeof lastAssistant?.content === "string" &&
+        lastAssistant.content.includes("[MOCK-TOOL]") &&
+        lastAssistant.content.includes("火星存在水活动证据"),
+      `模型未通过原生 tool calling 调用搜索并回答: ${JSON.stringify(lastAssistant)}`
     );
     await clickSelector('[data-testid="chat-web-search"]');
     await waitFor(

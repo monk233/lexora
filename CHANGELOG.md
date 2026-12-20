@@ -11,15 +11,19 @@
 - **模型下拉切换**：点击标题栏模型指示在聊天窗内展开下拉，**仅列出已配置的在线服务与本地模型**；在线服务使用官方图标（DeepSeek、OpenAI/ChatGPT、Moonshot、智谱、Ollama、LM Studio、OpenCode），自定义接口用通用图标；直接切换不跳转设置；各在线服务商配置保存到 `provider.onlineProfiles`（未配置完整的档案会被清理），切换时自动归档/恢复地址、Key 与模型；下拉底部保留「配置模型服务…」显式入口。
 - **图片对话**：输入区支持「图片」按钮、粘贴和拖放（最多 4 张 PNG/JPEG/WebP，前端缩放到最长边 1280 并重编码 JPEG），提供附件预览/移除与消息内缩略图；支持仅图片发送，图片随消息持久化；在线请求以 `image_url` 内容发送，本地多模态自动使用 Vision 角色加载 mmproj，纯图片回合自动补充提问提示词。
 - 模型服务：**ChatGPT（OpenAI）**、**DeepSeek** 及其他预设沿用现有配置；**移除服务商预设中的 Gemini**，旧 Gemini 配置自动迁移为自定义接口并清理默认地址（本地已选模型时回退到本地模式）；本地使用 Qwen3.5（CPU/GPU、性能模式与闲置卸载规则不变）。
-- 多轮流式 Markdown（复用 `StreamingMarkdown` 增量渲染）、发送/停止、复制、系统语音朗读、新建对话；上下文按最近 20 条 / 8000 字符文本与最新 4 张图片裁剪，持久化保留最近 200 条 / 800 万字符、最多 24 张图片；会话保存到 `<data>/chat-sessions.json`。
+- 多轮流式 Markdown（复用 `StreamingMarkdown` 增量渲染）、发送/停止、复制、朗读（DeepSeek TTS 优先，失败回退系统语音）、新建对话；上下文按最近 20 条 / 8000 字符文本与最新 4 张图片裁剪，持久化保留最近 200 条 / 800 万字符、最多 24 张图片；会话保存到 `<data>/chat-sessions.json`。
 - **多会话历史**：聊天窗顶栏新增对话历史抽屉（切换、自动按首条问题命名、时间/消息数/预览、删除、新建）；旧 `<data>/chat-session.json` 自动迁移导入一次。
 - 界面精简与气泡：移除空态文字说明和推荐问题、底部快捷键提示文本；**AI 气泡靠左（头像改用应用 Logo）、用户气泡靠右**；按用户反馈移除结果面板「发送到聊天」、聊天窗「引用划词」与引用上下文链路。
 - **快捷指令**：新增 `chat.instructions`（schema 18），内置翻译/润色/总结/解释/代码 5 个预设指令与自定义指令（新增/命名/编辑/删除），**默认提示词全部使用英文**；设置列表中每行显示指令图标，编辑/开关/删除按钮同排，自定义指令不再显示恢复默认。输入框任意位置键入 `/` 均可调出菜单并过滤；选中后只移除 `/指令` 文本并在输入框显示指令图标，不插入提示词正文；在输入框开头按 Backspace（或正文为空时）可直接删除已选指令；发送时以 `instruction` 元数据持久化并随消息发送，由 engine 将提示词应用到模型请求，用户气泡显示指令标记。占位符改为「发消息，或输入 / 使用指令」。
 - 设置页新增「快速聊天」分区：启用开关、系统提示词编辑器（内置默认提示词、保存防抖、恢复默认；`promptDefaults.chatSystem`）及快捷指令配置；默认聊天系统提示词重写为更温暖、自然、像朋友一样的表达，减少机械模板感；设置导航分组由「翻译 / Translate」更名为「快捷助手 / Assistants」。
-- **回答操作与 Rare 动效**：每条 AI 消息新增重新生成与在新对话中分支图标按钮；思考状态改用 Rare UI `ai-status`（Inline AI Status），流式回答改用 `streaming-response`（Streaming Response，逐字显现、滑动光标、渐入）；移除聊天窗 8px 透明留白、外描边/阴影与卡片圆角。
+- **回答操作与 Rare 动效**：每条 AI 消息新增重新生成与在新对话中分支图标按钮；状态行改用 Rare UI `ai-status`（Inline AI Status），随后端实时事件在「正在思考 / 正在联网调研 / 正在分析资料 / 正在撰写回答 / 已完成 / 生成失败」间切换，每种状态有独立动效图标，活动状态带扫光渐变文字与计时；流式回答使用 `streaming-response`（Streaming Response，逐字显现、滑动光标、渐入）；移除聊天窗 8px 透明留白、外描边/阴影与卡片圆角。
 - **设置下拉升级**：服务商预设选项前显示官方 Logo；模型下拉支持搜索过滤；成功拉取的模型列表持久化到 `provider.online.models`（schema 19，去重、最多 300 项）并随服务商档案归档/恢复。
-- **工具服务 / Tools**：新增独立设置分类与 `tools.deepseek` 配置（`apiKey`、`web: {enabled, count, fetchPages}`、`tts: {enabled, voiceId}`）；快捷聊天输入框图片旁新增联网搜索图标（仅图标，点击高亮），发送时调用 DeepSeek Search/Fetch，抓取显式 URL 与搜索结果正文并把来源上下文注入模型请求（不污染用户消息与持久化）；朗读统一支持 DeepSeek TTS（`stella` 海星女声 / `tide` 暗潮男声），聊天与划词结果朗读优先走 TTS，失败回退系统语音。Web 搜索仅成功请求计费、TTS 按字符计费，均默认关闭/显式触发。
-- 设置 schema 升至 **20**：`chat: { enabled, hotkey, systemPrompt, pinned, instructions }`、`provider.onlineProfiles`、在线配置 `models`、`tools.deepseek`；中英文文案、快捷键设置与文档同步。R3 的全量任务历史/收藏/检索分页/导出仍独立规划。
+- **工具服务 / Tools 改版**：设置工具分类按**能力**（网页搜索与抓取 / 语音合成）分组，每种能力内以 **提供商卡片** 组织 Key 与参数，便于后续追加能力与同一工具的多个提供商；移除「复用 DeepSeek 模型 Key」按钮、i18n 与后端回退，工具 Key 独立管理。API Key 改为**只写**：保存后输入框清空、不再回显，也绝不进入 `get_state` 或 `settings.json`；旧明文 Key 启动时迁移到加密存储并由设置文件清除，`persist_initial_settings` 写出清洁后的配置。
+- **加密密钥库**：新增 `secrets.rs` 与 `<data>/secrets.json`，模型与工具 API Key 均经 **Windows DPAPI（CurrentUser + 应用附加熵，`CRYPTPROTECT_UI_FORBIDDEN`）** 逐项加密；`OnlineSettings` / `DeepSeekToolsSettings` 的 `apiKey` 序列化时跳过并清空，公开设置只带 `apiKeySet`；各在线服务商档案按 preset id 独立解密取回，`get_runtime()` 仅用于 Rust 内部引擎/工具调用，不参与任何 IPC 返回值。`test_online` / `list_online_models` 只在未填写新 Key 且请求地址与已保存地址一致时复用已保存 Key。
+- **聊天联网改用模型原生 tool calling**：发送前不再同步预检索、不再阻塞发送按钮；后端以 `tools: [web_search, web_fetch]` 与 `tool_choice: "auto"` 调用模型，最多 4 轮工具回合，支持模型自主多次搜索/抓取并在回答中引用 Markdown 来源；`web_search` 可通过设置自动抓取前 2 条结果正文，`web_fetch` 由模型按需读取指定页面；工具结果按不可信数据处理。检索词/URL 通过 `chat-event` 的 `status` 事件实时上报，驱动 Inline AI Status。用户消息与持久化历史不包含检索上下文。
+- **悬浮说明**：聊天输入框的图片上传与联网搜索按钮新增悬浮/聚焦 tooltip（`data-tip`，跟随主题配色），说明用途与操作；图标仍只保留图标。
+- **全局朗读修复**：DeepSeek TTS 音频统一以 `blob:` URL 播放（Chat、Picker、Quick Translate 三处），停止/结束/卸载时释放 Object URL 并解绑事件；CSP 增加 `media-src 'self' blob: data:`（此前 `default-src 'self'` 拦截媒体是无声根因）。快捷翻译补齐 TTS 接入，快捷聊天/快捷翻译/划词结果面板与工具栏全部优先 TTS、失败回退系统 `speechSynthesis`。所有朗读图标在播放中显示共享声波脉动动画（跨窗口样式放入 `globals.css`）。
+- 设置 schema 升至 **21**：模型/工具 Key 移除明文持久化字段，新增 `apiKeySet` 标记与加密 `secrets.json`；`tools.deepseek` 继续保存 `web` / `tts` 配置。中英文文案、快捷键设置与文档同步。R3 的全量任务历史/收藏/检索分页/导出仍独立规划。
 
 ## [0.4.4-rc1] - 2026-12-20
 
@@ -303,4 +307,3 @@
 - 设置项 `app.firstRunDone`（静默启动后不再需要首次运行标记）。
 - 全局快捷键功能及相关设置项 `picker.shortcut`（Ctrl+Shift+D 不再触发划词工具栏）。
 - 本地模型选择项 `provider.local.modelFile`（改为按功能自动选择模型）。
-

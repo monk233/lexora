@@ -15,6 +15,7 @@ export interface ChatWireMessage {
   images?: ChatImage[];
   instruction?: ChatInstructionUse;
   webContext?: string;
+  webAccess?: boolean;
 }
 
 export interface ChatToolsInfo {
@@ -94,11 +95,13 @@ export interface ChatReadyResult {
 
 export interface ChatStreamEvent {
   requestId: string;
-  type: "chunk" | "done" | "error";
+  type: "chunk" | "status" | "done" | "error";
   text?: string;
   message?: string;
   hint?: string;
   elapsedMs?: number;
+  state?: string;
+  detail?: string;
 }
 
 export interface ChatCommandResult {
@@ -171,6 +174,7 @@ function wire(messages: ChatWireMessage[]): ChatWireMessage[] {
         }
       : {}),
     ...(message.webContext ? { webContext: message.webContext } : {}),
+    ...(message.webAccess ? { webAccess: true } : {}),
   }));
 }
 

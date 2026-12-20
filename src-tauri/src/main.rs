@@ -24,6 +24,7 @@ mod paths;
 mod pin;
 mod quicktranslate;
 mod selection;
+mod secrets;
 mod settings;
 mod state;
 mod tray;

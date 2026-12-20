@@ -53,6 +53,15 @@ import { MAX_CHAT_IMAGES, prepareChatImages } from "@/lib/chat/images";
 import { I18nProvider, useI18n, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
+export type ChatLiveStatus = "thinking" | "researching" | "analyzing" | "writing";
+
+const LIVE_STATUSES: readonly string[] = [
+  "thinking",
+  "researching",
+  "analyzing",
+  "writing",
+];
+
 export interface ChatUiMessage {
   id: string;
   role: "user" | "assistant";
@@ -62,6 +71,10 @@ export interface ChatUiMessage {
   streaming?: boolean;
   stopped?: boolean;
   elapsedMs?: number;
+  /** Live phase reported by the backend while the answer is streaming. */
+  status?: ChatLiveStatus;
+  /** Search query or page URL currently being worked on. */
+  statusDetail?: string;
   error?: { message: string; hint?: string };
 }
 
@@ -255,6 +268,8 @@ function ChatBody({
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const speechAudioRef = useRef<HTMLAudioElement | null>(null);
+  const speechUrlRef = useRef<string | null>(null);
+  const speechSeqRef = useRef(0);
   const copyTimerRef = useRef<number | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const stickRef = useRef(true);
@@ -281,7 +296,6 @@ function ChatBody({
   const [atBottom, setAtBottom] = useState(true);
   const [actionError, setActionError] = useState<string | null>(null);
   const [webSearchActive, setWebSearchActive] = useState(false);
-  const [webBusy, setWebBusy] = useState(false);
   const [toolsInfo, setToolsInfo] = useState<ChatToolsInfo | null>(null);
 
   const focusComposer = () => {
@@ -431,13 +445,36 @@ function ChatBody({
     return api.onStreamEvent((payload) => {
       const active = activeRef.current;
       if (!active || !payload || payload.requestId !== active.requestId) return;
+      if (payload.type === "status") {
+        const nextState: ChatLiveStatus = LIVE_STATUSES.includes(payload.state ?? "")
+          ? (payload.state as ChatLiveStatus)
+          : "thinking";
+        const detail =
+          typeof payload.detail === "string" && payload.detail.trim()
+            ? payload.detail.trim().slice(0, 120)
+            : undefined;
+        setMessagesBoth((previous) =>
+          previous.map((message) =>
+            message.id === active.assistantId && message.streaming
+              ? { ...message, status: nextState, statusDetail: detail }
+              : message
+          )
+        );
+        return;
+      }
       if (payload.type === "chunk") {
         const text = typeof payload.text === "string" ? payload.text : "";
         if (!text) return;
         setMessagesBoth((previous) =>
           previous.map((message) =>
             message.id === active.assistantId
-              ? { ...message, content: message.content + text, streaming: true }
+              ? {
+                  ...message,
+                  content: message.content + text,
+                  streaming: true,
+                  status: "writing",
+                  statusDetail: undefined,
+                }
               : message
           )
         );
@@ -511,6 +548,10 @@ function ChatBody({
         speechAudioRef.current.src = "";
         speechAudioRef.current = null;
       }
+      if (speechUrlRef.current) {
+        URL.revokeObjectURL(speechUrlRef.current);
+        speechUrlRef.current = null;
+      }
     };
   }, [api, historyOpen, providerMenuOpen]);
 
@@ -547,40 +588,23 @@ function ChatBody({
     [persistNow, setActive, setMessagesBoth]
   );
 
-  const prepareWire = useCallback(
-    async (
-      history: ChatUiMessage[]
-    ): Promise<{ wire?: ChatWireMessage[]; error?: string }> => {
+  const buildWire = useCallback(
+    (history: ChatUiMessage[]): ChatWireMessage[] => {
       const wire = wireOf(history);
-      if (!webSearchActive) return { wire };
-      let lastUserIndex = -1;
+      if (!webSearchActive) return wire;
       for (let index = history.length - 1; index >= 0; index -= 1) {
         if (history[index].role === "user") {
-          lastUserIndex = index;
+          wire[index] = { ...wire[index], webAccess: true };
           break;
         }
       }
-      const query = lastUserIndex >= 0 ? history[lastUserIndex].content.trim() : "";
-      if (!query) return { wire };
-      setWebBusy(true);
-      try {
-        const result = await api.webSearch(query);
-        if (!result || result.ok === false || !result.context) {
-          return { error: result?.error || t("chat.webSearchError") };
-        }
-        wire[lastUserIndex] = { ...wire[lastUserIndex], webContext: result.context };
-        return { wire };
-      } catch (error) {
-        return { error: String(error) || t("chat.webSearchError") };
-      } finally {
-        setWebBusy(false);
-      }
+      return wire;
     },
-    [api, t, webSearchActive]
+    [webSearchActive]
   );
 
   const sendCurrent = useCallback(async () => {
-    if (activeRef.current || imageBusy || webBusy) return;
+    if (activeRef.current || imageBusy) return;
     const text = input.trim();
     const attached = imagesRef.current;
     if (!text && attached.length === 0) return;
@@ -596,15 +620,10 @@ function ChatBody({
     const assistantId = makeId("assistant");
     const history: ChatUiMessage[] = [...messagesRef.current, userMessage];
     setActionError(null);
-    const prepared = await prepareWire(history);
-    if (!prepared.wire) {
-      if (prepared.error) setActionError(prepared.error);
-      return;
-    }
-    const wire = prepared.wire;
+    const wire = buildWire(history);
     setMessagesBoth(() => [
       ...history,
-      { id: assistantId, role: "assistant", content: "", streaming: true },
+      { id: assistantId, role: "assistant", content: "", streaming: true, status: "thinking" },
     ]);
     const active: ActiveRequest = { requestId: makeId("chat"), assistantId };
     setActive(active);
@@ -627,17 +646,16 @@ function ChatBody({
     finishError,
     imageBusy,
     input,
-    prepareWire,
+    buildWire,
     persistNow,
     selectedInstruction,
     setActive,
     setMessagesBoth,
-    webBusy,
   ]);
 
   const regenerateMessage = useCallback(
     async (messageIndex: number) => {
-      if (activeRef.current || imageBusy || webBusy) return;
+      if (activeRef.current || imageBusy) return;
       const current = messagesRef.current;
       const target = current[messageIndex];
       if (!target || target.role !== "assistant") return;
@@ -647,15 +665,10 @@ function ChatBody({
       stickRef.current = true;
       setAtBottom(true);
       const assistantId = makeId("assistant");
-      const prepared = await prepareWire(history);
-      if (!prepared.wire) {
-        if (prepared.error) setActionError(prepared.error);
-        return;
-      }
-      const wire = prepared.wire;
+      const wire = buildWire(history);
       setMessagesBoth(() => [
         ...history,
-        { id: assistantId, role: "assistant", content: "", streaming: true },
+        { id: assistantId, role: "assistant", content: "", streaming: true, status: "thinking" },
       ]);
       const active: ActiveRequest = { requestId: makeId("chat"), assistantId };
       setActive(active);
@@ -669,7 +682,7 @@ function ChatBody({
         finishError(active, String(error));
       }
     },
-    [api, finishError, imageBusy, persistNow, prepareWire, setActive, setMessagesBoth, webBusy]
+    [api, buildWire, finishError, imageBusy, persistNow, setActive, setMessagesBoth]
   );
 
   const branchFromMessage = useCallback(
@@ -935,11 +948,19 @@ function ChatBody({
     const synth = window.speechSynthesis;
     const stopAudio = () => {
       const audio = speechAudioRef.current;
-      if (!audio) return;
-      audio.pause();
-      audio.src = "";
-      speechAudioRef.current = null;
+      if (audio) {
+        audio.onended = null;
+        audio.onerror = null;
+        audio.pause();
+        audio.src = "";
+        speechAudioRef.current = null;
+      }
+      if (speechUrlRef.current) {
+        URL.revokeObjectURL(speechUrlRef.current);
+        speechUrlRef.current = null;
+      }
     };
+    const seq = ++speechSeqRef.current;
     if (speakingId === message.id) {
       synth?.cancel();
       stopAudio();
@@ -949,6 +970,28 @@ function ChatBody({
     synth?.cancel();
     stopAudio();
     const plain = message.content.replace(/[#*`_>\[\]\(\)]/g, " ");
+    const speakSystem = () => {
+      if (speechSeqRef.current !== seq) return;
+      if (!synth || typeof window.SpeechSynthesisUtterance !== "function") {
+        setSpeakingId((current) => (current === message.id ? null : current));
+        return;
+      }
+      const utterance = new SpeechSynthesisUtterance(plain);
+      utterance.lang = locale === "zh" ? "zh-CN" : "en-US";
+      utteranceRef.current = utterance;
+      utterance.onend = () => {
+        if (speechSeqRef.current === seq) {
+          setSpeakingId((current) => (current === message.id ? null : current));
+        }
+      };
+      utterance.onerror = () => {
+        if (speechSeqRef.current === seq) {
+          setSpeakingId((current) => (current === message.id ? null : current));
+        }
+      };
+      setSpeakingId(message.id);
+      synth.speak(utterance);
+    };
     const tts = toolsInfo?.tts;
     const canUseTts =
       typeof window.__TAURI__?.core?.invoke === "function" &&
@@ -959,36 +1002,63 @@ function ChatBody({
       void api
         .tts(plain, tts?.voiceId)
         .then((result) => {
+          if (speechSeqRef.current !== seq) return;
           if (!result?.ok || !result.audioBase64) {
-            setSpeakingId((current) => (current === message.id ? null : current));
-            if (result?.error) setActionError(result.error);
+            if (result?.error) {
+              setActionError(`${result.error} 已回退到系统朗读。`);
+            }
+            speakSystem();
             return;
           }
-          const audio = new Audio(
-            `data:${result.mime || "audio/wav"};base64,${result.audioBase64}`
-          );
-          speechAudioRef.current = audio;
+          let audio: HTMLAudioElement | null = null;
+          let audioUrl = "";
           const finish = () => {
-            if (speechAudioRef.current === audio) speechAudioRef.current = null;
-            setSpeakingId((current) => (current === message.id ? null : current));
+            if (audio && speechAudioRef.current === audio) {
+              speechAudioRef.current = null;
+              if (audioUrl && speechUrlRef.current === audioUrl) {
+                URL.revokeObjectURL(audioUrl);
+                speechUrlRef.current = null;
+              }
+            }
+            if (speechSeqRef.current === seq) {
+              setSpeakingId((current) => (current === message.id ? null : current));
+            }
           };
-          audio.onended = finish;
-          audio.onerror = finish;
-          void audio.play().catch(finish);
+          const fail = () => {
+            if (!audio || speechAudioRef.current === audio) {
+              stopAudio();
+              speakSystem();
+            }
+          };
+          try {
+            const binary = window.atob(result.audioBase64);
+            const bytes = new Uint8Array(binary.length);
+            for (let index = 0; index < binary.length; index += 1) {
+              bytes[index] = binary.charCodeAt(index);
+            }
+            const url = URL.createObjectURL(
+              new Blob([bytes], { type: result.mime || "audio/wav" })
+            );
+            audioUrl = url;
+            speechUrlRef.current = url;
+            audio = new Audio(url);
+            audio.preload = "auto";
+            speechAudioRef.current = audio;
+            audio.onended = finish;
+            audio.onerror = fail;
+            audio.load();
+            void audio.play().catch(fail);
+          } catch {
+            stopAudio();
+            speakSystem();
+          }
         })
         .catch(() => {
-          setSpeakingId((current) => (current === message.id ? null : current));
+          if (speechSeqRef.current === seq) speakSystem();
         });
       return;
     }
-    if (!synth) return;
-    const utterance = new SpeechSynthesisUtterance(plain);
-    utterance.lang = locale === "zh" ? "zh-CN" : "en-US";
-    utteranceRef.current = utterance;
-    utterance.onend = () => setSpeakingId((current) => (current === message.id ? null : current));
-    utterance.onerror = () => setSpeakingId((current) => (current === message.id ? null : current));
-    setSpeakingId(message.id);
-    synth.speak(utterance);
+    speakSystem();
   };
 
   const resolvedInstructions = useMemo(
@@ -1130,7 +1200,7 @@ function ChatBody({
 
   const providerLabel = provider?.label || t("chat.providerLoading");
   const providerHint = provider?.hint || "";
-  const canSend = !imageBusy && !webBusy && (input.trim().length > 0 || images.length > 0);
+  const canSend = !imageBusy && (input.trim().length > 0 || images.length > 0);
   const localOptions = providerOptions.filter((option) => option.kind === "local");
   const onlineOptions = providerOptions.filter((option) => option.kind === "online");
 
@@ -1309,6 +1379,38 @@ function ChatBody({
                 const isUser = message.role === "user";
                 const canCopy =
                   !isUser && !message.streaming && message.content.trim().length > 0;
+                const liveStatus: ChatLiveStatus =
+                  message.status ??
+                  (message.content ? "writing" : webSearchActive ? "researching" : "thinking");
+                const statusState = message.streaming
+                  ? liveStatus
+                  : message.error
+                    ? "error"
+                    : "done";
+                const elapsedSeconds = Math.max(
+                  0,
+                  Math.round((message.elapsedMs ?? 0) / 1000)
+                );
+                const elapsedLabel =
+                  elapsedSeconds < 60
+                    ? `${elapsedSeconds}s`
+                    : `${Math.floor(elapsedSeconds / 60)}m ${String(elapsedSeconds % 60).padStart(2, "0")}s`;
+                const statusLabel = message.streaming
+                  ? statusState === "writing"
+                    ? t("chat.status.writing")
+                    : statusState === "researching"
+                      ? t("chat.status.researching")
+                      : statusState === "analyzing"
+                        ? t("chat.status.analyzing")
+                        : t("chat.status.thinking")
+                  : statusState === "error"
+                    ? t("chat.status.failed")
+                    : t("chat.status.done", { elapsed: elapsedLabel });
+                const showStatus =
+                  !isUser &&
+                  (message.streaming ||
+                    message.error !== undefined ||
+                    typeof message.elapsedMs === "number");
                 return (
                   <article
                     key={message.id}
@@ -1322,13 +1424,44 @@ function ChatBody({
                     <div className="cx-msg-main">
                       <div className="cx-msg-head">
                         <span className="cx-msg-author">{isUser ? t("chat.you") : "Lexora"}</span>
-                        {!isUser && typeof message.elapsedMs === "number" && !message.streaming ? (
-                          <span className="cx-msg-meta">
-                            {t("chat.elapsed", { seconds: (message.elapsedMs / 1000).toFixed(1) })}
-                          </span>
-                        ) : null}
                       </div>
-                      <div className={cn("cx-bubble", isUser ? "is-user" : "is-assistant")}>
+                      {showStatus ? (
+                        <div
+                          className="cx-msg-status"
+                          data-testid="chat-status"
+                          data-state={statusState}
+                        >
+                          <AiStatus
+                            state={statusState}
+                            label={statusLabel}
+                            timer={
+                              statusState === "thinking" ||
+                              statusState === "researching" ||
+                              statusState === "analyzing" ||
+                              statusState === "writing"
+                            }
+                            detail={
+                              message.streaming &&
+                              (statusState === "researching" || statusState === "analyzing")
+                                ? message.statusDetail
+                                : undefined
+                            }
+                            elapsed={
+                              statusState === "done" || statusState === "error"
+                                ? elapsedSeconds
+                                : undefined
+                            }
+                            className="cx-ai-status"
+                          />
+                        </div>
+                      ) : null}
+                      <div
+                        className={cn(
+                          "cx-bubble",
+                          isUser ? "is-user" : "is-assistant",
+                          !isUser && message.streaming && !message.content && "is-status-only"
+                        )}
+                      >
                         {isUser && message.instruction ? (
                           <span
                             className="cx-msg-instruction"
@@ -1363,15 +1496,6 @@ function ChatBody({
                             className="cx-rare-response"
                             data-testid="chat-assistant-text"
                           />
-                        ) : message.streaming ? (
-                          <span className="cx-thinking" data-testid="chat-thinking" aria-label={t("chat.thinking")}>
-                            <AiStatus
-                              state="thinking"
-                              label={t("chat.thinking")}
-                              timer={false}
-                              className="cx-ai-status"
-                            />
-                          </span>
                         ) : null}
                         {message.error ? (
                           <div className="cx-msg-error" role="alert" data-testid="chat-message-error">
@@ -1403,7 +1527,7 @@ function ChatBody({
                           {canCopy ? (
                             <button
                               type="button"
-                              className="cx-action-btn"
+                              className={cn("cx-action-btn", speakingId === message.id && "is-speaking")}
                               data-testid="chat-speak"
                               aria-label={speakingId === message.id ? t("chat.stopSpeak") : t("chat.speak")}
                               aria-pressed={speakingId === message.id}
@@ -1585,6 +1709,7 @@ function ChatBody({
                   className="cx-tool-btn"
                   data-testid="chat-attach-image"
                   aria-label={t("chat.addImage")}
+                  data-tip={t("chat.addImageTip")}
                   disabled={
                     streaming ||
                     loadError ||
@@ -1600,8 +1725,9 @@ function ChatBody({
                   className={cn("cx-tool-btn", webSearchActive && "is-active")}
                   data-testid="chat-web-search"
                   aria-label={t("chat.webSearch")}
+                  data-tip={t("chat.webSearchTip")}
                   aria-pressed={webSearchActive}
-                  disabled={streaming || loadError || webBusy}
+                  disabled={streaming || loadError}
                   onClick={() => {
                     setActionError(null);
                     setWebSearchActive((active) => !active);

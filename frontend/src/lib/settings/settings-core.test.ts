@@ -241,14 +241,13 @@ describe("provider presets and base URL validation", () => {
     expect(resolvePresetValue("")).toBe("custom");
   });
 
-  it("switching preset fills URLs and clears key, model and models base URL", () => {
+  it("switching preset fills URLs and clears model and models base URL", () => {
     expect(presetPatch("deepseek")).toEqual({
       provider: {
         online: {
           preset: "deepseek",
         baseUrl: "https://api.deepseek.com",
           modelsBaseUrl: "",
-          apiKey: "",
           model: "",
           models: [],
         },
@@ -256,7 +255,7 @@ describe("provider presets and base URL validation", () => {
     });
     expect(presetPatch("gemini")).toEqual({
       provider: {
-        online: { preset: "custom", baseUrl: "", modelsBaseUrl: "", apiKey: "", model: "", models: [] },
+        online: { preset: "custom", baseUrl: "", modelsBaseUrl: "", model: "", models: [] },
       },
     });
     expect(presetPatch("opencode-go")).toEqual({
@@ -265,7 +264,6 @@ describe("provider presets and base URL validation", () => {
           preset: "opencode-go",
           baseUrl: "https://opencode.ai/inference/go/openai/v1",
           modelsBaseUrl: "https://opencode.ai/inference/go/v1",
-          apiKey: "",
           model: "",
           models: [],
         },
@@ -273,7 +271,7 @@ describe("provider presets and base URL validation", () => {
     });
     expect(presetPatch("custom")).toEqual({
       provider: {
-        online: { preset: "custom", baseUrl: "", modelsBaseUrl: "", apiKey: "", model: "", models: [] },
+        online: { preset: "custom", baseUrl: "", modelsBaseUrl: "", model: "", models: [] },
       },
     });
   });

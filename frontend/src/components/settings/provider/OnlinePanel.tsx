@@ -9,7 +9,7 @@
  * `__none__` writes the empty model name.
  */
 import { useEffect, useRef, useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { KeyRound, Trash2 } from "lucide-react";
 import { Input } from "@rare-ui/core";
 
 import { ProviderIcon } from "@/components/chat/ProviderIcon";
@@ -38,6 +38,7 @@ import {
   validateBaseUrl,
 } from "@/lib/settings/presets";
 import type { InlineMessage } from "@/lib/settings/types";
+import { cn } from "@/lib/utils";
 
 interface TestBadge {
   tone: Tone;
@@ -50,12 +51,12 @@ export function OnlinePanel() {
   const online = form.settings?.provider.online;
   const savedModel = online?.model ?? "";
   const baseUrlValue = online?.baseUrl ?? "";
-  const apiKeyValue = online?.apiKey ?? "";
+  const apiKeySet = online?.apiKeySet === true;
   const timeoutMs = online?.timeoutMs || 60000;
   const selectedPreset = resolvePresetValue(online?.preset ?? "");
 
   const [customMode, setCustomMode] = useState(false);
-  const [revealed, setRevealed] = useState(false);
+  const [keyDraft, setKeyDraft] = useState("");
   const [fetching, setFetching] = useState(false);
   const [testing, setTesting] = useState(false);
   const [modelCache, setModelCache] = useState<Record<string, string[]>>({});
@@ -67,17 +68,11 @@ export function OnlinePanel() {
   const fetchingRef = useRef(false);
   const testingRef = useRef(false);
   const customInputRef = useRef<HTMLInputElement | null>(null);
-  const apiKeyInputRef = useRef<HTMLInputElement | null>(null);
 
   const baseUrlField = useSettingsTextField({
     id: "online-base-url",
     value: baseUrlValue,
     build: (value) => ({ provider: { online: { baseUrl: value.trim() } } }),
-  });
-  const apiKeyField = useSettingsTextField({
-    id: "online-api-key",
-    value: apiKeyValue,
-    build: (value) => ({ provider: { online: { apiKey: value } } }),
   });
   const customField = useSettingsTextField({
     id: CUSTOM_MODEL_FIELD,
@@ -95,9 +90,12 @@ export function OnlinePanel() {
 
   if (!online) return null;
 
-  const draftCacheKey = modelCacheKey(baseUrlField.value.trim(), apiKeyField.value);
+  const typedKey = keyDraft.trim();
+  const credentialToken = typedKey || (apiKeySet ? "__saved__" : "");
+  const draftCacheKey = modelCacheKey(baseUrlField.value.trim(), credentialToken);
   const persistedModels =
-    draftCacheKey === modelCacheKey(baseUrlValue, apiKeyValue)
+    !typedKey &&
+    draftCacheKey === modelCacheKey(baseUrlValue, apiKeySet ? "__saved__" : "")
       ? cleanModels(online.models ?? [])
       : [];
   const models = modelCache[draftCacheKey] ?? persistedModels;
@@ -118,7 +116,7 @@ export function OnlinePanel() {
      * drop pending drafts so the optimistic preset values render immediately,
      * clear the key / model / fetched list / stale feedback. */
     form.cancelDraft("online-base-url");
-    form.cancelDraft("online-api-key");
+    setKeyDraft("");
     form.cancelDraft(CUSTOM_MODEL_FIELD);
     setCustomMode(false);
     setModelCache({});
@@ -154,9 +152,16 @@ export function OnlinePanel() {
     customField.onBlur();
   };
 
-  const handleReveal = () => {
-    setRevealed((current) => !current);
-    apiKeyInputRef.current?.focus();
+  const saveKey = () => {
+    if (!typedKey) return;
+    form.save({ provider: { online: { apiKey: typedKey } } });
+    setKeyDraft("");
+    form.notify("success", t("settings.onlineKey.saved"));
+  };
+  const clearKey = () => {
+    form.save({ provider: { online: { apiKey: "" } } });
+    setKeyDraft("");
+    form.notify("success", t("settings.onlineKey.cleared"));
   };
 
   const handleFetchModels = async () => {
@@ -167,8 +172,9 @@ export function OnlinePanel() {
       setModelError({ key: validation.key });
       return;
     }
-    const apiKey = apiKeyField.value;
-    const key = modelCacheKey(validation.url, apiKey);
+    const apiKey = typedKey;
+    const cacheCredential = apiKey.trim() || (apiKeySet ? "__saved__" : "");
+    const key = modelCacheKey(validation.url, cacheCredential);
     fetchingRef.current = true;
     setFetching(true);
     setModelHint(null);
@@ -213,7 +219,7 @@ export function OnlinePanel() {
       setTestError({ key: validation.key });
       return;
     }
-    const apiKey = apiKeyField.value;
+    const apiKey = typedKey;
     const model = customMode ? customField.value.trim() : savedModel;
     testingRef.current = true;
     setTesting(true);
@@ -246,7 +252,7 @@ export function OnlinePanel() {
         });
         setModelCache((previous) => ({
           ...previous,
-          [modelCacheKey(validation.url, apiKey)]: returned,
+          [modelCacheKey(validation.url, apiKey.trim() || (apiKeySet ? "__saved__" : ""))]: returned,
         }));
         form.save({ provider: { online: { models: returned } } });
         setModelError(null);
@@ -321,39 +327,63 @@ export function OnlinePanel() {
         htmlFor="online-api-key"
         hint={t("settings.hint.apiKey")}
       >
-        <div className="st-inline-row">
-          <Input
-            {...apiKeyField}
-            ref={apiKeyInputRef}
+        <div className="st-inline-row st-key-row">
+          <input
             id="online-api-key"
-            type={revealed ? "text" : "password"}
+            data-testid="online-api-key"
+            type="password"
+            className="st-input st-grow"
             spellCheck={false}
-            autoComplete="off"
-            placeholder="sk-..."
-            className="st-grow"
+            autoComplete="new-password"
+            value={keyDraft}
+            placeholder={
+              apiKeySet
+                ? t("settings.onlineKey.replacePlaceholder")
+                : t("settings.onlineKey.placeholder")
+            }
             onChange={(event) => {
               setModelHint(null);
               setModelError(null);
-              apiKeyField.onChange(event);
+              setKeyDraft(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                saveKey();
+              }
             }}
           />
           <Button
-            id="api-key-toggle"
+            id="save-online-key"
+            data-testid="save-online-key"
             type="button"
-            variant="outline"
-            size="icon"
-            aria-pressed={revealed}
-            aria-label={t(revealed ? "settings.apiKey.hide" : "settings.apiKey.show")}
-            
-            onClick={handleReveal}
+            variant="default"
+            size="sm"
+            disabled={!typedKey}
+            onClick={saveKey}
           >
-            {revealed ? (
-              <EyeOff className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Eye className="h-4 w-4" aria-hidden="true" />
-            )}
+            {t("settings.onlineKey.save")}
           </Button>
+          {apiKeySet ? (
+            <Button
+              id="clear-online-key"
+              data-testid="clear-online-key"
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={clearKey}
+            >
+              <Trash2 size={13} aria-hidden="true" />
+              {t("settings.onlineKey.clear")}
+            </Button>
+          ) : null}
         </div>
+        <span className={cn("st-key-status", apiKeySet && "is-saved")}>
+          <KeyRound size={12} aria-hidden="true" />
+          {apiKeySet
+            ? t("settings.onlineKey.savedBadge")
+            : t("settings.onlineKey.unsavedBadge")}
+        </span>
       </Field>
 
       <Field

@@ -128,3 +128,37 @@ html body .lx-infotip-bubble[hidden] {
     opacity: 1;
   }
 }
+
+/* Shared read-aloud feedback: every speaker icon pulses while audio plays.
+ * Chat, picker toolbar/footer and the quick-translate result all load this
+ * stylesheet, so the motion is identical across windows. */
+@keyframes lx-speak-wave {
+  0%,
+  100% {
+    transform: scale(0.9);
+    opacity: 0.6;
+  }
+  40% {
+    transform: scale(1.16);
+    opacity: 1;
+  }
+  70% {
+    transform: scale(0.98);
+    opacity: 0.85;
+  }
+}
+
+.cx-action-btn.is-speaking svg,
+.pk-foot-btn.is-active svg,
+.pk-skill.is-active[data-skill="read"] svg,
+.qt-result-pane button[data-testid="quick-speak"][aria-pressed="true"] svg {
+  animation: lx-speak-wave 0.9s ease-in-out infinite;
+  transform-origin: center;
+}
+
+html[data-animations="off"] .cx-action-btn.is-speaking svg,
+html[data-animations="off"] .pk-foot-btn.is-active svg,
+html[data-animations="off"] .pk-skill.is-active[data-skill="read"] svg,
+html[data-animations="off"] .qt-result-pane button[data-testid="quick-speak"][aria-pressed="true"] svg {
+  animation: none;
+}

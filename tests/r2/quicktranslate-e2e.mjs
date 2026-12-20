@@ -430,7 +430,8 @@ async function main() {
     assert((await evalPage(`document.querySelector('[data-testid="quick-translate"]').getAttribute('aria-label')`)) === "翻译", "错误后按钮未恢复");
     await click("quick-retry");
     await waitFor("retry still reports error", `(() => { const b = document.querySelector('[data-testid="quick-translate"]'); return b?.getAttribute('aria-label') === '翻译' && !!document.querySelector('[data-testid="quick-error"]'); })()`);
-    const restored = await evalPage(`window.__TAURI__.core.invoke("update_settings", { patch: { provider: { online: ${JSON.stringify(originalOnline)} } } }).then(r => !!r.state)`);
+    // Keys are write-only now: the get_state snapshot has no plaintext, so restoring means entering it again.
+    const restored = await evalPage(`window.__TAURI__.core.invoke("update_settings", { patch: { provider: { online: ${JSON.stringify({ ...originalOnline, apiKey: "test-key" })} } } }).then(r => !!r.state)`);
     assert(restored === true, "无法恢复 online 配置");
     await click("quick-retry");
     await waitFor(

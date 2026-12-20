@@ -648,7 +648,8 @@ async function main() {
     );
     assert(errorInfo.retry && errorInfo.settings, "错误面板缺少重试/打开设置操作");
     assert(errorInfo.stopDisabled === true, "错误态停止按钮应禁用");
-    const restored = await invoke(cdp, "update_settings", { patch: { provider: { online: originalOnline } } });
+    // Keys are write-only now: the get_state snapshot has no plaintext, so restoring means entering it again.
+    const restored = await invoke(cdp, "update_settings", { patch: { provider: { online: { ...originalOnline, apiKey: "test-key" } } } });
     assert(restored && restored.state, "无法恢复 online 配置");
     await click(cdp, "picker-error-retry");
     await waitFor(cdp, "retry after restoring provider succeeds", `(() => { const r = document.querySelector('[data-testid="picker-result"]'); return !document.querySelector('[data-testid="picker-error"]') && document.querySelector('[data-testid="picker-body"]')?.dataset.state === "ready" && r?.textContent.includes("[MOCK]"); })()`, 12000);

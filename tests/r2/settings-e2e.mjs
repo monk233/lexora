@@ -534,13 +534,18 @@ async function main() {
     await waitFor("custom input closed", `!document.querySelector('#online-model-custom')`);
     await waitSetting("existing model persisted", `r.settings.provider.online.model === "mock-qwen"`);
 
-    /* API key 显隐切换 */
-    const beforeType = await evalPage(`document.querySelector('#online-api-key').type`);
-    await click("#api-key-toggle");
-    const shownType = await evalPage(`document.querySelector('#online-api-key').type`);
-    await click("#api-key-toggle");
-    const againType = await evalPage(`document.querySelector('#online-api-key').type`);
-    assert(beforeType === "password" && shownType === "text" && againType === "password", `API Key 显隐异常: ${beforeType}/${shownType}/${againType}`);
+    /* 保存后的模型 API Key 不可查看、不再返回前端，只保留加密标记 */
+    const keyUi = JSON.parse(await evalPage(`JSON.stringify({
+      type: document.querySelector('#online-api-key').type,
+      value: document.querySelector('#online-api-key').value,
+      hasClear: !!document.querySelector('#clear-online-key')
+    })`));
+    assert(keyUi.type === "password" && keyUi.value === "" && keyUi.hasClear, `模型 API Key 保存后仍可查看: ${JSON.stringify(keyUi)}`);
+    const publicKey = JSON.parse(await readSettings(`JSON.stringify({ apiKey: r.settings.provider.online.apiKey, apiKeySet: r.settings.provider.online.apiKeySet })`));
+    assert(publicKey.apiKey === undefined && publicKey.apiKeySet === true, `get_state 泄露模型 Key: ${JSON.stringify(publicKey)}`);
+    const rawModelSettings = readFileSync(path.join(dataDir, "settings.json"), "utf8");
+    const rawModelSecrets = readFileSync(path.join(dataDir, "secrets.json"), "utf8");
+    assert(!rawModelSettings.includes("test-key") && !rawModelSecrets.includes("test-key"), "模型 API Key 明文落盘");
   });
 
   await check("B2 在线服务：500ms 防抖自动保存、预设切换清空凭据并可恢复", async () => {
@@ -569,7 +574,7 @@ async function main() {
     await pickDropdown("online-preset", "openai");
     await waitSetting(
       "preset switch persisted",
-      `r.settings.provider.online.preset === "openai" && r.settings.provider.online.baseUrl === "https://api.openai.com/v1" && r.settings.provider.online.apiKey === "" && r.settings.provider.online.model === ""`
+      `r.settings.provider.online.preset === "openai" && r.settings.provider.online.baseUrl === "https://api.openai.com/v1" && r.settings.provider.online.apiKeySet === false && r.settings.provider.online.model === ""`
     );
     const afterPreset = JSON.parse(await evalPage(`JSON.stringify({ base: document.querySelector('#online-base-url').value, key: document.querySelector('#online-api-key').value, hint: document.querySelector('.st-field .st-hint')?.textContent || '' })`));
     assert(afterPreset.base === "https://api.openai.com/v1" && afterPreset.key === "", `预设切换后输入框未同步: ${JSON.stringify(afterPreset)}`);
@@ -580,9 +585,7 @@ async function main() {
     await setInput("#online-base-url", mockBaseUrl);
     await blur("#online-base-url");
     await waitSetting("baseUrl restored", `r.settings.provider.online.baseUrl === ${JSON.stringify(mockBaseUrl)}`);
-    await setInput("#online-api-key", "test-key");
-    await blur("#online-api-key");
-    await waitSetting("apiKey restored", `r.settings.provider.online.apiKey === "test-key"`);
+    await waitSetting("apiKey restored securely for custom preset", `r.settings.provider.online.apiKeySet === true`);
     await pickDropdown("online-model", "__custom__");
     await waitFor("custom model input present", `!!document.querySelector('#online-model-custom')`);
     await setInput("#online-model-custom", "mock-qwen");
@@ -605,24 +608,44 @@ async function main() {
       `!!document.querySelector('[data-panel="tools"]') && document.querySelector('[data-panel="tools"]').hidden === false && !!document.querySelector('#tools-api-key')`
     );
     await setInput("#tools-api-key", "tools-e2e-key");
-    await blur("#tools-api-key");
-    await waitSetting("tools api key saved", `r.settings.tools.deepseek.apiKey === "tools-e2e-key"`);
+    await click("#tools-save-key");
+    await waitSetting("tools api key saved", `r.settings.tools.deepseek.apiKeySet === true`);
+    const keyPublic = JSON.parse(
+      await evalPage(`JSON.stringify({
+        rawInState: "apiKey" in (window.__state || {}),
+        stateKey: (window.__TAURI__ ? null : null),
+        inputValue: document.querySelector('#tools-api-key')?.value || "",
+        inputType: document.querySelector('#tools-api-key')?.type || "",
+        reuseButton: !!document.querySelector('#tools-reuse-key')
+      })`)
+    );
+    assert(keyPublic.inputValue === "" && keyPublic.inputType === "password" && keyPublic.reuseButton === false, `工具 Key 保存后仍可查看或存在复用按钮: ${JSON.stringify(keyPublic)}`);
+    const publicSettings = await readSettings("JSON.stringify({ apiKey: r.settings.tools.deepseek.apiKey, apiKeySet: r.settings.tools.deepseek.apiKeySet })");
+    assert(JSON.parse(publicSettings).apiKey === undefined && JSON.parse(publicSettings).apiKeySet === true, `get_state 泄露工具 Key 或缺 apiKeySet: ${publicSettings}`);
+    const rawSettings = readFileSync(path.join(dataDir, "settings.json"), "utf8");
+    const rawSecrets = readFileSync(path.join(dataDir, "secrets.json"), "utf8");
+    assert(!rawSettings.includes("tools-e2e-key") && !rawSecrets.includes("tools-e2e-key"), "API Key 明文写入磁盘");
     await setInput("#tools-web-count", "3");
     await waitSetting("web result count saved", `r.settings.tools.deepseek.web.count === 3`);
     await click("#tools-web-fetch-pages");
     await waitSetting("fetch pages toggled off", `r.settings.tools.deepseek.web.fetchPages === false`);
     await click("#tools-web-fetch-pages");
     await waitSetting("fetch pages toggled on", `r.settings.tools.deepseek.web.fetchPages === true`);
+    await click('[data-testid="tools-tab-tts"]');
+    await waitFor(
+      "tts capability panel visible",
+      `!!document.querySelector('[data-testid="tools-tts-voice-stella"]') && !!document.querySelector('[data-testid="tools-tts-voice-tide"]')`
+    );
     await click("#tools-tts-enabled");
     await waitSetting("tts enabled", `r.settings.tools.deepseek.tts.enabled === true`);
-    await pickDropdown("tools-tts-voice", "tide");
+    await click('[data-testid="tools-tts-voice-tide"]');
     await waitSetting("tts voice tide saved", `r.settings.tools.deepseek.tts.voiceId === "tide"`);
-    await click("#tools-tts-voice");
     await waitFor(
-      "both DeepSeek voices listed",
-      `(() => { const values = Array.from(document.querySelectorAll('[data-testid="tools-tts-voice-option"]')).map((el) => el.getAttribute('data-value')); return values.length === 2 && values.includes('stella') && values.includes('tide'); })()`
+      "tide voice selected",
+      `document.querySelector('[data-testid="tools-tts-voice-tide"]')?.getAttribute('aria-checked') === 'true'`
     );
-    await click("#tools-tts-voice");
+    await click('[data-testid="tools-tab-web"]');
+    await waitFor("web capability panel visible again", `!!document.querySelector('#tools-web-enabled')`);
   });
 
   await check("C1 划词行为：开关/单一提示词/拖拽排序/搜索引擎/黑名单/目标语言真实持久化", async () => {

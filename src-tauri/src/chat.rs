@@ -75,6 +75,10 @@ pub struct ChatMessage {
     /// composer. It is applied to the model request but is not persisted.
     #[serde(default, rename = "webContext", skip_serializing_if = "Option::is_none")]
     pub web_context: Option<String>,
+    /// When true on the latest user turn, the model may call the app's
+    /// DeepSeek web_search / web_fetch function tools natively.
+    #[serde(default, rename = "webAccess")]
+    pub web_access: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -244,6 +248,7 @@ fn normalize_messages(
             images,
             instruction,
             web_context,
+            web_access: role == "user" && message.web_access,
         });
     }
     // Keep the newest messages within both limits. Always retain at least the
@@ -1201,6 +1206,7 @@ mod tests {
             images: Vec::new(),
             instruction: None,
             web_context: None,
+            web_access: false,
         }
     }
 
@@ -1249,6 +1255,7 @@ mod tests {
                     prompt: "Translate naturally:\n".into(),
                 }),
                 web_context: None,
+                web_access: false,
             },
             ChatMessage {
                 role: "assistant".into(),
@@ -1260,6 +1267,7 @@ mod tests {
                     prompt: "ignored on assistant".into(),
                 }),
                 web_context: None,
+                web_access: false,
             },
         ]);
         assert_eq!(
@@ -1276,6 +1284,7 @@ mod tests {
             images: vec![image("image/png", "AA==")],
             instruction: None,
             web_context: None,
+            web_access: false,
         }]);
         assert_eq!(image_only.len(), 1);
         assert_eq!(image_only[0].images.len(), 1);
@@ -1287,6 +1296,7 @@ mod tests {
                 images: vec![image("image/png", "AA==")],
                 instruction: None,
                 web_context: None,
+                web_access: false,
             })
             .collect();
         image_turns.push(message("assistant", "ok"));
@@ -1319,6 +1329,7 @@ mod tests {
                     images: vec![image("image/png", "AA==")],
                     instruction: None,
                     web_context: None,
+                    web_access: false,
                 })
                 .collect::<Vec<_>>(),
         );

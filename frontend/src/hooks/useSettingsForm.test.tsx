@@ -256,15 +256,6 @@ describe("settings window: save state machine", () => {
     expect(lastUpdate(api)).toEqual({ provider: { online: { baseUrl: "https://example.com/v1" } } });
     expect(api.state.settings.provider.online.baseUrl).toBe("https://example.com/v1");
 
-    /* Blur flushes a pending draft immediately (API key keeps raw whitespace). */
-    const apiKey = document.getElementById("online-api-key") as HTMLInputElement;
-    fireEvent.focus(apiKey);
-    fireEvent.change(apiKey, { target: { value: " sk-abc " } });
-    expect(api.callsOf("update_settings")).toHaveLength(1);
-    fireEvent.blur(apiKey);
-    expect(api.callsOf("update_settings")).toHaveLength(2);
-    expect(lastUpdate(api)).toEqual({ provider: { online: { apiKey: " sk-abc " } } });
-
     /* Enter flushes single-line inputs. */
     const latestBaseUrl = document.getElementById("online-base-url") as HTMLInputElement;
     fireEvent.focus(latestBaseUrl);
@@ -273,7 +264,7 @@ describe("settings window: save state machine", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(api.callsOf("update_settings")).toHaveLength(3);
+    expect(api.callsOf("update_settings")).toHaveLength(2);
     expect(api.state.settings.provider.online.baseUrl).toBe("https://second.example/v1");
   });
 
@@ -281,8 +272,8 @@ describe("settings window: save state machine", () => {
     let rejectKey = true;
     const api = createFakeSettingsApi({
       updateHook: (patch) => {
-        const online = (patch as { provider?: { online?: { apiKey?: string } } }).provider?.online;
-        if (rejectKey && online && online.apiKey === "sk-bad") {
+        const online = (patch as { provider?: { online?: { baseUrl?: string } } }).provider?.online;
+        if (rejectKey && online && online.baseUrl === "https://bad.example/v1") {
           return { ok: false, error: "rejected key" };
         }
         return undefined;
@@ -291,21 +282,21 @@ describe("settings window: save state machine", () => {
     render(<SettingsWindow api={api} initialLocale="zh" />);
     await screen.findByTestId("provider-online-panel");
     fireEvent.click(screen.getByTestId("nav-provider"));
-    const apiKey = document.getElementById("online-api-key") as HTMLInputElement;
-    fireEvent.focus(apiKey);
-    fireEvent.change(apiKey, { target: { value: "sk-draft" } });
+    const baseUrl = document.getElementById("online-base-url") as HTMLInputElement;
+    fireEvent.focus(baseUrl);
+    fireEvent.change(baseUrl, { target: { value: "https://draft.example/v1" } });
 
     /* Backend state broadcasts must not wipe an uncommitted focused draft. */
     await act(async () => {
       api.emitState();
       await Promise.resolve();
     });
-    expect(apiKey.value).toBe("sk-draft");
+    expect(baseUrl.value).toBe("https://draft.example/v1");
 
     /* A failed flush rolls the field back to the server value and removes the draft. */
-    fireEvent.change(apiKey, { target: { value: "sk-bad" } });
-    fireEvent.blur(apiKey);
-    await waitFor(() => expect((document.getElementById("online-api-key") as HTMLInputElement).value).toBe(""));
+    fireEvent.change(baseUrl, { target: { value: "https://bad.example/v1" } });
+    fireEvent.blur(baseUrl);
+    await waitFor(() => expect((document.getElementById("online-base-url") as HTMLInputElement).value).toBe("https://api.deepseek.com"));
     const toasts = await screen.findAllByTestId("toast");
     expect(toasts[toasts.length - 1]).toHaveTextContent(
       zh("settings.error.saveFailed", { error: "rejected key" })
@@ -313,11 +304,11 @@ describe("settings window: save state machine", () => {
 
     /* Later valid input still saves. */
     rejectKey = false;
-    const apiKey2 = document.getElementById("online-api-key") as HTMLInputElement;
-    fireEvent.focus(apiKey2);
-    fireEvent.change(apiKey2, { target: { value: "sk-good" } });
-    fireEvent.blur(apiKey2);
-    await waitFor(() => expect(api.state.settings.provider.online.apiKey).toBe("sk-good"));
+    const baseUrl2 = document.getElementById("online-base-url") as HTMLInputElement;
+    fireEvent.focus(baseUrl2);
+    fireEvent.change(baseUrl2, { target: { value: "https://good.example/v1" } });
+    fireEvent.blur(baseUrl2);
+    await waitFor(() => expect(api.state.settings.provider.online.baseUrl).toBe("https://good.example/v1"));
   });
 
   it("flushes every pending draft on window blur", async () => {

@@ -121,4 +121,78 @@ describe("useQuickSpeech", () => {
     expect(toast).toHaveBeenCalledWith("没有可朗读的文本", "error");
     expect(speak).not.toHaveBeenCalled();
   });
+
+  it("plays DeepSeek TTS through a Blob URL and falls back to system speech on playback failure", async () => {
+    const toast = vi.fn();
+    const invoke = vi.fn(async (command: string) => {
+      if (command === "get_state") {
+        return {
+          state: { settings: { tools: { deepseek: { tts: { enabled: true, voiceId: "tide" } } } } },
+        };
+      }
+      if (command === "tools_tts") {
+        return { ok: true, audioBase64: "UklGRg==", mime: "audio/wav" };
+      }
+      return {};
+    });
+    const originalTauri = (window as unknown as { __TAURI__?: unknown }).__TAURI__;
+    const originalAudio = globalThis.Audio;
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    let playShouldFail = false;
+    class FakeAudio {
+      src: string;
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      pause = vi.fn();
+      constructor(src: string) {
+        this.src = src;
+      }
+      play(): Promise<void> {
+        return playShouldFail ? Promise.reject(new Error("blocked")) : Promise.resolve();
+      }
+    }
+    const created: FakeAudio[] = [];
+    class TrackedAudio extends FakeAudio {
+      constructor(src: string) {
+        super(src);
+        created.push(this);
+      }
+    }
+    (window as unknown as { __TAURI__?: unknown }).__TAURI__ = { core: { invoke } };
+    globalThis.Audio = TrackedAudio as unknown as typeof Audio;
+    URL.createObjectURL = vi.fn(() => "blob:speech");
+    URL.revokeObjectURL = vi.fn();
+    const { result, unmount } = renderHook(() => useQuickSpeech(toast, () => tZh));
+    try {
+      act(() => result.current.toggleSpeakResult("**Hello** *world*"));
+      await waitFor(() =>
+        expect(invoke).toHaveBeenCalledWith("tools_tts", { text: "Hello world", voiceId: "tide" })
+      );
+      await waitFor(() => expect(result.current.speaking).toBe(true));
+      expect(created[0]?.src).toBe("blob:speech");
+      expect(speak).not.toHaveBeenCalled();
+
+      act(() => result.current.toggleSpeakResult("Hello world"));
+      expect(result.current.speaking).toBe(false);
+      expect(created[0]?.pause).toHaveBeenCalled();
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:speech");
+
+      playShouldFail = true;
+      act(() => result.current.toggleSpeakResult("Fallback text"));
+      await waitFor(() => expect(speak).toHaveBeenCalledTimes(1));
+      expect(FakeUtterance.instances.at(-1)?.text).toBe("Fallback text");
+      expect(result.current.speaking).toBe(true);
+    } finally {
+      unmount();
+      globalThis.Audio = originalAudio;
+      URL.createObjectURL = originalCreate;
+      URL.revokeObjectURL = originalRevoke;
+      if (originalTauri === undefined) {
+        delete (window as unknown as { __TAURI__?: unknown }).__TAURI__;
+      } else {
+        (window as unknown as { __TAURI__?: unknown }).__TAURI__ = originalTauri;
+      }
+    }
+  });
 });

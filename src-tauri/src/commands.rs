@@ -404,6 +404,11 @@ pub async fn test_online(
     timeout_ms: Option<u64>,
 ) -> Result<TestResult, String> {
     let timeout = timeout_ms.unwrap_or(60_000);
+    let api_key = if api_key.trim().is_empty() {
+        saved_online_key_for(&state.settings.get_runtime(), &base_url)
+    } else {
+        api_key
+    };
     Ok(state
         .engine
         .test_online(&base_url, &api_key, &model, timeout)
@@ -416,6 +421,11 @@ pub async fn list_online_models(
     base_url: String,
     api_key: String,
 ) -> Result<Value, String> {
+    let api_key = if api_key.trim().is_empty() {
+        saved_online_key_for(&state.settings.get_runtime(), &base_url)
+    } else {
+        api_key
+    };
     match state.engine.list_online_models(&base_url, &api_key).await {
         Ok(models) => Ok(json!({ "ok": true, "models": models })),
         Err(error) => Ok(json!({
@@ -424,6 +434,18 @@ pub async fn list_online_models(
             "error": error.message,
             "hint": error.hint,
         })),
+    }
+}
+
+/// Only reuses the encrypted key for the endpoint it was saved for. A draft
+/// base URL that has not been committed yet must not receive that credential.
+fn saved_online_key_for(runtime: &crate::settings::Settings, base_url: &str) -> String {
+    let saved = runtime.provider.online.base_url.trim().trim_end_matches('/');
+    let requested = base_url.trim().trim_end_matches('/');
+    if !saved.is_empty() && saved.eq_ignore_ascii_case(requested) {
+        runtime.provider.online.api_key.clone()
+    } else {
+        String::new()
     }
 }
 
@@ -2197,7 +2219,7 @@ fn chat_provider_options(settings: &crate::settings::Settings) -> Vec<Value> {
 
 #[tauri::command]
 pub async fn tools_web_search(state: State<'_, Arc<AppState>>, query: String) -> Result<Value, String> {
-    let settings = state.settings.get();
+    let settings = state.settings.get_runtime();
     Ok(match crate::tools::web_search(&settings, &query).await {
         Ok(result) => result,
         Err(error) => json!({ "ok": false, "error": error, "context": "", "sources": [] }),
@@ -2210,7 +2232,7 @@ pub async fn tools_tts(
     text: String,
     voice_id: Option<String>,
 ) -> Result<Value, String> {
-    let settings = state.settings.get();
+    let settings = state.settings.get_runtime();
     Ok(match crate::tools::tts(&settings, &text, voice_id.as_deref()).await {
         Ok(result) => result,
         Err(error) => json!({ "ok": false, "error": error }),
@@ -2367,7 +2389,22 @@ pub fn chat_send(
         };
         let started = std::time::Instant::now();
         let mut answer = String::new();
-        match engine.chat_stream(&cleaned).await {
+        let status_app = task_app.clone();
+        let status_rid = rid.clone();
+        let status_sink: Option<Arc<dyn Fn(&str, &str) + Send + Sync>> =
+            Some(Arc::new(move |state: &str, detail: &str| {
+                let _ = status_app.emit_to(
+                    crate::chat::CHAT_LABEL,
+                    crate::chat::EVENT_STREAM,
+                    json!({
+                        "requestId": status_rid.clone(),
+                        "type": "status",
+                        "state": state,
+                        "detail": detail,
+                    }),
+                );
+            }));
+        match engine.chat_stream(&cleaned, status_sink).await {
             Ok(mut stream) => {
                 while let Some(item) = stream.next().await {
                     match item {
@@ -2818,7 +2855,8 @@ pub fn quick_open_settings(app: AppHandle) -> Value {
 mod tests {
     use super::{
         archive_online_before_patch, chat_profile_configured, persist_panel_pinned,
-        picker_surface_label, resolve_quick_source, resolve_quick_target, sync_reset_autostart,
+        picker_surface_label, resolve_quick_source, resolve_quick_target, saved_online_key_for,
+        sync_reset_autostart,
     };
     use crate::settings::Settings;
     use serde_json::json;
@@ -2830,7 +2868,7 @@ mod tests {
         previous.provider.online.preset = "gemini".into();
         previous.provider.online.base_url = "https://generativelanguage.googleapis.com/v1beta/openai".into();
         previous.provider.online.model = "gemini-2.0-flash".into();
-        previous.provider.online.api_key = "secret-gemini".into();
+        previous.provider.online.api_key_set = true;
         let mut patch = json!({
             "provider": {
                 "online": {
@@ -2845,7 +2883,8 @@ mod tests {
         let archived = &patch["provider"]["onlineProfiles"]["gemini"];
         assert_eq!(archived["preset"], "gemini");
         assert_eq!(archived["model"], "gemini-2.0-flash");
-        assert_eq!(archived["apiKey"], "secret-gemini");
+        assert_eq!(archived["apiKeySet"], true);
+        assert!(archived.get("apiKey").is_none());
         assert_eq!(patch["provider"]["online"]["preset"], "openai");
 
         // Saving fields for the same preset must not clobber its archive.
@@ -2976,5 +3015,19 @@ mod tests {
             assert!(crate::settings::SOURCE_LANGS.contains(&code), "code={code}");
             assert_ne!(code, "auto");
         }
+    }
+
+    #[test]
+    fn saved_online_key_is_only_reused_for_the_matching_endpoint() {
+        let mut runtime = Settings::default();
+        runtime.provider.online.base_url = "https://api.deepseek.com/".into();
+        runtime.provider.online.api_key = "sk-saved".into();
+        assert_eq!(
+            saved_online_key_for(&runtime, "https://api.deepseek.com"),
+            "sk-saved"
+        );
+        assert_eq!(saved_online_key_for(&runtime, "https://evil.example/v1"), "");
+        runtime.provider.online.base_url.clear();
+        assert_eq!(saved_online_key_for(&runtime, ""), "");
     }
 }

@@ -8,7 +8,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { PickerController } from "@/lib/picker/controller";
-import { getToolsTtsConfig, synthesizeSpeech } from "@/lib/speech/tts";
+import {
+  getToolsTtsConfig,
+  synthesizeSpeech,
+  type SynthesizedSpeech,
+} from "@/lib/speech/tts";
 
 type CancellableUtterance = SpeechSynthesisUtterance & { __lxCancelled?: boolean };
 
@@ -64,6 +68,7 @@ export function usePickerSpeech(controller: PickerController): PickerSpeech {
   const [speaking, setSpeaking] = useState(false);
   const utteranceRef = useRef<CancellableUtterance | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<SynthesizedSpeech | null>(null);
   const speakingRef = useRef(false);
   const loadingRef = useRef(false);
   const cancelRequestedRef = useRef(false);
@@ -98,10 +103,14 @@ export function usePickerSpeech(controller: PickerController): PickerSpeech {
       }
     }
     if (audioRef.current) {
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
       audioRef.current.pause();
       audioRef.current.src = "";
       audioRef.current = null;
     }
+    audioUrlRef.current?.revoke();
+    audioUrlRef.current = null;
     if (speakingRef.current) setSpeakingBoth(false);
   }, [setSpeakingBoth]);
 
@@ -181,23 +190,34 @@ export function usePickerSpeech(controller: PickerController): PickerSpeech {
               const audioUrl = await synthesizeSpeech(value, cfg.voiceId);
               if (!mountedRef.current || cancelRequestedRef.current) {
                 loadingRef.current = false;
+                audioUrl?.revoke();
                 return;
               }
               if (audioUrl) {
                 loadingRef.current = false;
-                const audio = new Audio(audioUrl);
+                audioUrlRef.current?.revoke();
+                audioUrlRef.current = audioUrl;
+                const audio = new Audio(audioUrl.url);
                 audioRef.current = audio;
                 const finish = () => {
                   if (audioRef.current === audio) audioRef.current = null;
+                  if (audioUrlRef.current === audioUrl) {
+                    audioUrlRef.current = null;
+                    audioUrl.revoke();
+                  }
                   setSpeakingBoth(false);
                 };
                 audio.onended = finish;
-                audio.onerror = finish;
+                audio.onerror = () => {
+                  finish();
+                  if (mountedRef.current && !cancelRequestedRef.current) startSystem();
+                };
                 setSpeakingBoth(true);
                 try {
                   await audio.play();
                 } catch {
                   finish();
+                  if (mountedRef.current && !cancelRequestedRef.current) startSystem();
                 }
                 return;
               }
@@ -228,6 +248,8 @@ export function usePickerSpeech(controller: PickerController): PickerSpeech {
         audioRef.current.src = "";
         audioRef.current = null;
       }
+      audioUrlRef.current?.revoke();
+      audioUrlRef.current = null;
       try {
         window.speechSynthesis?.cancel();
       } catch {

@@ -9,10 +9,11 @@ use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
+use crate::secrets::{provider_secret_id, SecretStore, SharedSecretStore, TOOLS_SECRET_ID};
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 20;
+pub const SETTINGS_VERSION: u32 = 21;
 pub const TTS_VOICES: [&str; 2] = ["stella", "tide"];
 /// Default global shortcut that toggles the quick-chat window.
 pub const DEFAULT_CHAT_SHORTCUT: &str = "Alt+Space";
@@ -245,7 +246,10 @@ impl Default for ToolsSettings {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct DeepSeekToolsSettings {
+    #[serde(default, skip_serializing)]
     pub api_key: String,
+    #[serde(default)]
+    pub api_key_set: bool,
     pub web: WebToolsSettings,
     pub tts: TtsToolsSettings,
 }
@@ -254,6 +258,7 @@ impl Default for DeepSeekToolsSettings {
     fn default() -> Self {
         Self {
             api_key: String::new(),
+            api_key_set: false,
             web: WebToolsSettings::default(),
             tts: TtsToolsSettings::default(),
         }
@@ -612,7 +617,10 @@ pub struct OnlineSettings {
     /// Optional separate base for `GET /models` (e.g. OpenCode Go serves models
     /// at a different path than `/chat/completions`); empty means `base_url`.
     pub models_base_url: String,
+    #[serde(default, skip_serializing)]
     pub api_key: String,
+    #[serde(default)]
+    pub api_key_set: bool,
     pub model: String,
     /// Last successfully fetched model ids for this provider profile. Kept
     /// across restarts so the model dropdown is useful before a refresh.
@@ -730,6 +738,7 @@ impl Default for OnlineSettings {
             base_url: "https://api.deepseek.com".to_string(),
             models_base_url: String::new(),
             api_key: String::new(),
+            api_key_set: false,
             model: "deepseek-chat".to_string(),
             models: Vec::new(),
             timeout_ms: 60_000,
@@ -752,7 +761,7 @@ pub fn online_profile_configured(id: &str, profile: &OnlineSettings) -> bool {
         || base.contains("localhost")
         || base.contains("192.168.")
         || base.contains("[::1]");
-    local_endpoint || !profile.api_key.trim().is_empty()
+    local_endpoint || profile.api_key_set || !profile.api_key.trim().is_empty()
 }
 
 /// Defaults for a provider profile that has never been configured. Cloud
@@ -784,7 +793,10 @@ fn normalize_online_profile(profile: &mut OnlineSettings, preset: &str) {
     profile.preset = preset.to_string();
     profile.base_url = truncate(&profile.base_url, 500);
     profile.models_base_url = truncate(&profile.models_base_url, 500);
-    profile.api_key = truncate(&profile.api_key, 1000);
+    if !profile.api_key.trim().is_empty() {
+        profile.api_key_set = true;
+    }
+    profile.api_key.clear();
     profile.model = truncate(&profile.model, 200);
     profile.models = normalize_model_list(std::mem::take(&mut profile.models));
     profile.timeout_ms = profile.timeout_ms.clamp(5_000, 300_000);
@@ -1076,7 +1088,10 @@ impl Settings {
             "online".to_string()
         };
         self.provider.online.base_url = truncate(&self.provider.online.base_url, 500);
-        self.provider.online.api_key = truncate(&self.provider.online.api_key, 1000);
+        if !self.provider.online.api_key.trim().is_empty() {
+            self.provider.online.api_key_set = true;
+        }
+        self.provider.online.api_key.clear();
         self.provider.online.model = truncate(&self.provider.online.model, 200);
         self.provider.online.preset = truncate(&self.provider.online.preset, 40);
         if self.provider.online.preset.is_empty() {
@@ -1208,7 +1223,10 @@ impl Settings {
         self.chat.system_prompt = truncate(&self.chat.system_prompt, PROMPT_MAX_CHARS);
         let raw_instructions = std::mem::take(&mut self.chat.instructions);
         self.chat.instructions = normalize_chat_instructions(raw_instructions);
-        self.tools.deepseek.api_key = truncate(&self.tools.deepseek.api_key, 1000);
+        if !self.tools.deepseek.api_key.trim().is_empty() {
+            self.tools.deepseek.api_key_set = true;
+        }
+        self.tools.deepseek.api_key.clear();
         self.tools.deepseek.web.count = self.tools.deepseek.web.count.clamp(1, 10);
         let voice = self.tools.deepseek.tts.voice_id.trim().to_ascii_lowercase();
         self.tools.deepseek.tts.voice_id = if TTS_VOICES.contains(&voice.as_str()) {
@@ -1450,18 +1468,119 @@ pub fn normalize_chat_shortcut(raw: &str) -> String {
 }
 
 /// Thread-safe settings holder with atomic persistence.
+/// Moves plaintext keys from legacy settings into the DPAPI store.
+fn migrate_legacy_keys(settings: &mut Settings, secrets: &SecretStore) {
+    let active_key = settings.provider.online.api_key.trim().to_string();
+    if !active_key.is_empty() {
+        let _ = secrets.set(
+            &provider_secret_id(&settings.provider.online.preset),
+            &active_key,
+        );
+    }
+    settings.provider.online.api_key.clear();
+    let profile_keys: Vec<(String, String)> = settings
+        .provider
+        .online_profiles
+        .iter()
+        .filter_map(|(id, profile)| {
+            let key = profile.api_key.trim();
+            (!key.is_empty()).then(|| (id.clone(), key.to_string()))
+        })
+        .collect();
+    for (id, key) in profile_keys {
+        let _ = secrets.set(&provider_secret_id(&id), &key);
+    }
+    for profile in settings.provider.online_profiles.values_mut() {
+        profile.api_key.clear();
+    }
+    let tools_key = settings.tools.deepseek.api_key.trim().to_string();
+    if !tools_key.is_empty() {
+        let _ = secrets.set(TOOLS_SECRET_ID, &tools_key);
+    }
+    settings.tools.deepseek.api_key.clear();
+}
+
+/// Public settings only carry booleans describing whether an encrypted key
+/// exists; the secret store is the single source of truth.
+fn sync_key_flags(settings: &mut Settings, secrets: &SecretStore) {
+    settings.provider.online.api_key_set =
+        secrets.has(&provider_secret_id(&settings.provider.online.preset));
+    for (id, profile) in settings.provider.online_profiles.iter_mut() {
+        profile.api_key_set = secrets.has(&provider_secret_id(id));
+    }
+    settings.tools.deepseek.api_key_set = secrets.has(TOOLS_SECRET_ID);
+}
+
+fn take_secret_value(object: &mut serde_json::Map<String, Value>) -> Option<Option<String>> {
+    object.remove("apiKey").and_then(|value| value.as_str().map(|key| Some(key.to_string())))
+}
+
+fn extract_patch_secrets(
+    patch: &mut Value,
+    secrets: &SecretStore,
+    current: &Settings,
+) -> Result<(), String> {
+    let Some(root) = patch.as_object_mut() else {
+        return Ok(());
+    };
+    if let Some(provider) = root.get_mut("provider").and_then(Value::as_object_mut) {
+        if let Some(online) = provider.get_mut("online").and_then(Value::as_object_mut) {
+            let preset = online
+                .get("preset")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_else(|| current.provider.online.preset.clone());
+            if let Some(value) = take_secret_value(online) {
+                secrets.set(&provider_secret_id(&preset), value.as_deref().unwrap_or(""))?;
+            }
+        }
+        if let Some(profiles) = provider
+            .get_mut("onlineProfiles")
+            .and_then(Value::as_object_mut)
+        {
+            for (id, profile) in profiles.iter_mut() {
+                if let Some(object) = profile.as_object_mut() {
+                    if let Some(value) = take_secret_value(object) {
+                        secrets.set(
+                            &provider_secret_id(id),
+                            value.as_deref().unwrap_or(""),
+                        )?;
+                    }
+                }
+            }
+        }
+    }
+    if let Some(tools) = root.get_mut("tools").and_then(Value::as_object_mut) {
+        if let Some(deepseek) = tools.get_mut("deepseek").and_then(Value::as_object_mut) {
+            if let Some(value) = take_secret_value(deepseek) {
+                secrets.set(TOOLS_SECRET_ID, value.as_deref().unwrap_or(""))?;
+            }
+        }
+    }
+    Ok(())
+}
+
 #[derive(Clone)]
 pub struct SettingsStore {
     file: Arc<PathBuf>,
     inner: Arc<RwLock<Settings>>,
+    secrets: SharedSecretStore,
 }
 
 impl SettingsStore {
     pub fn load(file: PathBuf) -> Self {
-        let settings = load_settings(&file).normalize();
+        let data_dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+        let secrets = SecretStore::load(&data_dir);
+        let mut settings = load_settings(&file);
+        migrate_legacy_keys(&mut settings, &secrets);
+        sync_key_flags(&mut settings, &secrets);
+        let settings = settings.normalize();
+        let mut settings = settings;
+        sync_key_flags(&mut settings, &secrets);
         Self {
             file: Arc::new(file),
             inner: Arc::new(RwLock::new(settings)),
+            secrets,
         }
     }
 
@@ -1484,6 +1603,25 @@ impl SettingsStore {
             .unwrap_or_default()
     }
 
+    /// Internal snapshot with decrypted keys hydrated for engine/tool calls.
+    /// Never serialize this snapshot to the renderer or to settings.json.
+    pub fn get_runtime(&self) -> Settings {
+        let mut settings = self.get();
+        settings.provider.online.api_key = self
+            .secrets
+            .get(&provider_secret_id(&settings.provider.online.preset))
+            .unwrap_or_default();
+        for (id, profile) in settings.provider.online_profiles.iter_mut() {
+            profile.api_key = self
+                .secrets
+                .get(&provider_secret_id(id))
+                .unwrap_or_default();
+        }
+        settings.tools.deepseek.api_key =
+            self.secrets.get(TOOLS_SECRET_ID).unwrap_or_default();
+        settings
+    }
+
     pub fn file(&self) -> &Path {
         self.file.as_path()
     }
@@ -1494,11 +1632,16 @@ impl SettingsStore {
             return Err("设置补丁必须是 JSON 对象".to_string());
         }
         let current = serde_json::to_value(self.get()).map_err(|error| error.to_string())?;
+        let mut patch = patch;
+        extract_patch_secrets(&mut patch, &self.secrets, &self.get())?;
         let mut merged = current;
         merge_value(&mut merged, &patch);
-        let next: Settings =
+        let mut next: Settings =
             serde_json::from_value(merged).map_err(|error| format!("设置格式无效：{error}"))?;
+        sync_key_flags(&mut next, &self.secrets);
         let next = next.normalize();
+        let mut next = next;
+        sync_key_flags(&mut next, &self.secrets);
         self.persist(&next)?;
         if let Ok(mut guard) = self.inner.write() {
             *guard = next.clone();
@@ -1512,6 +1655,7 @@ impl SettingsStore {
     /// re-appended after the built-in defaults.
     pub fn reset(&self) -> Settings {
         let old = self.get();
+        let _ = self.secrets.clear();
         let mut next = Settings::default().normalize();
         next.picker.custom_skills = old.picker.custom_skills;
         for skill in &old.picker.skills {
@@ -1543,7 +1687,11 @@ impl SettingsStore {
     }
 
     pub fn replace(&self, settings: Settings) {
-        let next = settings.normalize();
+        let mut settings = settings;
+        migrate_legacy_keys(&mut settings, &self.secrets);
+        sync_key_flags(&mut settings, &self.secrets);
+        let mut next = settings.normalize();
+        sync_key_flags(&mut next, &self.secrets);
         let _ = self.persist(&next);
         if let Ok(mut guard) = self.inner.write() {
             *guard = next;
@@ -1845,13 +1993,15 @@ mod tests {
         let normalized = settings.normalize();
         let profile = normalized.provider.online_profiles.get("deepseek").unwrap();
         assert_eq!(profile.preset, "deepseek");
-        assert_eq!(profile.api_key, "deepseek-key");
+        assert_eq!(profile.api_key_set, true);
+        assert!(profile.api_key.is_empty());
         assert_eq!(profile.model, "deepseek-chat");
         assert_eq!(profile.timeout_ms, 5_000);
         assert!(normalized.provider.online_profiles.get("blank").is_none());
         assert!(normalized.provider.online_profiles.get("lmstudio").is_none());
         let json = serde_json::to_string(&normalized).unwrap();
         assert!(json.contains("\"onlineProfiles\""));
+        assert!(!json.contains("deepseek-key"));
         let reloaded: Settings = serde_json::from_str(&json).unwrap();
         assert_eq!(reloaded, normalized);
     }
@@ -1914,7 +2064,7 @@ mod tests {
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 20);
+        assert_eq!(SETTINGS_VERSION, 21);
         let expected = vec![
             "translate",
             "summarize",
@@ -2116,7 +2266,15 @@ mod tests {
         assert_eq!(updated.picker.blacklist.len(), 1);
         assert_eq!(updated.provider.online.model, "gpt-4o-mini");
         let reloaded = SettingsStore::load(dir.path().join("settings.json"));
-        assert_eq!(reloaded.get().provider.online.api_key, "sk-test");
+        assert_eq!(updated.provider.online.api_key_set, true);
+        assert!(updated.provider.online.api_key.is_empty());
+        assert_eq!(reloaded.get().provider.online.api_key_set, true);
+        assert!(reloaded.get().provider.online.api_key.is_empty());
+        assert_eq!(reloaded.get_runtime().provider.online.api_key, "sk-test");
+        let raw = fs::read_to_string(dir.path().join("settings.json")).unwrap();
+        assert!(!raw.contains("sk-test"));
+        let secret_raw = fs::read_to_string(dir.path().join("secrets.json")).unwrap();
+        assert!(!secret_raw.contains("sk-test"));
     }
 
     #[test]

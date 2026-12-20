@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { markdownToPlain } from "@/lib/markdown";
+import {
+  getToolsTtsConfig,
+  synthesizeSpeech,
+  type SynthesizedSpeech,
+} from "@/lib/speech/tts";
 
 export type ToastTone = "info" | "success" | "error";
 export type ToastFn = (message: string, tone?: ToastTone) => void;
@@ -53,6 +58,8 @@ export function pickQuickVoice(
 export function useQuickSpeech(toast: ToastFn, getT: () => Translate) {
   const [speaking, setSpeaking] = useState(false);
   const utteranceRef = useRef<CancellableUtterance | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<SynthesizedSpeech | null>(null);
   const speakingRef = useRef(false);
   const loadingRef = useRef(false);
   const cancelRequestedRef = useRef(false);
@@ -89,6 +96,15 @@ export function useQuickSpeech(toast: ToastFn, getT: () => Translate) {
         /* ignore */
       }
     }
+    if (audioRef.current) {
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
+      audioRef.current.pause();
+      audioRef.current.src = "";
+      audioRef.current = null;
+    }
+    audioUrlRef.current?.revoke();
+    audioUrlRef.current = null;
     if (speakingRef.current) setSpeakingBoth(false);
   }, [setSpeakingBoth]);
 
@@ -104,51 +120,108 @@ export function useQuickSpeech(toast: ToastFn, getT: () => Translate) {
         stop();
         return;
       }
-      const synth = window.speechSynthesis;
-      if (!synth || typeof window.SpeechSynthesisUtterance !== "function") {
-        toastRef.current(t("quick.toast.noVoice"), "error");
-        return;
-      }
       if (loadingRef.current) return;
-      loadingRef.current = true;
-      void waitForVoices(synth).then((voices) => {
-        loadingRef.current = false;
-        if (!mountedRef.current) return;
-        const currentT = tRef.current();
-        if (!voices.length) {
-          toastRef.current(currentT("quick.toast.noVoice"), "error");
+      cancelRequestedRef.current = false;
+      const startSystem = () => {
+        const synthNow = window.speechSynthesis;
+        if (!synthNow || typeof window.SpeechSynthesisUtterance !== "function") {
+          loadingRef.current = false;
+          toastRef.current(tRef.current()("quick.toast.noVoice"), "error");
           return;
         }
-        const utterance = new window.SpeechSynthesisUtterance(value) as CancellableUtterance;
-        const voice = pickQuickVoice(voices, value);
-        if (voice) {
-          utterance.voice = voice;
-          utterance.lang = voice.lang || "zh-CN";
-        }
-        utterance.rate = 1.0;
-        utterance.onend = () => clearSpeechState(utterance);
-        utterance.onerror = (event) => {
-          const wasCurrent = utteranceRef.current === utterance;
-          const cancelled =
-            !!utterance.__lxCancelled ||
-            cancelRequestedRef.current ||
-            ["interrupted", "canceled", "cancelled"].includes(String(event?.error || ""));
-          clearSpeechState(utterance);
-          if (wasCurrent && !cancelled) {
-            toastRef.current(tRef.current()("quick.toast.speechFailed"), "error");
+        loadingRef.current = true;
+        void waitForVoices(synthNow).then((voices) => {
+          loadingRef.current = false;
+          if (!mountedRef.current || cancelRequestedRef.current) return;
+          const currentT = tRef.current();
+          if (!voices.length) {
+            toastRef.current(currentT("quick.toast.noVoice"), "error");
+            return;
           }
-        };
+          const utterance = new window.SpeechSynthesisUtterance(value) as CancellableUtterance;
+          const voice = pickQuickVoice(voices, value);
+          if (voice) {
+            utterance.voice = voice;
+            utterance.lang = voice.lang || "zh-CN";
+          }
+          utterance.rate = 1.0;
+          utterance.onend = () => clearSpeechState(utterance);
+          utterance.onerror = (event) => {
+            const wasCurrent = utteranceRef.current === utterance;
+            const cancelled =
+              !!utterance.__lxCancelled ||
+              cancelRequestedRef.current ||
+              ["interrupted", "canceled", "cancelled"].includes(String(event?.error || ""));
+            clearSpeechState(utterance);
+            if (wasCurrent && !cancelled) {
+              toastRef.current(tRef.current()("quick.toast.speechFailed"), "error");
+            }
+          };
+          cancelRequestedRef.current = false;
+          utteranceRef.current = utterance;
+          setSpeakingBoth(true);
+          try {
+            synthNow.cancel();
+            synthNow.speak(utterance);
+          } catch {
+            clearSpeechState(utterance);
+            toastRef.current(currentT("quick.toast.speechFailed"), "error");
+          }
+        });
+      };
+
+      const hasTauri = typeof window.__TAURI__?.core?.invoke === "function";
+      if (hasTauri) {
+        loadingRef.current = true;
         cancelRequestedRef.current = false;
-        utteranceRef.current = utterance;
-        setSpeakingBoth(true);
-        try {
-          synth.cancel();
-          synth.speak(utterance);
-        } catch {
-          clearSpeechState(utterance);
-          toastRef.current(currentT("quick.toast.speechFailed"), "error");
-        }
-      });
+        void (async () => {
+          try {
+            const cfg = await getToolsTtsConfig();
+            if (cfg?.enabled) {
+              const speech = await synthesizeSpeech(value, cfg.voiceId);
+              if (!mountedRef.current || cancelRequestedRef.current) {
+                loadingRef.current = false;
+                speech?.revoke();
+                return;
+              }
+              if (speech) {
+                loadingRef.current = false;
+                audioUrlRef.current?.revoke();
+                audioUrlRef.current = speech;
+                const audio = new Audio(speech.url);
+                audioRef.current = audio;
+                const finish = () => {
+                  if (audioRef.current === audio) audioRef.current = null;
+                  if (audioUrlRef.current === speech) {
+                    audioUrlRef.current = null;
+                    speech.revoke();
+                  }
+                  setSpeakingBoth(false);
+                };
+                audio.onended = finish;
+                audio.onerror = () => {
+                  finish();
+                  if (mountedRef.current && !cancelRequestedRef.current) startSystem();
+                };
+                setSpeakingBoth(true);
+                try {
+                  await audio.play();
+                } catch {
+                  finish();
+                  if (mountedRef.current && !cancelRequestedRef.current) startSystem();
+                }
+                return;
+              }
+            }
+          } catch {
+            /* fall back to the system voice */
+          }
+          loadingRef.current = false;
+          if (mountedRef.current && !cancelRequestedRef.current) startSystem();
+        })();
+        return;
+      }
+      startSystem();
     },
     [clearSpeechState, setSpeakingBoth, stop]
   );
@@ -178,6 +251,15 @@ export function useQuickSpeech(toast: ToastFn, getT: () => Translate) {
       if (utterance) utterance.__lxCancelled = true;
       utteranceRef.current = null;
       cancelRequestedRef.current = true;
+      if (audioRef.current) {
+        audioRef.current.onended = null;
+        audioRef.current.onerror = null;
+        audioRef.current.pause();
+        audioRef.current.src = "";
+        audioRef.current = null;
+      }
+      audioUrlRef.current?.revoke();
+      audioUrlRef.current = null;
       try {
         window.speechSynthesis?.cancel();
       } catch {

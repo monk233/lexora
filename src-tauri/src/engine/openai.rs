@@ -600,6 +600,78 @@ pub fn completion_shape_ok(value: &Value) -> bool {
 /// response with a completion shape, even when the sampled text is empty. Used
 /// by "test connection" so providers whose probe returns no text (e.g. reasoning
 /// models truncating a 1-token answer) still count as reachable.
+#[derive(Debug, Clone, Default)]
+pub struct ToolCompletion {
+    pub content: Option<String>,
+    pub tool_calls: Vec<Value>,
+}
+
+/// Non-streaming chat request with native function tools. Used for the
+/// planning/tool-execution rounds of web-enabled chat; the final answer is
+/// emitted to the UI stream (or streamed separately).
+pub async fn chat_completion_tools(
+    http: &reqwest::Client,
+    config: &OnlineConfig,
+    messages: Vec<Value>,
+    tools: Value,
+    max_tokens: u32,
+    timeout: Duration,
+) -> Result<ToolCompletion, EngineError> {
+    if !config.is_configured() {
+        return Err(EngineError::new(
+            "服务尚未配置完整。",
+            "请填写服务地址和模型名后重试。",
+        ));
+    }
+    let mut payload = chat_payload(config, messages, false, max_tokens);
+    payload["tools"] = tools;
+    payload["tool_choice"] = json!("auto");
+    let request = http
+        .post(chat_url(&config.base_url))
+        .timeout(timeout)
+        .json(&payload);
+    let response = build_headers(request, config)
+        .send()
+        .await
+        .map_err(|error| map_reqwest_error(error, config.local))?;
+    let status = response.status();
+    let body = response.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(map_http_status(status.as_u16(), &body, config.local));
+    }
+    let value: Value = serde_json::from_str(&body).map_err(|error| {
+        EngineError::new(
+            "模型工具响应无法解析。",
+            format!("服务返回了无效的 JSON：{error}"),
+        )
+    })?;
+    let Some(message) = value.pointer("/choices/0/message") else {
+        return Err(EngineError::new(
+            "服务返回了空结果。",
+            "模型没有返回 message，请重试或更换模型。",
+        ));
+    };
+    let content = message
+        .get("content")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let tool_calls = message
+        .get("tool_calls")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if tool_calls.is_empty() && content.as_deref().unwrap_or("").trim().is_empty() {
+        return Err(EngineError::new(
+            "服务返回了空结果。",
+            "模型没有返回正文或工具调用，请重试。",
+        ));
+    }
+    Ok(ToolCompletion {
+        content,
+        tool_calls,
+    })
+}
+
 pub async fn ping(
     http: &reqwest::Client,
     config: &OnlineConfig,

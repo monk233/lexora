@@ -37,23 +37,30 @@ function streamChat(response, prompt) {
     chunks.push(answer.slice(index, index + 3));
   }
   let index = 0;
-  const timer = setInterval(() => {
-    if (index >= chunks.length) {
-      clearInterval(timer);
-      response.write("data: [DONE]\n\n");
-      response.end();
-      return;
-    }
-    const payload = {
-      id: "chatcmpl-mock",
-      object: "chat.completion.chunk",
-      model: "mock-qwen",
-      choices: [{ index: 0, delta: { content: chunks[index] }, finish_reason: null }],
-    };
-    response.write(`data: ${JSON.stringify(payload)}\n\n`);
-    index += 1;
-  }, 15);
-  response.on("close", () => clearInterval(timer));
+  let timer = null;
+  // Small first-token delay so E2E can observe the live thinking/writing status.
+  const startTimer = setTimeout(() => {
+    timer = setInterval(() => {
+      if (index >= chunks.length) {
+        clearInterval(timer);
+        response.write("data: [DONE]\n\n");
+        response.end();
+        return;
+      }
+      const payload = {
+        id: "chatcmpl-mock",
+        object: "chat.completion.chunk",
+        model: "mock-qwen",
+        choices: [{ index: 0, delta: { content: chunks[index] }, finish_reason: null }],
+      };
+      response.write(`data: ${JSON.stringify(payload)}\n\n`);
+      index += 1;
+    }, 30);
+  }, 260);
+  response.on("close", () => {
+    clearTimeout(startTimer);
+    if (timer) clearInterval(timer);
+  });
 }
 
 const server = http.createServer((request, response) => {
@@ -102,6 +109,59 @@ const server = http.createServer((request, response) => {
       } else {
         prompt = String((lastUser && lastUser.content) || "");
       }
+      if (Array.isArray(payload.tools) && payload.stream !== true) {
+        const toolResults = messages.filter((message) => message.role === "tool");
+        if (toolResults.length === 0) {
+          setTimeout(() => sendJson(response, 200, {
+            id: "chatcmpl-mock-tool",
+            object: "chat.completion",
+            model: "mock-qwen",
+            choices: [
+              {
+                index: 0,
+                message: {
+                  role: "assistant",
+                  content: null,
+                  tool_calls: [
+                    {
+                      id: "call_mock_1",
+                      type: "function",
+                      function: {
+                        name: "web_search",
+                        arguments: JSON.stringify({ query: prompt || "current information", count: 3 }),
+                      },
+                    },
+                  ],
+                },
+                finish_reason: "tool_calls",
+              },
+            ],
+            usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 },
+          }), 220);
+          return;
+        }
+        const toolText = String(toolResults.at(-1).content || "");
+        const cited = toolText.includes("Mars water evidence");
+        setTimeout(() => sendJson(response, 200, {
+          id: "chatcmpl-mock-tool-final",
+          object: "chat.completion",
+          model: "mock-qwen",
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: "assistant",
+                content: cited
+                  ? "[MOCK-TOOL] 根据联网搜索结果，火星存在水活动证据。"
+                  : `[MOCK-TOOL] 工具已返回结果：${toolText.slice(0, 40)}`,
+              },
+              finish_reason: "stop",
+            },
+          ],
+          usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 },
+        }), 220);
+        return;
+      }
       if (payload.stream === true) {
         streamChat(response, prompt);
         return;
@@ -139,7 +199,7 @@ const server = http.createServer((request, response) => {
         payload = {};
       }
       if (url.pathname === "/v1/tools/search") {
-        sendJson(response, 200, {
+        setTimeout(() => sendJson(response, 200, {
           results: [
             {
               rerank_score: 2.4,
@@ -154,20 +214,33 @@ const server = http.createServer((request, response) => {
               authority: 3,
             },
           ],
-        });
+        }), 320);
         return;
       }
       if (url.pathname === "/v1/tools/fetch") {
-        sendJson(response, 200, {
+        setTimeout(() => sendJson(response, 200, {
           title: "Mars water evidence",
           content: "# Mars water evidence\n\nA mock fetched page with details about ancient water on Mars.",
-        });
+        }), 320);
         return;
       }
-      const audio = Buffer.alloc(256, 0);
+      // A short, valid 8 kHz mono 16-bit PCM WAV so WebView2 can actually play it.
+      const sampleRate = 8000;
+      const dataSize = sampleRate * 2 * 2; // 2 s of 16-bit mono silence
+      const audio = Buffer.alloc(44 + dataSize, 0);
       audio.write("RIFF", 0, "ascii");
-      audio.writeUInt32LE(248, 4);
-      audio.write("WAVEfmt ", 8, "ascii");
+      audio.writeUInt32LE(36 + dataSize, 4);
+      audio.write("WAVE", 8, "ascii");
+      audio.write("fmt ", 12, "ascii");
+      audio.writeUInt32LE(16, 16);
+      audio.writeUInt16LE(1, 20); // PCM
+      audio.writeUInt16LE(1, 22); // mono
+      audio.writeUInt32LE(sampleRate, 24);
+      audio.writeUInt32LE(sampleRate * 2, 28);
+      audio.writeUInt16LE(2, 32);
+      audio.writeUInt16LE(16, 34);
+      audio.write("data", 36, "ascii");
+      audio.writeUInt32LE(dataSize, 40);
       response.writeHead(200, {
         "content-type": "audio/wav",
         "content-length": audio.length,

@@ -4,7 +4,7 @@
 - 网页搜索与抓取：https://api-docs.deepseek.com/zh-cn/guides/search/
 - 语音合成：https://api-docs.deepseek.com/zh-cn/guides/tts/
 
-> 本文是架构与产品决策调研。后续已按此方向落地「工具服务 / Tools」分类：DeepSeek Search/Fetch（聊天联网图标，显式触发）与 TTS（聊天/划词朗读，支持 stella/tide 音色，失败回退系统语音）。未配置、未明确触发前不会产生任何工具费用。
+> 本文是架构与产品决策调研，其中的「复用 DeepSeek 模型 Key」「应用层预检索（RAG）」是当时的候选方案。最终实现已按后续反馈调整：工具 Key 独立只写并经 Windows DPAPI 加密存储，不再复用模型 Key；聊天联网改为模型原生 `tools` / function calling（`web_search` / `web_fetch`，最多 4 轮，在首次显式点击联网图标后由模型按需调用）；TTS 接入聊天、快捷翻译与划词朗读并统一回退系统语音。当前实现细节见 `docs/architecture.md` 与 `docs/contracts.md`。
 
 ## 1. 网页搜索 Search API
 
