@@ -149,6 +149,7 @@
 - **模型限额与失败消息**：在线请求省略 `max_tokens` 使用服务商默认最大输出；`/models` 返回的上下文/最大输出元数据保存到 `provider.online.modelLimits` 并按上下文窗口裁剪聊天历史；本地 Qwen3.5 内置固定 16K 上下文 / 2048 输出（视觉至少 8K）；联网工具回合历史预算收紧到 5/16，并按上下文窗口截断累计工具结果（本地约 4.2K 字符），修复本地模型 `request exceeds available context size`。AI 失败消息带 `error` 持久化，重开聊天仍显示「生成失败」，但不进入模型上下文。
 - 首次状态流光只保留单层动画渐变并即时播放；`usePickerSpeech` / `useQuickSpeech` 在点击朗读时立刻进入 speaking 状态，等待 TTS/系统语音期间均衡器动画即时可见。
 - 设置 schema 升至 **22**：在 schema 21（加密 `secrets.json`、只写 `apiKeySet`）基础上新增 `provider.online.modelLimits`、`tools.webProvider` / `tools.ttsProvider`、`ChatMessage.error`；中英文界面文案与文档同步。
+- **反馈四**：Inline AI Status 渐变与动画改到内层 `[data-slot="ai-status-shimmer"]` 文本 span 上，所有活动状态（含首次思考）统一可见发光；每次聊天请求向 system prompt 注入本机当前日期/星期/时间/时区（不落盘）；模型服务 Key 行移除状态小字与图标、按钮改为纯文字「保存」「清除」；模型服务与工具服务 API Key 标签后新增「获取 Key」外链（按服务商映射官方控制台）；音色按钮去掉固定圆角，跟随 `--taste-radius`；DeepSeek 官方工具 API 只提供 `stella`/`tide` 两个音色（`mira`/`echo` 为网页版灰度音色，不加入工具页）。
 
 ### 后续可扩展（不属于本次 R4 验收）
 

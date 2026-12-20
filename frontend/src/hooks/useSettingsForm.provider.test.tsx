@@ -422,6 +422,15 @@ describe("online provider panel", () => {
     expect(input.type).toBe("password");
     expect(input.value).toBe("");
     expect(document.getElementById("api-key-toggle")).toBeNull();
+    expect(byId("save-online-key")).toHaveTextContent(zh("settings.onlineKey.save"));
+    expect(byId("save-online-key")).toHaveTextContent("保存");
+    expect(document.querySelector(".st-key-status")).toBeNull();
+    fireEvent.click(screen.getByTestId("online-key-link"));
+    await waitFor(() =>
+      expect(api.callsOf("open_external").at(-1)?.args).toEqual({
+        url: "https://platform.deepseek.com/api_keys",
+      })
+    );
     fireEvent.change(input, { target: { value: "sk-new-secret" } });
     fireEvent.click(byId("save-online-key"));
     await waitFor(() => expect(api.state.settings.provider.online.apiKeySet).toBe(true));

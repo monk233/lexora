@@ -21,15 +21,41 @@ export interface ProviderPreset {
   baseUrl: string;
   modelsBaseUrl: string;
   needsKey: boolean;
+  /** Official console page where the user creates an API key. */
+  keyUrl?: string;
 }
 
 export const PRESETS: ProviderPreset[] = [
   // DeepSeek's current OpenAI-compatible base_url is the root domain; the
   // transport still normalizes a bare host to `/v1` for compatibility.
-  { id: "deepseek", baseUrl: "https://api.deepseek.com", modelsBaseUrl: "", needsKey: true },
-  { id: "openai", baseUrl: "https://api.openai.com/v1", modelsBaseUrl: "", needsKey: true },
-  { id: "moonshot", baseUrl: "https://api.moonshot.cn/v1", modelsBaseUrl: "", needsKey: true },
-  { id: "zhipu", baseUrl: "https://open.bigmodel.cn/api/paas/v4", modelsBaseUrl: "", needsKey: true },
+  {
+    id: "deepseek",
+    baseUrl: "https://api.deepseek.com",
+    modelsBaseUrl: "",
+    needsKey: true,
+    keyUrl: "https://platform.deepseek.com/api_keys",
+  },
+  {
+    id: "openai",
+    baseUrl: "https://api.openai.com/v1",
+    modelsBaseUrl: "",
+    needsKey: true,
+    keyUrl: "https://platform.openai.com/api-keys",
+  },
+  {
+    id: "moonshot",
+    baseUrl: "https://api.moonshot.cn/v1",
+    modelsBaseUrl: "",
+    needsKey: true,
+    keyUrl: "https://platform.kimi.com/console/api-keys",
+  },
+  {
+    id: "zhipu",
+    baseUrl: "https://open.bigmodel.cn/api/paas/v4",
+    modelsBaseUrl: "",
+    needsKey: true,
+    keyUrl: "https://bigmodel.cn/usercenter/proj-mgmt/apikeys",
+  },
   {
     // OpenCode Go is the subscription/API-key gateway intended for external
     // clients. OpenCode Free (`-free` chat models) is intentionally not a
@@ -40,6 +66,7 @@ export const PRESETS: ProviderPreset[] = [
     baseUrl: "https://opencode.ai/inference/go/openai/v1",
     modelsBaseUrl: "https://opencode.ai/inference/go/v1",
     needsKey: true,
+    keyUrl: "https://opencode.ai/console",
   },
   { id: "ollama", baseUrl: "http://127.0.0.1:11434/v1", modelsBaseUrl: "", needsKey: false },
   { id: "lmstudio", baseUrl: "http://127.0.0.1:1234/v1", modelsBaseUrl: "", needsKey: false },
@@ -53,6 +80,11 @@ const PRESET_MAP: Record<string, ProviderPreset> = Object.fromEntries(
 /** Unknown ids resolve to `undefined` so render sites fall back to `custom`. */
 export function presetFor(id: string): ProviderPreset | undefined {
   return PRESET_MAP[String(id ?? "")];
+}
+
+/** Official "get API key" page for a provider, when it has one. */
+export function apiKeyUrlFor(id: string | null | undefined): string | undefined {
+  return presetFor(String(id ?? ""))?.keyUrl;
 }
 
 /** Legacy `LP.presetFor`: unknown values have no preset (treated as custom). */

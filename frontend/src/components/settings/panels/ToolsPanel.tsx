@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Field, InfoBadge, PanelCard, SegmentedControl } from "@/components/settings/ui";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useI18n } from "@/lib/i18n";
+import { apiKeyUrlFor } from "@/lib/settings/presets";
 import { cn } from "@/lib/utils";
 
 const PROVIDERS = [{ id: "deepseek", name: "DeepSeek" }] as const;
@@ -36,6 +37,7 @@ export function ToolsPanel({ hidden }: { hidden?: boolean }) {
   const tts = deepseek.tts ?? { enabled: false, voiceId: "stella" };
   const webProvider = tools.webProvider ?? "deepseek";
   const ttsProvider = tools.ttsProvider ?? "deepseek";
+  const keyUrl = apiKeyUrlFor("deepseek");
 
   const save = (deepseek: Record<string, unknown>) =>
     form.save({ tools: { deepseek } });
@@ -80,7 +82,29 @@ export function ToolsPanel({ hidden }: { hidden?: boolean }) {
           </InfoBadge>
         }
       >
-        <Field label={t("settings.tools.apiKey")} hint={t("settings.tools.apiKeyHint")}>
+        <Field
+          label={
+            <span className="st-key-label">
+              {t("settings.tools.apiKey")}
+              {keyUrl ? (
+                <a
+                  className="st-key-get"
+                  data-testid="tools-key-link"
+                  href={keyUrl}
+                  rel="noreferrer"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    void form.api.openExternal(keyUrl);
+                  }}
+                >
+                  {t("settings.apiKey.get")}
+                </a>
+              ) : null}
+            </span>
+          }
+          hint={t("settings.tools.apiKeyHint")}
+        >
           <div className="st-inline-row st-tools-key-row">
             <input
               id="tools-api-key"

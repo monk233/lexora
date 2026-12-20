@@ -9,7 +9,6 @@
  * `__none__` writes the empty model name.
  */
 import { useEffect, useRef, useState } from "react";
-import { KeyRound, Trash2 } from "lucide-react";
 import { Input } from "@rare-ui/core";
 
 import { ProviderIcon } from "@/components/chat/ProviderIcon";
@@ -30,6 +29,7 @@ import {
   readModels,
 } from "@/lib/settings/online";
 import {
+  apiKeyUrlFor,
   PRESETS,
   presetHintKey,
   presetLabelKey,
@@ -38,7 +38,6 @@ import {
   validateBaseUrl,
 } from "@/lib/settings/presets";
 import type { InlineMessage } from "@/lib/settings/types";
-import { cn } from "@/lib/utils";
 
 interface TestBadge {
   tone: Tone;
@@ -54,6 +53,7 @@ export function OnlinePanel() {
   const apiKeySet = online?.apiKeySet === true;
   const timeoutMs = online?.timeoutMs || 60000;
   const selectedPreset = resolvePresetValue(online?.preset ?? "");
+  const keyUrl = apiKeyUrlFor(selectedPreset);
 
   const [customMode, setCustomMode] = useState(false);
   const [keyDraft, setKeyDraft] = useState("");
@@ -324,7 +324,26 @@ export function OnlinePanel() {
       </Field>
 
       <Field
-        label={t("settings.field.apiKey")}
+        label={
+          <span className="st-key-label">
+            {t("settings.field.apiKey")}
+            {keyUrl ? (
+              <a
+                className="st-key-get"
+                data-testid="online-key-link"
+                href={keyUrl}
+                rel="noreferrer"
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  void form.api.openExternal(keyUrl);
+                }}
+              >
+                {t("settings.apiKey.get")}
+              </a>
+            ) : null}
+          </span>
+        }
         htmlFor="online-api-key"
         hint={t("settings.hint.apiKey")}
       >
@@ -374,17 +393,10 @@ export function OnlinePanel() {
               size="sm"
               onClick={clearKey}
             >
-              <Trash2 size={13} aria-hidden="true" />
               {t("settings.onlineKey.clear")}
             </Button>
           ) : null}
         </div>
-        <span className={cn("st-key-status", apiKeySet && "is-saved")}>
-          <KeyRound size={12} aria-hidden="true" />
-          {apiKeySet
-            ? t("settings.onlineKey.savedBadge")
-            : t("settings.onlineKey.unsavedBadge")}
-        </span>
       </Field>
 
       <Field

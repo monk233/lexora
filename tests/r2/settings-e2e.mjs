@@ -542,9 +542,19 @@ async function main() {
     const keyUi = JSON.parse(await evalPage(`JSON.stringify({
       type: document.querySelector('#online-api-key').type,
       value: document.querySelector('#online-api-key').value,
-      hasClear: !!document.querySelector('#clear-online-key')
+      hasClear: !!document.querySelector('#clear-online-key'),
+      saveText: document.querySelector('#save-online-key')?.textContent.trim() || "",
+      clearText: document.querySelector('#clear-online-key')?.textContent.trim() || "",
+      clearIcon: !!document.querySelector('#clear-online-key svg'),
+      keyStatus: !!document.querySelector('.st-key-status'),
+      keyLink: document.querySelector('[data-testid="online-key-link"]')?.getAttribute('href') || "",
+      keyLinkText: document.querySelector('[data-testid="online-key-link"]')?.textContent.trim() || ""
     })`));
     assert(keyUi.type === "password" && keyUi.value === "" && keyUi.hasClear, `模型 API Key 保存后仍可查看: ${JSON.stringify(keyUi)}`);
+    assert(keyUi.saveText === "保存" && keyUi.clearText === "清除" && keyUi.clearIcon === false && keyUi.keyStatus === false, `模型 API Key 操作区文案/图标/状态提示错误: ${JSON.stringify(keyUi)}`);
+    // The fixture uses the custom preset, which has no known console URL.
+    // DeepSeek/OpenAI/... key links are covered by the provider panel unit tests.
+    assert(keyUi.keyLink === "" && keyUi.keyLinkText === "", `自定义接口不应显示获取 Key 链接: ${JSON.stringify(keyUi)}`);
     const publicKey = JSON.parse(await readSettings(`JSON.stringify({ apiKey: r.settings.provider.online.apiKey, apiKeySet: r.settings.provider.online.apiKeySet })`));
     assert(publicKey.apiKey === undefined && publicKey.apiKeySet === true, `get_state 泄露模型 Key: ${JSON.stringify(publicKey)}`);
     const rawModelSettings = readFileSync(path.join(dataDir, "settings.json"), "utf8");
@@ -619,11 +629,26 @@ async function main() {
         ttsProvider: document.querySelector('[data-testid="tools-tts-provider-deepseek"]')?.getAttribute('aria-pressed'),
         webKey: document.querySelector('[data-testid="tools-provider-web"]')?.getAttribute('data-testid'),
         ttsVoices: !!document.querySelector('[data-testid="tools-tts-voice-stella"]') && !!document.querySelector('[data-testid="tools-tts-voice-tide"]'),
+        keyLink: document.querySelector('[data-testid="tools-key-link"]')?.getAttribute('href'),
+        keyLinkText: document.querySelector('[data-testid="tools-key-link"]')?.textContent.trim(),
+        voiceRadius: (() => {
+          const button = document.querySelector('[data-testid="tools-tts-voice-stella"]');
+          const probe = document.createElement('div');
+          probe.style.borderRadius = 'var(--taste-radius)';
+          document.body.appendChild(probe);
+          const result = { button: getComputedStyle(button).borderTopLeftRadius, theme: getComputedStyle(probe).borderTopLeftRadius };
+          probe.remove();
+          return result;
+        })(),
       })`)
     );
     assert(
       toolsLayout.direction === "column" && toolsLayout.rail === false && toolsLayout.webProvider === "true" && toolsLayout.ttsProvider === "true" && toolsLayout.ttsVoices === true,
       `工具服务应为单列卡片，且每项能力展示服务商选择: ${JSON.stringify(toolsLayout)}`
+    );
+    assert(
+      toolsLayout.keyLink === "https://platform.deepseek.com/api_keys" && toolsLayout.keyLinkText === "获取 Key" && toolsLayout.voiceRadius.button === toolsLayout.voiceRadius.theme,
+      `工具服务获取 Key 链接或音色按钮主题圆角错误: ${JSON.stringify(toolsLayout)}`
     );
     await setInput("#tools-api-key", "tools-e2e-key");
     await click("#tools-save-key");

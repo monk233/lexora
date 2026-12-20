@@ -2891,6 +2891,30 @@ html body .st-dropdown-option.is-selected {
   color: var(--lx-ink);
 }
 
+.st-key-label {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.st-key-get {
+  color: var(--lx-accent);
+  font-family: var(--lx-font-ui);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.st-key-get:hover {
+  color: var(--lx-accent-hover, var(--lx-accent));
+  text-decoration-thickness: 2px;
+}
+
 .st-tools-key-row {
   align-items: center;
   gap: 8px;
@@ -2914,7 +2938,6 @@ html body .st-tools-voice {
   justify-content: center;
   padding: 8px 12px;
   border: 1px solid var(--lx-border) !important;
-  border-radius: var(--lx-radius, 10px) !important;
   background: var(--lx-bg) !important;
   color: var(--lx-ink);
   font-family: var(--lx-font-ui);

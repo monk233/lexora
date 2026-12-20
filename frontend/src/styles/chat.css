@@ -1767,8 +1767,11 @@ html body .cx-tool-btn.is-active {
   display: none;
 }
 
-/* Guaranteed Rare UI shimmer, independent of Tailwind utility generation. */
-.cx-ai-status[data-active] [data-slot="ai-status-label"] {
+/* Guaranteed Rare UI shimmer, independent of Tailwind utility generation.
+ * The gradient lives on the inner span so one layer paints both the text and
+ * the sweep; animating an outer label was hidden by the inner text layer. */
+.cx-ai-status[data-active] [data-slot="ai-status-shimmer"] {
+  display: inline-block;
   background-image: linear-gradient(
     90deg,
     var(--lx-ink-muted) 32%,

@@ -321,20 +321,19 @@ async function main() {
           const root = document.querySelector('.cx-ai-status[data-active]');
           const icon = root?.querySelector('[data-slot="ai-status-icon"] svg');
           const label = root?.querySelector('[data-slot="ai-status-label"]');
-          if (!root || !icon || !label) return "";
+          const shimmer = label?.querySelector('[data-slot="ai-status-shimmer"]');
+          if (!root || !icon || !label || !shimmer) return "";
           const iconStyle = getComputedStyle(icon);
-          const labelStyle = getComputedStyle(label);
+          const shimmerStyle = getComputedStyle(shimmer);
           if (!iconStyle.animationName.includes("cx-ai-status")) return "";
-          if (!labelStyle.animationName.includes("cx-ai-status-shimmer")) return "";
-          if (!labelStyle.backgroundImage.includes("linear-gradient")) return "";
-          // A second gradient layer on the inner span used to cover the
-          // animated outer sweep on first mount; only one layer may paint.
-          const innerStyle = label.firstElementChild ? getComputedStyle(label.firstElementChild) : null;
-          if (innerStyle && innerStyle.backgroundImage !== "none") return "";
+          if (!shimmerStyle.animationName.includes("cx-ai-status-shimmer")) return "";
+          if (!shimmerStyle.backgroundImage.includes("linear-gradient")) return "";
+          if (!shimmerStyle.backgroundClip.includes("text") && !shimmerStyle.webkitBackgroundClip?.includes("text")) return "";
           return JSON.stringify({
             state: root.getAttribute("data-state"),
             icon: iconStyle.animationName,
-            label: labelStyle.animationName,
+            label: shimmerStyle.animationName,
+            position: shimmerStyle.backgroundPosition,
             active: root.hasAttribute("data-active"),
             testId: root.closest('[data-testid="chat-status"]')?.getAttribute("data-state") || ""
           });
@@ -348,6 +347,9 @@ async function main() {
         liveStatus.label.includes("cx-ai-status-shimmer"),
       `Inline AI Status 未显示连续动效或流光: ${JSON.stringify(liveStatus)}`
     );
+    await delay(120);
+    const movedShimmer = await evalPage(`getComputedStyle(document.querySelector('[data-slot="ai-status-shimmer"]')).backgroundPosition`);
+    assert(movedShimmer !== liveStatus.position, `流光背景位置未变化: ${liveStatus.position} -> ${movedShimmer}`);
     await screenshot("r4-chat-live-status.png");
     await waitFor("first assistant streaming", `document.querySelector('[data-testid="chat-assistant-message"]')?.textContent.includes('[MOCK]')`, 15000);
     await waitFor("first answer done", `document.querySelector('[data-testid="chat-send"]').getAttribute('data-state') === 'send' && !!document.querySelector('[data-testid="chat-copy"]')`);

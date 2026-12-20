@@ -39,8 +39,16 @@
 ### R4 反馈三：本地联网上下文、首次思考流光与朗读即时反馈
 
 - **本地模型联网上下文溢出修复**：将内置本地 Qwen3.5 上下文由 8192 提升到 **16384**（输出仍 2048）。`chat_context_char_budget(settings, tool_mode)` 在联网工具回合只给历史分配 `context_window * 5/16` 字符（本地 5120），并新增 `tool_result_char_budget`（本地约 4192 字符、上限 24000）与 `bounded_tool_result`：同一轮所有 `web_search`/`web_fetch` 工具输出按剩余预算截断并带 `[tool output truncated]` / `[omitted]` 标记，避免工具定义、历史与 14k 工具结果合计超过 llama-server 上下文；“request exceeds available context size”不再出现。正常无工具本地聊天历史预算为 12288 字符；有 `/models` 元数据的在线模型同样按工具回合比例裁剪。
-- **首次“正在思考”无流光修复**：根因是 Rare UI `AiStatus` 内层 `Shimmer` 的 Framer Motion `backgroundPosition` 动画未运行而静态渐变覆盖了外层 CSS 流光；现在 `Shimmer` 只渲染普通文本包装层，唯一动画渐变由 `.cx-ai-status[data-active] [data-slot="ai-status-label"]` 驱动（并带 `-webkit-text-fill-color: transparent`），从第一个状态挂载即开始扫光。
+- **首次“正在思考”无流光修复（初版，见反馈四修正）**：去掉 Rare UI `AiStatus` 内层 `Shimmer` 的静态渐变，改由外层 label 的 CSS 流光驱动；后续发现外层 label 的 `background-clip:text` 在透明子文本上不能稳定绘制，反馈四把渐变移回内层专用 span。
 - **划词/截图 AI 面板朗读无即时反馈修复**：`usePickerSpeech` / `useQuickSpeech` 点击朗读后立刻 `setSpeaking(true)`，不等 DeepSeek TTS 合成返回或 `waitForVoices`；随后若回退系统语音仍保持均衡器动画，取消/无语音/错误时正确恢复。`usePickerSpeech.test.ts` 新增系统语音延迟期间 speaking 立即为 true 的断言。
+
+### R4 反馈四：流光单层修正、时间上下文、获取 Key 链接与 Key 操作区精简
+
+- **流光彻底修正**：渐变、`-webkit-background-clip: text` 与 CSS `background-position` 动画（负 delay）全部放到 `AiStatus` 内层真实文本 span `data-slot="ai-status-shimmer"` 上；外层 label 保持普通文字颜色，不再设 gradient/clip。这样首次「正在思考」、联网调研、分析、撰写等所有活动状态都由同一个可见文本层直接绘制并扫光。`ai-status.tsx` 的 `Shimmer` 仅输出该内层 span。
+- **每轮聊天注入当前系统时间**：`engine.rs` 新增 `current_time_context()` / `format_time_context()`：通过 Windows `GetLocalTime` 与系统时区键生成 `Current system local date and time: YYYY-MM-DD HH:mm:ss (Weekday, Time Zone)`，每次 `chat_stream` 请求前追加到 system prompt，供模型理解日期、星期、此刻与相对时间；不写入用户消息、会话历史或持久化文件。
+- **模型服务 Key 操作区精简**：`OnlinePanel` 移除 API Key 下方带钥匙图标的「已加密保存 · 不可查看 / 尚未保存 API Key」状态行；保存按钮文案由「保存 Key」改为「保存」，清除按钮去掉垃圾桶图标，只保留「清除」文字（英文 Save / Clear）；同步删除 `savedBadge`/`unsavedBadge` i18n key。
+- **获取 Key 外链**：`presets.ts` 为已知服务商增加 `keyUrl` 与 `apiKeyUrlFor()`（DeepSeek→platform.deepseek.com/api_keys、OpenAI→platform.openai.com/api-keys、Moonshot/Kimi→platform.kimi.com/console/api-keys、智谱→bigmodel.cn/usercenter/proj-mgmt/apikeys、OpenCode Go→opencode.ai/console）；`OnlinePanel` 与 `ToolsPanel` 的 API Key 标签后新增「获取 Key / Get key」下划线链接，经 `open_external` 打开，不跳转应用 WebView；无 Key 需求的本地服务商（Ollama / LM Studio）与自定义接口不显示链接。
+- **工具页音色按钮主题圆角**：删除 `.st-tools-voice` 的固定 `border-radius: var(--lx-radius, 10px) !important`，由 Taste 全局 `--taste-radius` 规则决定，跟随主题变化。音色仍按 DeepSeek 官方 API 当前枚举保留 `stella` / `tide` 两项（官方 `/v1/tools/tts` 文档只列出这两个 `voice_id`；`mira` / `echo` 属于网页版灰度朗读音色，不能用于工具 API）。
 
 ## [0.4.4-rc1] - 2026-12-20
 
