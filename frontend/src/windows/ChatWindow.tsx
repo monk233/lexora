@@ -20,6 +20,7 @@ import {
   ImagePlus,
   LoaderCircle,
   MessageSquarePlus,
+  Pencil,
   Pin,
   Plus,
   RotateCcw,
@@ -34,6 +35,7 @@ import { AiStatus } from "@/components/ui/ai-status";
 import { StreamingResponse } from "@/components/ui/streaming-response";
 import { ProviderIcon } from "@/components/chat/ProviderIcon";
 import { InstructionIcon } from "@/components/chat/InstructionIcon";
+import { ChatMap, type ChatMapItem } from "@/components/chat/ChatMap";
 import { SpeechIcon } from "@/components/speech/SpeechIcon";
 import { useQuickDrag } from "@/hooks/useQuickDrag";
 import {
@@ -303,6 +305,10 @@ function ChatBody({
   const activeSessionRef = useRef<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [renameBusy, setRenameBusy] = useState(false);
+  const renameInputRef = useRef<HTMLInputElement | null>(null);
   const [input, setInput] = useState("");
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -846,6 +852,67 @@ function ChatBody({
     [api, applySessionMeta, setActive, t]
   );
 
+  useEffect(() => {
+    if (!historyOpen) {
+      setRenamingId(null);
+      setRenameDraft("");
+      setRenameBusy(false);
+    }
+  }, [historyOpen]);
+
+  useEffect(() => {
+    if (!renamingId) return;
+    const node = renameInputRef.current;
+    if (!node) return;
+    node.focus();
+    node.select();
+  }, [renamingId]);
+
+  const beginRename = (session: ChatSessionSummary) => {
+    setHistoryError(null);
+    setRenameBusy(false);
+    setRenameDraft(session.title || t("chat.untitled"));
+    setRenamingId(session.id);
+  };
+
+  const cancelRename = () => {
+    if (renameBusy) return;
+    setRenamingId(null);
+    setRenameDraft("");
+  };
+
+  const commitRename = async (id: string) => {
+    if (renameBusy) return;
+    const next = renameDraft.trim().replace(/\s+/g, " ");
+    const current = sessions.find((session) => session.id === id);
+    if (!next) {
+      setHistoryError(t("chat.renameEmpty"));
+      renameInputRef.current?.focus();
+      return;
+    }
+    if (current && next === current.title) {
+      setRenamingId(null);
+      setRenameDraft("");
+      return;
+    }
+    setRenameBusy(true);
+    setHistoryError(null);
+    try {
+      const result = await api.renameSession(id, next);
+      if (result && result.ok) {
+        if (Array.isArray(result.sessions)) setSessions(result.sessions);
+        setRenamingId(null);
+        setRenameDraft("");
+      } else {
+        setHistoryError(result?.error || t("chat.sessionError"));
+      }
+    } catch (error) {
+      setHistoryError(String(error));
+    } finally {
+      setRenameBusy(false);
+    }
+  };
+
   const switchProvider = async () => {
     setProviderMenuOpen(false);
     try {
@@ -1222,11 +1289,49 @@ function ChatBody({
     }
   };
 
+  const jumpToMessage = (index: number) => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const row = scroller.querySelector<HTMLElement>(`[data-chat-row-index="${index}"]`);
+    if (!row) return;
+    stickRef.current = false;
+    setAtBottom(false);
+    const scrollerTop = scroller.getBoundingClientRect().top;
+    const target = Math.max(
+      0,
+      scroller.scrollTop + row.getBoundingClientRect().top - scrollerTop - 16
+    );
+    try {
+      scroller.scrollTo({ top: target, behavior: "smooth" });
+    } catch {
+      scroller.scrollTop = target;
+    }
+  };
+
   const providerLabel = provider?.label || t("chat.providerLoading");
   const providerHint = provider?.hint || "";
   const canSend = !imageBusy && (input.trim().length > 0 || images.length > 0);
   const localOptions = providerOptions.filter((option) => option.kind === "local");
   const onlineOptions = providerOptions.filter((option) => option.kind === "online");
+  const mapItems = useMemo<ChatMapItem[]>(
+    () =>
+      messages.map((message) => {
+        const plain = message.content.trim().replace(/\s+/g, " ");
+        const preview =
+          plain ||
+          (message.images?.length
+            ? t("chat.imageShort")
+            : message.error
+              ? t("chat.status.failed")
+              : t("chat.untitled"));
+        return {
+          id: message.id,
+          role: message.role,
+          preview: preview.slice(0, 72),
+        };
+      }),
+    [messages, t]
+  );
 
   const renderProviderOption = (option: ChatProviderOption) => (
     <button
@@ -1382,7 +1487,7 @@ function ChatBody({
         <div className="cx-conversation">
           <main
             ref={scrollRef}
-            className="cx-messages scrollbar-themed"
+            className="cx-messages"
             data-testid="chat-messages"
             onScroll={onScroll}
             aria-live="polite"
@@ -1439,6 +1544,7 @@ function ChatBody({
                   <article
                     key={message.id}
                     className={cn("cx-msg-row", isUser ? "is-user" : "is-assistant")}
+                    data-chat-row-index={messageIndex}
                     data-testid={isUser ? "chat-user-message" : "chat-assistant-message"}
                     data-streaming={message.streaming ? "true" : "false"}
                   >
@@ -1587,6 +1693,16 @@ function ChatBody({
             </div>
           )}
           </main>
+          {messages.length > 0 ? (
+            <ChatMap
+              items={mapItems}
+              scrollerRef={scrollRef}
+              onJump={jumpToMessage}
+              label={t("chat.mapNavigator")}
+              jumpLabel={(preview) => t("chat.mapJump", { preview })}
+              roleLabel={(role) => (role === "user" ? t("chat.you") : "Lexora")}
+            />
+          ) : null}
           {messages.length > 0 && !atBottom ? (
             <button
               type="button"
@@ -1835,34 +1951,92 @@ function ChatBody({
                         data-testid="chat-history-item"
                         data-session-id={session.id}
                       >
-                        <button
-                          type="button"
-                          className="cx-history-open"
-                          aria-current={isActive ? "true" : undefined}
-                          onClick={() => void selectSession(session.id)}
-                        >
-                          <span className="cx-history-title">
-                            {session.title || t("chat.untitled")}
-                          </span>
-                          <span className="cx-history-meta">
-                            {formatSessionTime(session.updatedAt, locale)}
-                            {session.messageCount > 0
-                              ? ` · ${t("chat.messageCount", { count: session.messageCount })}`
-                              : ""}
-                          </span>
-                          {session.preview ? (
-                            <span className="cx-history-preview">{session.preview}</span>
-                          ) : null}
-                        </button>
-                        <button
-                          type="button"
-                          className="cx-history-delete"
-                          data-testid="chat-history-delete"
-                          aria-label={t("chat.deleteSession")}
-                          onClick={() => void deleteSession(session.id)}
-                        >
-                          <Trash2 size={14} aria-hidden="true" />
-                        </button>
+                        {renamingId === session.id ? (
+                          <div className="cx-history-open is-editing">
+                            <input
+                              ref={renameInputRef}
+                              type="text"
+                              className="cx-history-rename-input"
+                              data-testid="chat-history-rename-input"
+                              value={renameDraft}
+                              maxLength={36}
+                              disabled={renameBusy}
+                              aria-label={t("chat.renameSession")}
+                              onChange={(event) => setRenameDraft(event.target.value)}
+                              onKeyDown={(event) => {
+                                if (event.nativeEvent.isComposing) return;
+                                if (event.key === "Enter") {
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                  void commitRename(session.id);
+                                } else if (event.key === "Escape") {
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                  cancelRename();
+                                }
+                              }}
+                              onBlur={() => {
+                                if (renameBusy) return;
+                                if (!renameDraft.trim()) {
+                                  cancelRename();
+                                  return;
+                                }
+                                void commitRename(session.id);
+                              }}
+                            />
+                            <span className="cx-history-meta">
+                              {formatSessionTime(session.updatedAt, locale)}
+                              {session.messageCount > 0
+                                ? ` · ${t("chat.messageCount", { count: session.messageCount })}`
+                                : ""}
+                            </span>
+                            {session.preview ? (
+                              <span className="cx-history-preview">{session.preview}</span>
+                            ) : null}
+                          </div>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="cx-history-open"
+                              aria-current={isActive ? "true" : undefined}
+                              onClick={() => void selectSession(session.id)}
+                            >
+                              <span className="cx-history-title">
+                                {session.title || t("chat.untitled")}
+                              </span>
+                              <span className="cx-history-meta">
+                                {formatSessionTime(session.updatedAt, locale)}
+                                {session.messageCount > 0
+                                  ? ` · ${t("chat.messageCount", { count: session.messageCount })}`
+                                  : ""}
+                              </span>
+                              {session.preview ? (
+                                <span className="cx-history-preview">{session.preview}</span>
+                              ) : null}
+                            </button>
+                            <div className="cx-history-actions">
+                              <button
+                                type="button"
+                                className="cx-history-rename"
+                                data-testid="chat-history-rename"
+                                aria-label={t("chat.renameSession")}
+                                onClick={() => beginRename(session)}
+                              >
+                                <Pencil size={13} aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                className="cx-history-delete"
+                                data-testid="chat-history-delete"
+                                aria-label={t("chat.deleteSession")}
+                                onClick={() => void deleteSession(session.id)}
+                              >
+                                <Trash2 size={14} aria-hidden="true" />
+                              </button>
+                            </div>
+                          </>
+                        )}
                       </div>
                     );
                   })

@@ -537,9 +537,47 @@ async function main() {
       "发送后消息未显示指令标记或输入框未清除指令图标"
     );
     assert(
-      (await evalPage(`(() => { const main = document.querySelector('[data-testid="chat-messages"]'); return main?.classList.contains('scrollbar-themed') && !document.querySelector('.cx-chat-map') && getComputedStyle(main).scrollbarWidth !== 'none'; })()`)) === true,
-      "聊天消息区未切换为 Rare 主题滚动条或仍残留旧地图导航"
+      (await evalPage(`(() => { const main = document.querySelector('[data-testid="chat-messages"]'); const map = document.querySelector('[data-testid="chat-map"]'); return !!main && !main.classList.contains('scrollbar-themed') && getComputedStyle(main).scrollbarWidth === 'none' && !!map && map.getAttribute('data-scrollable') === 'true'; })()`)) === true,
+      "聊天消息区应隐藏原生滚动条并显示对话地图导航"
     );
+  });
+
+  await check("C2b 对话地图导航：悬浮预览与点击跳转", async () => {
+    const info = JSON.parse(
+      await evalPage(`JSON.stringify((() => {
+        const main = document.querySelector('[data-testid="chat-messages"]');
+        const map = document.querySelector('[data-testid="chat-map"]');
+        const marks = Array.from(document.querySelectorAll('[data-testid="chat-map-mark"]'));
+        return {
+          scrollable: map?.getAttribute('data-scrollable'),
+          marks: marks.length,
+          labels: marks.map((mark) => mark.getAttribute('data-label') || ""),
+          scrollbarWidth: getComputedStyle(main).scrollbarWidth,
+          atBottom: main.scrollHeight - main.scrollTop - main.clientHeight < 40,
+          plane: !!document.querySelector('.cx-chat-map-plane svg'),
+          rail: !!document.querySelector('.cx-chat-map-rail'),
+        };
+      })())`)
+    );
+    assert(
+      info.scrollable === "true" && info.marks > 0 && info.labels.every((label) => label.length > 0) && info.scrollbarWidth === "none" && info.atBottom && info.plane && info.rail,
+      `对话地图结构或滚动状态错误: ${JSON.stringify(info)}`
+    );
+    await evalPage(`(() => {
+      const first = document.querySelector('[data-testid="chat-map-mark"]');
+      first.focus();
+      return true;
+    })()`);
+    await waitFor("conversation map hover/focus preview", `!!document.querySelector('.cx-chat-map-preview') && document.querySelector('.cx-chat-map-preview')?.textContent.length > 2`);
+    await delay(220);
+    await screenshot("r4-chat-map.png");
+    await evalPage(`document.querySelector('[data-testid="chat-map-mark"]').click(); true`);
+    await waitFor(
+      "map click jumps to first message",
+      `(() => { const main = document.querySelector('[data-testid="chat-messages"]'); return main.scrollTop < 24 && document.querySelector('[data-testid="chat-map"]')?.getAttribute('data-active-index') === '0'; })()`
+    );
+    await evalPage(`document.querySelector('[data-testid="chat-map-mark"]').blur(); (() => { const main = document.querySelector('[data-testid="chat-messages"]'); main.scrollTop = main.scrollHeight; return true; })(); true`);
+    await waitFor("map returns to bottom", `(() => { const main = document.querySelector('[data-testid="chat-messages"]'); return main.scrollHeight - main.scrollTop - main.clientHeight < 40; })()`);
   });
 
   await check("C3 AI 消息重新生成与在新对话中分支", async () => {
@@ -706,6 +744,42 @@ async function main() {
       beforeRetry.messages.every((message) => !(message.role === "assistant" && message.error?.message && message.error.message.includes("bad-key"))),
       "错误消息结构异常"
     );
+  });
+
+  await check("C6 历史对话：编辑图标在删除左侧，支持重命名并持久化", async () => {
+    await click("chat-history-open");
+    await waitFor("history drawer for rename", `!!document.querySelector('[data-testid="chat-history"]') && !!document.querySelector('[data-testid="chat-history-rename"]')`);
+    const beforeRename = JSON.parse(
+      await evalPage(`JSON.stringify((() => {
+        const item = document.querySelector('[data-testid="chat-history-item"]');
+        const actions = Array.from(item?.querySelectorAll('.cx-history-actions button') || []);
+        return {
+          id: item?.getAttribute('data-session-id') || "",
+          actionOrder: actions.map((button) => button.getAttribute('data-testid')),
+          renameAria: item?.querySelector('[data-testid="chat-history-rename"]')?.getAttribute('aria-label') || "",
+        };
+      })())`)
+    );
+    assert(
+      beforeRename.actionOrder.join(",") === "chat-history-rename,chat-history-delete" && beforeRename.renameAria.length > 0,
+      `历史对话操作按钮顺序或无障碍标签错误: ${JSON.stringify(beforeRename)}`
+    );
+    await evalPage(`document.querySelector('[data-testid="chat-history-rename"]').click(); true`);
+    await waitFor("rename input focused", `(() => { const input = document.querySelector('[data-testid="chat-history-rename-input"]'); return !!input && document.activeElement === input && input.value.length > 0; })()`);
+    await setInput("chat-history-rename-input", "重命名测试对话");
+    await evalPage(`(() => { const input = document.querySelector('[data-testid="chat-history-rename-input"]'); input.focus(); input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return true; })()`);
+    await waitFor(
+      "renamed title persisted",
+      `window.__TAURI__.core.invoke('chat_ready', {}).then((r) => r.sessions.some((s) => s.id === ${JSON.stringify(beforeRename.id)} && s.title === '重命名测试对话'))`
+    );
+    await waitFor(
+      "renamed title rendered",
+      `(() => { const item = document.querySelector('[data-testid="chat-history-item"][data-session-id="${beforeRename.id}"]'); return !!item && item.textContent.includes('重命名测试对话') && !item.querySelector('[data-testid="chat-history-rename-input"]'); })()`
+    );
+    const saved = readFileSync(path.join(dataDir, "chat-sessions.json"), "utf8");
+    assert(saved.includes("重命名测试对话"), "重命名后的标题未写入 chat-sessions.json");
+    await click("chat-history-close");
+    await waitFor("history closed after rename", `!document.querySelector('[data-testid="chat-history"]')`);
   });
 
   await check("D 模型下拉仅列已配置服务与本地模型、档案归档与设置入口", async () => {

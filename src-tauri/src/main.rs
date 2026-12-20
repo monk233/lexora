@@ -370,6 +370,7 @@ fn main() {
             commands::chat_branch_session,
             commands::chat_select_session,
             commands::chat_delete_session,
+            commands::chat_rename_session,
             commands::chat_select_provider,
             commands::tools_web_search,
             commands::tools_tts,

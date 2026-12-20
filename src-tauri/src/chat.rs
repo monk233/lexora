@@ -744,6 +744,23 @@ impl ChatStore {
         Ok(state_view(&state))
     }
 
+    /// Renames one conversation; the custom title survives later saves.
+    pub fn rename(&self, id: &str, title: &str) -> Result<ChatStoreView, String> {
+        let id = id.trim();
+        let single_line = title.split_whitespace().collect::<Vec<_>>().join(" ");
+        let title = clean_text(&single_line, MAX_TITLE_CHARS);
+        if title.is_empty() {
+            return Err("对话名称不能为空。".to_string());
+        }
+        let mut state = lock(&self.state);
+        let Some(session) = state.sessions.iter_mut().find(|session| session.id == id) else {
+            return Err("对话不存在。".to_string());
+        };
+        session.title = title;
+        self.persist_locked(&state)?;
+        Ok(state_view(&state))
+    }
+
     pub fn delete(&self, id: &str) -> Result<ChatStoreView, String> {
         let mut state = lock(&self.state);
         let id = id.trim();
@@ -1562,5 +1579,27 @@ mod tests {
         let context = sanitize_messages(&[message("user", "hello"), partial]);
         assert_eq!(context.len(), 1);
         assert_eq!(context[0].role, "user");
+    }
+
+    #[test]
+    fn rename_persists_trimmed_title_and_rejects_empty_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = session_path(dir.path());
+        let store = ChatStore::load(path.clone(), legacy_session_path(dir.path()));
+        let saved = store
+            .save(None, &[message("user", "原名对话")])
+            .unwrap();
+        let id = saved.active_id.clone();
+        let renamed = store.rename(&id, "  新名称\n测试  ").unwrap();
+        assert_eq!(renamed.sessions[0].title, "新名称 测试");
+        let reloaded = ChatStore::load(path.clone(), legacy_session_path(dir.path()));
+        assert_eq!(reloaded.view().sessions[0].title, "新名称 测试");
+        // Later saves must keep the custom title.
+        reloaded
+            .save(Some(&id), &[message("user", "新消息")])
+            .unwrap();
+        assert_eq!(reloaded.view().sessions[0].title, "新名称 测试");
+        assert!(store.rename(&id, "   ").is_err());
+        assert!(store.rename("missing", "任意").is_err());
     }
 }

@@ -50,6 +50,14 @@
 - **获取 Key 外链**：`presets.ts` 为已知服务商增加 `keyUrl` 与 `apiKeyUrlFor()`（DeepSeek→platform.deepseek.com/api_keys、OpenAI→platform.openai.com/api-keys、Moonshot/Kimi→platform.kimi.com/console/api-keys、智谱→bigmodel.cn/usercenter/proj-mgmt/apikeys、OpenCode Go→opencode.ai/console）；`OnlinePanel` 与 `ToolsPanel` 的 API Key 标签后新增「获取 Key / Get key」下划线链接，经 `open_external` 打开，不跳转应用 WebView；无 Key 需求的本地服务商（Ollama / LM Studio）与自定义接口不显示链接。
 - **工具页音色按钮主题圆角**：删除 `.st-tools-voice` 的固定 `border-radius: var(--lx-radius, 10px) !important`，由 Taste 全局 `--taste-radius` 规则决定，跟随主题变化。音色仍按 DeepSeek 官方 API 当前枚举保留 `stella` / `tide` 两项（官方 `/v1/tools/tts` 文档只列出这两个 `voice_id`；`mira` / `echo` 属于网页版灰度朗读音色，不能用于工具 API）。
 
+### R4 反馈五：主题色流光、对话地图 2.0、会话重命名与本地联网工具
+
+- **流光增强并跟随主题色**：`.cx-ai-status[data-active] [data-slot="ai-status-shimmer"]` 的渐变由 `ink-muted → ink → ink-muted` 改为 `ink-muted → var(--lx-accent) → ink-muted`，高光带加宽（28%–72%）、`background-size: 220%`、周期 1.5s、负 delay -0.5s，并叠加 4px 主题色 `drop-shadow`，流光更强且随 Taste 主题变化；仍直接绘制在内层文本上。
+- **对话地图 2.0（Rare UI Rail TOC 动效）**：消息区隐藏原生滚动条；右侧新增 `ChatMap` 组件，参考 Rare UI 的 Rail TOC（纸飞机沿轨道飞向当前章节）。每条消息对应一枚刻度（用户短横、助手长横），进度轨道与已读刻度使用主题强调色；纸飞机随滚动位置用 `motion` 弹簧沿轨道滑行并在上下移动时翻转；悬浮/聚焦刻度显示带角色和消息摘要的浮层预览，点击平滑跳转到对应消息。消息很多时最多抽样 24 个刻度；不可滚动时地图淡出但保留宽度避免流式输出时抖动。`ChatMap.tsx` 保留 Rare UI 署名，CSS 移除旧版 `.cx-chat-map-mark::after` 文本气泡实现。
+- **历史对话重命名**：`ChatStore::rename` + `chat_rename_session(id, title)` 持久化自定义标题（trim、合并空白、最多 36 字符、拒绝空名，后续 `save` 不覆盖自定义标题）；历史列表每项在删除图标左侧新增铅笔编辑图标，点击后原地显示输入框，Enter/失焦保存、Esc 取消，空名提示错误并保持编辑。新增 `chat.renameSession` / `chat.renameEmpty` 文案。
+- **本地模型联网工具修复**：llama-server 启动参数显式追加 `--jinja`（启用 Jinja chat template 渲染 `tools`/`tool_calls`）；联网系统指令加强为「web_search / web_fetch 在本对话真实可用，禁止声称无法联网；当前/实时/搜索类请求必须调用 web_search」。工具循环兼容 `function.arguments` 为字符串或对象。真实 Qwen3.5-2B（GPU）冒烟：发送中文联网请求后日志出现 `chat native tools ... calls=web_search`，最终正常回答、无 `exceeds context` 错误。
+- **本地模型参数确认**：内置 Qwen3.5 6 个目录条目的固定参数为 **上下文窗口 16384 tokens / 最大输出 2048 tokens**（视觉请求上下文下限仍为 8192，但内置值已高于它）。
+
 ## [0.4.4-rc1] - 2026-12-20
 
 ### 本地推理引擎与性能模式

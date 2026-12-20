@@ -192,3 +192,10 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - **反馈四**：`engine.rs::current_time_context()` 每次聊天请求把 `GetLocalTime` 与系统时区组成的当前日期/星期/时间追加到 system prompt（不落盘）；`presets.ts` 新增 `keyUrl` / `apiKeyUrlFor` 供模型服务与工具服务「获取 Key」外链通过 `open_external` 打开；工具页音色按钮去掉固定 `border-radius`，由 Taste 全局 `--taste-radius` 控制；模型服务 Key 区只保留输入框与纯文字「保存」「清除」。
 - **失败消息**：`chat::ChatMessage.error: Option<ChatError>`；`normalize_messages` 增加 `keep_errors` 参数，存储路径保留失败 assistant 轮次，模型上下文路径跳过所有 `error` 轮次。`ChatWindow.wireOf/fromWire` 与 `ChatWireMessage.error` 让失败气泡随 `chat_save_session` 持久化并在重新打开后恢复，`Inline AI Status` 仍显示“生成失败”。
 - **朗读图标**：`SpeechIcon` 是 chat 消息朗读、快捷翻译结果/状态、picker 结果面板与工具栏共用的组件；播放/加载时以 4 根错峰 CSS 柱状条替代扬声器，遵循 `html[data-animations="off"]` 静态回退；聊天悬浮 tips 文案缩减为「添加图片」「联网搜索」。
+
+## R4 反馈五：主题色流光、对话地图 2.0 与会话重命名（2026-12-20）
+
+- **状态流光**：`.cx-ai-status[data-active] [data-slot="ai-status-shimmer"]` 直接绘制 `ink-muted → var(--lx-accent) → ink-muted` 渐变（28%–72% 宽高光带、220% 背景、1.5s、负 delay -0.5s、4px accent drop-shadow），仍只使用内层文本层，确保首次和所有活动状态一致且跟随主题。
+- **对话地图**：`frontend/src/components/chat/ChatMap.tsx` 改编自 Rare UI Rail TOC（MIT + Commons Clause + Attribution，纸飞机沿轨道飞行）；`ChatWindow` 给每个消息 `<article data-chat-row-index>`，隐藏 `.cx-messages` 原生滚动条，地图位于 `.cx-conversation` 右侧 flex 列。`ChatMap` 通过 `scrollerRef` 读取各消息相对 `scrollHeight - clientHeight` 的归一化位置，生成最多 24 个刻度（用户短/助手长），以 `motion` 弹簧把纸飞机移动到当前滚动进度，上下移动翻转 180°/0°；刻度悬浮/聚焦用 `AnimatePresence` 显示角色 + 预览卡片，点击调用 `jumpToMessage` 平滑滚动。不可滚动时地图透明淡出但保留 34px 宽度，避免流式输出时布局抖动。
+- **重命名**：`ChatStore::rename`（trim/合并空白/36 字符上限/拒绝空名，不改变 updated_at）+ `commands::chat_rename_session` + `ChatApi.renameSession`。`ChatWindow` 历史抽屉每项 `.cx-history-actions` 包含 `Pencil` 重命名按钮与 `Trash2` 删除按钮（重命名在左）；点击进入原地 `<input class="cx-history-rename-input">`，Enter/失焦提交、Esc 取消、空名报错保持编辑；自定义标题保存后 `save()` 不再自动重写。
+- **本地工具调用**：`llama.rs::build_server_command` 显式添加 `--jinja`，保证 Qwen3.5 的 chat template 渲染 `tools` 与 `tool_calls`；`engine.rs` 联网系统提示 `WEB_TOOL_SYSTEM_PROMPT` 明确模型拥有 `web_search`/`web_fetch` 并禁止声称无法联网，实时/搜索类请求必须调用工具；工具参数兼容 JSON 字符串与对象。真实 Qwen3.5-2B GPU 冒烟确认 `chat native tools ... calls=web_search` 且无上下文溢出。

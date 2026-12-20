@@ -143,6 +143,7 @@ export interface ChatApi {
   branchSession(messageIndex: number): Promise<ChatSessionResult>;
   selectSession(id: string): Promise<ChatSessionResult>;
   deleteSession(id: string): Promise<ChatSessionResult>;
+  renameSession(id: string, title: string): Promise<ChatSessionResult>;
   openSettings(): Promise<ChatCommandResult>;
   copy(text: string): Promise<ChatCommandResult>;
   webSearch(query: string): Promise<ToolSearchResult>;
@@ -211,6 +212,11 @@ export const chatAPI: ChatApi = {
     }),
   selectSession: (id) => call<ChatSessionResult>("chat_select_session", { id: String(id ?? "") }),
   deleteSession: (id) => call<ChatSessionResult>("chat_delete_session", { id: String(id ?? "") }),
+  renameSession: (id, title) =>
+    call<ChatSessionResult>("chat_rename_session", {
+      id: String(id ?? ""),
+      title: String(title ?? ""),
+    }),
   openSettings: () => call("chat_open_settings"),
   copy: (text) => call("chat_copy", { text: String(text ?? "") }),
   webSearch: (query) => call<ToolSearchResult>("tools_web_search", { query: String(query ?? "") }),

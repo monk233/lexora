@@ -150,6 +150,15 @@ function makeChatApi() {
       activeId = id;
       return view();
     }),
+    renameSession: vi.fn(async (id: string, title: string) => {
+      const next = title.trim().replace(/\s+/g, " ");
+      if (!next) return { ok: false, error: "对话名称不能为空。" };
+      if (!stored.has(id)) return { ok: false, error: "对话不存在。" };
+      sessions = sessions.map((session) =>
+        session.id === id ? { ...session, title: next } : session
+      );
+      return view();
+    }),
     deleteSession: vi.fn(async (id: string) => {
       stored.delete(id);
       sessions = sessions.filter((session) => session.id !== id);
@@ -295,8 +304,8 @@ describe("ChatWindow", () => {
     expect(textarea().value).toBe("");
     await waitFor(() => expect(screen.getByTestId("chat-user-message")).toHaveTextContent("你好"));
     expect(sendButton()).toHaveAttribute("data-state", "stop");
-    expect(screen.getByTestId("chat-messages")).toHaveClass("scrollbar-themed");
-    expect(document.querySelector(".cx-chat-map")).toBeNull();
+    expect(screen.getByTestId("chat-messages")).not.toHaveClass("scrollbar-themed");
+    expect(screen.getByTestId("chat-map")).toBeInTheDocument();
 
     emit({ requestId, type: "chunk", text: "你好，**世界**。" });
     await waitFor(() =>
@@ -753,5 +762,36 @@ describe("ChatWindow", () => {
       expect(screen.getByTestId("chat-message-error")).toHaveTextContent("只返回了推理内容")
     );
     expect(screen.getByTestId("chat-status")).toHaveAttribute("data-state", "error");
+  });
+
+  it("renames a conversation from the history drawer with Enter and keeps it after reload", async () => {
+    const { api, emit } = makeChatApi();
+    render(<ChatWindow api={api} initialLocale="zh" />);
+    await waitFor(() => expect(screen.getByTestId("chat-empty")).toBeInTheDocument());
+    fireEvent.change(textarea(), { target: { value: "原对话" } });
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(api.send).toHaveBeenCalledTimes(1));
+    const [requestId] = (api.send as ReturnType<typeof vi.fn>).mock.calls[0] as [
+      string,
+      ChatWireMessage[],
+    ];
+    emit({ requestId, type: "chunk", text: "回答" });
+    emit({ requestId, type: "done", elapsedMs: 20 });
+    await waitFor(() => expect(sendButton()).toHaveAttribute("data-state", "send"));
+
+    fireEvent.click(screen.getByTestId("chat-history-open"));
+    await waitFor(() => expect(screen.getByTestId("chat-history")).toBeInTheDocument());
+    expect(screen.getByTestId("chat-history-rename")).toBeInTheDocument();
+    expect(screen.getByTestId("chat-history-delete")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("chat-history-rename"));
+    const renameInput = await screen.findByTestId("chat-history-rename-input");
+    expect(renameInput).toHaveValue("原对话");
+    fireEvent.change(renameInput, { target: { value: "  新名字  " } });
+    fireEvent.keyDown(renameInput, { key: "Enter", code: "Enter" });
+    await waitFor(() =>
+      expect(api.renameSession).toHaveBeenCalledWith("session-1", "新名字")
+    );
+    await waitFor(() => expect(screen.getByTestId("chat-history")).toHaveTextContent("新名字"));
+    expect(screen.queryByTestId("chat-history-rename-input")).not.toBeInTheDocument();
   });
 });

@@ -2130,6 +2130,18 @@ pub fn chat_delete_session(state: State<'_, Arc<AppState>>, id: String) -> Value
     }
 }
 
+#[tauri::command]
+pub fn chat_rename_session(
+    state: State<'_, Arc<AppState>>,
+    id: String,
+    title: String,
+) -> Value {
+    match state.chat_store.rename(&id, &title) {
+        Ok(view) => chat_store_view_json(view),
+        Err(error) => json!({ "ok": false, "error": error }),
+    }
+}
+
 fn chat_store_view_json(view: crate::chat::ChatStoreView) -> Value {
     json!({
         "ok": true,

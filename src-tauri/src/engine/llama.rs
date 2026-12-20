@@ -733,6 +733,9 @@ fn build_server_command(
         .arg("512")
         .arg("-ub")
         .arg("256")
+        // Enable the model's Jinja chat template so `tools` / tool_calls are
+        // rendered for native function calling (web_search / web_fetch).
+        .arg("--jinja")
         .arg("--no-warmup")
         .arg("--no-webui");
     if let Some(mmproj) = mmproj {
@@ -906,6 +909,7 @@ mod tests {
         assert!(text_args.contains(&"-m".to_string()));
         assert!(text_args.contains(&model.to_string_lossy().to_string()));
         assert!(text_args.contains(&"--no-webui".to_string()));
+        assert!(text_args.contains(&"--jinja".to_string()));
         // Memory guards: one slot, small prefill batches, no warmup.
         assert!(text_args.contains(&"-np".to_string()));
         assert!(text_args.contains(&"1".to_string()));
