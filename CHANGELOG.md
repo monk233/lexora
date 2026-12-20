@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.4.4-rc1] - 2026-12-20
+
 ### 本地推理引擎与性能模式
 
 - 升级内置 llama.cpp 引擎：Windows 托管包由 `b11851` 升至 **`b13526`**，CPU x64 约 26 MB；新增轻量 **Vulkan GPU x64** 引擎包（约 30 MB，统一覆盖支持 Vulkan 的 NVIDIA / AMD / Intel 显卡，避免捆绑数百 MB 的 CUDA/ROCm 运行时）。旧引擎目录（无版本标记或标记不同）保留可运行，但设置页会提示「更新引擎」，下载后写入 `.lexora-engine-tag` 标记。
