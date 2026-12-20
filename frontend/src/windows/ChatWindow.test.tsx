@@ -3,11 +3,22 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type {
   ChatApi,
+  ChatProviderOption,
   ChatSessionSummary,
   ChatStreamEvent,
   ChatWireMessage,
 } from "@/lib/chat/api";
 import { ChatWindow } from "./ChatWindow";
+
+vi.mock("@/lib/chat/images", () => ({
+  MAX_CHAT_IMAGES: 4,
+  prepareChatImages: vi.fn(async (files: File[]) =>
+    files.map((file, index) => ({
+      mime: "image/jpeg",
+      data: `QUJD${index}-${file.name}`,
+    }))
+  ),
+}));
 
 afterEach(cleanup);
 
@@ -15,13 +26,26 @@ function makeChatApi() {
   let streamListener: ((payload: ChatStreamEvent) => void) | null = null;
   let localeListener: ((locale: string) => void) | null = null;
   let showListener: (() => void) | null = null;
-  let contextListener: ((text: string) => void) | null = null;
   let activeId = "session-1";
   let seq = 2;
   let sessions: ChatSessionSummary[] = [
     { id: activeId, title: "", preview: "", updatedAt: 1, messageCount: 0 },
   ];
   const stored = new Map<string, ChatWireMessage[]>([[activeId, []]]);
+  let providers: ChatProviderOption[] = [
+    { id: "local", kind: "local", preset: "local", detail: "Qwen3.5-2B-Q4_K_M", configured: true, current: true },
+    { id: "deepseek", kind: "online", preset: "deepseek", detail: "deepseek-chat", configured: true, current: false },
+    { id: "gemini", kind: "online", preset: "gemini", detail: "", configured: false, current: false },
+    { id: "openai", kind: "online", preset: "openai", detail: "", configured: false, current: false },
+  ];
+  let provider = {
+    mode: "local",
+    label: "本地 · Qwen3.5-2B-Q4_K_M",
+    ready: true,
+    localState: "stopped",
+    hint: "",
+    onlineConfigured: false,
+  };
   const summaries = () => sessions.map((session) => ({ ...session }));
   const view = (extra: Record<string, unknown> = {}) => ({
     ok: true,
@@ -48,22 +72,24 @@ function makeChatApi() {
 
   const api: ChatApi = {
     ready: vi.fn(async () => ({
-      ...view({ pendingContext: null }),
+      ...view(),
       settings: { enabled: true, hotkey: "Alt+Space", systemPrompt: "", pinned: true },
       locale: "zh",
-      provider: {
-        mode: "online",
-        label: "在线 · deepseek-chat",
-        ready: true,
-        localState: "stopped",
-        hint: "",
-        onlineConfigured: true,
-      },
+      providers: providers.map((option) => ({ ...option })),
+      provider: { ...provider },
     })),
     open: vi.fn(async () => ({ ok: true })),
     hide: vi.fn(async () => ({ ok: true })),
     dragPanel: vi.fn(async () => ({ ok: true })),
     setPinned: vi.fn(async (pinned: boolean) => ({ ok: true, pinned })),
+    selectProvider: vi.fn(async (id: string) => {
+      providers = providers.map((option) => ({ ...option, current: option.id === id }));
+      provider =
+        id === "local"
+          ? { ...provider, mode: "local", label: "本地 · Qwen3.5-2B-Q4_K_M", ready: true }
+          : { ...provider, mode: "online", label: `在线 · ${id}-model`, ready: true };
+      return { ok: true, id };
+    }),
     send: vi.fn(async () => ({ ok: true })),
     abort: vi.fn(async () => ({ ok: true })),
     saveSession: vi.fn(async (sessionId: string | null, messages: ChatWireMessage[]) => {
@@ -72,7 +98,7 @@ function makeChatApi() {
         stored.set(id, []);
         sessions = [...sessions, { id, title: "", preview: "", updatedAt: 1, messageCount: 0 }];
       }
-      stored.set(id, [...messages]);
+      stored.set(id, messages.map((message) => ({ ...message })));
       activeId = id;
       refreshSummary(id, messages);
       return view();
@@ -104,8 +130,6 @@ function makeChatApi() {
     }),
     openSettings: vi.fn(async () => ({ ok: true })),
     copy: vi.fn(async () => ({ ok: true })),
-    attachLastSelection: vi.fn(async () => ({ ok: true })),
-    clearContext: vi.fn(async () => ({ ok: true })),
     onStreamEvent: (callback) => {
       streamListener = callback;
       return () => {
@@ -122,12 +146,6 @@ function makeChatApi() {
       localeListener = callback;
       return () => {
         localeListener = null;
-      };
-    },
-    onContext: (callback) => {
-      contextListener = callback;
-      return () => {
-        contextListener = null;
       };
     },
   };
@@ -148,35 +166,23 @@ function makeChatApi() {
         showListener?.();
       });
     },
-    emitContext: (text: string) => {
-      act(() => {
-        contextListener?.(text);
-      });
-    },
   };
 }
 
-function composer() {
-  return screen.getByTestId("chat-composer");
-}
-
 function textarea() {
-  const node = composer().querySelector("textarea");
-  if (!node) throw new Error("textarea missing");
-  return node as HTMLTextAreaElement;
+  return screen.getByTestId("chat-input") as HTMLTextAreaElement;
 }
 
 function sendButton() {
-  const node = composer().querySelector('button[aria-label="Send message"]');
-  if (!node) throw new Error("send button missing");
-  return node as HTMLButtonElement;
+  return screen.getByTestId("chat-send") as HTMLButtonElement;
 }
 
-function stopButton() {
-  return composer().querySelector('button[aria-label="Stop generating"]') as HTMLButtonElement | null;
-}
-
-async function sendAndFinish(api: ChatApi, emit: (payload: ChatStreamEvent) => void, userText: string, answer: string) {
+async function sendAndFinish(
+  api: ChatApi,
+  emit: (payload: ChatStreamEvent) => void,
+  userText: string,
+  answer: string
+) {
   fireEvent.change(textarea(), { target: { value: userText } });
   fireEvent.click(sendButton());
   await waitFor(() => expect(api.send).toHaveBeenCalled());
@@ -184,19 +190,54 @@ async function sendAndFinish(api: ChatApi, emit: (payload: ChatStreamEvent) => v
   const [requestId] = calls[calls.length - 1] as [string, ChatWireMessage[]];
   emit({ requestId, type: "chunk", text: answer });
   emit({ requestId, type: "done", elapsedMs: 1234 });
-  await waitFor(() => expect(sendButton()).toBeInTheDocument());
+  await waitFor(() => expect(sendButton()).toHaveAttribute("data-state", "send"));
   await waitFor(() => expect(screen.getByTestId("chat-copy")).toBeInTheDocument());
   return requestId;
 }
 
 describe("ChatWindow", () => {
+  it("shows no starter recommendations or shortcut hint, and keeps Pin first in the header", async () => {
+    const { api } = makeChatApi();
+    render(<ChatWindow api={api} initialLocale="zh" />);
+    await waitFor(() => expect(screen.getByTestId("chat-empty")).toBeInTheDocument());
+    expect(screen.queryByText("把这段话翻译得更自然：")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Enter 发送/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("chat-hotkey")).not.toBeInTheDocument();
+    const actions = screen.getByTestId("chat-header").querySelector(".cx-header-actions");
+    expect(actions?.querySelector("button")?.getAttribute("data-testid")).toBe("chat-pin");
+    expect(screen.getByTestId("chat-pin")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("expands the provider dropdown, switches model services and keeps settings as an explicit action", async () => {
+    const { api } = makeChatApi();
+    render(<ChatWindow api={api} initialLocale="zh" />);
+    await waitFor(() => expect(screen.getByTestId("chat-empty")).toBeInTheDocument());
+    expect(screen.getByTestId("chat-provider")).toHaveTextContent("本地 · Qwen3.5-2B-Q4_K_M");
+
+    fireEvent.click(screen.getByTestId("chat-provider"));
+    expect(screen.getByTestId("chat-provider-menu")).toBeInTheDocument();
+    expect(screen.getByTestId("chat-provider-option-local")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("chat-provider-option-deepseek")).toHaveTextContent("deepseek-chat");
+    expect(screen.getByTestId("chat-provider-option-gemini")).toHaveTextContent("未配置");
+    expect(screen.getByTestId("chat-provider-option-openai")).toHaveTextContent("ChatGPT（OpenAI）");
+    expect(api.openSettings).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("chat-provider-option-gemini"));
+    await waitFor(() => expect(api.selectProvider).toHaveBeenCalledWith("gemini"));
+    await waitFor(() => expect(screen.getByTestId("chat-provider")).toHaveTextContent("在线 · gemini-model"));
+    expect(screen.queryByTestId("chat-provider-menu")).not.toBeInTheDocument();
+    expect(api.openSettings).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("chat-provider"));
+    fireEvent.click(screen.getByTestId("chat-provider-settings"));
+    await waitFor(() => expect(api.hide).toHaveBeenCalledTimes(1));
+    expect(api.openSettings).toHaveBeenCalledTimes(1);
+  });
+
   it("loads the provider, streams Markdown, saves the turn and starts a new chat", async () => {
     const { api, emit } = makeChatApi();
     render(<ChatWindow api={api} initialLocale="zh" />);
     await waitFor(() => expect(screen.getByTestId("chat-empty")).toBeInTheDocument());
-    expect(screen.getByTestId("chat-provider")).toHaveTextContent("在线 · deepseek-chat");
-    expect(screen.getByTestId("chat-hotkey")).toHaveTextContent("Alt + Space");
-    expect(screen.getByTestId("chat-pin")).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.change(textarea(), { target: { value: "你好" } });
     fireEvent.keyDown(textarea(), { key: "Enter", code: "Enter" });
@@ -208,19 +249,18 @@ describe("ChatWindow", () => {
     expect(history).toEqual([{ role: "user", content: "你好" }]);
     expect(textarea().value).toBe("");
     await waitFor(() => expect(screen.getByTestId("chat-user-message")).toHaveTextContent("你好"));
-    expect(stopButton()).not.toBeNull();
+    expect(sendButton()).toHaveAttribute("data-state", "stop");
 
     emit({ requestId, type: "chunk", text: "你好，**世界**。" });
     await waitFor(() =>
       expect(screen.getByTestId("chat-assistant-message")).toHaveTextContent("你好，世界。")
     );
     expect(screen.getByTestId("chat-assistant-text").querySelector("strong")).toHaveTextContent("世界");
-    expect(stopButton()).not.toBeNull();
+    expect(sendButton()).toHaveAttribute("data-state", "stop");
 
     emit({ requestId, type: "done", elapsedMs: 1234 });
     await waitFor(() => expect(screen.getByTestId("chat-copy")).toBeInTheDocument());
-    expect(stopButton()).toBeNull();
-    expect(sendButton()).toBeInTheDocument();
+    expect(sendButton()).toHaveAttribute("data-state", "send");
     expect(screen.getByTestId("chat-assistant-message")).toHaveTextContent("用时 1.2 秒");
     expect(screen.getByTestId("chat-speak")).toBeInTheDocument();
     await waitFor(() =>
@@ -251,19 +291,91 @@ describe("ChatWindow", () => {
     ]);
     emit({ requestId: secondId, type: "chunk", text: "部分回答" });
     await waitFor(() => expect(screen.getAllByTestId("chat-assistant-message")).toHaveLength(2));
-    const stop = stopButton();
-    expect(stop).not.toBeNull();
-    fireEvent.click(stop as HTMLButtonElement);
+    fireEvent.click(sendButton());
     await waitFor(() => expect(api.abort).toHaveBeenCalledWith(secondId));
     expect(screen.getAllByTestId("chat-assistant-message")[1]).toHaveTextContent("已停止生成");
-    expect(sendButton()).toBeInTheDocument();
+    expect(sendButton()).toHaveAttribute("data-state", "send");
 
     fireEvent.click(screen.getByTestId("chat-new"));
     await waitFor(() => expect(api.newSession).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByTestId("chat-empty")).toBeInTheDocument());
   });
 
-  it("switches locale, toggles pin, closes with Escape and opens settings from the provider chip", async () => {
+  it("supports image attachments, image-only turns and removing a pending image", async () => {
+    const { api, emit } = makeChatApi();
+    render(<ChatWindow api={api} initialLocale="zh" />);
+    await waitFor(() => expect(screen.getByTestId("chat-empty")).toBeInTheDocument());
+
+    const fileInput = screen.getByTestId("chat-image-input") as HTMLInputElement;
+    const file = new File(["fake-png"], "shot.png", { type: "image/png" });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+    await waitFor(() => expect(screen.getByTestId("chat-attachments")).toBeInTheDocument());
+    expect(screen.getByTestId("chat-attachments").querySelector("img")).toHaveAttribute(
+      "src",
+      "data:image/jpeg;base64,QUJD0-shot.png"
+    );
+
+    // Remove and re-add the image before sending.
+    fireEvent.click(screen.getByTestId("chat-image-remove"));
+    await waitFor(() => expect(screen.queryByTestId("chat-attachments")).not.toBeInTheDocument());
+    fireEvent.change(fileInput, { target: { files: [file] } });
+    await waitFor(() => expect(screen.getByTestId("chat-attachments")).toBeInTheDocument());
+
+    // Image-only messages can be sent without text.
+    expect(sendButton()).not.toBeDisabled();
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(api.send).toHaveBeenCalledTimes(1));
+    const [requestId, wire] = (api.send as ReturnType<typeof vi.fn>).mock.calls[0] as [
+      string,
+      ChatWireMessage[],
+    ];
+    expect(wire).toEqual([
+      {
+        role: "user",
+        content: "",
+        images: [{ mime: "image/jpeg", data: "QUJD0-shot.png" }],
+      },
+    ]);
+    await waitFor(() => expect(screen.getByTestId("chat-message-images")).toBeInTheDocument());
+    expect(screen.getByTestId("chat-message-images").querySelector("img")).toHaveAttribute(
+      "src",
+      "data:image/jpeg;base64,QUJD0-shot.png"
+    );
+    expect(screen.queryByTestId("chat-attachments")).not.toBeInTheDocument();
+
+    // The saved user turn keeps its image payload; a finished turn persists it.
+    emit({ requestId, type: "chunk", text: "我看到了图片" });
+    emit({ requestId, type: "done", elapsedMs: 500 });
+    await waitFor(() =>
+      expect(api.saveSession).toHaveBeenCalledWith("session-1", [
+        {
+          role: "user",
+          content: "",
+          images: [{ mime: "image/jpeg", data: "QUJD0-shot.png" }],
+        },
+        { role: "assistant", content: "我看到了图片" },
+      ])
+    );
+    expect(textarea().value).toBe("");
+
+    // Text + image together also works.
+    fireEvent.change(textarea(), { target: { value: "描述这张图" } });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+    await waitFor(() => expect(screen.getByTestId("chat-attachments")).toBeInTheDocument());
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(api.send).toHaveBeenCalledTimes(2));
+    const [, secondWire] = (api.send as ReturnType<typeof vi.fn>).mock.calls[1] as [
+      string,
+      ChatWireMessage[],
+    ];
+    expect(secondWire[secondWire.length - 1]).toEqual({
+      role: "user",
+      content: "描述这张图",
+      images: [{ mime: "image/jpeg", data: "QUJD0-shot.png" }],
+    });
+  });
+
+  it("switches locale, toggles pin, closes menus with Escape and hides on the next Escape", async () => {
     const { api, emitLocale } = makeChatApi();
     render(<ChatWindow api={api} initialLocale="zh" />);
     await waitFor(() => expect(screen.getByTestId("chat-empty")).toBeInTheDocument());
@@ -273,11 +385,14 @@ describe("ChatWindow", () => {
     emitLocale("en");
     await waitFor(() => expect(screen.getByTestId("chat-new")).toHaveAttribute("aria-label", "New chat"));
     expect(screen.getByTestId("chat-pin")).toHaveAttribute("aria-label", "Pin on top");
+
     fireEvent.click(screen.getByTestId("chat-provider"));
-    await waitFor(() => expect(api.hide).toHaveBeenCalledTimes(1));
-    expect(api.openSettings).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("chat-provider-menu")).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "Escape" });
-    await waitFor(() => expect(api.hide).toHaveBeenCalledTimes(2));
+    expect(screen.queryByTestId("chat-provider-menu")).not.toBeInTheDocument();
+    expect(api.hide).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(api.hide).toHaveBeenCalledTimes(1));
   });
 
   it("renders provider errors inline and keeps a failed turn visible", async () => {
@@ -292,7 +407,7 @@ describe("ChatWindow", () => {
     emit({ requestId, type: "error", message: "服务未配置", hint: "请填写模型服务" });
     await waitFor(() => expect(screen.getByTestId("chat-message-error")).toHaveTextContent("服务未配置"));
     expect(screen.getByTestId("chat-message-error")).toHaveTextContent("请填写模型服务");
-    expect(sendButton()).toBeInTheDocument();
+    expect(sendButton()).toHaveAttribute("data-state", "send");
   });
 
   it("settles an interrupted stream when the window is shown again", async () => {
@@ -304,9 +419,9 @@ describe("ChatWindow", () => {
     await waitFor(() => expect(api.send).toHaveBeenCalledTimes(1));
     const requestId = (api.send as ReturnType<typeof vi.fn>).mock.calls[0][0] as string;
     emit({ requestId, type: "chunk", text: "已生成的部分" });
-    expect(stopButton()).not.toBeNull();
+    expect(sendButton()).toHaveAttribute("data-state", "stop");
     emitShow();
-    await waitFor(() => expect(sendButton()).toBeInTheDocument());
+    await waitFor(() => expect(sendButton()).toHaveAttribute("data-state", "send"));
     expect(screen.getByTestId("chat-assistant-message")).toHaveTextContent("已停止生成");
     await waitFor(() =>
       expect(api.saveSession).toHaveBeenCalledWith("session-1", [
@@ -359,41 +474,5 @@ describe("ChatWindow", () => {
     await waitFor(() => expect(api.deleteSession).toHaveBeenCalled());
     await waitFor(() => expect(screen.getAllByTestId("chat-history-item")).toHaveLength(1));
     expect(screen.getByTestId("chat-user-message")).toHaveTextContent("第一段对话");
-  });
-
-  it("attaches quoted context to the next user turn and clears it after sending", async () => {
-    const { api, emitContext } = makeChatApi();
-    render(<ChatWindow api={api} initialLocale="zh" />);
-    await waitFor(() => expect(screen.getByTestId("chat-empty")).toBeInTheDocument());
-
-    fireEvent.click(screen.getByTestId("chat-quote-last"));
-    await waitFor(() => expect(api.attachLastSelection).toHaveBeenCalled());
-    emitContext("用户选中的原文：\n被引用的文字");
-    await waitFor(() => expect(screen.getByTestId("chat-context")).toHaveTextContent("被引用的文字"));
-
-    fireEvent.change(textarea(), { target: { value: "请解释这句话" } });
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(api.send).toHaveBeenCalledTimes(1));
-    const [, wire] = (api.send as ReturnType<typeof vi.fn>).mock.calls[0] as [
-      string,
-      ChatWireMessage[],
-    ];
-    expect(wire).toEqual([
-      {
-        role: "user",
-        content: "请解释这句话",
-        quote: "用户选中的原文：\n被引用的文字",
-      },
-    ]);
-    expect(api.clearContext).toHaveBeenCalled();
-    await waitFor(() => expect(screen.queryByTestId("chat-context")).not.toBeInTheDocument());
-    expect(screen.getByTestId("chat-message-quote")).toHaveTextContent("被引用的文字");
-
-    // Cancelling an attached quote clears the pending context without sending.
-    emitContext("另一段引用");
-    await waitFor(() => expect(screen.getByTestId("chat-context")).toBeInTheDocument());
-    fireEvent.click(screen.getByTestId("chat-context-clear"));
-    await waitFor(() => expect(screen.queryByTestId("chat-context")).not.toBeInTheDocument());
-    expect(api.clearContext).toHaveBeenCalledTimes(2);
   });
 });

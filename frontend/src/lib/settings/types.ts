@@ -132,6 +132,7 @@ export interface Settings {
   provider: {
     mode: "online" | "local";
     online: OnlineSettings;
+    onlineProfiles?: Record<string, OnlineSettings>;
     local: LocalSettings;
   };
   app: AppSettings;

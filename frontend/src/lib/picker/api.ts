@@ -92,7 +92,6 @@ export function createPickerApi(
     runToolbarSkill: (skill) =>
       call("picker_toolbar_run_skill", { skill: stringArg(skill) }),
     copy: (text) => call("picker_copy", { text: stringArg(text) }),
-    sendToChat: (text) => call("chat_attach_context", { text: stringArg(text) }),
     openSettings: () => call("picker_open_settings", {}),
     translate: (requestId, text, targetLang) =>
       call("picker_translate", {

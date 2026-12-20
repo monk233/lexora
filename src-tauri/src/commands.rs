@@ -184,6 +184,8 @@ pub fn update_settings(
 ) -> Result<Value, String> {
     let previous = state.settings.get();
     let previous_language = previous.effective_language();
+    let mut patch = patch;
+    archive_online_before_patch(&mut patch, &previous);
     let previous_shortcut = previous.capture.region_shortcut;
     let previous_device = previous.provider.local.device.clone();
     let settings = state.settings.update_json(patch)?;
@@ -333,6 +335,47 @@ fn sync_capture_hotkey(
 /// whenever nothing changed; failures are only logged (contract §3).
 fn sync_quick_hotkey(app: &AppHandle, settings: &crate::settings::Settings) {
     crate::quicktranslate::sync_hotkey(app, settings);
+}
+
+fn online_profile_is_meaningful(profile: &crate::settings::OnlineSettings) -> bool {
+    !profile.base_url.trim().is_empty()
+        || !profile.model.trim().is_empty()
+        || !profile.api_key.trim().is_empty()
+}
+
+/// When the settings form switches the online preset, keep the previous
+/// provider's endpoint/key/model under `provider.onlineProfiles` so the chat
+/// selector can switch back to it later.
+fn archive_online_before_patch(patch: &mut Value, previous: &crate::settings::Settings) {
+    let Some(incoming_preset) = patch
+        .pointer("/provider/online/preset")
+        .and_then(Value::as_str)
+        .map(str::trim)
+    else {
+        return;
+    };
+    if incoming_preset.is_empty()
+        || incoming_preset == previous.provider.online.preset
+        || !online_profile_is_meaningful(&previous.provider.online)
+    {
+        return;
+    }
+    let Some(root) = patch.as_object_mut() else {
+        return;
+    };
+    let provider = root.entry("provider").or_insert_with(|| json!({}));
+    let Some(provider) = provider.as_object_mut() else {
+        return;
+    };
+    let profiles = provider
+        .entry("onlineProfiles")
+        .or_insert_with(|| json!({}));
+    let Some(profiles) = profiles.as_object_mut() else {
+        return;
+    };
+    if let Ok(value) = serde_json::to_value(&previous.provider.online) {
+        profiles.insert(previous.provider.online.preset.clone(), value);
+    }
 }
 
 /// Pushes the effective UI language to the quick-translate panel after a
@@ -1928,7 +1971,7 @@ pub fn chat_ready(state: State<'_, Arc<AppState>>) -> Value {
         "messages": view.messages,
         "activeId": view.active_id,
         "sessions": view.sessions,
-        "pendingContext": state.chat_context(),
+        "providers": chat_provider_options(&settings),
         "provider": {
             "mode": status.mode,
             "label": status.provider_label,
@@ -2029,7 +2072,6 @@ pub fn chat_clear_session(state: State<'_, Arc<AppState>>) -> Value {
 #[tauri::command]
 pub fn chat_new_session(state: State<'_, Arc<AppState>>) -> Value {
     state.abort_chat();
-    state.clear_chat_context();
     match state.chat_store.new_session() {
         Ok(view) => chat_store_view_json(view),
         Err(error) => json!({ "ok": false, "error": error }),
@@ -2039,7 +2081,6 @@ pub fn chat_new_session(state: State<'_, Arc<AppState>>) -> Value {
 #[tauri::command]
 pub fn chat_select_session(state: State<'_, Arc<AppState>>, id: String) -> Value {
     state.abort_chat();
-    state.clear_chat_context();
     match state.chat_store.select(&id) {
         Ok(view) => chat_store_view_json(view),
         Err(error) => json!({ "ok": false, "error": error }),
@@ -2050,7 +2091,6 @@ pub fn chat_select_session(state: State<'_, Arc<AppState>>, id: String) -> Value
 pub fn chat_delete_session(state: State<'_, Arc<AppState>>, id: String) -> Value {
     if state.chat_store.view().active_id == id.trim() {
         state.abort_chat();
-        state.clear_chat_context();
     }
     match state.chat_store.delete(&id) {
         Ok(view) => chat_store_view_json(view),
@@ -2067,61 +2107,157 @@ fn chat_store_view_json(view: crate::chat::ChatStoreView) -> Value {
     })
 }
 
-fn attach_chat_context(app: &AppHandle, state: &Arc<AppState>, raw: &str) -> Value {
-    let text: String = raw
-        .trim()
-        .chars()
-        .take(crate::chat::MAX_CHAT_CONTEXT_CHARS)
-        .collect();
-    let text = text.trim().to_string();
-    if text.is_empty() {
-        return json!({
-            "ok": false,
-            "error": "没有可引用的内容。",
-            "hint": "请先选中一段文字或等待 AI 回答完成。",
-        });
+fn chat_profile_configured(id: &str, profile: &crate::settings::OnlineSettings) -> bool {
+    let base = profile.base_url.trim();
+    let model = profile.model.trim();
+    if base.is_empty() || model.is_empty() {
+        return false;
     }
-    state.set_chat_context(text.clone());
-    crate::windows::hide_picker(app);
-    crate::windows::hide_toolbar(app);
-    crate::chat::show(app);
-    let _ = app.emit_to(
-        crate::chat::CHAT_LABEL,
-        crate::chat::EVENT_CONTEXT,
-        json!({ "text": text }),
-    );
-    json!({ "ok": true })
+    let local_endpoint = matches!(id, "ollama" | "lmstudio" | "custom")
+        || base.contains("127.0.0.1")
+        || base.contains("localhost")
+        || base.contains("192.168.")
+        || base.contains("[::1]");
+    local_endpoint || !profile.api_key.trim().is_empty()
 }
 
-/// Attaches a selection/AI result excerpt to the next quick-chat message and
-/// brings the chat window forward.
+/// Options shown in the chat window's model selector. DeepSeek, Gemini and
+/// ChatGPT are always offered; additional presets appear once configured.
+fn chat_provider_options(settings: &crate::settings::Settings) -> Vec<Value> {
+    let local_selected = settings.provider.local.selected_model.trim();
+    let local_detail = crate::engine::models::spec_by_id(local_selected)
+        .map(|spec| spec.name.to_string())
+        .unwrap_or_else(|| local_selected.to_string());
+    let mut options = vec![json!({
+        "id": "local",
+        "kind": "local",
+        "preset": "local",
+        "detail": local_detail,
+        "configured": !local_selected.is_empty(),
+        "current": settings.provider.mode == "local",
+    })];
+    let mut ids: Vec<String> = ["deepseek", "gemini", "openai"]
+        .iter()
+        .map(|value| value.to_string())
+        .collect();
+    for id in settings.provider.online_profiles.keys() {
+        if !ids.contains(id) {
+            ids.push(id.clone());
+        }
+    }
+    let current_preset = settings.provider.online.preset.trim().to_string();
+    if !current_preset.is_empty()
+        && !ids.contains(&current_preset)
+        && (settings.provider.mode == "online"
+            || chat_profile_configured(&current_preset, &settings.provider.online)
+            || online_profile_is_meaningful(&settings.provider.online))
+    {
+        ids.push(current_preset);
+    }
+    for id in ids {
+        let is_current = settings.provider.mode == "online"
+            && settings.provider.online.preset.trim() == id;
+        let profile = if is_current {
+            settings.provider.online.clone()
+        } else {
+            settings
+                .provider
+                .online_profiles
+                .get(&id)
+                .cloned()
+                .unwrap_or_else(|| crate::settings::default_online_profile(&id))
+        };
+        let detail = profile.model.trim().to_string();
+        options.push(json!({
+            "id": id,
+            "kind": "online",
+            "preset": id,
+            "detail": detail,
+            "configured": chat_profile_configured(&id, &profile),
+            "current": is_current,
+        }));
+    }
+    options
+}
+
+/// Switches the active chat model service directly from the chat dropdown:
+/// archives the current online provider and loads the selected saved profile
+/// (or its preset defaults when it has never been configured).
 #[tauri::command]
-pub fn chat_attach_context(
+pub fn chat_select_provider(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
-    text: String,
+    id: String,
 ) -> Value {
-    attach_chat_context(&app, state.inner(), &text)
-}
-
-/// Quotes the most recent captured text selection.
-#[tauri::command]
-pub fn chat_attach_last_selection(app: AppHandle, state: State<'_, Arc<AppState>>) -> Value {
-    let Some(payload) = state.selection.last_selection() else {
-        return json!({
-            "ok": false,
-            "error": "没有最近一次划词内容。",
-            "hint": "请先在任意应用中选中一段文字，再回来引用。",
-        });
+    let id = id.trim().to_ascii_lowercase();
+    if id.is_empty() {
+        return json!({ "ok": false, "error": "未指定模型服务。" });
+    }
+    let current = state.settings.get();
+    if id == "local" {
+        if current.provider.mode == "local" {
+            return json!({ "ok": true, "id": id });
+        }
+    } else if current.provider.mode == "online" && current.provider.online.preset.trim() == id {
+        return json!({ "ok": true, "id": id });
+    }
+    const KNOWN: [&str; 9] = [
+        "deepseek",
+        "openai",
+        "gemini",
+        "moonshot",
+        "zhipu",
+        "opencode-go",
+        "ollama",
+        "lmstudio",
+        "custom",
+    ];
+    if id != "local"
+        && !KNOWN.contains(&id.as_str())
+        && !current.provider.online_profiles.contains_key(&id)
+    {
+        return json!({ "ok": false, "error": "不支持的模型服务。" });
+    }
+    let mut profiles = current.provider.online_profiles.clone();
+    if online_profile_is_meaningful(&current.provider.online) {
+        profiles.insert(
+            current.provider.online.preset.clone(),
+            current.provider.online.clone(),
+        );
+    }
+    let patch = if id == "local" {
+        json!({
+            "provider": {
+                "mode": "local",
+                "onlineProfiles": profiles,
+            }
+        })
+    } else {
+        let mut target = profiles
+            .get(&id)
+            .cloned()
+            .unwrap_or_else(|| crate::settings::default_online_profile(&id));
+        target.preset = id.clone();
+        json!({
+            "provider": {
+                "mode": "online",
+                "online": target,
+                "onlineProfiles": profiles,
+            }
+        })
     };
-    let text = format!("用户选中的原文：\n{}", payload.text.trim());
-    attach_chat_context(&app, state.inner(), &text)
-}
-
-#[tauri::command]
-pub fn chat_clear_context(state: State<'_, Arc<AppState>>) -> Value {
-    state.clear_chat_context();
-    json!({ "ok": true })
+    match state.settings.update_json(patch) {
+        Ok(settings) => {
+            state.selection.apply_settings(&settings);
+            state
+                .log
+                .info(&format!("chat model service switched: {}", id));
+            crate::tray::refresh(&app);
+            broadcast_state(&app, &state);
+            json!({ "ok": true, "id": id })
+        }
+        Err(error) => json!({ "ok": false, "error": error }),
+    }
 }
 
 /// Starts one streaming quick-chat reply. Chunks/done/errors are pushed to the
@@ -2621,9 +2757,56 @@ pub fn quick_open_settings(app: AppHandle) -> Value {
 #[cfg(test)]
 mod tests {
     use super::{
-        persist_panel_pinned, picker_surface_label, resolve_quick_source, resolve_quick_target,
-        sync_reset_autostart,
+        archive_online_before_patch, chat_profile_configured, persist_panel_pinned,
+        picker_surface_label, resolve_quick_source, resolve_quick_target, sync_reset_autostart,
     };
+    use crate::settings::Settings;
+    use serde_json::json;
+
+    #[test]
+    fn switching_online_preset_archives_the_previous_provider_profile() {
+        let mut previous = Settings::default();
+        previous.provider.mode = "online".into();
+        previous.provider.online.preset = "gemini".into();
+        previous.provider.online.base_url = "https://generativelanguage.googleapis.com/v1beta/openai".into();
+        previous.provider.online.model = "gemini-2.0-flash".into();
+        previous.provider.online.api_key = "secret-gemini".into();
+        let mut patch = json!({
+            "provider": {
+                "online": {
+                    "preset": "openai",
+                    "baseUrl": "https://api.openai.com/v1",
+                    "apiKey": "",
+                    "model": ""
+                }
+            }
+        });
+        archive_online_before_patch(&mut patch, &previous);
+        let archived = &patch["provider"]["onlineProfiles"]["gemini"];
+        assert_eq!(archived["preset"], "gemini");
+        assert_eq!(archived["model"], "gemini-2.0-flash");
+        assert_eq!(archived["apiKey"], "secret-gemini");
+        assert_eq!(patch["provider"]["online"]["preset"], "openai");
+
+        // Saving fields for the same preset must not clobber its archive.
+        let mut same = json!({"provider": {"online": {"preset": "gemini", "model": "new-model"}}});
+        archive_online_before_patch(&mut same, &previous);
+        assert!(same["provider"].get("onlineProfiles").is_none());
+
+        assert!(chat_profile_configured(
+            "deepseek",
+            &crate::settings::OnlineSettings {
+                base_url: "https://api.deepseek.com".into(),
+                model: "deepseek-chat".into(),
+                api_key: "sk-test".into(),
+                ..Default::default()
+            }
+        ));
+        assert!(!chat_profile_configured(
+            "deepseek",
+            &crate::settings::default_online_profile("deepseek")
+        ));
+    }
 
     #[test]
     fn reset_syncs_the_requested_autostart_value() {

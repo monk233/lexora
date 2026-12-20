@@ -90,7 +90,18 @@ const server = http.createServer((request, response) => {
       }
       const messages = Array.isArray(payload.messages) ? payload.messages : [];
       const lastUser = messages.filter((message) => message.role === "user").pop();
-      const prompt = String((lastUser && lastUser.content) || "");
+      let prompt = "";
+      if (lastUser && Array.isArray(lastUser.content)) {
+        const textParts = lastUser.content
+          .filter((part) => part && part.type === "text")
+          .map((part) => String(part.text || ""));
+        const imageCount = lastUser.content.filter(
+          (part) => part && part.type === "image_url" && part.image_url && part.image_url.url
+        ).length;
+        prompt = `${imageCount > 0 ? `[images:${imageCount}] ` : ""}${textParts.join(" ")}`;
+      } else {
+        prompt = String((lastUser && lastUser.content) || "");
+      }
       if (payload.stream === true) {
         streamChat(response, prompt);
         return;

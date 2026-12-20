@@ -1724,34 +1724,50 @@ impl EngineService {
         );
         let mut messages = vec![json!({"role": "system", "content": system})];
         for message in &cleaned {
-            let content = match message.quote.as_deref().filter(|quote| !quote.trim().is_empty()) {
-                Some(quote) => format!(
-                    "The user attached this quoted selection/result as context for the message below:\n<quote>\n{quote}\n</quote>\n\n{}",
-                    message.content
-                ),
-                None => message.content.clone(),
-            };
-            messages.push(json!({"role": message.role, "content": content}));
+            if message.images.is_empty() {
+                messages.push(json!({"role": message.role, "content": message.content}));
+                continue;
+            }
+            let mut parts: Vec<Value> = Vec::new();
+            if !message.content.trim().is_empty() {
+                parts.push(json!({"type": "text", "text": message.content}));
+            } else if message.role == "user" {
+                // Some local/vision chat templates require a text part next to
+                // image_url even for an image-only turn.
+                let fallback = if settings.effective_language() == "en" {
+                    "Look at the attached image. What are its main colours and contents? Answer briefly."
+                } else {
+                    "请看这张图片，它主要是什么颜色、包含什么内容？请用中文简明回答。"
+                };
+                parts.push(json!({"type": "text", "text": fallback}));
+            }
+            for image in &message.images {
+                parts.push(json!({
+                    "type": "image_url",
+                    "image_url": {
+                        "url": format!("data:{};base64,{}", image.mime, image.data)
+                    }
+                }));
+            }
+            messages.push(json!({"role": message.role, "content": parts}));
         }
-        let config = self.chat_config(&settings, LocalRole::General).await?;
-        let total_chars: usize = cleaned
-            .iter()
-            .map(|message| {
-                message.content.chars().count()
-                    + message
-                        .quote
-                        .as_deref()
-                        .map(|quote| quote.chars().count())
-                        .unwrap_or(0)
-            })
-            .sum();
+        let has_images = cleaned.iter().any(|message| !message.images.is_empty());
+        let role = if has_images {
+            LocalRole::Vision
+        } else {
+            LocalRole::General
+        };
+        let config = self.chat_config(&settings, role).await?;
+        let total_chars: usize = cleaned.iter().map(|message| message.content.chars().count()).sum();
+        let image_count: usize = cleaned.iter().map(|message| message.images.len()).sum();
         self.logged_stream(
             "chat",
             &config,
             format!(
-                "messages={} input_chars={} {}",
+                "messages={} input_chars={} images={} {}",
                 cleaned.len(),
                 total_chars,
+                image_count,
                 prompt_log_detail("chat", "default")
             ),
             messages,

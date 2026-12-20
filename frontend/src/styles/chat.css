@@ -1,10 +1,9 @@
 /* R4 quick-chat mini window.
  *
- * Visual language mirrors @rare-ui/core's Chat components: sparkles avatar,
- * sender line, secondary-surface bubbles, hover-revealed icon actions and the
- * built-in ChatInput (focus ring / auto-grow / spring send button). All
- * surfaces and typography come from the active Taste/Rare theme tokens; the
- * final rule follows the theme's radius instead of hard-coded bubble corners. */
+ * Visual language follows @rare-ui/core Chat components: avatar + sender rows,
+ * secondary-surface bubbles, hover-revealed icon actions, focus-ring composer
+ * with springy send/stop controls and the orbit loading indicator. Surfaces,
+ * typography and radius follow the active Taste/Rare theme. */
 
 html[data-window="chat"],
 html[data-window="chat"] body {
@@ -21,6 +20,7 @@ html[data-window="chat"] body {
 }
 
 .cx-shell {
+  position: relative;
   display: flex;
   width: 100%;
   height: 100%;
@@ -93,13 +93,19 @@ html[data-window="chat"] body {
   line-height: 1.3;
 }
 
+.cx-provider-wrap {
+  position: relative;
+  max-width: 100%;
+  min-width: 0;
+  margin-left: -5px;
+}
+
 html body .cx-provider {
   display: inline-flex;
   max-width: 100%;
-  height: 21px;
+  height: 22px;
   align-items: center;
   gap: 5px;
-  margin: 0 0 0 -3px;
   padding: 0 5px;
   border: 0 !important;
   background: transparent !important;
@@ -115,7 +121,8 @@ html body .cx-provider {
     background-color 140ms ease;
 }
 
-html body .cx-provider:hover {
+html body .cx-provider:hover,
+html body .cx-provider[aria-expanded="true"] {
   background: var(--rare-bg-hover, var(--lx-surface-muted)) !important;
   color: var(--lx-ink) !important;
 }
@@ -148,6 +155,169 @@ html body .cx-provider:active {
 
 .cx-provider svg {
   flex: 0 0 auto;
+  transition: transform 160ms ease;
+}
+
+.cx-provider[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+/* Provider selector dropdown */
+
+.cx-provider-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 4px;
+  z-index: 25;
+  display: flex;
+  width: 286px;
+  max-width: calc(100vw - 44px);
+  max-height: min(430px, calc(100vh - 90px));
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--lx-border);
+  background: var(--lx-surface);
+  color: var(--lx-ink);
+  box-shadow: 0 18px 38px -24px color-mix(in srgb, var(--lx-ink) 55%, transparent);
+  scrollbar-width: thin;
+  cursor: default;
+  animation: cx-menu-in 160ms var(--lx-out, ease-out) backwards;
+}
+
+.cx-provider-group-label {
+  padding: 6px 8px 4px;
+  color: var(--rare-text-muted, var(--lx-ink-muted));
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.cx-provider-separator {
+  height: 1px;
+  margin: 5px 4px;
+  background: var(--lx-border);
+}
+
+html body .cx-provider-option {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 8px;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--lx-ink) !important;
+  font-family: var(--taste-font-text, var(--lx-font-ui));
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition:
+    background-color 130ms ease,
+    transform 130ms var(--lx-spring, ease);
+}
+
+html body .cx-provider-option:hover:not(:disabled) {
+  background: var(--rare-bg-hover, var(--lx-surface-muted)) !important;
+}
+
+html body .cx-provider-option:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+html body .cx-provider-option.is-current {
+  background: var(--lx-accent-soft) !important;
+}
+
+html body .cx-provider-option:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.cx-provider-option-icon {
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--lx-border);
+  background: var(--lx-bg);
+  color: var(--rare-text-muted, var(--lx-ink-muted));
+}
+
+.cx-provider-option-icon[data-tone="ok"] {
+  border-color: color-mix(in srgb, var(--lx-accent) 18%, var(--lx-border));
+  background: var(--lx-accent-soft);
+  color: var(--lx-accent);
+}
+
+.cx-provider-option-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cx-provider-option-name {
+  overflow: hidden;
+  color: var(--lx-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-provider-option-detail {
+  overflow: hidden;
+  color: var(--rare-text-muted, var(--lx-ink-muted));
+  font-size: 10.5px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-provider-option.is-unconfigured .cx-provider-option-detail {
+  color: var(--lx-hazard);
+}
+
+.cx-provider-option > svg {
+  flex: 0 0 auto;
+  color: var(--lx-accent);
+}
+
+.cx-provider-menu-foot {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--lx-border);
+}
+
+html body .cx-provider-manage {
+  display: inline-flex;
+  width: 100%;
+  height: 32px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 0 8px;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--rare-text-muted, var(--lx-ink-muted)) !important;
+  font-family: var(--taste-font-text, var(--lx-font-ui));
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition:
+    color 140ms ease,
+    background-color 140ms ease;
+}
+
+html body .cx-provider-manage:hover {
+  background: var(--rare-bg-hover, var(--lx-surface-muted)) !important;
+  color: var(--lx-ink) !important;
 }
 
 .cx-header-actions {
@@ -222,6 +392,11 @@ html body .cx-icon-btn.is-active {
   line-height: 1.55;
 }
 
+.cx-inline-notice {
+  flex: 0 0 auto;
+  margin: 8px 14px 0;
+}
+
 .cx-empty {
   display: flex;
   flex: 1 1 auto;
@@ -229,7 +404,7 @@ html body .cx-icon-btn.is-active {
   align-items: center;
   justify-content: center;
   width: 100%;
-  max-width: 326px;
+  max-width: 320px;
   margin: auto;
   padding: 16px 0 20px;
   text-align: center;
@@ -247,55 +422,11 @@ html body .cx-icon-btn.is-active {
 }
 
 .cx-empty-sub {
-  max-width: 286px;
+  max-width: 290px;
   margin: 8px 0 0;
   color: var(--rare-text-muted, var(--lx-ink-muted));
   font-size: 12.5px;
   line-height: 1.7;
-}
-
-.cx-starters {
-  display: flex;
-  width: 100%;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 22px;
-}
-
-html body .cx-starter {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--lx-border) !important;
-  background: var(--lx-surface) !important;
-  color: var(--lx-ink-secondary) !important;
-  font-family: var(--taste-font-text, var(--lx-font-ui));
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.45;
-  text-align: left;
-  cursor: pointer;
-  box-shadow: none !important;
-  transition:
-    border-color 160ms ease,
-    background-color 160ms ease,
-    color 160ms ease,
-    transform 160ms var(--lx-spring, ease);
-}
-
-html body .cx-starter:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--lx-accent) 42%, var(--lx-border)) !important;
-  background: var(--rare-bg-hover, var(--lx-surface-muted)) !important;
-  color: var(--lx-ink) !important;
-  transform: translateY(-1px);
-}
-
-html body .cx-starter:active:not(:disabled) {
-  transform: scale(0.985);
-}
-
-html body .cx-starter:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 .cx-thread {
@@ -391,6 +522,27 @@ html body .cx-starter:disabled {
 .cx-msg-row.is-user .cx-bubble.is-user {
   width: fit-content;
   max-width: 100%;
+}
+
+.cx-msg-images {
+  display: grid;
+  max-width: 280px;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.cx-msg-images:last-child {
+  margin-bottom: 0;
+}
+
+.cx-msg-images img {
+  display: block;
+  width: 100%;
+  max-height: 190px;
+  object-fit: cover;
+  border: 1px solid var(--lx-border);
+  background: var(--lx-bg);
 }
 
 .cx-user-text {
@@ -572,35 +724,6 @@ html body .cx-starter:disabled {
   margin-top: 5px;
 }
 
-.cx-msg-quote {
-  display: flex;
-  max-height: 88px;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 0 0 8px;
-  padding: 6px 8px;
-  overflow: hidden;
-  border-left: 2px solid var(--lx-accent);
-  background: color-mix(in srgb, var(--lx-bg) 62%, transparent);
-  color: var(--lx-ink-secondary);
-  font-size: 11.5px;
-  line-height: 1.55;
-}
-
-.cx-msg-quote svg {
-  flex: 0 0 auto;
-  margin-top: 2px;
-  color: var(--lx-accent);
-}
-
-.cx-msg-quote p {
-  margin: 0;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-/* Rare ChatMessage actions: hover-revealed, compact icon buttons with
- * hover/tap spring scaling. */
 .cx-msg-actions {
   display: flex;
   align-items: center;
@@ -663,151 +786,162 @@ html body .cx-action-btn[aria-pressed="true"] {
   color: var(--lx-accent) !important;
 }
 
-/* ---- Composer (Rare UI ChatInput) -------------------------------------- */
+/* ---- Composer (Rare UI-inspired, controlled for image input) ----------- */
 
 .cx-composer-wrap {
   flex: 0 0 auto;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--lx-border);
   background: var(--lx-bg);
 }
 
-.cx-context-error {
-  margin: 0 16px 6px;
+.cx-composer-error {
+  margin: 0 2px 7px;
   color: var(--lx-danger);
   font-size: 11px;
   line-height: 1.5;
 }
 
-.cx-context-bar {
+.cx-attachments {
   display: flex;
-  max-height: 112px;
-  align-items: flex-start;
+  flex-wrap: wrap;
   gap: 8px;
-  margin: 0 14px 8px;
-  padding: 8px 9px 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--lx-accent) 24%, var(--lx-border));
-  background: var(--lx-accent-soft);
-  color: var(--lx-ink);
-  font-size: 11.5px;
-  line-height: 1.55;
-  animation: cx-msg-in 170ms var(--lx-out, ease-out) backwards;
+  margin: 0 2px 8px;
 }
 
-.cx-context-bar > svg {
-  flex: 0 0 auto;
-  margin-top: 2px;
-  color: var(--lx-accent);
+.cx-attachment {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  flex: 0 0 58px;
+  border: 1px solid var(--lx-border);
+  background: var(--lx-surface-muted);
+  animation: cx-msg-in 160ms var(--lx-out, ease-out) backwards;
 }
 
-.cx-context-body {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.cx-context-label {
+.cx-attachment img {
   display: block;
-  margin-bottom: 2px;
-  color: var(--lx-accent);
-  font-size: 10px;
-  font-weight: 650;
-  letter-spacing: 0.03em;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
-.cx-context-text {
-  max-height: 56px;
-  margin: 0;
-  overflow: hidden;
-  color: var(--lx-ink-secondary);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-html body .cx-context-clear {
+.cx-attachment.is-busy {
   display: inline-flex;
-  width: 24px;
-  height: 24px;
-  flex: 0 0 24px;
+  align-items: center;
+  justify-content: center;
+  color: var(--lx-ink-muted);
+}
+
+.cx-spinner {
+  animation: cx-spin 900ms linear infinite;
+}
+
+html body .cx-attachment-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 0 !important;
-  background: transparent !important;
-  color: var(--lx-ink-muted) !important;
+  border: 1px solid var(--lx-border) !important;
+  background: var(--lx-surface) !important;
+  color: var(--lx-ink) !important;
   cursor: pointer;
   box-shadow: none !important;
   transition:
-    color 140ms ease,
-    background-color 140ms ease,
-    transform 140ms var(--lx-spring, ease);
+    color 130ms ease,
+    background-color 130ms ease,
+    transform 130ms var(--lx-spring, ease);
 }
 
-html body .cx-context-clear:hover {
-  background: color-mix(in srgb, var(--lx-accent) 12%, transparent) !important;
-  color: var(--lx-ink) !important;
-  transform: scale(1.08);
+html body .cx-attachment-remove:hover {
+  background: var(--lx-danger-soft) !important;
+  color: var(--lx-danger) !important;
+  transform: scale(1.1);
 }
 
-html body .cx-rare-input {
-  padding: 10px 14px 12px !important;
-  border-top: 1px solid var(--lx-border) !important;
-  background: transparent !important;
-}
-
-html body .cx-rare-input textarea {
-  min-height: 0 !important;
-  padding: 0 !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  outline: none !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  color: var(--lx-ink) !important;
-  font-family: var(--taste-font-text, var(--lx-font-ui)) !important;
-  font-size: 13.5px !important;
-  line-height: 1.6 !important;
-}
-
-html body .cx-rare-input textarea:focus,
-html body .cx-rare-input textarea:focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
-}
-
-html body .cx-rare-input textarea::placeholder {
-  color: var(--rare-text-muted, var(--lx-ink-muted)) !important;
-}
-
-html body .cx-rare-input > div {
-  background: var(--rare-bg-secondary, var(--lx-surface)) !important;
-  border-color: var(--lx-border) !important;
-}
-
-html body .cx-rare-input > div:focus-within {
-  border-color: color-mix(in srgb, var(--lx-accent) 55%, var(--lx-border)) !important;
-}
-
-.cx-input-meta {
+.cx-composer {
   display: flex;
-  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 9px 8px 12px;
+  border: 1px solid var(--lx-border);
+  background: var(--rare-bg-secondary, var(--lx-surface-muted));
+  transition:
+    border-color 170ms ease,
+    box-shadow 180ms ease;
+}
+
+.cx-composer:focus-within {
+  border-color: color-mix(in srgb, var(--lx-accent) 55%, var(--lx-border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lx-accent) 10%, transparent);
+}
+
+.cx-composer.is-dragging {
+  border-color: var(--lx-accent);
+  box-shadow: 0 0 0 3px var(--lx-accent-soft);
+}
+
+html body .cx-input {
+  display: block;
+  width: 100%;
   min-width: 0;
+  height: 24px;
+  max-height: 112px;
+  padding: 0 !important;
+  resize: none;
+  overflow-y: auto;
+  border: 0 !important;
+  outline: none !important;
+  background: transparent !important;
+  color: var(--lx-ink) !important;
+  font-family: var(--taste-font-text, var(--lx-font-ui));
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 1.65;
+  box-shadow: none !important;
+  scrollbar-width: thin;
+}
+
+html body .cx-input::placeholder {
+  color: var(--rare-text-muted, var(--lx-ink-muted));
+}
+
+html body .cx-input:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.cx-composer-bar {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
-html body .cx-quote-btn {
-  display: inline-flex;
-  height: 24px;
-  flex: 0 0 auto;
+.cx-composer-tools {
+  display: flex;
+  min-width: 0;
   align-items: center;
   gap: 4px;
-  padding: 0 6px;
+}
+
+html body .cx-tool-btn {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
   border: 0 !important;
   background: transparent !important;
   color: var(--rare-text-muted, var(--lx-ink-muted)) !important;
   font-family: var(--taste-font-text, var(--lx-font-ui));
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 500;
-  line-height: 1;
   cursor: pointer;
   box-shadow: none !important;
   transition:
@@ -816,53 +950,70 @@ html body .cx-quote-btn {
     transform 140ms var(--lx-spring, ease);
 }
 
-html body .cx-quote-btn:hover:not(:disabled) {
+html body .cx-tool-btn:hover:not(:disabled) {
   background: var(--rare-bg-hover, var(--lx-surface-muted)) !important;
   color: var(--lx-accent) !important;
   transform: scale(1.04);
 }
 
-html body .cx-quote-btn:active:not(:disabled) {
+html body .cx-tool-btn:active:not(:disabled) {
   transform: scale(0.95);
 }
 
-html body .cx-quote-btn:disabled {
-  opacity: 0.45;
+html body .cx-tool-btn:disabled {
+  opacity: 0.4;
   cursor: default;
 }
 
-.cx-input-meta .cx-hint {
-  flex: 1 1 auto;
+html body .cx-send {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0 !important;
+  background: var(--lx-ink) !important;
+  color: var(--lx-bg) !important;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    transform 140ms var(--lx-spring, ease),
+    opacity 140ms ease;
 }
 
-.cx-composer-wrap .cx-hint {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--rare-text-muted, var(--lx-ink-muted));
-  font-size: 10.5px;
-  line-height: 1.45;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+html body .cx-send:hover:not(:disabled) {
+  background: var(--lx-accent) !important;
+  color: var(--lx-accent-ink, #fff) !important;
+  transform: scale(1.06);
 }
 
-.cx-composer-wrap .cx-kbd {
-  flex: 0 0 auto;
-  margin-left: auto;
-  padding: 1px 6px;
-  border: 1px solid var(--lx-border);
-  background: var(--lx-bg);
-  color: var(--rare-text-muted, var(--lx-ink-muted));
-  font-size: 10px;
-  font-weight: 500;
-  line-height: 1.55;
-  white-space: nowrap;
+html body .cx-send:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+html body .cx-send:disabled {
+  background: var(--lx-surface-muted) !important;
+  color: var(--lx-ink-disabled) !important;
+  transform: none;
+  opacity: 1;
+  cursor: default;
+}
+
+html body .cx-send.is-stop {
+  background: var(--lx-ink) !important;
+  color: var(--lx-bg) !important;
+}
+
+html body .cx-send.is-stop:hover {
+  background: var(--lx-accent) !important;
+  color: var(--lx-accent-ink, #fff) !important;
 }
 
 /* ---- Conversation history drawer -------------------------------------- */
-
-.cx-shell {
-  position: relative;
-}
 
 .cx-history-layer {
   position: absolute;
@@ -1123,6 +1274,17 @@ html body .cx-history-new:active {
   }
 }
 
+@keyframes cx-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @keyframes cx-history-in {
   from {
     opacity: 0;
@@ -1143,18 +1305,27 @@ html body .cx-history-new:active {
   }
 }
 
+@keyframes cx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cx-empty,
   .cx-msg-row,
   .cx-history-panel,
-  .cx-history-layer {
+  .cx-history-layer,
+  .cx-provider-menu,
+  .cx-attachment {
     animation: none;
   }
   html body .cx-icon-btn,
-  html body .cx-starter,
+  html body .cx-provider-option,
+  html body .cx-tool-btn,
+  html body .cx-send,
   html body .cx-action-btn,
-  html body .cx-quote-btn,
-  html body .cx-context-clear,
+  html body .cx-history-new,
   .cx-msg-actions {
     transition: none !important;
   }
@@ -1162,15 +1333,16 @@ html body .cx-history-new:active {
 
 html[data-animations="off"] .cx-empty,
 html[data-animations="off"] .cx-msg-row,
-html[data-animations="off"] .cx-context-bar,
+html[data-animations="off"] .cx-provider-menu,
+html[data-animations="off"] .cx-attachment,
 html[data-animations="off"] .cx-history-panel,
 html[data-animations="off"] .cx-history-layer,
-html[data-animations="off"] .cx-markdown[data-streaming="true"] > :last-child::after {
+html[data-animations="off"] .cx-markdown[data-streaming="true"] > :last-child::after,
+html[data-animations="off"] .cx-spinner {
   animation: none !important;
 }
 
-/* Follow the active Taste theme radius (do not hard-code large bubble or
- * composer corners that clash with the user's chosen style). */
+/* Follow the active Taste theme radius (no hard-coded bubble/card corners). */
 html body .cx-window .cx-shell,
 html body .cx-window .cx-shell * {
   border-radius: var(--taste-radius, var(--lx-radius)) !important;

@@ -3,19 +3,27 @@ import {
   useEffect,
   useRef,
   useState,
+  type ClipboardEvent as ReactClipboardEvent,
+  type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { ChatInput as RareChatInput, LoadingIndicator } from "@rare-ui/core";
+import { LoadingIndicator } from "@rare-ui/core";
 import {
+  ArrowUp,
   Check,
   ChevronDown,
   Copy,
+  Globe2,
+  HardDrive,
   History,
+  ImagePlus,
+  LoaderCircle,
   MessageSquarePlus,
   Pin,
   Plus,
-  Quote,
+  Settings2,
   Sparkles,
+  Square,
   Trash2,
   UserRound,
   Volume2,
@@ -27,20 +35,22 @@ import { useQuickDrag } from "@/hooks/useQuickDrag";
 import {
   chatAPI,
   type ChatApi,
+  type ChatImage,
   type ChatProviderInfo,
-  type ChatSessionSummary,
+  type ChatProviderOption,
   type ChatSessionResult,
+  type ChatSessionSummary,
   type ChatWireMessage,
 } from "@/lib/chat/api";
+import { MAX_CHAT_IMAGES, prepareChatImages } from "@/lib/chat/images";
 import { I18nProvider, useI18n, type Locale } from "@/lib/i18n";
-import { formatShortcut } from "@/lib/settings/hotkeys";
 import { cn } from "@/lib/utils";
 
 export interface ChatUiMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
-  quote?: string;
+  images?: ChatImage[];
   streaming?: boolean;
   stopped?: boolean;
   elapsedMs?: number;
@@ -50,13 +60,6 @@ export interface ChatUiMessage {
 interface ActiveRequest {
   requestId: string;
   assistantId: string;
-}
-
-interface ChatSettingsView {
-  enabled: boolean;
-  hotkey: string;
-  systemPrompt: string;
-  pinned?: boolean;
 }
 
 function guessChatLocale(): Locale {
@@ -79,11 +82,13 @@ function makeId(prefix: string): string {
 
 function wireOf(messages: ChatUiMessage[]): ChatWireMessage[] {
   return messages
-    .filter((message) => message.content.trim().length > 0)
+    .filter((message) => message.content.trim().length > 0 || (message.images?.length ?? 0) > 0)
     .map((message) => ({
       role: message.role,
       content: message.content,
-      ...(message.quote?.trim() ? { quote: message.quote } : {}),
+      ...(message.images && message.images.length > 0
+        ? { images: message.images.map((image) => ({ mime: image.mime, data: image.data })) }
+        : {}),
     }));
 }
 
@@ -92,14 +97,22 @@ function fromWire(messages: ChatWireMessage[] | undefined): ChatUiMessage[] {
   const out: ChatUiMessage[] = [];
   for (const message of messages) {
     if (!message || (message.role !== "user" && message.role !== "assistant")) continue;
-    if (typeof message.content !== "string" || !message.content.trim()) continue;
+    const content = typeof message.content === "string" ? message.content : "";
+    const images = Array.isArray(message.images)
+      ? message.images.filter(
+          (image) =>
+            image &&
+            typeof image.mime === "string" &&
+            typeof image.data === "string" &&
+            image.data.length > 0
+        )
+      : [];
+    if (!content.trim() && images.length === 0) continue;
     out.push({
       id: makeId(message.role),
       role: message.role,
-      content: message.content,
-      ...(typeof message.quote === "string" && message.quote.trim()
-        ? { quote: message.quote }
-        : {}),
+      content,
+      ...(images.length > 0 ? { images } : {}),
     });
   }
   return out;
@@ -116,6 +129,36 @@ function formatSessionTime(timestamp: number, locale: Locale): string {
     }).format(new Date(timestamp));
   } catch {
     return "";
+  }
+}
+
+function imageUrl(image: ChatImage): string {
+  return `data:${image.mime};base64,${image.data}`;
+}
+
+function providerName(option: ChatProviderOption, t: (key: string) => string): string {
+  if (option.kind === "local" || option.id === "local") return t("chat.provider.local");
+  switch (option.id) {
+    case "deepseek":
+      return "DeepSeek";
+    case "gemini":
+      return "Gemini";
+    case "openai":
+      return t("chat.provider.openai");
+    case "moonshot":
+      return "Moonshot Kimi";
+    case "zhipu":
+      return t("chat.provider.zhipu");
+    case "opencode-go":
+      return "OpenCode Go";
+    case "ollama":
+      return "Ollama";
+    case "lmstudio":
+      return "LM Studio";
+    case "custom":
+      return t("chat.provider.custom");
+    default:
+      return option.preset || option.id;
   }
 }
 
@@ -144,12 +187,6 @@ function BrandMark({ size = 28 }: { size?: number }) {
   );
 }
 
-const STARTERS = [
-  "chat.starter.translate",
-  "chat.starter.explain",
-  "chat.starter.polish",
-] as const;
-
 export function ChatWindow({
   api = chatAPI,
   initialLocale,
@@ -173,8 +210,12 @@ function ChatBody({
   onLocale: (locale: Locale) => void;
 }) {
   const { t, locale } = useI18n();
-  const [settings, setSettings] = useState<ChatSettingsView | null>(null);
   const [provider, setProvider] = useState<ChatProviderInfo | null>(null);
+  const [providerOptions, setProviderOptions] = useState<ChatProviderOption[]>([]);
+  const [providerMenuOpen, setProviderMenuOpen] = useState(false);
+  const [providerError, setProviderError] = useState<string | null>(null);
+  const [switchingProvider, setSwitchingProvider] = useState(false);
+  const providerWrapRef = useRef<HTMLDivElement | null>(null);
   const [messages, setMessages] = useState<ChatUiMessage[]>([]);
   const messagesRef = useRef<ChatUiMessage[]>([]);
   const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
@@ -193,17 +234,33 @@ function ChatBody({
   const activeSessionRef = useRef<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
-  const [contextText, setContextText] = useState<string | null>(null);
-  const [contextError, setContextError] = useState<string | null>(null);
-  const contextRef = useRef<string | null>(null);
-  contextRef.current = contextText;
+  const [input, setInput] = useState("");
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [images, setImages] = useState<ChatImage[]>([]);
+  const imagesRef = useRef<ChatImage[]>([]);
+  imagesRef.current = images;
+  const [imageBusy, setImageBusy] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [dragActive, setDragActive] = useState(false);
 
   const focusComposer = () => {
     const input = document.querySelector<HTMLTextAreaElement>(
-      '[data-testid="chat-composer"] textarea'
+      '[data-testid="chat-input"]'
     );
     input?.focus();
   };
+
+  const resizeTextarea = useCallback(() => {
+    const node = inputRef.current;
+    if (!node) return;
+    node.style.height = "auto";
+    node.style.height = `${Math.min(node.scrollHeight, 112)}px`;
+  }, []);
+
+  useEffect(() => {
+    resizeTextarea();
+  }, [input, resizeTextarea]);
 
   const setMessagesBoth = useCallback((updater: (previous: ChatUiMessage[]) => ChatUiMessage[]) => {
     const next = updater(messagesRef.current);
@@ -249,15 +306,12 @@ function ChatBody({
         }
         setLoadError(false);
         if (result.settings) {
-          setSettings(result.settings);
           if (typeof result.settings.pinned === "boolean") setPinned(result.settings.pinned);
         }
         if (result.provider) setProvider(result.provider);
+        if (Array.isArray(result.providers)) setProviderOptions(result.providers);
         if (result.locale) onLocale(normalizeLocale(result.locale));
         applySessionMeta(result);
-        if (typeof result.pendingContext === "string" && result.pendingContext.trim()) {
-          setContextText(result.pendingContext);
-        }
         if (reloadMessages && !activeRef.current && Array.isArray(result.messages)) {
           const parsed = fromWire(result.messages);
           messagesRef.current = parsed;
@@ -293,15 +347,9 @@ function ChatBody({
     const offLocale = api.onLocale((raw) => {
       onLocale(normalizeLocale(raw));
     });
-    const offContext = api.onContext((text) => {
-      setContextText(text);
-      setContextError(null);
-      window.setTimeout(focusComposer, 30);
-    });
     return () => {
       offShow();
       offLocale();
-      offContext();
     };
   }, [api, onLocale, persistNow, refresh, setActive, setMessagesBoth]);
 
@@ -313,6 +361,17 @@ function ChatBody({
     window.addEventListener("blur", onBlur);
     return () => window.removeEventListener("blur", onBlur);
   }, [api, pinned]);
+
+  useEffect(() => {
+    if (!providerMenuOpen) return;
+    const onDown = (event: MouseEvent) => {
+      if (!providerWrapRef.current?.contains(event.target as Node)) {
+        setProviderMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [providerMenuOpen]);
 
   useEffect(() => {
     return api.onStreamEvent((payload) => {
@@ -370,10 +429,19 @@ function ChatBody({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.isComposing) {
+      if (event.key !== "Escape" || event.isComposing) return;
+      if (providerMenuOpen) {
         event.preventDefault();
-        void api.hide();
+        setProviderMenuOpen(false);
+        return;
       }
+      if (historyOpen) {
+        event.preventDefault();
+        setHistoryOpen(false);
+        return;
+      }
+      event.preventDefault();
+      void api.hide();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
@@ -385,7 +453,7 @@ function ChatBody({
         /* ignore */
       }
     };
-  }, [api]);
+  }, [api, historyOpen, providerMenuOpen]);
 
   useEffect(() => {
     const node = scrollRef.current;
@@ -415,44 +483,40 @@ function ChatBody({
     [persistNow, setActive, setMessagesBoth]
   );
 
-  const sendText = useCallback(
-    async (raw: string) => {
-      const text = raw.trim();
-      if (!text || activeRef.current) return;
-      stickRef.current = true;
-      const quote = contextRef.current?.trim() || undefined;
-      const userMessage: ChatUiMessage = {
-        id: makeId("user"),
-        role: "user",
-        content: text,
-        ...(quote ? { quote } : {}),
-      };
-      const assistantId = makeId("assistant");
-      const history: ChatUiMessage[] = [...messagesRef.current, userMessage];
-      const wire = wireOf(history);
-      setMessagesBoth(() => [
-        ...history,
-        { id: assistantId, role: "assistant", content: "", streaming: true },
-      ]);
-      const active: ActiveRequest = { requestId: makeId("chat"), assistantId };
-      setActive(active);
-      if (quote) {
-        setContextText(null);
-        setContextError(null);
-        void api.clearContext().catch(() => undefined);
+  const sendCurrent = useCallback(async () => {
+    if (activeRef.current || imageBusy) return;
+    const text = input.trim();
+    const attached = imagesRef.current;
+    if (!text && attached.length === 0) return;
+    stickRef.current = true;
+    const userMessage: ChatUiMessage = {
+      id: makeId("user"),
+      role: "user",
+      content: text,
+      ...(attached.length > 0 ? { images: attached } : {}),
+    };
+    const assistantId = makeId("assistant");
+    const history: ChatUiMessage[] = [...messagesRef.current, userMessage];
+    const wire = wireOf(history);
+    setMessagesBoth(() => [
+      ...history,
+      { id: assistantId, role: "assistant", content: "", streaming: true },
+    ]);
+    const active: ActiveRequest = { requestId: makeId("chat"), assistantId };
+    setActive(active);
+    setInput("");
+    setImages([]);
+    setImageError(null);
+    persistNow(history);
+    try {
+      const result = await api.send(active.requestId, wire);
+      if (!result || result.ok === false) {
+        finishError(active, result?.error || "", result?.hint);
       }
-      persistNow(history);
-      try {
-        const result = await api.send(active.requestId, wire);
-        if (!result || result.ok === false) {
-          finishError(active, result?.error || "", result?.hint);
-        }
-      } catch (error) {
-        finishError(active, String(error));
-      }
-    },
-    [api, finishError, persistNow, setActive, setMessagesBoth]
-  );
+    } catch (error) {
+      finishError(active, String(error));
+    }
+  }, [api, finishError, imageBusy, input, persistNow, setActive, setMessagesBoth]);
 
   const stop = useCallback(async () => {
     const active = activeRef.current;
@@ -496,8 +560,6 @@ function ChatBody({
       setMessagesBoth(() => []);
     }
     stickRef.current = true;
-    setContextText(null);
-    setContextError(null);
     setHistoryOpen(false);
     window.setTimeout(focusComposer, 30);
   }, [api, applySessionMeta, setActive, setMessagesBoth]);
@@ -514,8 +576,6 @@ function ChatBody({
         setActive(null);
       }
       setHistoryError(null);
-      setContextText(null);
-      setContextError(null);
       try {
         const result = await api.selectSession(id);
         if (result && result.ok) {
@@ -567,11 +627,31 @@ function ChatBody({
   );
 
   const switchProvider = async () => {
+    setProviderMenuOpen(false);
     try {
       await api.hide();
       await api.openSettings();
     } catch (error) {
       console.warn("[chat] open settings failed:", error);
+    }
+  };
+
+  const selectProvider = async (id: string) => {
+    if (switchingProvider || activeRef.current) return;
+    setProviderMenuOpen(false);
+    setProviderError(null);
+    setSwitchingProvider(true);
+    try {
+      const result = await api.selectProvider(id);
+      if (result && result.ok) {
+        await refresh(false);
+      } else {
+        setProviderError(result?.error || t("chat.providerSwitchError"));
+      }
+    } catch (error) {
+      setProviderError(String(error));
+    } finally {
+      setSwitchingProvider(false);
     }
   };
 
@@ -581,29 +661,76 @@ function ChatBody({
       const result = await api.setPinned(next);
       if (result && result.ok) {
         setPinned(next);
-        setSettings((current) => (current ? { ...current, pinned: next } : current));
       }
     } catch (error) {
       console.warn("[chat] pin toggle failed:", error);
     }
   };
 
-  const attachLastSelection = async () => {
-    setContextError(null);
-    try {
-      const result = await api.attachLastSelection();
-      if (result && result.ok === false) {
-        setContextError(result.error || t("chat.contextError"));
+  const addImageFiles = useCallback(
+    async (files: File[]) => {
+      if (activeRef.current) return;
+      setImageError(null);
+      const imageFiles = files.filter((file) => file.type.startsWith("image/"));
+      if (imageFiles.length === 0) return;
+      const room = MAX_CHAT_IMAGES - imagesRef.current.length;
+      if (room <= 0) {
+        setImageError(t("chat.imageLimit"));
+        return;
       }
-    } catch (error) {
-      setContextError(String(error));
+      setImageBusy(true);
+      try {
+        const prepared = await prepareChatImages(imageFiles.slice(0, room));
+        if (prepared.length === 0) {
+          setImageError(t("chat.imageUnsupported"));
+        } else {
+          setImages((previous) => [...previous, ...prepared].slice(0, MAX_CHAT_IMAGES));
+        }
+      } finally {
+        setImageBusy(false);
+        window.setTimeout(focusComposer, 30);
+      }
+    },
+    [t]
+  );
+
+  const removeImage = (index: number) => {
+    setImages((previous) => previous.filter((_, position) => position !== index));
+  };
+
+  const onFileChange = (files: FileList | null) => {
+    const list = files ? Array.from(files) : [];
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    void addImageFiles(list);
+  };
+
+  const onPaste = (event: ReactClipboardEvent<HTMLDivElement>) => {
+    const files: File[] = [];
+    for (const item of Array.from(event.clipboardData?.items ?? [])) {
+      if (item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (file) files.push(file);
+      }
+    }
+    if (files.length > 0) {
+      event.preventDefault();
+      void addImageFiles(files);
     }
   };
 
-  const dismissContext = () => {
-    setContextText(null);
-    setContextError(null);
-    void api.clearContext().catch(() => undefined);
+  const onDrop = (event: ReactDragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setDragActive(false);
+    const files = Array.from(event.dataTransfer?.files ?? []).filter((file) =>
+      file.type.startsWith("image/")
+    );
+    if (files.length > 0) void addImageFiles(files);
+  };
+
+  const onDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!event.dataTransfer?.types?.includes("Files")) return;
+    event.preventDefault();
+    setDragActive(true);
   };
 
   const copyMessage = async (message: ChatUiMessage) => {
@@ -641,16 +768,56 @@ function ChatBody({
     synth.speak(utterance);
   };
 
-  // Chinese/Japanese IME confirmation fires Enter with isComposing=true;
-  // stop it before Rare ChatInput's textarea keydown handler can submit.
-  const guardImeSubmit = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.nativeEvent.isComposing) event.stopPropagation();
+  const onInputKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing &&
+      event.keyCode !== 229
+    ) {
+      event.preventDefault();
+      void sendCurrent();
+    }
   };
 
   const streaming = activeRequestId !== null;
-  const hotkeyLabel = formatShortcut(settings?.hotkey || "Alt+Space");
   const providerLabel = provider?.label || t("chat.providerLoading");
   const providerHint = provider?.hint || "";
+  const canSend = !imageBusy && (input.trim().length > 0 || images.length > 0);
+  const localOptions = providerOptions.filter((option) => option.kind === "local");
+  const onlineOptions = providerOptions.filter((option) => option.kind === "online");
+
+  const renderProviderOption = (option: ChatProviderOption) => (
+    <button
+      key={option.id}
+      type="button"
+      role="menuitemradio"
+      aria-checked={option.current}
+      className={cn(
+        "cx-provider-option",
+        option.current && "is-current",
+        !option.configured && "is-unconfigured"
+      )}
+      data-testid={`chat-provider-option-${option.id}`}
+      disabled={streaming || switchingProvider}
+      onClick={() => void selectProvider(option.id)}
+    >
+      <span className="cx-provider-option-icon" data-tone={option.configured ? "ok" : "idle"} aria-hidden="true">
+        {option.kind === "local" ? <HardDrive size={14} /> : <Globe2 size={14} />}
+      </span>
+      <span className="cx-provider-option-copy">
+        <span className="cx-provider-option-name">{providerName(option, t)}</span>
+        <span className="cx-provider-option-detail">
+          {option.configured
+            ? option.detail
+            : option.detail
+              ? `${option.detail} · ${t("chat.provider.notConfigured")}`
+              : t("chat.provider.notConfigured")}
+        </span>
+      </span>
+      {option.current ? <Check size={14} aria-hidden="true" /> : null}
+    </button>
+  );
 
   return (
     <div className="cx-window" data-testid="chat-window">
@@ -664,22 +831,68 @@ function ChatBody({
             <BrandMark size={28} />
             <div className="cx-title-copy">
               <h1 className="cx-title">{t("chat.title")}</h1>
-              <button
-                type="button"
-                className="cx-provider"
-                data-testid="chat-provider"
-                data-tone={provider?.ready ? "ok" : "warn"}
-                aria-label={t("chat.providerSwitch", { label: providerLabel })}
-                aria-description={providerHint}
-                onClick={() => void switchProvider()}
-              >
-                <span className="cx-provider-dot" aria-hidden="true" />
-                <span className="cx-provider-label">{providerLabel}</span>
-                <ChevronDown size={12} aria-hidden="true" />
-              </button>
+              <div className="cx-provider-wrap" ref={providerWrapRef}>
+                <button
+                  type="button"
+                  className="cx-provider"
+                  data-testid="chat-provider"
+                  data-tone={provider?.ready ? "ok" : "warn"}
+                  aria-label={t("chat.providerSwitch", { label: providerLabel })}
+                  aria-description={providerHint}
+                  aria-haspopup="menu"
+                  aria-expanded={providerMenuOpen}
+                  onClick={() => {
+                    setProviderError(null);
+                    setProviderMenuOpen((open) => !open);
+                  }}
+                >
+                  <span className="cx-provider-dot" aria-hidden="true" />
+                  <span className="cx-provider-label">{providerLabel}</span>
+                  <ChevronDown size={12} aria-hidden="true" />
+                </button>
+                {providerMenuOpen ? (
+                  <div
+                    className="cx-provider-menu"
+                    role="menu"
+                    data-testid="chat-provider-menu"
+                    onMouseDown={(event) => event.stopPropagation()}
+                  >
+                    <div className="cx-provider-group-label">
+                      {t("chat.provider.groupLocal")}
+                    </div>
+                    {localOptions.map(renderProviderOption)}
+                    <div className="cx-provider-separator" aria-hidden="true" />
+                    <div className="cx-provider-group-label">
+                      {t("chat.provider.groupOnline")}
+                    </div>
+                    {onlineOptions.map(renderProviderOption)}
+                    <div className="cx-provider-menu-foot">
+                      <button
+                        type="button"
+                        className="cx-provider-manage"
+                        data-testid="chat-provider-settings"
+                        onClick={() => void switchProvider()}
+                      >
+                        <Settings2 size={14} aria-hidden="true" />
+                        <span>{t("chat.providerManage")}</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
             </div>
           </div>
           <div className="cx-header-actions">
+            <button
+              type="button"
+              className={cn("cx-icon-btn", pinned && "is-active")}
+              data-testid="chat-pin"
+              aria-label={pinned ? t("chat.unpin") : t("chat.pin")}
+              aria-pressed={pinned}
+              onClick={() => void togglePin()}
+            >
+              <Pin size={15} aria-hidden="true" fill={pinned ? "currentColor" : "none"} />
+            </button>
             <button
               type="button"
               className={cn("cx-icon-btn", historyOpen && "is-active")}
@@ -692,16 +905,6 @@ function ChatBody({
               }}
             >
               <History size={16} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className={cn("cx-icon-btn", pinned && "is-active")}
-              data-testid="chat-pin"
-              aria-label={pinned ? t("chat.unpin") : t("chat.pin")}
-              aria-pressed={pinned}
-              onClick={() => void togglePin()}
-            >
-              <Pin size={15} aria-hidden="true" fill={pinned ? "currentColor" : "none"} />
             </button>
             <button
               type="button"
@@ -724,6 +927,12 @@ function ChatBody({
           </div>
         </header>
 
+        {providerError ? (
+          <div className="cx-notice cx-inline-notice" role="alert" data-testid="chat-provider-error">
+            {providerError}
+          </div>
+        ) : null}
+
         <main
           ref={scrollRef}
           className="cx-messages"
@@ -741,23 +950,6 @@ function ChatBody({
               <BrandMark size={40} />
               <h2 className="cx-empty-title">{t("chat.emptyTitle")}</h2>
               <p className="cx-empty-sub">{t("chat.emptySubtitle")}</p>
-              <div className="cx-starters">
-                {STARTERS.map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className="cx-starter"
-                    disabled={streaming}
-                    onClick={() => {
-                      stickRef.current = true;
-                      void sendText(t(key));
-                      window.setTimeout(focusComposer, 30);
-                    }}
-                  >
-                    {t(key)}
-                  </button>
-                ))}
-              </div>
             </div>
           ) : (
             <div className="cx-thread">
@@ -785,14 +977,21 @@ function ChatBody({
                         ) : null}
                       </div>
                       <div className={cn("cx-bubble", isUser ? "is-user" : "is-assistant")}>
-                        {message.quote ? (
-                          <blockquote className="cx-msg-quote" data-testid="chat-message-quote">
-                            <Quote size={12} aria-hidden="true" />
-                            <p>{message.quote}</p>
-                          </blockquote>
+                        {isUser && message.images && message.images.length > 0 ? (
+                          <div className="cx-msg-images" data-testid="chat-message-images">
+                            {message.images.map((image, index) => (
+                              <img
+                                key={`${message.id}-img-${index}`}
+                                src={imageUrl(image)}
+                                alt={t("chat.imageAlt", { index: index + 1 })}
+                              />
+                            ))}
+                          </div>
                         ) : null}
                         {isUser ? (
-                          <p className="cx-user-text">{message.content}</p>
+                          message.content ? (
+                            <p className="cx-user-text">{message.content}</p>
+                          ) : null
                         ) : message.content ? (
                           <StreamingMarkdown
                             text={message.content}
@@ -855,66 +1054,108 @@ function ChatBody({
           )}
         </main>
 
-        <footer className="cx-composer-wrap">
-          {contextError ? (
-            <div className="cx-context-error" role="alert" data-testid="chat-context-error">
-              {contextError}
+        <footer className="cx-composer-wrap" data-testid="chat-footer">
+          {imageError ? (
+            <div className="cx-composer-error" role="alert" data-testid="chat-image-error">
+              {imageError}
             </div>
           ) : null}
-          {contextText ? (
-            <div className="cx-context-bar" data-testid="chat-context">
-              <Quote size={14} aria-hidden="true" />
-              <div className="cx-context-body">
-                <span className="cx-context-label">{t("chat.contextLabel")}</span>
-                <p className="cx-context-text">{contextText}</p>
-              </div>
-              <button
-                type="button"
-                className="cx-context-clear"
-                data-testid="chat-context-clear"
-                aria-label={t("chat.contextClear")}
-                onClick={dismissContext}
-              >
-                <X size={14} aria-hidden="true" />
-              </button>
-            </div>
-          ) : null}
-          <div className="cx-rare-input-wrap" onKeyDownCapture={guardImeSubmit}>
-            <RareChatInput
-              placeholder={t("chat.inputPlaceholder")}
-              onSubmit={(value) => {
-                stickRef.current = true;
-                void sendText(value);
-              }}
-              disabled={streaming || loadError}
-              isGenerating={streaming}
-              onStop={() => void stop()}
-              showAttach={false}
-              showMic={false}
-              className="cx-rare-input"
-              data-testid="chat-composer"
-              toolbarSlot={
-                <span className="cx-input-meta">
+          {images.length > 0 || imageBusy ? (
+            <div className="cx-attachments" data-testid="chat-attachments">
+              {images.map((image, index) => (
+                <div className="cx-attachment" key={`attachment-${index}`}>
+                  <img src={imageUrl(image)} alt={t("chat.imageAlt", { index: index + 1 })} />
                   <button
                     type="button"
-                    className="cx-quote-btn"
-                    data-testid="chat-quote-last"
-                    aria-label={t("chat.quoteLast")}
-                    disabled={streaming}
-                    onClick={() => void attachLastSelection()}
+                    className="cx-attachment-remove"
+                    data-testid="chat-image-remove"
+                    aria-label={t("chat.removeImage")}
+                    onClick={() => removeImage(index)}
                   >
-                    <Quote size={12} aria-hidden="true" />
-                    <span>{t("chat.quoteLastShort")}</span>
+                    <X size={12} aria-hidden="true" />
                   </button>
-                  <span className="cx-hint">
-                    {streaming ? t("chat.streamingHint") : t("chat.composerHint")}
-                  </span>
-                  <span className="cx-kbd" data-testid="chat-hotkey">
-                    {hotkeyLabel}
-                  </span>
-                </span>
-              }
+                </div>
+              ))}
+              {imageBusy ? (
+                <div className="cx-attachment is-busy" aria-label={t("chat.imageBusy")}>
+                  <LoaderCircle size={16} className="cx-spinner" aria-hidden="true" />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          <div
+            className={cn("cx-composer", dragActive && "is-dragging")}
+            onPaste={onPaste}
+            onDrop={onDrop}
+            onDragOver={onDragOver}
+            onDragLeave={() => setDragActive(false)}
+          >
+            <textarea
+              ref={inputRef}
+              data-testid="chat-input"
+              className="cx-input"
+              rows={1}
+              value={input}
+              placeholder={t("chat.inputPlaceholder")}
+              aria-label={t("chat.inputAria")}
+              spellCheck={false}
+              disabled={streaming || loadError}
+              onChange={(event) => setInput(event.target.value)}
+              onKeyDown={onInputKeyDown}
             />
+            <div className="cx-composer-bar">
+              <div className="cx-composer-tools">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  multiple
+                  hidden
+                  data-testid="chat-image-input"
+                  onChange={(event) => onFileChange(event.target.files)}
+                />
+                <button
+                  type="button"
+                  className="cx-tool-btn"
+                  data-testid="chat-attach-image"
+                  aria-label={t("chat.addImage")}
+                  disabled={
+                    streaming ||
+                    loadError ||
+                    imageBusy ||
+                    images.length >= MAX_CHAT_IMAGES
+                  }
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <ImagePlus size={15} aria-hidden="true" />
+                  <span>{t("chat.imageShort")}</span>
+                </button>
+              </div>
+              {streaming ? (
+                <button
+                  type="button"
+                  className="cx-send is-stop"
+                  data-testid="chat-send"
+                  data-state="stop"
+                  aria-label={t("chat.stop")}
+                  onClick={() => void stop()}
+                >
+                  <Square size={12} aria-hidden="true" fill="currentColor" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="cx-send"
+                  data-testid="chat-send"
+                  data-state="send"
+                  aria-label={t("chat.send")}
+                  disabled={!canSend}
+                  onClick={() => void sendCurrent()}
+                >
+                  <ArrowUp size={17} aria-hidden="true" strokeWidth={2.4} />
+                </button>
+              )}
+            </div>
           </div>
         </footer>
 

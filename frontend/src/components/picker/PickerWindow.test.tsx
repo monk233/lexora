@@ -61,7 +61,6 @@ function createApi(surface: PickerSurface = "panel") {
     resize: log("resize", async (width: number, height: number) => ({ ok: true, width, height })),
     runToolbarSkill: log("runToolbarSkill", async () => ({ ok: true })),
     copy: log("copy", async () => ({ ok: true })),
-    sendToChat: log("sendToChat", async () => ({ ok: true })),
     openSettings: log("openSettings", async () => ({ ok: true })),
     translate: log("translate", async () => ({ ok: true })),
     abortTranslate: log("abortTranslate", async () => ({ ok: true })),
@@ -262,11 +261,6 @@ describe("PickerWindow (React R2)", () => {
     fireEvent.click(screen.getByTestId("picker-copy"));
     await waitFor(() => expect(h.callsOf("copy").at(-1)?.args).toEqual(["Complete answer"]));
     expect((await screen.findByTestId("picker-toast")).textContent).toBe("已复制结果");
-    fireEvent.click(screen.getByTestId("picker-chat"));
-    await waitFor(() => expect(h.callsOf("sendToChat")).toHaveLength(1));
-    const chatContext = h.callsOf("sendToChat")[0].args[0] as string;
-    expect(chatContext).toContain("用户选中的原文：\n这是一段中文原文");
-    expect(chatContext).toContain("AI 的当前回答：\nComplete answer");
   });
 
   it("changes target language from the header selector and shows the error panel with retry", async () => {

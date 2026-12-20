@@ -23,6 +23,7 @@ use crate::settings::{
     normalize_chat_shortcut, parse_shortcut, Settings, Shortcut, DEFAULT_CHAT_SHORTCUT,
 };
 use crate::state::{lock, AppState};
+use base64::Engine as _;
 
 /// Tauri label of the chat window (`tauri.conf.json`).
 pub const CHAT_LABEL: &str = "chat";
@@ -32,10 +33,6 @@ pub const EVENT_SHOW: &str = "chat-show";
 pub const EVENT_LOCALE: &str = "chat-locale";
 /// Streaming event emitted to the chat window only: `chunk | done | error`.
 pub const EVENT_STREAM: &str = "chat-event";
-/// Event pushed when a selection/result is attached as a pending quote.
-pub const EVENT_CONTEXT: &str = "chat-context";
-/// Maximum characters accepted for an attached selection/result quote.
-pub const MAX_CHAT_CONTEXT_CHARS: usize = 6_000;
 /// Multi-conversation file inside `<data>/`.
 pub const SESSIONS_FILE_NAME: &str = "chat-sessions.json";
 /// Legacy single-conversation file, imported once on upgrade.
@@ -45,22 +42,36 @@ const SESSION_VERSION: u32 = 2;
 pub const MAX_CHAT_MESSAGES: usize = 20;
 pub const MAX_CHAT_CHARS: usize = 8_000;
 pub const MAX_CHAT_MESSAGE_CHARS: usize = 4_000;
-pub const MAX_CHAT_QUOTE_CHARS: usize = 6_000;
+/// Images allowed per message and across the model context.
+pub const MAX_CHAT_IMAGES_PER_MESSAGE: usize = 4;
+const MAX_CONTEXT_IMAGES: usize = 4;
+/// Decoded bytes / base64 characters accepted for one attached image.
+const MAX_IMAGE_BYTES: usize = 1_200_000;
+const MAX_IMAGE_DATA_CHARS: usize = 1_700_000;
 /// Limits for the persisted conversation history (the model context is still
 /// trimmed to `MAX_CHAT_MESSAGES` / `MAX_CHAT_CHARS` on each request).
 const MAX_STORED_MESSAGES: usize = 200;
-const MAX_STORED_CHARS: usize = 200_000;
+const MAX_STORED_CHARS: usize = 8_000_000;
 const MAX_STORED_MESSAGE_CHARS: usize = 40_000;
+const MAX_STORED_IMAGES: usize = 24;
 const MAX_TITLE_CHARS: usize = 36;
 const MAX_PREVIEW_CHARS: usize = 72;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct ChatMessage {
     pub role: String,
+    #[serde(default)]
     pub content: String,
-    /// Optional quoted selection/result attached to a user turn.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub quote: Option<String>,
+    /// Images attached to a user turn as validated base64 data (no data URL).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<ChatImage>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatImage {
+    pub mime: String,
+    pub data: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -158,6 +169,8 @@ fn normalize_messages(
     max_messages: usize,
     max_chars: usize,
     max_message_chars: usize,
+    count_image_chars: bool,
+    max_total_images: usize,
 ) -> Vec<ChatMessage> {
     let mut cleaned: Vec<ChatMessage> = Vec::new();
     for message in messages {
@@ -167,37 +180,81 @@ fn normalize_messages(
             _ => continue,
         };
         let content = clean_text(&message.content, max_message_chars);
-        if content.is_empty() {
+        let images = if role == "user" {
+            message
+                .images
+                .iter()
+                .take(MAX_CHAT_IMAGES_PER_MESSAGE)
+                .filter_map(normalize_image)
+                .collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
+        if content.is_empty() && images.is_empty() {
             continue;
         }
-        let quote = message
-            .quote
-            .as_deref()
-            .map(|value| clean_text(value, MAX_CHAT_QUOTE_CHARS))
-            .filter(|value| !value.is_empty());
         cleaned.push(ChatMessage {
             role: role.to_string(),
             content,
-            quote,
+            images,
         });
     }
     // Keep the newest messages within both limits. Always retain at least the
     // final message so a very long prompt still reaches the model.
     let mut kept_reversed: Vec<ChatMessage> = Vec::new();
     let mut chars = 0usize;
-    for message in cleaned.into_iter().rev() {
-        let size = message.content.chars().count()
-            + message.quote.as_deref().map(str::chars).map(|value| value.count()).unwrap_or(0);
+    let mut images = 0usize;
+    for mut message in cleaned.into_iter().rev() {
+        if !message.images.is_empty() {
+            let room = max_total_images.saturating_sub(images);
+            message.images.truncate(room);
+            if message.images.is_empty() && message.content.is_empty() {
+                continue;
+            }
+        }
+        let image_chars = if count_image_chars {
+            message.images.iter().map(|image| image.data.len()).sum::<usize>()
+        } else {
+            0
+        };
+        let size = message.content.chars().count() + image_chars;
         if !kept_reversed.is_empty()
             && (kept_reversed.len() >= max_messages || chars + size > max_chars)
         {
             break;
         }
         chars += size;
+        images += message.images.len();
         kept_reversed.push(message);
     }
     kept_reversed.reverse();
     kept_reversed
+}
+
+fn normalize_image(image: &ChatImage) -> Option<ChatImage> {
+    let mime = match image.mime.trim().to_ascii_lowercase().as_str() {
+        "image/jpeg" | "image/jpg" => "image/jpeg",
+        "image/png" => "image/png",
+        "image/webp" => "image/webp",
+        _ => return None,
+    };
+    let mut data = image.data.trim();
+    if let Some(rest) = data.strip_prefix("data:") {
+        if let Some((_, payload)) = rest.split_once(";base64,") {
+            data = payload;
+        }
+    }
+    if data.is_empty() || data.len() > MAX_IMAGE_DATA_CHARS {
+        return None;
+    }
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data).ok()?;
+    if bytes.is_empty() || bytes.len() > MAX_IMAGE_BYTES {
+        return None;
+    }
+    Some(ChatImage {
+        mime: mime.to_string(),
+        data: data.to_string(),
+    })
 }
 
 /// Keeps only user/assistant messages, trims content and retains the newest
@@ -209,6 +266,8 @@ pub fn sanitize_messages(messages: &[ChatMessage]) -> Vec<ChatMessage> {
         MAX_CHAT_MESSAGES,
         MAX_CHAT_CHARS,
         MAX_CHAT_MESSAGE_CHARS,
+        false,
+        MAX_CONTEXT_IMAGES,
     )
 }
 
@@ -220,6 +279,8 @@ pub fn sanitize_stored_messages(messages: &[ChatMessage]) -> Vec<ChatMessage> {
         MAX_STORED_MESSAGES,
         MAX_STORED_CHARS,
         MAX_STORED_MESSAGE_CHARS,
+        true,
+        MAX_STORED_IMAGES,
     )
 }
 
@@ -1043,16 +1104,28 @@ mod tests {
         ChatMessage {
             role: role.into(),
             content: content.into(),
-            quote: None,
+            images: Vec::new(),
+        }
+    }
+
+    fn image(mime: &str, data: &str) -> ChatImage {
+        ChatImage {
+            mime: mime.into(),
+            data: data.into(),
         }
     }
 
     #[test]
-    fn sanitize_keeps_roles_trims_quote_and_bounds_context() {
+    fn sanitize_keeps_roles_images_and_bounds_context() {
         let input = vec![
             message("system", "ignored"),
             ChatMessage {
-                quote: Some("  quoted text  ".into()),
+                images: vec![
+                    image("image/png", "AA=="),
+                    image("image/jpg", "data:image/jpeg;base64,AA=="),
+                    image("image/gif", "AA=="),
+                    image("image/png", "not-base64!"),
+                ],
                 ..message("user", "  hello  ")
             },
             message("assistant", "   "),
@@ -1062,9 +1135,35 @@ mod tests {
         let out = sanitize_messages(&input);
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].content, "hello");
-        assert_eq!(out[0].quote.as_deref(), Some("quoted text"));
-        assert_eq!(out[1].quote, None);
+        assert_eq!(out[0].images.len(), 2);
+        assert_eq!(out[0].images[0].mime, "image/png");
+        assert_eq!(out[0].images[1].mime, "image/jpeg");
+        assert_eq!(out[0].images[1].data, "AA==");
+        assert!(out[1].images.is_empty());
         assert_eq!(out[1].role, "assistant");
+
+        // Image-only user turns are valid, and context keeps only the newest
+        // `MAX_CONTEXT_IMAGES` images across older turns.
+        let image_only = sanitize_messages(&[ChatMessage {
+            role: "user".into(),
+            content: String::new(),
+            images: vec![image("image/png", "AA==")],
+        }]);
+        assert_eq!(image_only.len(), 1);
+        assert_eq!(image_only[0].images.len(), 1);
+
+        let mut image_turns: Vec<ChatMessage> = (0..6)
+            .map(|index| ChatMessage {
+                role: "user".into(),
+                content: format!("turn {index}"),
+                images: vec![image("image/png", "AA==")],
+            })
+            .collect();
+        image_turns.push(message("assistant", "ok"));
+        let context = sanitize_messages(&image_turns);
+        let kept_images: usize = context.iter().map(|message| message.images.len()).sum();
+        assert_eq!(kept_images, MAX_CONTEXT_IMAGES);
+        assert!(context.last().unwrap().images.is_empty());
 
         let many: Vec<ChatMessage> = (0..30)
             .map(|index| {
@@ -1082,6 +1181,22 @@ mod tests {
         let long = "x".repeat(MAX_STORED_MESSAGE_CHARS + 100);
         let stored = sanitize_stored_messages(&[message("user", &long)]);
         assert_eq!(stored[0].content.chars().count(), MAX_STORED_MESSAGE_CHARS);
+        let stored_images = sanitize_stored_messages(
+            &(0..30)
+                .map(|index| ChatMessage {
+                    role: "user".into(),
+                    content: format!("image {index}"),
+                    images: vec![image("image/png", "AA==")],
+                })
+                .collect::<Vec<_>>(),
+        );
+        assert!(
+            stored_images
+                .iter()
+                .map(|message| message.images.len())
+                .sum::<usize>()
+                <= MAX_STORED_IMAGES
+        );
     }
 
     #[test]
@@ -1117,12 +1232,13 @@ mod tests {
             .save(
                 Some(&second_id),
                 &[ChatMessage {
-                    quote: Some("selected source".into()),
+                    images: vec![image("image/jpeg", "AA==")],
                     ..message("user", "Second question")
                 }],
             )
             .unwrap();
-        assert_eq!(second.messages[0].quote.as_deref(), Some("selected source"));
+        assert_eq!(second.messages[0].images.len(), 1);
+        assert_eq!(second.messages[0].images[0].mime, "image/jpeg");
         assert_eq!(second.sessions.len(), 2);
 
         let switched = reloaded.select(&initial_id).unwrap();

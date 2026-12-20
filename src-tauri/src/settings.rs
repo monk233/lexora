@@ -12,7 +12,7 @@ use std::sync::{Arc, RwLock};
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 16;
+pub const SETTINGS_VERSION: u32 = 17;
 /// Default global shortcut that toggles the quick-chat window.
 pub const DEFAULT_CHAT_SHORTCUT: &str = "Alt+Space";
 /// Explicit local inference devices. `gpu` maps to the Vulkan llama.cpp build.
@@ -422,6 +422,11 @@ pub struct PromptSettings {
 pub struct ProviderSettings {
     pub mode: String,
     pub online: OnlineSettings,
+    /// Archived per-provider online configurations so the chat window can
+    /// switch between DeepSeek / Gemini / ChatGPT / other endpoints without
+    /// discarding each provider's URL, key or model.
+    #[serde(default)]
+    pub online_profiles: std::collections::BTreeMap<String, OnlineSettings>,
     pub local: LocalSettings,
 }
 
@@ -533,6 +538,7 @@ impl Default for ProviderSettings {
         Self {
             mode: "online".to_string(),
             online: OnlineSettings::default(),
+            online_profiles: std::collections::BTreeMap::new(),
             local: LocalSettings::default(),
         }
     }
@@ -551,6 +557,43 @@ impl Default for OnlineSettings {
             max_tokens: 1024,
         }
     }
+}
+
+/// Defaults for a provider profile that has never been configured. Cloud
+/// profiles start with an empty model so the chat selector marks them as
+/// unconfigured until the user picks a model and key in Settings.
+pub fn default_online_profile(preset: &str) -> OnlineSettings {
+    let mut profile = OnlineSettings::default();
+    profile.preset = preset.to_string();
+    profile.model.clear();
+    profile.models_base_url.clear();
+    profile.base_url = match preset {
+        "deepseek" => "https://api.deepseek.com",
+        "openai" => "https://api.openai.com/v1",
+        "gemini" => "https://generativelanguage.googleapis.com/v1beta/openai",
+        "moonshot" => "https://api.moonshot.cn/v1",
+        "zhipu" => "https://open.bigmodel.cn/api/paas/v4",
+        "opencode-go" => {
+            profile.models_base_url = "https://opencode.ai/inference/go/v1".to_string();
+            "https://opencode.ai/inference/go/openai/v1"
+        }
+        "ollama" => "http://127.0.0.1:11434/v1",
+        "lmstudio" => "http://127.0.0.1:1234/v1",
+        _ => "",
+    }
+    .to_string();
+    profile
+}
+
+fn normalize_online_profile(profile: &mut OnlineSettings, preset: &str) {
+    profile.preset = preset.to_string();
+    profile.base_url = truncate(&profile.base_url, 500);
+    profile.models_base_url = truncate(&profile.models_base_url, 500);
+    profile.api_key = truncate(&profile.api_key, 1000);
+    profile.model = truncate(&profile.model, 200);
+    profile.timeout_ms = profile.timeout_ms.clamp(5_000, 300_000);
+    profile.temperature = profile.temperature.clamp(0.0, 1.0);
+    profile.max_tokens = profile.max_tokens.clamp(64, 8192);
 }
 
 impl Default for LocalSettings {
@@ -831,6 +874,27 @@ impl Settings {
         self.provider.online.timeout_ms = self.provider.online.timeout_ms.clamp(5_000, 300_000);
         self.provider.online.temperature = self.provider.online.temperature.clamp(0.0, 1.0);
         self.provider.online.max_tokens = self.provider.online.max_tokens.clamp(64, 8192);
+        let raw_profiles = std::mem::take(&mut self.provider.online_profiles);
+        let mut profiles = std::collections::BTreeMap::new();
+        for (id, mut profile) in raw_profiles.into_iter().take(16) {
+            let key = truncate(&id, 40).to_ascii_lowercase();
+            if key.trim().is_empty()
+                || key
+                    .chars()
+                    .any(|value| value.is_whitespace() || value == '/')
+            {
+                continue;
+            }
+            normalize_online_profile(&mut profile, &key);
+            if profile.base_url.trim().is_empty()
+                && profile.api_key.trim().is_empty()
+                && profile.model.trim().is_empty()
+            {
+                continue;
+            }
+            profiles.insert(key, profile);
+        }
+        self.provider.online_profiles = profiles;
 
         let selected = self.provider.local.selected_model.trim();
         self.provider.local.selected_model = if self.version >= 7
@@ -1465,7 +1529,7 @@ mod tests {
         }))
         .unwrap();
         let migrated = legacy.normalize();
-        assert_eq!(migrated.version, 16);
+        assert_eq!(migrated.version, SETTINGS_VERSION);
         assert_eq!(migrated.quick.hotkey, "Alt+X");
         assert_eq!(migrated.chat.hotkey, "Alt+Space");
         assert!(!migrated.chat.pinned);
@@ -1491,10 +1555,56 @@ mod tests {
     }
 
     #[test]
+    fn schema_17_online_profiles_defaults_normalize_and_roundtrip() {
+        let gemini = default_online_profile("gemini");
+        assert_eq!(
+            gemini.base_url,
+            "https://generativelanguage.googleapis.com/v1beta/openai"
+        );
+        assert!(gemini.model.is_empty());
+        assert_eq!(
+            default_online_profile("opencode-go").models_base_url,
+            "https://opencode.ai/inference/go/v1"
+        );
+
+        let mut settings = Settings::default();
+        settings.provider.online_profiles.insert(
+            "Gemini".into(),
+            OnlineSettings {
+                base_url: "https://generativelanguage.googleapis.com/v1beta/openai".into(),
+                api_key: "gemini-key".into(),
+                model: "gemini-2.0-flash".into(),
+                timeout_ms: 1,
+                ..OnlineSettings::default()
+            },
+        );
+        settings.provider.online_profiles.insert(
+            "blank".into(),
+            OnlineSettings {
+                base_url: "  ".into(),
+                model: String::new(),
+                api_key: String::new(),
+                ..OnlineSettings::default()
+            },
+        );
+        let normalized = settings.normalize();
+        let profile = normalized.provider.online_profiles.get("gemini").unwrap();
+        assert_eq!(profile.preset, "gemini");
+        assert_eq!(profile.api_key, "gemini-key");
+        assert_eq!(profile.model, "gemini-2.0-flash");
+        assert_eq!(profile.timeout_ms, 5_000);
+        assert!(normalized.provider.online_profiles.get("blank").is_none());
+        let json = serde_json::to_string(&normalized).unwrap();
+        assert!(json.contains("\"onlineProfiles\""));
+        let reloaded: Settings = serde_json::from_str(&json).unwrap();
+        assert_eq!(reloaded, normalized);
+    }
+
+    #[test]
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 16);
+        assert_eq!(SETTINGS_VERSION, 17);
         let expected = vec![
             "translate",
             "summarize",

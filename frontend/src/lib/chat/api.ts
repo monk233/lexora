@@ -2,19 +2,17 @@ import { invokeSafe, subscribeQuickEvent } from "@/lib/tauri";
 
 export type ChatRole = "user" | "assistant";
 
-/** Wire message sent to / loaded from the backend (role + content only). */
+export interface ChatImage {
+  mime: string;
+  /** Base64 payload without a `data:` URL prefix. */
+  data: string;
+}
+
+/** Wire message sent to / loaded from the backend. */
 export interface ChatWireMessage {
   role: ChatRole;
   content: string;
-  quote?: string;
-}
-
-export interface ChatSessionSummary {
-  id: string;
-  title: string;
-  preview: string;
-  updatedAt: number;
-  messageCount: number;
+  images?: ChatImage[];
 }
 
 export interface ChatProviderInfo {
@@ -26,6 +24,15 @@ export interface ChatProviderInfo {
   onlineConfigured: boolean;
 }
 
+export interface ChatProviderOption {
+  id: string;
+  kind: "local" | "online";
+  preset: string;
+  detail: string;
+  configured: boolean;
+  current: boolean;
+}
+
 export interface ChatReadyResult {
   ok: boolean;
   error?: string;
@@ -34,7 +41,7 @@ export interface ChatReadyResult {
   messages?: ChatWireMessage[];
   activeId?: string;
   sessions?: ChatSessionSummary[];
-  pendingContext?: string | null;
+  providers?: ChatProviderOption[];
   provider?: ChatProviderInfo;
 }
 
@@ -51,6 +58,8 @@ export interface ChatCommandResult {
   ok: boolean;
   error?: string;
   hint?: string;
+  pinned?: boolean;
+  id?: string;
 }
 
 export interface ChatSessionResult extends ChatCommandResult {
@@ -59,12 +68,21 @@ export interface ChatSessionResult extends ChatCommandResult {
   sessions?: ChatSessionSummary[];
 }
 
+export interface ChatSessionSummary {
+  id: string;
+  title: string;
+  preview: string;
+  updatedAt: number;
+  messageCount: number;
+}
+
 export interface ChatApi {
   ready(): Promise<ChatReadyResult>;
   open(): Promise<ChatCommandResult>;
   hide(): Promise<ChatCommandResult>;
   dragPanel(dx: number, dy: number): Promise<ChatCommandResult>;
-  setPinned(pinned: boolean): Promise<ChatCommandResult & { pinned?: boolean }>;
+  setPinned(pinned: boolean): Promise<ChatCommandResult>;
+  selectProvider(id: string): Promise<ChatCommandResult>;
   send(requestId: string, messages: ChatWireMessage[]): Promise<ChatCommandResult>;
   abort(requestId: string): Promise<ChatCommandResult>;
   saveSession(sessionId: string | null, messages: ChatWireMessage[]): Promise<ChatSessionResult>;
@@ -74,12 +92,9 @@ export interface ChatApi {
   deleteSession(id: string): Promise<ChatSessionResult>;
   openSettings(): Promise<ChatCommandResult>;
   copy(text: string): Promise<ChatCommandResult>;
-  attachLastSelection(): Promise<ChatCommandResult>;
-  clearContext(): Promise<ChatCommandResult>;
   onStreamEvent(callback: (payload: ChatStreamEvent) => void): () => void;
   onShow(callback: () => void): () => void;
   onLocale(callback: (locale: string) => void): () => void;
-  onContext(callback: (text: string) => void): () => void;
 }
 
 function call<T extends ChatCommandResult = ChatCommandResult>(
@@ -89,6 +104,16 @@ function call<T extends ChatCommandResult = ChatCommandResult>(
   return invokeSafe<T & Record<string, unknown>>(command, args) as unknown as Promise<T>;
 }
 
+function wire(messages: ChatWireMessage[]): ChatWireMessage[] {
+  return messages.map((message) => ({
+    role: message.role,
+    content: message.content,
+    ...(message.images && message.images.length > 0
+      ? { images: message.images.map((image) => ({ mime: image.mime, data: image.data })) }
+      : {}),
+  }));
+}
+
 export const chatAPI: ChatApi = {
   ready: () => call<ChatReadyResult>("chat_ready"),
   open: () => call("chat_open"),
@@ -96,25 +121,18 @@ export const chatAPI: ChatApi = {
   dragPanel: (dx, dy) =>
     call("chat_drag_panel", { dx: Number(dx) || 0, dy: Number(dy) || 0 }),
   setPinned: (pinned) => call("chat_set_pinned", { pinned: !!pinned }),
+  selectProvider: (id) => call("chat_select_provider", { id: String(id ?? "") }),
   send: (requestId, messages) =>
     call("chat_send", {
       requestId: String(requestId ?? ""),
-      messages: messages.map((message) => ({
-        role: message.role,
-        content: message.content,
-        ...(message.quote ? { quote: message.quote } : {}),
-      })),
+      messages: wire(messages),
     }),
   abort: (requestId) =>
     call("chat_abort", { requestId: String(requestId ?? "") }),
   saveSession: (sessionId, messages) =>
     call<ChatSessionResult>("chat_save_session", {
       sessionId: sessionId ?? null,
-      messages: messages.map((message) => ({
-        role: message.role,
-        content: message.content,
-        ...(message.quote ? { quote: message.quote } : {}),
-      })),
+      messages: wire(messages),
     }),
   clearSession: () => call("chat_clear_session"),
   newSession: () => call<ChatSessionResult>("chat_new_session"),
@@ -122,8 +140,6 @@ export const chatAPI: ChatApi = {
   deleteSession: (id) => call<ChatSessionResult>("chat_delete_session", { id: String(id ?? "") }),
   openSettings: () => call("chat_open_settings"),
   copy: (text) => call("chat_copy", { text: String(text ?? "") }),
-  attachLastSelection: () => call("chat_attach_last_selection"),
-  clearContext: () => call("chat_clear_context"),
   onStreamEvent: (callback) =>
     subscribeQuickEvent<ChatStreamEvent>(
       "chat-event",
@@ -146,15 +162,6 @@ export const chatAPI: ChatApi = {
               ? payload.locale
               : "";
         if (typeof locale === "string" && locale) callback(locale);
-      },
-      "chat"
-    ),
-  onContext: (callback) =>
-    subscribeQuickEvent<{ text?: string }>(
-      "chat-context",
-      (payload) => {
-        const text = payload && typeof payload === "object" ? payload.text : "";
-        if (typeof text === "string" && text.trim()) callback(text);
       },
       "chat"
     ),

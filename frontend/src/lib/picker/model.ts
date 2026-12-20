@@ -128,7 +128,6 @@ export interface PickerApi {
   resize(width: number, height: number): Promise<PickerResult>;
   runToolbarSkill(skill: string): Promise<PickerResult>;
   copy(text: string): Promise<PickerResult>;
-  sendToChat?(text: string): Promise<PickerResult>;
   openSettings(): Promise<PickerResult>;
   translate(requestId: string, text: string, targetLang: string): Promise<PickerResult>;
   abortTranslate(requestId: string): Promise<PickerResult>;

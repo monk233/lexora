@@ -120,9 +120,9 @@ async function setInput(testId, value) {
   await delay(50);
 }
 
-const COMPOSER_TEXTAREA = '[data-testid="chat-composer"] textarea';
-const SEND_BUTTON = '[data-testid="chat-composer"] button[aria-label="Send message"]';
-const STOP_BUTTON = '[data-testid="chat-composer"] button[aria-label="Stop generating"]';
+const COMPOSER_TEXTAREA = '[data-testid="chat-input"]';
+const SEND_BUTTON = '[data-testid="chat-send"][data-state="send"]';
+const STOP_BUTTON = '[data-testid="chat-send"][data-state="stop"]';
 
 async function setComposer(value) {
   const result = await evalPage(`(() => {
@@ -201,7 +201,7 @@ async function main() {
     path.join(dataDir, "settings.json"),
     JSON.stringify(
       {
-        version: 16,
+        version: 17,
         provider: {
           mode: "online",
           online: {
@@ -265,20 +265,23 @@ async function main() {
       await evalPage(`JSON.stringify({
         title: document.title,
         provider: document.querySelector('[data-testid="chat-provider"]').textContent.trim(),
-        hotkey: document.querySelector('[data-testid="chat-hotkey"]').textContent.trim(),
         empty: !!document.querySelector('[data-testid="chat-empty"]'),
         viewport: [window.innerWidth, window.innerHeight],
         bg: getComputedStyle(document.documentElement).backgroundColor,
         shell: getComputedStyle(document.querySelector('.cx-shell')).borderRadius,
         pin: document.querySelector('[data-testid="chat-pin"]')?.getAttribute('aria-pressed'),
         radius: getComputedStyle(document.documentElement).getPropertyValue('--taste-radius').trim(),
-        input: !!document.querySelector('[data-testid="chat-composer"] textarea')
+        input: !!document.querySelector('[data-testid="chat-input"]'),
+        firstAction: document.querySelector('.cx-header-actions button')?.getAttribute('data-testid'),
+        noHint: !document.querySelector('.cx-kbd') && !document.querySelector('.cx-composer-meta'),
+        noStarters: document.querySelectorAll('.cx-starter').length === 0
       })`)
     );
     assert(info.title === "Lexora 快速聊天" && info.empty === true, `初始标题或空态错误: ${JSON.stringify(info)}`);
-    assert(info.provider.includes("mock-qwen") && info.hotkey === "Alt + Space", `服务/快捷键错误: ${JSON.stringify(info)}`);
+    assert(info.provider.includes("mock-qwen"), `服务状态错误: ${JSON.stringify(info)}`);
     assert(info.viewport[0] === 456 && info.viewport[1] === 640, `聊天窗口尺寸错误: ${JSON.stringify(info.viewport)}`);
     assert(info.pin === "true" && info.input === true, `置顶按钮或 Rare ChatInput 缺失: ${JSON.stringify(info)}`);
+    assert(info.firstAction === "chat-pin" && info.noHint && info.noStarters, `顶栏/底栏/推荐项未按反馈精简: ${JSON.stringify(info)}`);
     await delay(450);
     await screenshot("r4-chat-empty.png");
   });
@@ -288,7 +291,7 @@ async function main() {
     await clickSelector(SEND_BUTTON);
     await waitFor("first user message", `document.querySelectorAll('[data-testid="chat-user-message"]').length === 1`);
     await waitFor("first assistant streaming", `document.querySelector('[data-testid="chat-assistant-message"]')?.textContent.includes('[MOCK]')`, 15000);
-    await waitFor("first answer done", `!!document.querySelector(${JSON.stringify(SEND_BUTTON)}) && !!document.querySelector('[data-testid="chat-copy"]')`);
+    await waitFor("first answer done", `document.querySelector('[data-testid="chat-send"]').getAttribute('data-state') === 'send' && !!document.querySelector('[data-testid="chat-copy"]')`);
     const first = JSON.parse(await evalPage(`JSON.stringify({ user: document.querySelector('[data-testid="chat-user-message"]').textContent, assistant: document.querySelector('[data-testid="chat-assistant-message"]').textContent, actions: !!document.querySelector('[data-testid="chat-copy"]') && !!document.querySelector('[data-testid="chat-speak"]') })`));
     assert(first.user.includes("Hello chat") && first.assistant.includes("[MOCK]") && first.actions, `首轮回答错误: ${JSON.stringify(first)}`);
     const ready1 = await invoke("chat_ready");
@@ -299,7 +302,7 @@ async function main() {
 
     await setComposer("Second question");
     await clickSelector(SEND_BUTTON);
-    await waitFor("second answer done", `document.querySelectorAll('[data-testid="chat-assistant-message"]').length === 2 && !!document.querySelector(${JSON.stringify(SEND_BUTTON)}) && document.querySelectorAll('[data-testid="chat-copy"]').length === 2`, 15000);
+    await waitFor("second answer done", `document.querySelectorAll('[data-testid="chat-assistant-message"]').length === 2 && document.querySelector('[data-testid="chat-send"]').getAttribute('data-state') === 'send' && document.querySelectorAll('[data-testid="chat-copy"]').length === 2`, 15000);
     const ready2 = await invoke("chat_ready");
     assert(ready2.messages.length === 4 && ready2.messages[2].content === "Second question", `多轮历史未持久化: ${JSON.stringify(ready2.messages)}`);
     assert(ready2.sessions.length === 1 && ready2.sessions[0].messageCount === 4, `会话摘要错误: ${JSON.stringify(ready2.sessions)}`);
@@ -309,14 +312,48 @@ async function main() {
     assert(saved.sessions.length === 1 && saved.sessions[0].messages.length === 4, `会话文件消息数错误: ${JSON.stringify(saved.sessions.map((s) => s.messages.length))}`);
   });
 
+  await check("B2 图片对话：选择图片、仅图片发送、进入模型与持久化", async () => {
+    const attached = await evalPage(`(async () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 48; canvas.height = 32;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#d81e1e'; ctx.fillRect(0, 0, 48, 32);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(12, 8, 24, 16);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      const file = new File([blob], 'pixel.png', { type: 'image/png' });
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      const input = document.querySelector('[data-testid="chat-image-input"]');
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    })()`);
+    assert(attached === true, "无法在页面内构造测试图片");
+    await waitFor("attachment preview", `!!document.querySelector('[data-testid="chat-attachments"] img')`);
+    const preview = await evalPage(`document.querySelector('[data-testid="chat-attachments"] img')?.getAttribute('src') || ''`);
+    assert(preview.startsWith("data:image/jpeg;base64,") && preview.length > 200, `图片未压缩为 JPEG 预览: ${preview.slice(0, 60)}`);
+    await clickSelector(SEND_BUTTON);
+    await waitFor("image-only user bubble rendered", `document.querySelectorAll('[data-testid="chat-user-message"]').length === 3 && document.querySelectorAll('[data-testid="chat-message-images"] img').length === 1`);
+    await waitFor("image answer done", `document.querySelectorAll('[data-testid="chat-assistant-message"]').length === 3 && document.querySelector('[data-testid="chat-send"]').getAttribute('data-state') === 'send' && document.querySelectorAll('[data-testid="chat-assistant-message"]')[2]?.textContent.includes('[images:1]')`, 15000);
+    const ready = await invoke("chat_ready");
+    const lastUser = [...ready.messages].reverse().find((message) => message.role === "user");
+    assert(lastUser && lastUser.content === "" && lastUser.images?.length === 1 && lastUser.images[0].mime === "image/jpeg" && lastUser.images[0].data.length > 100, `图片消息未正确保存: ${JSON.stringify(lastUser && { ...lastUser, images: lastUser.images?.map((image) => ({ mime: image.mime, len: image.data.length })) })}`);
+    assert(ready.messages.at(-1)?.content.includes("[images:1]"), `模型未收到 image_url 内容: ${ready.messages.at(-1)?.content}`);
+    const saved = JSON.parse(readFileSync(path.join(dataDir, "chat-sessions.json"), "utf8"));
+    const savedImageMessage = saved.sessions[0].messages.find((message) => message.images?.length === 1);
+    assert(savedImageMessage && savedImageMessage.images[0].data.length > 100, "会话文件缺少图片数据");
+    await delay(220);
+    await screenshot("r4-chat-image.png");
+  });
+
   await check("C 多会话抽屉、停止生成与新建对话", async () => {
     await setComposer("Please stop this answer");
     // Slow the mock down only through a long prompt: click send and stop immediately.
     await clickSelector(SEND_BUTTON);
     await waitFor("streaming state", `!!document.querySelector(${JSON.stringify(STOP_BUTTON)})`);
     await clickSelector(STOP_BUTTON);
-    await waitFor("stopped state", `!!document.querySelector(${JSON.stringify(SEND_BUTTON)})`);
-    await waitFor("stopped label", `document.querySelectorAll('[data-testid="chat-assistant-message"]').length === 3 && document.querySelectorAll('[data-testid="chat-assistant-message"]')[2]?.textContent.includes('已停止生成')`);
+    await waitFor("stopped state", `document.querySelector('[data-testid="chat-send"]').getAttribute('data-state') === 'send'`);
+    await waitFor("stopped label", `document.querySelectorAll('[data-testid="chat-assistant-message"]').length === 4 && document.querySelectorAll('[data-testid="chat-assistant-message"]')[3]?.textContent.includes('已停止生成')`);
 
     await click("chat-history-open");
     await waitFor("history drawer", `!!document.querySelector('[data-testid="chat-history"]') && document.querySelectorAll('[data-testid="chat-history-item"]').length === 1`);
@@ -339,7 +376,7 @@ async function main() {
     await waitFor("two history items", `document.querySelectorAll('[data-testid="chat-history-item"]').length === 2`);
     const selectedOld = await evalPage(`(() => { const item = [...document.querySelectorAll('[data-testid="chat-history-item"]')].find((el) => el.textContent.includes('Hello chat')); const button = item?.querySelector('.cx-history-open'); if (!button) return false; button.click(); return true; })()`);
     assert(selectedOld === true, "未能选择历史对话");
-    await waitFor("old conversation restored", `document.querySelectorAll('[data-testid="chat-user-message"]').length === 3 && document.querySelector('[data-testid="chat-user-message"]')?.textContent.includes('Hello chat')`);
+    await waitFor("old conversation restored", `document.querySelectorAll('[data-testid="chat-user-message"]').length === 4 && document.querySelector('[data-testid="chat-user-message"]')?.textContent.includes('Hello chat')`);
     assert((await invoke("chat_ready")).activeId === beforeNew.activeId, "切换历史对话后 activeId 未恢复");
     await click("chat-history-open");
     await waitFor("history reopened", `document.querySelectorAll('[data-testid="chat-history-item"]').length === 2`);
@@ -349,23 +386,7 @@ async function main() {
     await click("chat-history-close");
   });
 
-  await check("C2 引用上下文：发送到聊天、随消息展示并送入模型", async () => {
-    const attached = await invoke("chat_attach_context", { text: "用户选中的原文：\n被引用的文字" });
-    assert(attached.ok === true, `chat_attach_context 失败: ${JSON.stringify(attached)}`);
-    await waitFor("context chip shown", `document.querySelector('[data-testid="chat-context"]')?.textContent.includes('被引用的文字')`);
-    await setComposer("请解释这句话");
-    await clickSelector(SEND_BUTTON);
-    await waitFor("quoted user message shown", `document.querySelectorAll('[data-testid="chat-user-message"]').length === 4 && document.querySelectorAll('[data-testid="chat-message-quote"]')[0]?.textContent.includes('被引用的文字')`);
-    await waitFor("quoted answer done", `document.querySelectorAll('[data-testid="chat-assistant-message"]').length >= 3 && !!document.querySelector(${JSON.stringify(SEND_BUTTON)})`, 15000);
-    const ready = await invoke("chat_ready");
-    const lastUser = [...ready.messages].reverse().find((message) => message.role === "user");
-    assert(lastUser && lastUser.content === "请解释这句话" && String(lastUser.quote || "").includes("被引用的文字"), `引用未随消息持久化: ${JSON.stringify(lastUser)}`);
-    assert((await evalPage(`!document.querySelector('[data-testid="chat-context"]')`)) === true, "发送后引用条未清除");
-    await delay(200);
-    await screenshot("r4-chat-quoted.png");
-  });
-
-  await check("D 置顶开关与服务指示打开模型服务设置", async () => {
+  await check("D 模型下拉切换、服务商档案归档与设置入口", async () => {
     await click("chat-pin");
     await waitFor("unpinned", `document.querySelector('[data-testid="chat-pin"]')?.getAttribute('aria-pressed') === 'false'`);
     const unpinned = await invoke("chat_ready");
@@ -374,7 +395,39 @@ async function main() {
     await waitFor("pinned again", `document.querySelector('[data-testid="chat-pin"]')?.getAttribute('aria-pressed') === 'true'`);
     const pinned = await invoke("chat_ready");
     assert(pinned.settings.pinned === true, "重新钉住未持久化");
+
+    // The model indicator opens an in-window dropdown instead of jumping to Settings.
     await click("chat-provider");
+    await waitFor("provider dropdown expanded", `!!document.querySelector('[data-testid="chat-provider-menu"]')`);
+    const menu = JSON.parse(await evalPage(`(async () => JSON.stringify({
+      ids: Array.from(document.querySelectorAll('[data-testid^="chat-provider-option-"]')).map((el) => el.getAttribute('data-testid')),
+      current: Array.from(document.querySelectorAll('[data-testid^="chat-provider-option-"]')).filter((el) => el.getAttribute('aria-checked') === 'true').map((el) => el.getAttribute('data-testid')),
+      visible: await window.__TAURI__.window.getCurrentWindow().isVisible(),
+      hasManage: !!document.querySelector('[data-testid="chat-provider-settings"]')
+    }))()`));
+    assert(menu.ids.includes("chat-provider-option-local") && menu.ids.includes("chat-provider-option-deepseek") && menu.ids.includes("chat-provider-option-gemini") && menu.ids.includes("chat-provider-option-openai"), `下拉缺少模型选项: ${JSON.stringify(menu)}`);
+    assert(menu.current.join(",") === "chat-provider-option-custom" && menu.visible === true, `当前服务或窗口状态异常: ${JSON.stringify(menu)}`);
+    await delay(180);
+    await screenshot("r4-chat-provider-menu.png");
+
+    await clickSelector('[data-testid="chat-provider-option-local"]');
+    await waitFor("chat switched to local mode", `window.__TAURI__.core.invoke("chat_ready", {}).then((r) => r.provider.mode === 'local')`);
+    const afterLocal = JSON.parse(await evalPage(`window.__TAURI__.core.invoke("get_state", {}).then((r) => JSON.stringify({
+      mode: r.settings.provider.mode,
+      archivedModel: r.settings.provider.onlineProfiles?.custom?.model || "",
+      archivedBase: r.settings.provider.onlineProfiles?.custom?.baseUrl || ""
+    }))`));
+    assert(afterLocal.mode === "local" && afterLocal.archivedModel === "mock-qwen" && afterLocal.archivedBase.endsWith("/v1"), `切到本地时未归档原在线配置: ${JSON.stringify(afterLocal)}`);
+    assert((await evalPage(`window.__TAURI__.window.getCurrentWindow().isVisible()`)) === true, "切换模型时窗口不应隐藏或跳转");
+
+    await click("chat-provider");
+    await waitFor("local selected in menu", `document.querySelector('[data-testid="chat-provider-option-local"]')?.getAttribute('aria-checked') === 'true'`);
+    await clickSelector('[data-testid="chat-provider-option-custom"]');
+    await waitFor("chat switched back to archived online provider", `window.__TAURI__.core.invoke("chat_ready", {}).then((r) => r.provider.mode === 'online' && r.provider.label.includes('mock-qwen'))`);
+
+    await click("chat-provider");
+    await waitFor("manage entry visible", `!!document.querySelector('[data-testid="chat-provider-settings"]')`);
+    await clickSelector('[data-testid="chat-provider-settings"]');
     await waitFor("chat hidden after provider switch", `window.__TAURI__.window.getCurrentWindow().isVisible().then((visible) => visible === false)`, 8000);
     const settingsVisible = await (async () => {
       for (let attempt = 0; attempt < 80; attempt += 1) {
@@ -398,7 +451,7 @@ async function main() {
       }
       return false;
     })();
-    assert(settingsVisible === true, "点击服务指示后设置窗口未打开");
+    assert(settingsVisible === true, "点击下拉中的配置模型服务后设置窗口未打开");
   });
 
   await check("E 运行期间无未捕获异常/console.error", async () => {
