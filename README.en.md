@@ -24,18 +24,17 @@
 
 ## Overview
 
-Current stable release: **0.4.3** (2026-12-19) · [Changelog](CHANGELOG.md) · [Release page](https://github.com/monk233/lexora/releases/tag/v0.4.3)
+Current stable release: **0.4.4** (2026-12-20) · [Changelog](CHANGELOG.md) · [Release page](https://github.com/monk233/lexora/releases/tag/v0.4.4)
 
 Lexora is a desktop AI translation and understanding tool for Windows. Select text in any application — a browser, Word, PDF reader, IDE and more — and a non-activating floating toolbar offers translation, summarization, explanation, polishing, read-aloud, copy and search. You can also capture a screen region and send the screenshot directly to OCR, translation, explanation or custom image skills.
 
-**Highlights of the 0.4.3 / Rare UI redesign**
+**Highlights of the 0.4.4 / quick chat & free tool services**
 
-- Every window has been rebuilt with **React 18 + TypeScript + Vite + Tailwind CSS + Rare UI**, packaged by Tauri v2 into a single portable executable.
-- **Taste 2.6 theme library**: 76 style directions × 64 palettes (4,864 combinations), defaulting to **Horizon + Signal red, white**. Settings, quick translate, Picker, capture, pin and long-screenshot windows update instantly together.
-- A new **Model service** section (formerly “Translation service”) and regrouped navigation: Overview / Translate (Quick translate) / Selection & capture (Selection behavior) / Application (Model service, Keyboard shortcuts, App & startup, About).
-- A **global motion system** controlled by **App & startup → Interface animations**: streaming text fades in incrementally, panels and dialogs bloom with springs, switches slide left/right with a squash-and-rebound, the navigation pill glides between items, and the skill switcher blooms radially. Turning animations off disables every transition immediately across all windows.
-- **AI panel skill quick switch**: click the current skill icon at the top-left of the panel to open a radial bloom of icon-only skills. Switch text or image skills in place without selecting text or taking a new screenshot.
-- **Stable / Preview update channels** in the updater (Stable by default); long screenshots are enabled by default; model catalog and the DeepSeek preset use the latest endpoint settings.
+- **Quick chat mini window**: multi-session history with renaming, image chat, slash commands, regenerate/branch, persisted failed turns and per-request current-time context; a Rare UI Rail TOC-inspired conversation map with a paper-plane animation, hover previews and click-anywhere navigation.
+- **Model service**: `/models` metadata trims context and uses provider-default max output; bundled local Qwen3.5 models now run at **32K context / 4096 max output** (vision included) with budgeted tool results; DeepSeek, OpenAI, Kimi, Zhipu and OpenCode presets with per-provider profiles.
+- **Tool service**: DeepSeek Search / Fetch / TTS plus free or free-tier **SearXNG, Wikipedia, Tavily** web search and **Google Translate TTS, VoiceRSS** speech; each provider's API-key editor sits directly below its selector, and every key is stored with Windows DPAPI.
+- **Interface & interaction**: Rare UI AI status and streaming responses, Taste 2.6 themes, global motion toggle, the Rail TOC-style conversation map, accent-only Inline AI Status shimmer, immediate equalizer feedback for read-aloud, and the complete selection/screenshot/long-screenshot workbench.
+- **Reliability & release**: settings schema **23** migrates automatically; Stable/Preview update channels; one portable executable with no installer.
 
 ## Screenshots
 
@@ -258,7 +257,7 @@ Core stack: **Tauri v2 / Rust** (`rdev`, Windows UI Automation, `xcap` WGC, `nat
 
 ## Settings and data
 
-- Settings file: `<data directory>/settings.json`, schema version **22**. Values are normalized, clamped and migrated on load/save; invalid fields fall back to defaults. Upgrades move a legacy default Quick-translate shortcut from `Alt+Space` to `Alt+X` so it no longer collides with the new chat shortcut; customised shortcuts stay unchanged. API keys are never written to settings: they are encrypted with Windows DPAPI (CurrentUser scope + app entropy) into `<data directory>/secrets.json`, settings and command responses expose only `apiKeySet`, and legacy plaintext keys are migrated out of the old settings file on startup. `provider.online.modelLimits` stores optional context/output limits published by `/models`; `tools.webProvider` and `tools.ttsProvider` store the selected provider per capability.
+- Settings file: `<data directory>/settings.json`, schema version **23**. Values are normalized, clamped and migrated on load/save; invalid fields fall back to defaults. Upgrades move a legacy default Quick-translate shortcut from `Alt+Space` to `Alt+X` so it no longer collides with the new chat shortcut; customised shortcuts stay unchanged. API keys are never written to settings: they are encrypted with Windows DPAPI (CurrentUser scope + app entropy) into `<data directory>/secrets.json`, settings and command responses expose only `apiKeySet`, and legacy plaintext keys are migrated out of the old settings file on startup. `provider.online.modelLimits` stores optional context/output limits published by `/models`; `tools.webProvider` and `tools.ttsProvider` store the selected provider per capability.
 - Key switches: `app.animations` (interface motion, default `true`), `app.updateChannel` (`stable` by default / `preview`), `app.language` (`system` / `zh` / `en`), `picker.panelMode` (`auto` by default; legacy `scroll` remains compatible).
 - Local inference: `provider.local.device` (`cpu` by default / `gpu` Vulkan), `provider.local.lowResource` (`true` by default: no startup preload, wake on demand), `provider.local.idleTimeoutMinutes` (`0` never unload, or `1/5/10/30/60`, default `5`).
 - Quick chat: `chat.enabled` (default `true`), `chat.hotkey` (default `Alt+Space`), `chat.systemPrompt` (optional override; empty uses the built-in default), `chat.pinned` (default `true`, keep the mini window on top).

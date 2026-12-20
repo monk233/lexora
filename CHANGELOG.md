@@ -2,83 +2,47 @@
 
 本项目遵循 [Semantic Versioning](https://semver.org/) 与 [Keep a Changelog](https://keepachangelog.com/) 风格。
 
-## [Unreleased]
+## [0.4.4] - 2026-12-20
 
-### R4 快速聊天小窗
+### 快速聊天
 
-- 新增无边框聊天小窗 `chat`（可拖动、`Esc`/关闭按钮隐藏，透明窗口内绘制浮层卡片）；新增 **Pin 钉在桌面**开关并持久化 `chat.pinned`（默认 `true`，取消钉住后失焦自动隐藏），**Pin 图标固定在顶栏操作区第一位**。全局快捷键默认 **`Alt+Space`**；快捷翻译默认改为 **`Alt+X`**（schema 16 自动迁移旧默认值，避免冲突），设置 → 快捷键新增聊天快捷键录制/恢复默认，独立热键线程支持运行时重注册与冲突回滚。
-- 聊天窗采用 **Rare UI Chat** 视觉语言：受控输入框（自适应高度、聚焦描边、发送/停止按钮弹性动效、本地化无障碍标签）与 `LoadingIndicator`（orbit 思考动画），消息采用头像 + 发送者 + 气泡布局，复制/朗读为悬浮显示的图标按钮；移除写死的卡片/气泡圆角，统一跟随用户所选 Taste 主题的字体、配色与圆角。自制对话地图导航因样式不佳已移除，消息区改用 Rare UI `ChatContainer` 同款 `scrollbar-themed` 主题滚动条（细轨道 + 主题色圆角滑块），上滚查看历史时右下角出现回到底部按钮。
-- **模型下拉切换**：点击标题栏模型指示在聊天窗内展开下拉，**仅列出已配置的在线服务与本地模型**；在线服务使用官方图标（DeepSeek、OpenAI/ChatGPT、Moonshot、智谱、Ollama、LM Studio、OpenCode），自定义接口用通用图标；直接切换不跳转设置；各在线服务商配置保存到 `provider.onlineProfiles`（未配置完整的档案会被清理），切换时自动归档/恢复地址、Key 与模型；下拉底部保留「配置模型服务…」显式入口。
-- **图片对话**：输入区支持「图片」按钮、粘贴和拖放（最多 4 张 PNG/JPEG/WebP，前端缩放到最长边 1280 并重编码 JPEG），提供附件预览/移除与消息内缩略图；支持仅图片发送，图片随消息持久化；在线请求以 `image_url` 内容发送，本地多模态自动使用 Vision 角色加载 mmproj，纯图片回合自动补充提问提示词。
-- 模型服务：**ChatGPT（OpenAI）**、**DeepSeek** 及其他预设沿用现有配置；**移除服务商预设中的 Gemini**，旧 Gemini 配置自动迁移为自定义接口并清理默认地址（本地已选模型时回退到本地模式）；本地使用 Qwen3.5（CPU/GPU、性能模式与闲置卸载规则不变）。
-- 多轮流式 Markdown（复用 `StreamingMarkdown` 增量渲染）、发送/停止、复制、朗读（DeepSeek TTS 优先，失败回退系统语音）、新建对话；上下文按最近 20 条 / 8000 字符文本与最新 4 张图片裁剪，持久化保留最近 200 条 / 800 万字符、最多 24 张图片；会话保存到 `<data>/chat-sessions.json`。
-- **多会话历史**：聊天窗顶栏新增对话历史抽屉（切换、自动按首条问题命名、时间/消息数/预览、删除、新建）；旧 `<data>/chat-session.json` 自动迁移导入一次。
-- 界面精简与气泡：移除空态文字说明和推荐问题、底部快捷键提示文本；**AI 气泡靠左（头像改用应用 Logo）、用户气泡靠右**；按用户反馈移除结果面板「发送到聊天」、聊天窗「引用划词」与引用上下文链路。
-- **快捷指令**：新增 `chat.instructions`（schema 18），内置翻译/润色/总结/解释/代码 5 个预设指令与自定义指令（新增/命名/编辑/删除），**默认提示词全部使用英文**；设置列表中每行显示指令图标，编辑/开关/删除按钮同排，自定义指令不再显示恢复默认。输入框任意位置键入 `/` 均可调出菜单并过滤；选中后只移除 `/指令` 文本并在输入框显示指令图标，不插入提示词正文；在输入框开头按 Backspace（或正文为空时）可直接删除已选指令；发送时以 `instruction` 元数据持久化并随消息发送，由 engine 将提示词应用到模型请求，用户气泡显示指令标记。占位符改为「发消息，或输入 / 使用指令」。
-- 设置页新增「快速聊天」分区：启用开关、系统提示词编辑器（内置默认提示词、保存防抖、恢复默认；`promptDefaults.chatSystem`）及快捷指令配置；默认聊天系统提示词重写为更温暖、自然、像朋友一样的表达，减少机械模板感；设置导航分组由「翻译 / Translate」更名为「快捷助手 / Assistants」。
-- **回答操作与 Rare 动效**：每条 AI 消息新增重新生成与在新对话中分支图标按钮；状态行改用 Rare UI `ai-status`（Inline AI Status），随后端实时事件在「正在思考 / 正在联网调研 / 正在分析资料 / 正在撰写回答 / 已完成 / 生成失败」间切换，每种状态有独立动效图标，活动状态带扫光渐变文字与计时；流式回答使用 `streaming-response`（Streaming Response，逐字显现、滑动光标、渐入）；移除聊天窗 8px 透明留白、外描边/阴影与卡片圆角。
-- **设置下拉升级**：服务商预设选项前显示官方 Logo；模型下拉支持搜索过滤；成功拉取的模型列表持久化到 `provider.online.models`（schema 19，去重、最多 300 项）并随服务商档案归档/恢复。
-- **工具服务 / Tools 改版**：设置工具页使用项目标准单列 `PanelCard` 布局（不使用自定义左右能力栏）：顶部一张 DeepSeek 凭证卡片（Key 只写、DPAPI 加密保存、保存后不可查看），下方「联网搜索」「语音合成」各为一张能力卡片，每张卡片内用 `SegmentedControl` 选择服务商（`tools.webProvider` / `tools.ttsProvider`，当前内置 DeepSeek，后续 provider 注册即可出现在该选择器），并只保留必要参数。i18n 文案精简，移除「复用 DeepSeek 模型 Key」按钮、文案与回退。API Key 只写：保存后输入框清空、不再回显，也绝不进入 `get_state` 或 `settings.json`；旧明文 Key 启动时迁移到加密存储并由设置文件清除。
-- **加密密钥库**：新增 `secrets.rs` 与 `<data>/secrets.json`，模型与工具 API Key 均经 **Windows DPAPI（CurrentUser + 应用附加熵，`CRYPTPROTECT_UI_FORBIDDEN`）** 逐项加密；`OnlineSettings` / `DeepSeekToolsSettings` 的 `apiKey` 序列化时跳过并清空，公开设置只带 `apiKeySet`；各在线服务商档案按 preset id 独立解密取回，`get_runtime()` 仅用于 Rust 内部引擎/工具调用，不参与任何 IPC 返回值。`test_online` / `list_online_models` 只在未填写新 Key 且请求地址与已保存地址一致时复用已保存 Key。
-- **聊天联网改用模型原生 tool calling**：发送前不再同步预检索、不再阻塞发送按钮；后端以 `tools: [web_search, web_fetch]` 与 `tool_choice: "auto"` 调用模型，最多 4 轮工具回合，支持模型自主多次搜索/抓取并在回答中引用 Markdown 来源；`web_search` 可通过设置自动抓取前 2 条结果正文，`web_fetch` 由模型按需读取指定页面；工具结果按不可信数据处理。检索词/URL 通过 `chat-event` 的 `status` 事件实时上报，驱动 Inline AI Status。用户消息与持久化历史不包含检索上下文。
-- **悬浮说明**：聊天输入框的图片上传与联网搜索按钮新增悬浮/聚焦 tooltip（`data-tip`，跟随主题配色），说明用途与操作；图标仍只保留图标。
-- **全局朗读修复**：DeepSeek TTS 音频统一以 `blob:` URL 播放（Chat、Picker、Quick Translate 三处），停止/结束/卸载时释放 Object URL 并解绑事件；CSP 增加 `media-src 'self' blob: data:`（此前 `default-src 'self'` 拦截媒体是无声根因）。快捷翻译补齐 TTS 接入，快捷聊天/快捷翻译/划词结果面板与工具栏全部优先 TTS、失败回退系统 `speechSynthesis`。
-- 设置 schema 升至 **21**：模型/工具 Key 移除明文持久化字段，新增 `apiKeySet` 标记与加密 `secrets.json`；`tools.deepseek` 继续保存 `web` / `tts` 配置。中英文文案、快捷键设置与文档同步。R3 的全量任务历史/收藏/检索分页/导出仍独立规划。
+- 新增无边框快速聊天小窗：Pin 置顶、全局快捷键（默认 Alt+Space）、发送/停止、多轮流式 Markdown、复制与朗读、新建对话；聊天窗采用 Rare UI 视觉语言与 Taste 主题。
+- **多会话历史**：自动按首条提问命名、时间/消息数/预览、删除、新建；每条历史在删除图标左侧提供编辑图标，支持原地重命名（Enter/失焦保存、Esc 取消、空名拒绝），自定义标题持久化到 chat-sessions.json。
+- **图片对话**：支持图片按钮、粘贴、拖放，最多 4 张 PNG/JPEG/WebP；在线以 image_url 发送，本地自动加载视觉投影器。
+- **快捷指令**：内置翻译/润色/总结/解释/代码与自定义指令，输入框任意位置 / 调出；发送时独立应用指令提示词，支持 Backspace 移除已选指令。
+- **回答操作**：重新生成（替换当前及后续消息）与在新对话中分支；失败 AI 消息保留错误气泡并持久化，重开可见且不进入后续模型上下文。
+- **当前时间上下文**：每次聊天请求注入按界面语言本地化的当前日期、星期、时间、时区；本地模型额外在最后一条用户消息前追加短时间提示，修复小模型答错年份的问题（时间信息不落盘）。
+- **对话地图**：消息区隐藏原生滚动条，右侧采用 Rare UI Rail TOC 风格纸飞机轨道地图；每条消息对应主题色刻度，已读刻度与进度轨道使用主题强调色，纸飞机随滚动弹簧滑行并翻转朝向；悬浮/聚焦显示角色与消息预览，点击刻度、纸飞机、轨道线或顶部/底部留白均可跳到最近消息刻度。
+- **原生 tool calling 联网搜索**：输入框联网图标开启后，由模型自主调用 web_search / web_fetch（最多 4 轮）并引用来源；状态实时显示在 Inline AI Status。本地 Qwen3.5 显式启用 --jinja 并加强工具系统提示，真实模型已验证可调用 web_search。
 
-### R4 反馈二：工具页规范重做、朗读均衡器与模型限额
+### 模型服务与本地推理
 
-- **工具服务重新设计**：移除上一版的左右能力侧栏（`.st-tools-rail`）与自造方角卡片，回归项目设置页规范的单列 `.st-panel` + `PanelCard`：DeepSeek 凭证卡片、联网搜索卡片、语音合成卡片自上而下排列；每张能力卡片内包含「服务商」分段选择器与紧凑参数。文案大幅精简（如「结果数」+「1–10」、「读取结果正文」+「最多前 2 条」、底部一句计费说明），移除冗余说明、状态小字与装饰性样式。新增 `tools.webProvider` / `tools.ttsProvider`（schema 22），后端 `web_enabled` / `tts_enabled` 与前端 TTS 配置按所选服务商判定，后续新增提供商可复用同一能力 → 服务商 → 参数结构。
-- **服务商 Logo 修复**：OpenCode 图标原为不含底色的空心方框，视觉上像坏掉的占位符；替换为官方品牌 favicon 造型（深色底 + 灰白框），并把 `.cx-provider-official-icon` 的尺寸与 SVG 100% 规则放进全局样式，保证设置页下拉、工具页、聊天下拉一致。DeepSeek 等品牌 Logo 保持本地打包。
-- **朗读动效重做**：新增 `SpeechIcon` 组件，朗读加载/播放期间把扬声器图标替换为**四段错峰伸缩的均衡器柱**（`lx-speak-bar`，每段不同延迟），替代原先整颗图标放大缩小；聊天消息朗读、快捷翻译结果与状态提示、划词结果面板底部、划词工具栏「朗读」全部改用该组件，停止后恢复扬声器图标；关闭界面动画时显示静态柱。
-- **悬浮 tips 精简**：聊天输入框图片/联网按钮的 `data-tip` 文案改为「添加图片」「联网搜索」（英文 `Add images` / `Web search`）。
-- **在线模型默认输出与上下文元数据**：`chat_payload` 在 `max_tokens` 为 0 时省略该字段，在线配置固定为 0，让服务商按当前模型使用默认最大输出（不再用全局 1024 饿死推理模型）；`openai::list_models` 解析可选 `context_length` / `context_window` / `max_input_tokens`（含 OpenRouter `top_provider`）与 `max_completion_tokens` / `max_output_tokens`，存为 `provider.online.modelLimits`（schema 22，规范化范围并限制 300 项），`chat_context_char_budget` 按模型上下文窗口裁剪聊天历史（保留约 1/4 给回复）；无元数据时回退既有保守预算。`list_online_models` 与设置面板保存该 limits 映射。
-- **本地模型内置参数**：`ModelSpec` 新增 `context_window`（下条反馈三提升至 16384） / `max_output_tokens: 2048`（6 个 Qwen3.5 内置条目统一固定值）；`llama-server` 启动上下文改用内置值（视觉模型仍按原规则提升到下限 8192），本地 `OnlineConfig.max_tokens` 改用内置输出预算，不再借用在线 `maxTokens`。
-- **失败消息持久化**：`ChatMessage` 新增可选 `error: {message, hint}`；`sanitize_stored_messages` 保留失败 assistant 轮次，`sanitize_messages` 在发给模型前剔除所有 `error` 轮次；前端 `wireOf` / `fromWire` / `ChatWireMessage` 同步携带错误字段。失败后气泡与错误提示保留，重新打开聊天/切换会话仍显示「生成失败」，且不会污染后续模型上下文。
-- 设置 schema 升至 **22**：新增 `provider.online.modelLimits`、`tools.webProvider`、`tools.ttsProvider`、`ChatMessage.error`；本机迁移后旧配置自动补齐默认值。
+- 在线请求 max_tokens=0 时省略该字段，使用服务商默认最大输出；/models 返回的上下文窗口与最大输出上限保存到 provider.online.modelLimits，并按模型窗口裁剪聊天历史；无元数据回退保守预算。
+- 内置本地 Qwen3.5 模型固定 **32768 tokens 上下文窗口 / 4096 tokens 最大输出**（6 个目录条目，视觉模型相同）；llama-server 启动上下文与本地输出预算自动使用内置值。
+- 联网工具回合历史预算收紧为上下文的 5/16（本地 10240 字符），整轮工具结果预算 12384 字符并按剩余预算截断，避免本地模型出现 request exceeds available context size。
+- 在线服务商预设与档案切换、模型下拉搜索过滤、拉取模型列表持久化；移除 Gemini 预设并迁移为自定义接口；本地模型 CPU/GPU（Vulkan）、性能模式、闲置卸载与引擎版本管理保持可用。
 
-### R4 反馈三：本地联网上下文、首次思考流光与朗读即时反馈
+### 工具服务
 
-- **本地模型联网上下文溢出修复**：将内置本地 Qwen3.5 上下文由 8192 提升到 **16384**（输出仍 2048）。`chat_context_char_budget(settings, tool_mode)` 在联网工具回合只给历史分配 `context_window * 5/16` 字符（本地 5120），并新增 `tool_result_char_budget`（本地约 4192 字符、上限 24000）与 `bounded_tool_result`：同一轮所有 `web_search`/`web_fetch` 工具输出按剩余预算截断并带 `[tool output truncated]` / `[omitted]` 标记，避免工具定义、历史与 14k 工具结果合计超过 llama-server 上下文；“request exceeds available context size”不再出现。正常无工具本地聊天历史预算为 12288 字符；有 `/models` 元数据的在线模型同样按工具回合比例裁剪。
-- **首次“正在思考”无流光修复（初版，见反馈四修正）**：去掉 Rare UI `AiStatus` 内层 `Shimmer` 的静态渐变，改由外层 label 的 CSS 流光驱动；后续发现外层 label 的 `background-clip:text` 在透明子文本上不能稳定绘制，反馈四把渐变移回内层专用 span。
-- **划词/截图 AI 面板朗读无即时反馈修复**：`usePickerSpeech` / `useQuickSpeech` 点击朗读后立刻 `setSpeaking(true)`，不等 DeepSeek TTS 合成返回或 `waitForVoices`；随后若回退系统语音仍保持均衡器动画，取消/无语音/错误时正确恢复。`usePickerSpeech.test.ts` 新增系统语音延迟期间 speaking 立即为 true 的断言。
+- DeepSeek 工具服务：Search / Fetch / TTS（官方工具 API 音色 stella 海星女声、tide 暗潮男声）；工具 API Key 独立，不复用模型 Key。
+- **新增免费/免费额度服务商**：
+  - 联网搜索：SearXNG（免费、无需 Key；默认公共实例 https://searxng.world，可在设置中改公共/自建实例，要求 format=json）；Wikipedia（免费、无需 Key，官方 MediaWiki API，中文/英文自动选择）；Tavily（免费额度，每月 1,000 API credits，无需信用卡，需 API Key）。
+  - 语音合成：Google 翻译 TTS（免费、无需 Key，中文普通话/English US/English UK/日本語/한국어，长文本自动分段拼接 MP3）；VoiceRSS（免费额度，每天 350 次请求、单次 100KB，需 API Key，支持 zh-cn/en-us/en-gb/ja-jp/ko-kr）。
+- **API Key 管理**：所有 Key（DeepSeek、Tavily、VoiceRSS）经 Windows DPAPI 加密存入 secrets.json；公开设置只含 apiKeySet；API Key 输入区直接位于各能力卡片中所选服务商下方（无需 Key 的免费服务商不显示），标签旁有「获取 Key」外链与已保存/未配置徽标；DeepSeek 在联网/语音同时选择时共用同一密钥。
+- 工具服务采用单列 PanelCard：联网搜索与语音合成各一张能力卡片，服务商选择器带免费/免费额度徽标与动态说明，SearXNG 实例地址输入、结果数（1–10）、读取结果正文（最多前 2 条）、TTS 开关与按服务商变化的音色按钮。
+- 网络客户端兼容 HTTP(S)_PROXY / NO_PROXY（localhost 与自建实例直连），Wikipedia 使用可识别的 Lexora/0.4.4 User-Agent；非 DeepSeek web_fetch 使用内置 HTTP 抓取与 HTML→纯文本提取。
 
-### R4 反馈四：流光单层修正、时间上下文、获取 Key 链接与 Key 操作区精简
+### 界面、动效与朗读
 
-- **流光彻底修正**：渐变、`-webkit-background-clip: text` 与 CSS `background-position` 动画（负 delay）全部放到 `AiStatus` 内层真实文本 span `data-slot="ai-status-shimmer"` 上；外层 label 保持普通文字颜色，不再设 gradient/clip。这样首次「正在思考」、联网调研、分析、撰写等所有活动状态都由同一个可见文本层直接绘制并扫光。`ai-status.tsx` 的 `Shimmer` 仅输出该内层 span。
-- **每轮聊天注入当前系统时间**：`engine.rs` 新增 `current_time_context()` / `format_time_context()`：通过 Windows `GetLocalTime` 与系统时区键生成 `Current system local date and time: YYYY-MM-DD HH:mm:ss (Weekday, Time Zone)`，每次 `chat_stream` 请求前追加到 system prompt，供模型理解日期、星期、此刻与相对时间；不写入用户消息、会话历史或持久化文件。
-- **模型服务 Key 操作区精简**：`OnlinePanel` 移除 API Key 下方带钥匙图标的「已加密保存 · 不可查看 / 尚未保存 API Key」状态行；保存按钮文案由「保存 Key」改为「保存」，清除按钮去掉垃圾桶图标，只保留「清除」文字（英文 Save / Clear）；同步删除 `savedBadge`/`unsavedBadge` i18n key。
-- **获取 Key 外链**：`presets.ts` 为已知服务商增加 `keyUrl` 与 `apiKeyUrlFor()`（DeepSeek→platform.deepseek.com/api_keys、OpenAI→platform.openai.com/api-keys、Moonshot/Kimi→platform.kimi.com/console/api-keys、智谱→bigmodel.cn/usercenter/proj-mgmt/apikeys、OpenCode Go→opencode.ai/console）；`OnlinePanel` 与 `ToolsPanel` 的 API Key 标签后新增「获取 Key / Get key」下划线链接，经 `open_external` 打开，不跳转应用 WebView；无 Key 需求的本地服务商（Ollama / LM Studio）与自定义接口不显示链接。
-- **工具页音色按钮主题圆角**：删除 `.st-tools-voice` 的固定 `border-radius: var(--lx-radius, 10px) !important`，由 Taste 全局 `--taste-radius` 规则决定，跟随主题变化。音色仍按 DeepSeek 官方 API 当前枚举保留 `stella` / `tide` 两项（官方 `/v1/tools/tts` 文档只列出这两个 `voice_id`；`mira` / `echo` 属于网页版灰度朗读音色，不能用于工具 API）。
+- Inline AI Status 与流式回答采用 Rare UI 组件；所有活动状态（含首次「正在思考」）使用内层真实文本的主题色文字流光（--lx-accent，无背景/光晕），随主题变化。
+- 朗读：聊天、快捷翻译、划词/截图结果统一优先所选 TTS 服务，失败回退系统语音；音频以 blob URL 播放并释放，CSP 允许 media-src blob/data；播放/加载期间图标切换为四段错峰均衡器柱。
+- 工具服务与设置页圆角、字体、配色跟随 Taste 主题；工具服务音色按钮圆角跟随 --taste-radius；新增中英文工具服务文案与说明。
+- 修复：Rare 动效、朗读即时反馈、本地联网上下文溢出、对话地图顶部点击、工具服务 Key 输入位置等。
 
-### R4 反馈五：主题色流光、对话地图 2.0、会话重命名与本地联网工具
+### 设置与迁移
 
-- **流光增强并跟随主题色**：`.cx-ai-status[data-active] [data-slot="ai-status-shimmer"]` 的渐变由 `ink-muted → ink → ink-muted` 改为 `ink-muted → var(--lx-accent) → ink-muted`，高光带加宽（28%–72%）、`background-size: 220%`、周期 1.5s、负 delay -0.5s，并叠加 4px 主题色 `drop-shadow`，流光更强且随 Taste 主题变化；仍直接绘制在内层文本上。
-- **对话地图 2.0（Rare UI Rail TOC 动效）**：消息区隐藏原生滚动条；右侧新增 `ChatMap` 组件，参考 Rare UI 的 Rail TOC（纸飞机沿轨道飞向当前章节）。每条消息对应一枚刻度（用户短横、助手长横），进度轨道与已读刻度使用主题强调色；纸飞机随滚动位置用 `motion` 弹簧沿轨道滑行并在上下移动时翻转；悬浮/聚焦刻度显示带角色和消息摘要的浮层预览，点击平滑跳转到对应消息。消息很多时最多抽样 24 个刻度；不可滚动时地图淡出但保留宽度避免流式输出时抖动。`ChatMap.tsx` 保留 Rare UI 署名，CSS 移除旧版 `.cx-chat-map-mark::after` 文本气泡实现。
-- **历史对话重命名**：`ChatStore::rename` + `chat_rename_session(id, title)` 持久化自定义标题（trim、合并空白、最多 36 字符、拒绝空名，后续 `save` 不覆盖自定义标题）；历史列表每项在删除图标左侧新增铅笔编辑图标，点击后原地显示输入框，Enter/失焦保存、Esc 取消，空名提示错误并保持编辑。新增 `chat.renameSession` / `chat.renameEmpty` 文案。
-- **本地模型联网工具修复**：llama-server 启动参数显式追加 `--jinja`（启用 Jinja chat template 渲染 `tools`/`tool_calls`）；联网系统指令加强为「web_search / web_fetch 在本对话真实可用，禁止声称无法联网；当前/实时/搜索类请求必须调用 web_search」。工具循环兼容 `function.arguments` 为字符串或对象。真实 Qwen3.5-2B（GPU）冒烟：发送中文联网请求后日志出现 `chat native tools ... calls=web_search`，最终正常回答、无 `exceeds context` 错误。
-- **本地模型参数确认**：内置 Qwen3.5 6 个目录条目的固定参数为 **上下文窗口 16384 tokens / 最大输出 2048 tokens**（视觉请求上下文下限仍为 8192，但内置值已高于它）。
-
-### R4 反馈六：本地时间上下文、地图点击与流光收敛
-
-- **本地模型时间识别修复**：`LocalClock` + `format_time_context(clock, locale)` 按界面语言输出中/英文本地化权威时间说明（中文：「当前系统本地时间是 2026年12月20日 星期日 …。这是真实且权威的当前时间…」）；本地模式额外生成短提示 `format_local_time_hint` 并插入到**最后一条用户消息前**（仅本次模型请求，不持久化），解决小模型忽略 system prompt 里的时间而答错年份/“今年还没开始”的问题。图片-only 本地回合仍保留图片描述 fallback。
-- **本地内置上下文/输出翻倍**：6 个 Qwen3.5 目录条目（含视觉）由 16384 / 2048 提升为 **32768 上下文 tokens / 4096 最大输出 tokens**；`llama-server` 启动上下文与 `local_config.max_tokens` 自动跟随；本地普通聊天历史预算 24576 字符、联网工具回合 10240 字符、整轮工具结果 12384 字符；worst-case 单测含本地化时间与短提示仍 < 32768。
-- **对话地图整条轨道可点击**：`ChatMap` 的 track 增加点击处理，点击任意纵向位置按比例选中最近消息刻度并平滑跳转（不再要求精确点中小刻度；纸飞机/轨道线点击同样生效）；`cursor: pointer`；E2E C2b 新增轨道点击跳转断言。
-- **流光收敛**：去掉 `filter: drop-shadow` 光晕，明确 `background-color: transparent`，高光带从 28%–72% 收窄为 38%–62%，背景 250%、周期 1.6s、负 delay -0.55s；只保留主题色 `--lx-accent` 的文字流光，不再有背景/光晕过强的感觉。
-
-### R4 反馈七：免费搜索/语音服务与地图点击修复
-
-- **工具服务新增免费搜索服务商**：`WEB_PROVIDERS = deepseek | searxng | wikipedia | tavily`。`searxng` 免费无 Key，默认公共实例 `https://searxng.world`，设置中可改实例 URL（要求 `format=json`，兼容自建）；`wikipedia` 免费无 Key，走官方 MediaWiki API，按查询是否含 CJK 自动选择 `zh`/`en`，使用可识别的 `Lexora/0.4.4 (https://github.com/monk233/lexora)` User-Agent 避免 429；`tavily` 为免费额度（每月 1,000 API credits，无需信用卡，需要 API Key，`https://app.tavily.com/search`，Bearer 认证）。`web_search`、`run_chat_tool` 与 `tools_web_search` 统一按 `tools.webProvider` 分发；非 DeepSeek 的 `web_fetch` 使用内置通用 HTTP 抓取与 HTML→纯文本提取（移除 script/style/head 等，解码实体）。
-- **工具服务新增免费 TTS 服务商**：`TTS_PROVIDERS = deepseek | google | voicerss`。`google` 免费无 Key，使用 Google Translate TTS（`translate.google.com/translate_tts`，`client=tw-ob`），支持 `zh-CN/en-US/en-GB/ja-JP/ko-KR`，按标点/空白分段请求并拼接 MP3；`voicerss` 为免费额度（350 次/天，单次 100KB，需要 API Key，`api.voicerss.org`），支持 `zh-cn/en-us/en-gb/ja-jp/ko-kr`，分段 ≤400 字符并拼接 MP3；DeepSeek 仍用原有 `/v1/tools/tts`（`stella`/`tide`）。`tts()` 按 `tools.ttsProvider` 分发，`tools::status.tts.voiceId` 返回所选服务商的当前音色；长文本上限 4500 字符。免费服务按语言提供音色（无 Key）；VoiceRSS/Tavily 的 Key 同样 DPAPI 加密。
-- **设置 schema 23**：`ToolsSettings` 新增 `tavily.apiKey/apiKeySet`、`searxng.instanceUrl`、`google.tts`、`voicerss.apiKey/apiKeySet/tts`；`deepseek.web` / `deepseek.tts` 继续承载全局能力开关、结果数、抓取正文与 DeepSeek 音色（兼容 schema 22）。`secrets.json` 新增 `tools:tavily` / `tools:voicerss`（`tools_secret_id()`），`get_runtime` 注入、公开设置只留 `apiKeySet`，`extract_patch_secrets` 按 provider 落密文；迁移旧的明文 Key 同样自动加密。`web_enabled`/`tts_enabled` 变为全局开关，`web_ready`/`tts_ready` 按所选 provider 判断是否需要 Key（修复 `chat_ready` 公开快照中 `apiKeySet=true` 但 `apiKey` 为空导致 `ready=false` 的问题）。
-- **ToolsPanel 新 UI**：服务商分段选项带「免费 / 免费额度」徽标与动态说明；SearXNG 选中时显示实例地址输入（本地草稿、Enter/失焦提交）；Tavily/VoiceRSS 选中时显示各自凭证卡片（`tools-tavily-*` / `tools-voicerss-*`，含「获取 Key」链接、保存/清除、DPAPI 加密状态），切走即隐藏；TTS 音色按所选服务商显示对应选项（DeepSeek 2 个、Google/VoiceRSS 各 5 个）；新增中英文 i18n 文案。
-- **HTTP 客户端兼容代理**：`tools::client()` 在存在 `HTTPS_PROXY/http_proxy/ALL_PROXY` 等环境变量时显式配置 `reqwest::Proxy::all` 并附带 `NO_PROXY` + localhost/127.0.0.1/::1 白名单（修复 Windows 下 reqwest 忽略环境代理导致 Wikipedia 429，以及本地 mock/自建实例被错误代理）；使用 HTTP/1.1。
-- **对话地图点击修复**：保留 `.cx-chat-map-track` 的点击处理并阻止冒泡，外层 `<nav>` 也处理顶部/底部留白点击（按 track 的纵向比例 clamp 到 0..1 选择最近刻度）；纸飞机/轨道线/刻度均可触发 `onJump`；`cursor:pointer`。E2E C2b 改用 CDP `Input.dispatchMouseEvent` 真实鼠标点击验证轨道与顶部留白跳转；同时 E2E 聚焦前先 blur 以确保焦点事件触发。
-- **真实接口验证**：通过应用 IPC 调用 `tools_web_search` / `tools_tts`：Wikipedia 中文「火星」返回 3 条（火星/火星殖民/火星探测）；SearXNG「OpenAI」返回 3 条；Google TTS 中文返回 `audio/mpeg` 50112 字节（MP3 magic `fff384`）；Tavily/VoiceRSS 无 Key 时返回明确配置提示。设置 E2E 新增免费服务商切换、SearXNG 实例地址、Tavily/VoiceRSS Key 加密保存/清除、Google 5 音色、VoiceRSS 音色等断言，全部通过。
-
-### R4 反馈八：Key 输入区移至服务商下方
-
-- **工具服务布局精简**：移除顶部独立的 DeepSeek / Tavily / VoiceRSS 凭证卡片；API Key 输入区（标签 + 「获取 Key」外链 + 已保存/未配置徽标 + 输入框 + 保存/清除按钮 + 提示）直接显示在「联网搜索」或「语音合成」能力卡片内、所选服务商选择器下方。DeepSeek 在任一能力被选中时就地显示；Tavily 仅在联网搜索选中时显示；VoiceRSS 仅在语音合成选中时显示；SearXNG / Wikipedia / Google 翻译无需 Key，不显示输入区。SearXNG 的实例地址输入仍紧随服务商选择器。
-- **测试 ID 按能力区分**：`tools-web-api-key` / `tools-web-save-key` / `tools-web-clear-key` / `tools-web-key-link` / `tools-web-key-state` / `tools-web-key-block` 与 `tools-tts-*`；两项能力都选 DeepSeek 时共用同一 `keyDrafts.deepseek` 与 `tools:deepseek` 密文，两处输入/状态同步。设置 E2E B3 断言无顶部独立凭证卡片、Key 块位于能力卡片内、Tavily/VoiceRSS 切换后 Key 块就地更新；13/13 通过。快捷键 E2E 在恢复默认前等待按钮启用（避免前一次保存尚未结束的竞态；并需避免与正在运行的 release 实例争抢全局热键）。
+- 设置 schema 升至 **23**：新增免费搜索/TTS 服务商字段（searxng.instanceUrl、google.tts、tavily、voicerss）与加密 Key 标记；旧 schema 自动迁移，旧明文 Key 自动迁移进 secrets.json。
+- 更新渠道保持正式版 / 预览版；CI 的正式版 tag 必须与 tauri.conf.json 版本一致。
 
 ## [0.4.4-rc1] - 2026-12-20
 

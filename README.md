@@ -24,19 +24,17 @@
 
 ## 简介
 
-当前正式版：**0.4.3**（2026-12-19） · [更新日志](CHANGELOG.md) · [发布页面](https://github.com/monk233/lexora/releases/tag/v0.4.3)
+当前正式版：**0.4.4**（2026-12-20） · [更新日志](CHANGELOG.md) · [发布页面](https://github.com/monk233/lexora/releases/tag/v0.4.4)
 
 Lexora 是一款面向 Windows 的桌面 AI 翻译与理解工具。在浏览器、Word、PDF、IDE 等任意应用中选中文字即可唤起非激活浮动工具栏，完成翻译、总结、解释、润色、朗读、复制、搜索；也可以框选屏幕区域，直接把截图交给 OCR、翻译、解释或自定义图片技能。
 
-**0.4.3 / Rare UI 重设计亮点**
+**0.4.4 / 快速聊天与免费工具服务亮点**
 
-- 全窗口迁移为 **React 18 + TypeScript + Vite + Tailwind CSS + Rare UI**，由 Tauri v2 打包为单个便携 exe。
-- AI 状态与流式回答组件改编自 **[Rare UI](https://rareui.com)** 的 `ai-status` / `streaming-response`（MIT + Commons Clause + Attribution，Copyright © 2026 Swami Malode）；应用内「关于」页也提供 Rare UI 可见链接。
-- **Taste 2.6 主题库**：76 种风格 × 64 套配色（共 4864 种组合），默认 **Horizon + Signal red, white**；设置、快捷翻译、Picker、截图、钉图、长截图等全部窗口即时同步。
-- 全新 **模型服务**（原「翻译服务」）与分组导航：概览 / 翻译（快捷翻译）/ 划词与截图（划词行为）/ 应用（模型服务、快捷键、应用与启动、关于）。
-- **全局动效系统**与「应用与启动 → 界面动画」开关：Streaming 增量淡入、面板与弹窗弹性展开、Switch 左右滑动、导航共享 pill 滑动、技能快切放射绽放；关闭开关后所有动画即时停用。
-- **AI 面板技能快切**：点击左上角当前技能图标，以放射 bloom 展开纯图标选项，原地切换文字技能或图片技能，无需重新划词/截图。
-- 更新器新增 **正式版 / 预览版** 更新渠道（默认正式版）；长截图技能默认开启；模型目录与 DeepSeek 预设地址同步最新服务端配置。
+- **快速聊天小窗**：多会话历史与重命名、图片对话、快捷指令、回答重新生成/分支、失败消息持久化、每轮当前时间上下文；对话地图导航支持纸飞机轨道动画、悬浮预览与整条轨道点击跳转。
+- **模型服务**：在线 `/models` 元数据裁剪上下文与默认最大输出；本地 Qwen3.5 内置 **32K 上下文 / 4096 最大输出**（含视觉），联网工具结果按上下文预算截断；DeepSeek、OpenAI、Kimi、智谱、OpenCode 等预设与档案切换。
+- **工具服务**：DeepSeek 联网搜索/Fetch/TTS；新增 **SearXNG、Wikipedia、Tavily** 免费/免费额度搜索与 **Google 翻译 TTS、VoiceRSS** 免费/免费额度语音；API Key 输入区直接位于所选服务商下方，全部 Key 经 Windows DPAPI 加密保存。
+- **界面与交互**：Rare UI AI 状态与流式回答、Taste 2.6 主题库、全局动效开关、Rare UI Rail TOC 风格对话地图、Inline AI Status 主题色文字流光、朗读均衡器即时反馈、划词/截图工具栏与长截图等完整工作台能力。
+- **可靠性与发布**：设置 schema **23** 自动迁移；正式版/预览版更新渠道；单个便携 exe，无需安装器。
 
 ## 界面预览
 
@@ -165,7 +163,7 @@ Lexora 是一款面向 Windows 的桌面 AI 翻译与理解工具。在浏览器
 
 - 界面语言：跟随系统 / 简体中文 / English；首次启动按 Windows 区域与时区判断，切换立即生效无需重启。快捷翻译、Picker、截图、Pin、长截图、设置与提示文案均已覆盖；极少数 Rust 后端诊断文案仍为中文。
 - **单个便携 exe**：当前版本约 13 MB，免安装、无依赖安装器；启动后静默驻留系统托盘、单实例运行，可选开机自启；可在设置里退出程序。
-- 数据默认保存在程序旁的 `data/` 目录（受限目录会自动回退到应用数据目录）；引擎、模型、日志、设置、聊天会话、截图历史和加密后的 `secrets.json` 都在本地。设置 schema 当前为 **22**（`modelLimits` 模型元数据、`tools.webProvider` / `tools.ttsProvider` 能力级服务商选择、持久化的失败消息错误字段），旧版本配置会自动规范化迁移并保留自定义技能；旧 `settings.json` 中的明文 Key 在启动时迁移进 DPAPI 密钥库并从设置文件清除。
+- 数据默认保存在程序旁的 `data/` 目录（受限目录会自动回退到应用数据目录）；引擎、模型、日志、设置、聊天会话、截图历史和加密后的 `secrets.json` 都在本地。设置 schema 当前为 **23**（`modelLimits` 模型元数据、`tools.webProvider` / `tools.ttsProvider` 能力级服务商选择、持久化的失败消息错误字段、免费搜索/TTS 服务商与 Tavily/VoiceRSS 加密 Key 标记），旧版本配置会自动规范化迁移并保留自定义技能；旧 `settings.json` 中的明文 Key 在启动时迁移进 DPAPI 密钥库并从设置文件清除。
 
 ### 自动更新与发布渠道
 
@@ -259,7 +257,7 @@ docs/              架构、契约、构建与使用文档；docs/images 为 REA
 
 ## 设置与数据
 
-- 设置文件：`<数据目录>/settings.json`，schema 版本 **22**；启动和每次保存时自动规范化、截断并迁移旧字段，字段非法时回退默认值。API Key 不写入设置文件，而是经 Windows DPAPI 加密后存入 `<数据目录>/secrets.json`，渲染进程与命令返回值只看到 `apiKeySet`。`provider.online.modelLimits` 保存 `/models` 返回的模型上下文窗口与最大输出上限；`tools.webProvider` / `tools.ttsProvider` 保存每项能力当前选用的服务商。旧版本迁移会把仍为旧默认值的快捷翻译 `Alt+Space` 改为 `Alt+X`，避免与新的聊天快捷键冲突；已自定义的快捷键保持不变。
+- 设置文件：`<数据目录>/settings.json`，schema 版本 **23**；启动和每次保存时自动规范化、截断并迁移旧字段，字段非法时回退默认值。API Key 不写入设置文件，而是经 Windows DPAPI 加密后存入 `<数据目录>/secrets.json`，渲染进程与命令返回值只看到 `apiKeySet`。`provider.online.modelLimits` 保存 `/models` 返回的模型上下文窗口与最大输出上限；`tools.webProvider` / `tools.ttsProvider` 保存每项能力当前选用的服务商。旧版本迁移会把仍为旧默认值的快捷翻译 `Alt+Space` 改为 `Alt+X`，避免与新的聊天快捷键冲突；已自定义的快捷键保持不变。
 - 关键开关：`app.animations`（界面动画，默认 `true`）、`app.updateChannel`（`stable` 默认 / `preview`）、`app.language`（`system` / `zh` / `en`）、`picker.panelMode`（`auto` 默认；兼容旧 `scroll` 手动模式）。
 - 本地推理：`provider.local.device`（`cpu` 默认 / `gpu` Vulkan）、`provider.local.lowResource`（默认 `true`，启动不预加载、首次请求按需唤醒）、`provider.local.idleTimeoutMinutes`（`0` 不自动卸载，或 `1/5/10/30/60`，默认 `5`）。
 - 快速聊天：`chat.enabled`（默认 `true`）、`chat.hotkey`（默认 `Alt+Space`）、`chat.systemPrompt`（可选系统提示词覆盖，空使用内置默认）、`chat.pinned`（默认 `true`，钉在桌面置顶）。
