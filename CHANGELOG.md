@@ -58,6 +58,13 @@
 - **本地模型联网工具修复**：llama-server 启动参数显式追加 `--jinja`（启用 Jinja chat template 渲染 `tools`/`tool_calls`）；联网系统指令加强为「web_search / web_fetch 在本对话真实可用，禁止声称无法联网；当前/实时/搜索类请求必须调用 web_search」。工具循环兼容 `function.arguments` 为字符串或对象。真实 Qwen3.5-2B（GPU）冒烟：发送中文联网请求后日志出现 `chat native tools ... calls=web_search`，最终正常回答、无 `exceeds context` 错误。
 - **本地模型参数确认**：内置 Qwen3.5 6 个目录条目的固定参数为 **上下文窗口 16384 tokens / 最大输出 2048 tokens**（视觉请求上下文下限仍为 8192，但内置值已高于它）。
 
+### R4 反馈六：本地时间上下文、地图点击与流光收敛
+
+- **本地模型时间识别修复**：`LocalClock` + `format_time_context(clock, locale)` 按界面语言输出中/英文本地化权威时间说明（中文：「当前系统本地时间是 2026年12月20日 星期日 …。这是真实且权威的当前时间…」）；本地模式额外生成短提示 `format_local_time_hint` 并插入到**最后一条用户消息前**（仅本次模型请求，不持久化），解决小模型忽略 system prompt 里的时间而答错年份/“今年还没开始”的问题。图片-only 本地回合仍保留图片描述 fallback。
+- **本地内置上下文/输出翻倍**：6 个 Qwen3.5 目录条目（含视觉）由 16384 / 2048 提升为 **32768 上下文 tokens / 4096 最大输出 tokens**；`llama-server` 启动上下文与 `local_config.max_tokens` 自动跟随；本地普通聊天历史预算 24576 字符、联网工具回合 10240 字符、整轮工具结果 12384 字符；worst-case 单测含本地化时间与短提示仍 < 32768。
+- **对话地图整条轨道可点击**：`ChatMap` 的 track 增加点击处理，点击任意纵向位置按比例选中最近消息刻度并平滑跳转（不再要求精确点中小刻度；纸飞机/轨道线点击同样生效）；`cursor: pointer`；E2E C2b 新增轨道点击跳转断言。
+- **流光收敛**：去掉 `filter: drop-shadow` 光晕，明确 `background-color: transparent`，高光带从 28%–72% 收窄为 38%–62%，背景 250%、周期 1.6s、负 delay -0.55s；只保留主题色 `--lx-accent` 的文字流光，不再有背景/光晕过强的感觉。
+
 ## [0.4.4-rc1] - 2026-12-20
 
 ### 本地推理引擎与性能模式

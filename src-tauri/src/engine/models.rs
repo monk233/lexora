@@ -50,8 +50,8 @@ pub struct ModelSpec {
 pub const CATALOG: [ModelSpec; 6] = [
     ModelSpec {
         id: "qwen3.5-0.8b-q4-k-m",
-        context_window: 16384,
-        max_output_tokens: 2048,
+        context_window: 32768,
+        max_output_tokens: 4096,
         name: "Qwen3.5 0.8B Q4_K_M",
         description: "通用文本与视觉理解；需同时安装模型和视觉投影器，使用前请手动选择",
         filename: "Qwen3.5-0.8B-Q4_K_M.gguf", size_bytes: 532517120,
@@ -63,8 +63,8 @@ pub const CATALOG: [ModelSpec; 6] = [
     },
     ModelSpec {
         id: "qwen3.5-0.8b-q3-k-m",
-        context_window: 16384,
-        max_output_tokens: 2048,
+        context_window: 32768,
+        max_output_tokens: 4096,
         name: "Qwen3.5 0.8B Q3_K_M",
         description: "通用文本与视觉理解；需同时安装模型和视觉投影器，使用前请手动选择",
         filename: "Qwen3.5-0.8B-Q3_K_M.gguf", size_bytes: 470167808,
@@ -76,8 +76,8 @@ pub const CATALOG: [ModelSpec; 6] = [
     },
     ModelSpec {
         id: "qwen3.5-2b-q4-k-m",
-        context_window: 16384,
-        max_output_tokens: 2048,
+        context_window: 32768,
+        max_output_tokens: 4096,
         name: "Qwen3.5 2B Q4_K_M",
         description: "通用文本与视觉理解；需同时安装模型和视觉投影器，使用前请手动选择",
         filename: "Qwen3.5-2B-Q4_K_M.gguf", size_bytes: 1280835840,
@@ -89,8 +89,8 @@ pub const CATALOG: [ModelSpec; 6] = [
     },
     ModelSpec {
         id: "qwen3.5-2b-q3-k-m",
-        context_window: 16384,
-        max_output_tokens: 2048,
+        context_window: 32768,
+        max_output_tokens: 4096,
         name: "Qwen3.5 2B Q3_K_M",
         description: "通用文本与视觉理解；需同时安装模型和视觉投影器，使用前请手动选择",
         filename: "Qwen3.5-2B-Q3_K_M.gguf", size_bytes: 1107149056,
@@ -102,8 +102,8 @@ pub const CATALOG: [ModelSpec; 6] = [
     },
     ModelSpec {
         id: "qwen3.5-4b-q4-k-m",
-        context_window: 16384,
-        max_output_tokens: 2048,
+        context_window: 32768,
+        max_output_tokens: 4096,
         name: "Qwen3.5 4B Q4_K_M",
         description: "通用文本与视觉理解；需同时安装模型和视觉投影器，使用前请手动选择",
         filename: "Qwen3.5-4B-Q4_K_M.gguf", size_bytes: 2740937888,
@@ -115,8 +115,8 @@ pub const CATALOG: [ModelSpec; 6] = [
     },
     ModelSpec {
         id: "qwen3.5-4b-q3-k-m",
-        context_window: 16384,
-        max_output_tokens: 2048,
+        context_window: 32768,
+        max_output_tokens: 4096,
         name: "Qwen3.5 4B Q3_K_M",
         description: "通用文本与视觉理解；需同时安装模型和视觉投影器，使用前请手动选择",
         filename: "Qwen3.5-4B-Q3_K_M.gguf", size_bytes: 2293388448,

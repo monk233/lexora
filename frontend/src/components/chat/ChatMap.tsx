@@ -190,7 +190,29 @@ export function ChatMap({
       data-scrollable={scrollable ? "true" : "false"}
       data-active-index={markers[activeMarker]?.index ?? 0}
     >
-      <div className="cx-chat-map-track" style={{ height: trackHeight }}>
+      <div
+        className="cx-chat-map-track"
+        data-testid="chat-map-track"
+        style={{ height: trackHeight }}
+        onClick={(event) => {
+          const target = event.target as HTMLElement;
+          if (target.closest('[data-testid="chat-map-mark"]')) return;
+          const rect = event.currentTarget.getBoundingClientRect();
+          if (!rect.height) return;
+          const ratio = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+          let nearest = 0;
+          for (let index = 1; index < marks.length; index += 1) {
+            if (
+              Math.abs(marks[index].top - ratio) <
+              Math.abs((marks[nearest]?.top ?? 0) - ratio)
+            ) {
+              nearest = index;
+            }
+          }
+          const marker = markers[nearest];
+          if (marker) onJump(marker.index);
+        }}
+      >
         <span className="cx-chat-map-rail" aria-hidden="true" />
         <motion.span
           className="cx-chat-map-flown"

@@ -578,6 +578,18 @@ async function main() {
     );
     await evalPage(`document.querySelector('[data-testid="chat-map-mark"]').blur(); (() => { const main = document.querySelector('[data-testid="chat-messages"]'); main.scrollTop = main.scrollHeight; return true; })(); true`);
     await waitFor("map returns to bottom", `(() => { const main = document.querySelector('[data-testid="chat-messages"]'); return main.scrollHeight - main.scrollTop - main.clientHeight < 40; })()`);
+    await evalPage(`(() => {
+      const track = document.querySelector('[data-testid="chat-map-track"]');
+      const rect = track.getBoundingClientRect();
+      track.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height * 0.04 }));
+      return true;
+    })()`);
+    await waitFor(
+      "clicking anywhere on the map track jumps quickly",
+      `(() => { const main = document.querySelector('[data-testid="chat-messages"]'); return main.scrollTop < 24 && document.querySelector('[data-testid="chat-map"]')?.getAttribute('data-active-index') === '0'; })()`
+    );
+    await evalPage(`(() => { const main = document.querySelector('[data-testid="chat-messages"]'); main.scrollTop = main.scrollHeight; return true; })()`);
+    await waitFor("map reset to bottom before next check", `(() => { const main = document.querySelector('[data-testid="chat-messages"]'); return main.scrollHeight - main.scrollTop - main.clientHeight < 40; })()`);
   });
 
   await check("C3 AI 消息重新生成与在新对话中分支", async () => {
