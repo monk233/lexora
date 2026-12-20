@@ -934,3 +934,6 @@ editor.renderToPng(rectCss) -> string|null
 - 本地/在线默认任务有效输出预算为 `min(用户上限, 任务预算)`：`explain/vision_explain=512`、`summarize=768` tokens。翻译（含单词/短语）、润色、自定义提示词、自由追问和 OCR 沿用用户上限；不改写配置。日志记录 `effective_max_tokens` 及实际模式、来源、版本，不记录正文。
 - 前端累计流式正文检测跨 chunk 重复，覆盖翻译（含单词/短语）及其他 AI 技能；连续重复段落/列表项至少 3 次、周期重复至少 4 次触发，翻译/润色参考原文合法重复。行内/围栏/缩进代码、表格和引用受保护，OCR 豁免。中止时保留首份内容、取消后端请求，前端标记 `finishReason=repetition`、`partial=true`，提示“检测到重复输出，已停止”；迟到事件不得覆盖终态。此标记不代表后端事件协议新增结束原因。
 - 上述长度目标和保守循环检测不构成模型质量保证。自动化测试不能证明任意真实模型不会编造释义、读音或循环；需另做本地、在线真实模型冒烟。
+
+
+**反馈八（Key 输入区位置）**：`ToolsPanel` 不再渲染顶部独立 `tools-provider-deepseek/tavily/voicerss` 凭证卡片。Key 编辑区改由 `renderKeyFields(provider, capability)` 在 `tools-provider-web` / `tools-provider-tts` 的 `SegmentedControl` 之后渲染，仅在 provider 为 deepseek / tavily（web）或 deepseek / voicerss（tts）时出现；测试 ID 前缀 `tools-web-*` / `tools-tts-*`（`-api-key`、`-save-key`、`-clear-key`、`-key-link`、`-key-state`、`-key-block`，后者带 `data-provider`）。DeepSeek 在两处同时显示时共享 `keyDrafts.deepseek` 与 `tools:deepseek` 密文。

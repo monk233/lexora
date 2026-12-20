@@ -619,7 +619,7 @@ async function main() {
     await click('[data-testid="nav-tools"]');
     await waitFor(
       "tools panel visible",
-      `!!document.querySelector('[data-panel="tools"]') && document.querySelector('[data-panel="tools"]').hidden === false && !!document.querySelector('#tools-api-key') && !!document.querySelector('[data-testid="tools-provider-web"]') && !!document.querySelector('[data-testid="tools-provider-tts"]')`
+      `!!document.querySelector('[data-panel="tools"]') && document.querySelector('[data-panel="tools"]').hidden === false && !!document.querySelector('#tools-web-api-key') && !!document.querySelector('[data-testid="tools-provider-web"]') && !!document.querySelector('[data-testid="tools-provider-tts"]')`
     );
     const toolsLayout = JSON.parse(
       await evalPage(`JSON.stringify({
@@ -629,8 +629,11 @@ async function main() {
         ttsProvider: document.querySelector('[data-testid="tools-tts-provider-deepseek"]')?.getAttribute('aria-pressed'),
         webKey: document.querySelector('[data-testid="tools-provider-web"]')?.getAttribute('data-testid'),
         ttsVoices: !!document.querySelector('[data-testid="tools-tts-voice-stella"]') && !!document.querySelector('[data-testid="tools-tts-voice-tide"]'),
-        keyLink: document.querySelector('[data-testid="tools-key-link"]')?.getAttribute('href'),
-        keyLinkText: document.querySelector('[data-testid="tools-key-link"]')?.textContent.trim(),
+        keyLink: document.querySelector('[data-testid="tools-web-key-link"]')?.getAttribute('href'),
+        keyLinkText: document.querySelector('[data-testid="tools-web-key-link"]')?.textContent.trim(),
+        webKeyInCard: !!document.querySelector('[data-testid="tools-provider-web"] [data-testid="tools-web-key-block"]'),
+        ttsKeyInCard: !!document.querySelector('[data-testid="tools-provider-tts"] [data-testid="tools-tts-key-block"]'),
+        topKeyCards: !!document.querySelector('[data-testid="tools-provider-deepseek"]'),
         voiceRadius: (() => {
           const button = document.querySelector('[data-testid="tools-tts-voice-stella"]');
           const probe = document.createElement('div');
@@ -643,22 +646,22 @@ async function main() {
       })`)
     );
     assert(
-      toolsLayout.direction === "column" && toolsLayout.rail === false && toolsLayout.webProvider === "true" && toolsLayout.ttsProvider === "true" && toolsLayout.ttsVoices === true,
+      toolsLayout.direction === "column" && toolsLayout.rail === false && toolsLayout.webProvider === "true" && toolsLayout.ttsProvider === "true" && toolsLayout.ttsVoices === true && toolsLayout.webKeyInCard === true && toolsLayout.ttsKeyInCard === true && toolsLayout.topKeyCards === false,
       `工具服务应为单列卡片，且每项能力展示服务商选择: ${JSON.stringify(toolsLayout)}`
     );
     assert(
       toolsLayout.keyLink === "https://platform.deepseek.com/api_keys" && toolsLayout.keyLinkText === "获取 Key" && toolsLayout.voiceRadius.button === toolsLayout.voiceRadius.theme,
       `工具服务获取 Key 链接或音色按钮主题圆角错误: ${JSON.stringify(toolsLayout)}`
     );
-    await setInput("#tools-api-key", "tools-e2e-key");
-    await click("#tools-save-key");
+    await setInput("#tools-web-api-key", "tools-e2e-key");
+    await click("#tools-web-save-key");
     await waitSetting("tools api key saved", `r.settings.tools.deepseek.apiKeySet === true`);
     const keyPublic = JSON.parse(
       await evalPage(`JSON.stringify({
         rawInState: "apiKey" in (window.__state || {}),
         stateKey: (window.__TAURI__ ? null : null),
-        inputValue: document.querySelector('#tools-api-key')?.value || "",
-        inputType: document.querySelector('#tools-api-key')?.type || "",
+        inputValue: document.querySelector('#tools-web-api-key')?.value || "",
+        inputType: document.querySelector('#tools-web-api-key')?.type || "",
         reuseButton: !!document.querySelector('#tools-reuse-key')
       })`)
     );
@@ -713,44 +716,47 @@ async function main() {
 
     await click('[data-testid="tools-web-provider-tavily"]');
     await waitSetting("web provider tavily saved", `r.settings.tools.webProvider === "tavily"`);
-    await waitFor("tavily key card appears", `!!document.querySelector('[data-testid="tools-provider-tavily"]') && !!document.querySelector('#tools-tavily-api-key')`);
-    const tavilyCard = JSON.parse(await evalPage(`JSON.stringify({ link: document.querySelector('[data-testid="tools-tavily-key-link"]')?.getAttribute('href'), hint: document.querySelector('[data-testid="tools-provider-tavily"]')?.textContent || "" })`));
+    await waitFor("tavily key block appears under web provider", `document.querySelector('[data-testid="tools-web-key-block"]')?.getAttribute('data-provider') === "tavily" && !!document.querySelector('#tools-web-api-key')`);
+    const tavilyCard = JSON.parse(await evalPage(`JSON.stringify({ link: document.querySelector('[data-testid="tools-web-key-link"]')?.getAttribute('href'), hint: document.querySelector('[data-testid="tools-provider-web"]')?.textContent || "" })`));
     assert(tavilyCard.link === "https://app.tavily.com/home" && tavilyCard.hint.includes("1,000"), `Tavily 凭证卡片信息错误: ${JSON.stringify(tavilyCard)}`);
-    await setInput("#tools-tavily-api-key", "tvly-e2e-key");
-    await click("#tools-tavily-save-key");
+    await setInput("#tools-web-api-key", "tvly-e2e-key");
+    await click("#tools-web-save-key");
     await waitSetting("tavily key saved encrypted flag", `r.settings.tools.tavily.apiKeySet === true`);
-    const tavilyState = JSON.parse(await evalPage(`JSON.stringify({ value: document.querySelector('#tools-tavily-api-key')?.value, type: document.querySelector('#tools-tavily-api-key')?.type })`));
+    const tavilyState = JSON.parse(await evalPage(`JSON.stringify({ value: document.querySelector('#tools-web-api-key')?.value, type: document.querySelector('#tools-web-api-key')?.type })`));
     assert(tavilyState.value === "" && tavilyState.type === "password", `Tavily Key 保存后仍可查看: ${JSON.stringify(tavilyState)}`);
     const rawTavilySettings = readFileSync(path.join(dataDir, "settings.json"), "utf8");
     const rawTavilySecrets = readFileSync(path.join(dataDir, "secrets.json"), "utf8");
     assert(!rawTavilySettings.includes("tvly-e2e-key") && !rawTavilySecrets.includes("tvly-e2e-key"), "Tavily API Key 明文写入磁盘");
-    await click("#tools-tavily-clear-key");
+    await waitFor("tavily clear button visible", `!!document.querySelector('#tools-web-clear-key')`);
+    await click("#tools-web-clear-key");
     await waitSetting("tavily key cleared", `r.settings.tools.tavily.apiKeySet === false`);
     await click('[data-testid="tools-web-provider-deepseek"]');
     await waitSetting("web provider back to deepseek", `r.settings.tools.webProvider === "deepseek"`);
-    await waitFor("tavily key card hidden after switching away", `!document.querySelector('[data-testid="tools-provider-tavily"]')`);
+    await waitFor("web key block switches back to deepseek", `document.querySelector('[data-testid="tools-web-key-block"]')?.getAttribute('data-provider') === "deepseek" && document.querySelector('[data-testid="tools-web-key-link"]')?.getAttribute('href') === "https://platform.deepseek.com/api_keys"`);
 
     await click('[data-testid="tools-tts-provider-google"]');
     await waitSetting("tts provider google saved", `r.settings.tools.ttsProvider === "google"`);
     const googleVoices = JSON.parse(await evalPage(`JSON.stringify({
       voices: ["zh-CN","en-US","en-GB","ja-JP","ko-KR"].map((id) => !!document.querySelector('[data-testid="tools-tts-voice-' + id + '"]')),
       active: document.querySelector('[data-testid="tools-tts-voice-zh-CN"]')?.getAttribute('aria-checked'),
-      deepseekCard: !!document.querySelector('[data-testid="tools-provider-deepseek"]')
+      ttsKeyBlock: !!document.querySelector('[data-testid="tools-tts-key-block"]'),
+      webKeyBlock: !!document.querySelector('[data-testid="tools-web-key-block"]')
     })`));
-    assert(googleVoices.voices.every(Boolean) && googleVoices.active === "true" && googleVoices.deepseekCard === true, `Google 免费 TTS 音色选项错误: ${JSON.stringify(googleVoices)}`);
+    assert(googleVoices.voices.every(Boolean) && googleVoices.active === "true" && googleVoices.ttsKeyBlock === false && googleVoices.webKeyBlock === true, `Google 免费 TTS 音色选项错误: ${JSON.stringify(googleVoices)}`);
     await click('[data-testid="tools-tts-voice-en-US"]');
     await waitSetting("google tts voice saved", `r.settings.tools.google.tts.voiceId === "en-US"`);
 
     await click('[data-testid="tools-tts-provider-voicerss"]');
     await waitSetting("tts provider voicerss saved", `r.settings.tools.ttsProvider === "voicerss"`);
-    await waitFor("voicerss key card appears", `!!document.querySelector('[data-testid="tools-provider-voicerss"]') && !!document.querySelector('#tools-voicerss-api-key')`);
-    await setInput("#tools-voicerss-api-key", "vr-e2e-key");
-    await click("#tools-voicerss-save-key");
+    await waitFor("voicerss key block appears under tts provider", `document.querySelector('[data-testid="tools-tts-key-block"]')?.getAttribute('data-provider') === "voicerss" && !!document.querySelector('#tools-tts-api-key')`);
+    await setInput("#tools-tts-api-key", "vr-e2e-key");
+    await click("#tools-tts-save-key");
     await waitSetting("voicerss key saved encrypted flag", `r.settings.tools.voicerss.apiKeySet === true`);
     const rawVoiceRssSettings = readFileSync(path.join(dataDir, "settings.json"), "utf8");
     const rawVoiceRssSecrets = readFileSync(path.join(dataDir, "secrets.json"), "utf8");
     assert(!rawVoiceRssSettings.includes("vr-e2e-key") && !rawVoiceRssSecrets.includes("vr-e2e-key"), "VoiceRSS API Key 明文写入磁盘");
-    await click("#tools-voicerss-clear-key");
+    await waitFor("voicerss clear button visible", `!!document.querySelector('#tools-tts-clear-key')`);
+    await click("#tools-tts-clear-key");
     await waitSetting("voicerss key cleared", `r.settings.tools.voicerss.apiKeySet === false`);
     await click('[data-testid="tools-tts-voice-ja-jp"]');
     await waitSetting("voicerss tts voice saved", `r.settings.tools.voicerss.tts.voiceId === "ja-jp"`);
@@ -759,6 +765,10 @@ async function main() {
     await waitFor(
       "deepseek voice tide restored after switching back",
       `document.querySelector('[data-testid="tools-tts-voice-tide"]')?.getAttribute('aria-checked') === 'true'`
+    );
+    await waitFor(
+      "tts key block switches back to deepseek under tts provider",
+      `document.querySelector('[data-testid="tools-tts-key-block"]')?.getAttribute('data-provider') === "deepseek" && document.querySelector('[data-testid="tools-tts-key-link"]')?.getAttribute('href') === "https://platform.deepseek.com/api_keys"`
     );
   });
 
@@ -969,8 +979,10 @@ await waitFor(
     await waitFor("quick display updated", `document.querySelector('#quick-hotkey').textContent.includes('Ctrl + Alt + F10')`);
 
     /* 恢复默认：点击后调用对应命令并写回默认值 */
+    await waitFor("capture restore button enabled", `document.querySelector('#capture-hotkey-restore')?.disabled === false`);
     await click("#capture-hotkey-restore");
     await waitSetting("capture hotkey restored", `r.settings.capture.regionShortcut === "Win+Shift+X"`);
+    await waitFor("quick restore button enabled", `document.querySelector('#quick-hotkey-restore')?.disabled === false`);
     await click("#quick-hotkey-restore");
     await waitSetting("quick hotkey restored", `r.settings.quick.hotkey === "Alt+X"`);
     await waitFor(

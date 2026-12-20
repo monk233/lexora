@@ -75,6 +75,11 @@
 - **对话地图点击修复**：保留 `.cx-chat-map-track` 的点击处理并阻止冒泡，外层 `<nav>` 也处理顶部/底部留白点击（按 track 的纵向比例 clamp 到 0..1 选择最近刻度）；纸飞机/轨道线/刻度均可触发 `onJump`；`cursor:pointer`。E2E C2b 改用 CDP `Input.dispatchMouseEvent` 真实鼠标点击验证轨道与顶部留白跳转；同时 E2E 聚焦前先 blur 以确保焦点事件触发。
 - **真实接口验证**：通过应用 IPC 调用 `tools_web_search` / `tools_tts`：Wikipedia 中文「火星」返回 3 条（火星/火星殖民/火星探测）；SearXNG「OpenAI」返回 3 条；Google TTS 中文返回 `audio/mpeg` 50112 字节（MP3 magic `fff384`）；Tavily/VoiceRSS 无 Key 时返回明确配置提示。设置 E2E 新增免费服务商切换、SearXNG 实例地址、Tavily/VoiceRSS Key 加密保存/清除、Google 5 音色、VoiceRSS 音色等断言，全部通过。
 
+### R4 反馈八：Key 输入区移至服务商下方
+
+- **工具服务布局精简**：移除顶部独立的 DeepSeek / Tavily / VoiceRSS 凭证卡片；API Key 输入区（标签 + 「获取 Key」外链 + 已保存/未配置徽标 + 输入框 + 保存/清除按钮 + 提示）直接显示在「联网搜索」或「语音合成」能力卡片内、所选服务商选择器下方。DeepSeek 在任一能力被选中时就地显示；Tavily 仅在联网搜索选中时显示；VoiceRSS 仅在语音合成选中时显示；SearXNG / Wikipedia / Google 翻译无需 Key，不显示输入区。SearXNG 的实例地址输入仍紧随服务商选择器。
+- **测试 ID 按能力区分**：`tools-web-api-key` / `tools-web-save-key` / `tools-web-clear-key` / `tools-web-key-link` / `tools-web-key-state` / `tools-web-key-block` 与 `tools-tts-*`；两项能力都选 DeepSeek 时共用同一 `keyDrafts.deepseek` 与 `tools:deepseek` 密文，两处输入/状态同步。设置 E2E B3 断言无顶部独立凭证卡片、Key 块位于能力卡片内、Tavily/VoiceRSS 切换后 Key 块就地更新；13/13 通过。快捷键 E2E 在恢复默认前等待按钮启用（避免前一次保存尚未结束的竞态；并需避免与正在运行的 release 实例争抢全局热键）。
+
 ## [0.4.4-rc1] - 2026-12-20
 
 ### 本地推理引擎与性能模式
