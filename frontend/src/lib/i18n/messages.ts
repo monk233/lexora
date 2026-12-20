@@ -918,7 +918,7 @@ export const zh: MessageCatalog = {
   "settings.overview.currentModel": "当前模型",
   "settings.overview.modelStatus": "状态",
   "settings.field.chatHotkey": "呼出快速聊天",
-  "settings.hint.chatHotkey": "全局快捷键，默认 Ctrl+Alt+Space；再次按下隐藏小窗",
+  "settings.hint.chatHotkey": "全局快捷键，默认 Alt+Space；再次按下隐藏小窗",
   "settings.hotkey.chatLabel": "快速聊天快捷键",
   "settings.toast.chatHotkeySaved": "快速聊天快捷键已更新",
   "chat.windowTitle": "Lexora 快速聊天",
@@ -948,6 +948,9 @@ export const zh: MessageCatalog = {
   "chat.speak": "朗读回答",
   "chat.stopSpeak": "停止朗读",
   "chat.speakShort": "朗读",
+  "chat.you": "你",
+  "chat.pin": "钉在桌面",
+  "chat.unpin": "取消钉住",
 };
 
 export const en: MessageCatalog = {
@@ -1864,7 +1867,7 @@ export const en: MessageCatalog = {
   "settings.overview.currentModel": "Current model",
   "settings.overview.modelStatus": "Status",
   "settings.field.chatHotkey": "Open quick chat",
-  "settings.hint.chatHotkey": "Global shortcut, default Ctrl+Alt+Space; press again to hide the mini window",
+  "settings.hint.chatHotkey": "Global shortcut, default Alt+Space; press again to hide the mini window",
   "settings.hotkey.chatLabel": "Quick chat shortcut",
   "settings.toast.chatHotkeySaved": "Quick chat shortcut updated",
   "chat.windowTitle": "Lexora Quick Chat",
@@ -1894,6 +1897,9 @@ export const en: MessageCatalog = {
   "chat.speak": "Read answer aloud",
   "chat.stopSpeak": "Stop reading",
   "chat.speakShort": "Read",
+  "chat.you": "You",
+  "chat.pin": "Pin on top",
+  "chat.unpin": "Unpin",
 };
 
 export const MESSAGES: Record<MessageLocale, MessageCatalog> = { zh, en };

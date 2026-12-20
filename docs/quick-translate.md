@@ -5,7 +5,7 @@
 
 ## 1. 目标
 
-- 全局快捷键 `Alt+Space`（默认，可改）呼出独立翻译窗口；再次按下或 `Esc` 隐藏。
+- 全局快捷键 `Alt+X`（默认，可改）呼出独立翻译窗口；再次按下或 `Esc` 隐藏。
 - 参考截图布局：顶部语言选择（源语言可选，默认自动识别 → 目标语言、交换、历史），左侧原文输入、右侧流式译文，底部字数/快捷键提示/翻译按钮/耗时。
 - 源语言默认自动识别，也可从下拉显式选择；自动识别时读音/历史显示实际检测出的语言（拉丁语系使用离线语言检测，不再一律判为英语）。
 - 自动识别源语言并翻译到选定目标语言；支持现有全部目标语言（`TARGET_LANGS` 去掉 `auto`，共 38 种）。
@@ -35,7 +35,7 @@
 ```json
 "quick": {
   "enabled": true,
-  "hotkey": "Alt+Space",
+  "hotkey": "Alt+X",
   "sourceLang": "auto",
   "targetLang": "zh",
   "prompt": "",
@@ -47,7 +47,7 @@
 - `quick` 块在 schema 10 引入（v9→v10）；合并后当前 `SETTINGS_VERSION` 为 11 = 10 + `app.language`，迁移仍只需 `#[serde(default)]`（新增字段默认值）。
 - `SOURCE_LANGS`：`auto` + 现有 `TARGET_LANGS`（38 种）+ 常见补充 `sv,no,da,fi,el,hu,ro,sk,sl,hr,sr,lt,lv,et,is,bg,be,az,uz,ka,hy,sq,ca,cy,ga,mt,af,sw`；用于源语言选择与检测结果校验。`TARGET_LANGS` 保持 38 种不变。
 - `normalize()`：
-  - `hotkey`：`normalize_shortcut` 归一化；非法值回退 `Alt+Space`。
+  - `hotkey`：`normalize_shortcut` 归一化；非法值回退 `Alt+X`。schema 16 迁移把旧配置中仍为旧默认 `Alt+Space` 的值改为 `Alt+X`；已自定义的组合保持不变。
   - `sourceLang`：必须 ∈ `SOURCE_LANGS`，否则 `auto`。
   - `targetLang`：必须 ∈ `TARGET_LANGS` 且 ≠ `auto`，否则 `zh`。
   - `prompt` / `wordLookupPrompt`：trim + 截断 4000 字符（复用 `PROMPT_MAX_CHARS`）。
@@ -167,7 +167,7 @@
 
 - 新增 `window.quickAPI`：`live`、`ready/open/hide/pin/setHotkey/setSourceLang/setTargetLang/translate/abortTranslate/onTranslateEvent/onShow/historyList/historyDelete/historyClear/copy/openSettings/resize/dragPanel`。
 - mock 模式（浏览器预览）必须可用：
-  - `mockStore.settings.quick` 默认值（enabled true、hotkey `Alt+Space`、sourceLang `auto`、targetLang `zh`、prompt/wordLookupPrompt 空、pinned false）；
+  - `mockStore.settings.quick` 默认值（enabled true、hotkey `Alt+X`、sourceLang `auto`、targetLang `zh`、prompt/wordLookupPrompt 空、pinned false）；
   - `quick_translate` 接收 `sourceLang` 并按 chunk/done/error 发 `translate-event`；done 写内存历史（≤500，sourceLang 为实际解析值）；
   - 历史/删除/清空/Pin/快捷键/源目标语言命令均实现并在 `get_state` 的 settings 中体现；
   - `promptDefaults.quickTranslate` 与 `promptDefaults.quickTranslateWordLookup` 供设置页读取；
@@ -191,14 +191,14 @@
 「快捷键」卡片（统一放所有全局快捷键；说明「配置 Lexora 的全局快捷键。」）：
 
 - 截图快捷键行（既有）。
-- **呼出快捷翻译**行：按钮显示当前组合（默认 `Alt + Space`），点击进入录制（复用截图快捷键的录制交互：按键组合保存、`Esc` 取消、冲突/非法提示并保留旧值）；「恢复默认」。
+- **呼出快捷翻译**行：按钮显示当前组合（默认 `Alt + X`），点击进入录制（复用截图快捷键的录制交互：按键组合保存、`Esc` 取消、冲突/非法提示并保留旧值）；「恢复默认」。
   - 保存调用 `quick_set_hotkey`；成功 toast，失败在行内提示（`inline-error`）。
 
 `web/settings-local.test.cjs` 增加/更新断言（新卡片元素、字段读取、保存 patch 形状），保持现有测试通过。
 
 ## 8. 验收（本地构建后）
 
-1. `Alt+Space` 在任意前台应用呼出无边框面板；再按隐藏；`Esc` 与顶栏 × 隐藏；顶栏拖动可移动窗口；窗口高度随内容自适应（有上限，超出内部滚动且无可见滚动条）。
+1. `Alt+X` 在任意前台应用呼出无边框面板；再按隐藏；`Esc` 与顶栏 × 隐藏；顶栏拖动可移动窗口；窗口高度随内容自适应（有上限，超出内部滚动且无可见滚动条）。
 2. 输入英文/中文 → 右侧流式译文；按钮进行中为「停止」且可中止；完成后显示「耗时 x.x 秒」；复制/朗读为图标按钮，悬浮显示名称。
 3. 译文可朗读（再次点击停止）；无语音包时提示。
 4. 源语言下拉可选「自动识别」或具体语言，选择会记忆；历史里的源语言为实际检测/所选语言（瑞典语输入显示瑞典语，不再是英语）。

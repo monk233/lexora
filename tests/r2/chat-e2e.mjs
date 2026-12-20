@@ -120,6 +120,34 @@ async function setInput(testId, value) {
   await delay(50);
 }
 
+const COMPOSER_TEXTAREA = '[data-testid="chat-composer"] textarea';
+const SEND_BUTTON = '[data-testid="chat-composer"] button[aria-label="Send message"]';
+const STOP_BUTTON = '[data-testid="chat-composer"] button[aria-label="Stop generating"]';
+
+async function setComposer(value) {
+  const result = await evalPage(`(() => {
+    const el = document.querySelector(${JSON.stringify(COMPOSER_TEXTAREA)});
+    if (!el) return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
+    setter.call(el, ${JSON.stringify(value)});
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  })()`);
+  assert(result === true, "找不到 Rare ChatInput textarea");
+  await delay(50);
+}
+
+async function clickSelector(selector) {
+  const result = await evalPage(`(() => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    if (!el) return false;
+    el.click();
+    return true;
+  })()`);
+  assert(result === true, `找不到或无法点击 ${selector}`);
+  await delay(50);
+}
+
 async function screenshot(name) {
   const result = await cdp.send("Page.captureScreenshot", { format: "png", fromSurface: true });
   if (!result?.data) return;
@@ -173,7 +201,7 @@ async function main() {
     path.join(dataDir, "settings.json"),
     JSON.stringify(
       {
-        version: 15,
+        version: 16,
         provider: {
           mode: "online",
           online: {
@@ -188,7 +216,7 @@ async function main() {
           local: { selectedModel: "", device: "cpu", lowResource: true, idleTimeoutMinutes: 5 },
         },
         app: { language: "zh", closeToTray: true, startAtLogin: false, animations: true },
-        chat: { enabled: true, hotkey: "Ctrl+Alt+Space", systemPrompt: "" },
+        chat: { enabled: true, hotkey: "Alt+Space", systemPrompt: "", pinned: true },
       },
       null,
       2
@@ -241,32 +269,37 @@ async function main() {
         empty: !!document.querySelector('[data-testid="chat-empty"]'),
         viewport: [window.innerWidth, window.innerHeight],
         bg: getComputedStyle(document.documentElement).backgroundColor,
-        shell: getComputedStyle(document.querySelector('.cx-shell')).borderRadius
+        shell: getComputedStyle(document.querySelector('.cx-shell')).borderRadius,
+        pin: document.querySelector('[data-testid="chat-pin"]')?.getAttribute('aria-pressed'),
+        radius: getComputedStyle(document.documentElement).getPropertyValue('--taste-radius').trim(),
+        input: !!document.querySelector('[data-testid="chat-composer"] textarea')
       })`)
     );
     assert(info.title === "Lexora 快速聊天" && info.empty === true, `初始标题或空态错误: ${JSON.stringify(info)}`);
-    assert(info.provider.includes("mock-qwen") && info.hotkey === "Ctrl + Alt + Space", `服务/快捷键错误: ${JSON.stringify(info)}`);
+    assert(info.provider.includes("mock-qwen") && info.hotkey === "Alt + Space", `服务/快捷键错误: ${JSON.stringify(info)}`);
     assert(info.viewport[0] === 456 && info.viewport[1] === 640, `聊天窗口尺寸错误: ${JSON.stringify(info.viewport)}`);
+    assert(info.pin === "true" && info.input === true, `置顶按钮或 Rare ChatInput 缺失: ${JSON.stringify(info)}`);
+    await delay(450);
     await screenshot("r4-chat-empty.png");
   });
 
   await check("B 发送消息：真实 IPC 流式 Markdown、多轮上下文与会话落盘", async () => {
-    await setInput("chat-input", "Hello chat");
-    await click("chat-send");
+    await setComposer("Hello chat");
+    await clickSelector(SEND_BUTTON);
     await waitFor("first user message", `document.querySelectorAll('[data-testid="chat-user-message"]').length === 1`);
     await waitFor("first assistant streaming", `document.querySelector('[data-testid="chat-assistant-message"]')?.textContent.includes('[MOCK]')`, 15000);
-    await waitFor("first answer done", `document.querySelector('[data-testid="chat-send"]').getAttribute('data-state') === 'send' && !!document.querySelector('[data-testid="chat-copy"]')`);
+    await waitFor("first answer done", `!!document.querySelector(${JSON.stringify(SEND_BUTTON)}) && !!document.querySelector('[data-testid="chat-copy"]')`);
     const first = JSON.parse(await evalPage(`JSON.stringify({ user: document.querySelector('[data-testid="chat-user-message"]').textContent, assistant: document.querySelector('[data-testid="chat-assistant-message"]').textContent, actions: !!document.querySelector('[data-testid="chat-copy"]') && !!document.querySelector('[data-testid="chat-speak"]') })`));
     assert(first.user.includes("Hello chat") && first.assistant.includes("[MOCK]") && first.actions, `首轮回答错误: ${JSON.stringify(first)}`);
     const ready1 = await invoke("chat_ready");
     assert(ready1.messages.length === 2 && ready1.messages[0].role === "user" && ready1.messages[1].role === "assistant", `首轮未持久化: ${JSON.stringify(ready1.messages)}`);
     await click("chat-copy");
-    await waitFor("copy feedback", `document.querySelector('[data-testid="chat-copy"]')?.textContent.includes('已复制')`);
+    await waitFor("copy feedback", `document.querySelector('[data-testid="chat-copy"]')?.getAttribute('aria-label') === '已复制'`);
     await screenshot("r4-chat-conversation.png");
 
-    await setInput("chat-input", "Second question");
-    await click("chat-send");
-    await waitFor("second answer done", `document.querySelectorAll('[data-testid="chat-assistant-message"]').length === 2 && document.querySelector('[data-testid="chat-send"]').getAttribute('data-state') === 'send' && document.querySelectorAll('[data-testid="chat-copy"]').length === 2`, 15000);
+    await setComposer("Second question");
+    await clickSelector(SEND_BUTTON);
+    await waitFor("second answer done", `document.querySelectorAll('[data-testid="chat-assistant-message"]').length === 2 && !!document.querySelector(${JSON.stringify(SEND_BUTTON)}) && document.querySelectorAll('[data-testid="chat-copy"]').length === 2`, 15000);
     const ready2 = await invoke("chat_ready");
     assert(ready2.messages.length === 4 && ready2.messages[2].content === "Second question", `多轮历史未持久化: ${JSON.stringify(ready2.messages)}`);
     const sessionPath = path.join(dataDir, "chat-session.json");
@@ -276,13 +309,13 @@ async function main() {
   });
 
   await check("C 停止生成、新建对话与清空会话", async () => {
-    await setInput("chat-input", "Please stop this answer");
+    await setComposer("Please stop this answer");
     // Slow the mock down only through a long prompt: click send and stop immediately.
-    await click("chat-send");
-    await waitFor("streaming state", `document.querySelector('[data-testid="chat-send"]').getAttribute('data-state') === 'stop'`);
-    await click("chat-send");
-    await waitFor("stopped state", `document.querySelector('[data-testid="chat-send"]').getAttribute('data-state') === 'send'`);
-    await waitFor("stopped label", `document.querySelectorAll('[data-testid="chat-assistant-message"]').length === 3`);
+    await clickSelector(SEND_BUTTON);
+    await waitFor("streaming state", `!!document.querySelector(${JSON.stringify(STOP_BUTTON)})`);
+    await clickSelector(STOP_BUTTON);
+    await waitFor("stopped state", `!!document.querySelector(${JSON.stringify(SEND_BUTTON)})`);
+    await waitFor("stopped label", `document.querySelectorAll('[data-testid="chat-assistant-message"]').length === 3 && document.querySelectorAll('[data-testid="chat-assistant-message"]')[2]?.textContent.includes('已停止生成')`);
     await click("chat-new");
     await waitFor("new chat empty", `!!document.querySelector('[data-testid="chat-empty"]') && document.querySelectorAll('[data-testid="chat-user-message"]').length === 0`);
     const ready = await invoke("chat_ready");
@@ -290,7 +323,15 @@ async function main() {
     assert(!existsSync(path.join(dataDir, "chat-session.json")), "清空后会话文件仍存在");
   });
 
-  await check("D 服务指示打开模型服务设置", async () => {
+  await check("D 置顶开关与服务指示打开模型服务设置", async () => {
+    await click("chat-pin");
+    await waitFor("unpinned", `document.querySelector('[data-testid="chat-pin"]')?.getAttribute('aria-pressed') === 'false'`);
+    const unpinned = await invoke("chat_ready");
+    assert(unpinned.settings.pinned === false, "取消钉住未持久化");
+    await click("chat-pin");
+    await waitFor("pinned again", `document.querySelector('[data-testid="chat-pin"]')?.getAttribute('aria-pressed') === 'true'`);
+    const pinned = await invoke("chat_ready");
+    assert(pinned.settings.pinned === true, "重新钉住未持久化");
     await click("chat-provider");
     await waitFor("chat hidden after provider switch", `window.__TAURI__.window.getCurrentWindow().isVisible().then((visible) => visible === false)`, 8000);
     const settingsVisible = await (async () => {

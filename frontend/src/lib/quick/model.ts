@@ -119,7 +119,7 @@ export interface QuickApi {
 
 export const DEFAULT_QUICK_CONFIG: QuickConfig = {
   enabled: true,
-  hotkey: "Alt+Space",
+  hotkey: "Alt+X",
   sourceLang: "auto",
   targetLang: "auto",
   prompt: "",

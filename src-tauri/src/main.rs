@@ -358,6 +358,7 @@ fn main() {
             commands::chat_open,
             commands::chat_hide,
             commands::chat_drag_panel,
+            commands::chat_set_pinned,
             commands::chat_set_hotkey,
             commands::chat_open_settings,
             commands::chat_copy,

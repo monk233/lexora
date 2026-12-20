@@ -1,11 +1,19 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
-  ArrowUp,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
+import { ChatInput as RareChatInput, LoadingIndicator } from "@rare-ui/core";
+import {
   Check,
   ChevronDown,
   Copy,
   MessageSquarePlus,
-  Square,
+  Pin,
+  Sparkles,
+  UserRound,
   Volume2,
   X,
 } from "lucide-react";
@@ -36,6 +44,7 @@ interface ChatSettingsView {
   enabled: boolean;
   hotkey: string;
   systemPrompt: string;
+  pinned?: boolean;
 }
 
 function guessChatLocale(): Locale {
@@ -68,11 +77,7 @@ function fromWire(messages: ChatWireMessage[] | undefined): ChatUiMessage[] {
   for (const message of messages) {
     if (!message || (message.role !== "user" && message.role !== "assistant")) continue;
     if (typeof message.content !== "string" || !message.content.trim()) continue;
-    out.push({
-      id: makeId(message.role),
-      role: message.role,
-      content: message.content,
-    });
+    out.push({ id: makeId(message.role), role: message.role, content: message.content });
   }
   return out;
 }
@@ -135,18 +140,24 @@ function ChatBody({
   const [provider, setProvider] = useState<ChatProviderInfo | null>(null);
   const [messages, setMessages] = useState<ChatUiMessage[]>([]);
   const messagesRef = useRef<ChatUiMessage[]>([]);
-  const [input, setInput] = useState("");
   const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
   const activeRef = useRef<ActiveRequest | null>(null);
   const [loadError, setLoadError] = useState(false);
+  const [pinned, setPinned] = useState(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const copyTimerRef = useRef<number | null>(null);
-  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const stickRef = useRef(true);
   const drag = useQuickDrag(api);
+
+  const focusComposer = () => {
+    const input = document.querySelector<HTMLTextAreaElement>(
+      '[data-testid="chat-composer"] textarea'
+    );
+    input?.focus();
+  };
 
   const setMessagesBoth = useCallback((updater: (previous: ChatUiMessage[]) => ChatUiMessage[]) => {
     const next = updater(messagesRef.current);
@@ -168,34 +179,37 @@ function ChatBody({
     setActiveRequestId(value?.requestId ?? null);
   }, []);
 
-  const refresh = useCallback(async (reloadMessages = true) => {
-    try {
-      const result = await api.ready();
-      if (!result || result.ok === false) {
+  const refresh = useCallback(
+    async (reloadMessages = true) => {
+      try {
+        const result = await api.ready();
+        if (!result || result.ok === false) {
+          setLoadError(true);
+          return;
+        }
+        setLoadError(false);
+        if (result.settings) {
+          setSettings(result.settings);
+          if (typeof result.settings.pinned === "boolean") setPinned(result.settings.pinned);
+        }
+        if (result.provider) setProvider(result.provider);
+        if (result.locale) onLocale(normalizeLocale(result.locale));
+        if (reloadMessages && !activeRef.current && Array.isArray(result.messages)) {
+          const parsed = fromWire(result.messages);
+          messagesRef.current = parsed;
+          setMessages(parsed);
+        }
+      } catch (error) {
+        console.warn("[chat] ready failed:", error);
         setLoadError(true);
-        return;
       }
-      setLoadError(false);
-      if (result.settings) setSettings(result.settings);
-      if (result.provider) setProvider(result.provider);
-      if (result.locale) onLocale(normalizeLocale(result.locale));
-      if (reloadMessages && !activeRef.current && Array.isArray(result.messages)) {
-        const parsed = fromWire(result.messages);
-        messagesRef.current = parsed;
-        setMessages(parsed);
-      }
-    } catch (error) {
-      console.warn("[chat] ready failed:", error);
-      setLoadError(true);
-    }
-  }, [api, onLocale]);
+    },
+    [api, onLocale]
+  );
 
   useEffect(() => {
     void refresh();
     const offShow = api.onShow(() => {
-      // Hiding the window aborts the backend stream. If a request was active
-      // when the window disappeared, settle it locally before refreshing so
-      // the reopened composer never looks stuck in "streaming".
       const hadActive = activeRef.current !== null;
       if (activeRef.current) {
         const active = activeRef.current;
@@ -210,7 +224,7 @@ function ChatBody({
         persistNow(messagesRef.current);
       }
       void refresh(!hadActive);
-      window.setTimeout(() => inputRef.current?.focus(), 30);
+      window.setTimeout(focusComposer, 40);
     });
     const offLocale = api.onLocale((raw) => {
       onLocale(normalizeLocale(raw));
@@ -221,7 +235,17 @@ function ChatBody({
     };
   }, [api, onLocale, persistNow, refresh, setActive, setMessagesBoth]);
 
-  // Stream events: mutate only the active assistant message.
+  // Hiding an unpinned window on blur matches the quick-translate panel; a
+  // pinned chat stays on top while the user works in other applications.
+  useEffect(() => {
+    if (pinned) return;
+    const onBlur = () => {
+      void api.hide();
+    };
+    window.addEventListener("blur", onBlur);
+    return () => window.removeEventListener("blur", onBlur);
+  }, [api, pinned]);
+
   useEffect(() => {
     return api.onStreamEvent((payload) => {
       const active = activeRef.current;
@@ -276,7 +300,6 @@ function ChatBody({
     });
   }, [api, persistNow, setActive, setMessagesBoth]);
 
-  // Escape closes the floating window; speech stops on unmount.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.isComposing) {
@@ -296,7 +319,6 @@ function ChatBody({
     };
   }, [api]);
 
-  // Auto-follow the newest content unless the reader scrolled up.
   useEffect(() => {
     const node = scrollRef.current;
     if (!node) return;
@@ -325,31 +347,33 @@ function ChatBody({
     [persistNow, setActive, setMessagesBoth]
   );
 
-  const send = useCallback(async () => {
-    const text = input.trim();
-    if (!text || activeRef.current) return;
-    stickRef.current = true;
-    const userMessage: ChatUiMessage = { id: makeId("user"), role: "user", content: text };
-    const assistantId = makeId("assistant");
-    const history: ChatUiMessage[] = [...messagesRef.current, userMessage];
-    const wire = wireOf(history);
-    setInput("");
-    setMessagesBoth(() => [
-      ...history,
-      { id: assistantId, role: "assistant", content: "", streaming: true },
-    ]);
-    const active: ActiveRequest = { requestId: makeId("chat"), assistantId };
-    setActive(active);
-    persistNow(history);
-    try {
-      const result = await api.send(active.requestId, wire);
-      if (!result || result.ok === false) {
-        finishError(active, result?.error || "", result?.hint);
+  const sendText = useCallback(
+    async (raw: string) => {
+      const text = raw.trim();
+      if (!text || activeRef.current) return;
+      stickRef.current = true;
+      const userMessage: ChatUiMessage = { id: makeId("user"), role: "user", content: text };
+      const assistantId = makeId("assistant");
+      const history: ChatUiMessage[] = [...messagesRef.current, userMessage];
+      const wire = wireOf(history);
+      setMessagesBoth(() => [
+        ...history,
+        { id: assistantId, role: "assistant", content: "", streaming: true },
+      ]);
+      const active: ActiveRequest = { requestId: makeId("chat"), assistantId };
+      setActive(active);
+      persistNow(history);
+      try {
+        const result = await api.send(active.requestId, wire);
+        if (!result || result.ok === false) {
+          finishError(active, result?.error || "", result?.hint);
+        }
+      } catch (error) {
+        finishError(active, String(error));
       }
-    } catch (error) {
-      finishError(active, String(error));
-    }
-  }, [api, finishError, input, persistNow, setActive, setMessagesBoth]);
+    },
+    [api, finishError, persistNow, setActive, setMessagesBoth]
+  );
 
   const stop = useCallback(async () => {
     const active = activeRef.current;
@@ -378,10 +402,9 @@ function ChatBody({
       setActive(null);
     }
     setMessagesBoth(() => []);
-    setInput("");
     stickRef.current = true;
     void api.clearSession().catch(() => undefined);
-    window.setTimeout(() => inputRef.current?.focus(), 20);
+    window.setTimeout(focusComposer, 20);
   }, [api, setActive, setMessagesBoth]);
 
   const switchProvider = async () => {
@@ -390,6 +413,19 @@ function ChatBody({
       await api.openSettings();
     } catch (error) {
       console.warn("[chat] open settings failed:", error);
+    }
+  };
+
+  const togglePin = async () => {
+    const next = !pinned;
+    try {
+      const result = await api.setPinned(next);
+      if (result && result.ok) {
+        setPinned(next);
+        setSettings((current) => (current ? { ...current, pinned: next } : current));
+      }
+    } catch (error) {
+      console.warn("[chat] pin toggle failed:", error);
     }
   };
 
@@ -417,7 +453,9 @@ function ChatBody({
       return;
     }
     synth.cancel();
-    const utterance = new SpeechSynthesisUtterance(message.content.replace(/[#*`_>\[\]\(\)]/g, " "));
+    const utterance = new SpeechSynthesisUtterance(
+      message.content.replace(/[#*`_>\[\]\(\)]/g, " ")
+    );
     utterance.lang = locale === "zh" ? "zh-CN" : "en-US";
     utteranceRef.current = utterance;
     utterance.onend = () => setSpeakingId((current) => (current === message.id ? null : current));
@@ -426,18 +464,16 @@ function ChatBody({
     synth.speak(utterance);
   };
 
-  const onInputKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      void send();
-    }
+  // Chinese/Japanese IME confirmation fires Enter with isComposing=true;
+  // stop it before Rare ChatInput's textarea keydown handler can submit.
+  const guardImeSubmit = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.nativeEvent.isComposing) event.stopPropagation();
   };
 
   const streaming = activeRequestId !== null;
-  const hotkeyLabel = formatShortcut(settings?.hotkey || "Ctrl+Alt+Space");
+  const hotkeyLabel = formatShortcut(settings?.hotkey || "Alt+Space");
   const providerLabel = provider?.label || t("chat.providerLoading");
   const providerHint = provider?.hint || "";
-  const canSend = streaming || input.trim().length > 0;
 
   return (
     <div className="cx-window" data-testid="chat-window">
@@ -467,6 +503,16 @@ function ChatBody({
             </div>
           </div>
           <div className="cx-header-actions">
+            <button
+              type="button"
+              className={cn("cx-icon-btn", pinned && "is-active")}
+              data-testid="chat-pin"
+              aria-label={pinned ? t("chat.unpin") : t("chat.pin")}
+              aria-pressed={pinned}
+              onClick={() => void togglePin()}
+            >
+              <Pin size={15} aria-hidden="true" fill={pinned ? "currentColor" : "none"} />
+            </button>
             <button
               type="button"
               className="cx-icon-btn"
@@ -502,7 +548,7 @@ function ChatBody({
           ) : null}
           {messages.length === 0 && !loadError ? (
             <div className="cx-empty" data-testid="chat-empty">
-              <BrandMark size={42} />
+              <BrandMark size={40} />
               <h2 className="cx-empty-title">{t("chat.emptyTitle")}</h2>
               <p className="cx-empty-sub">{t("chat.emptySubtitle")}</p>
               <div className="cx-starters">
@@ -511,9 +557,11 @@ function ChatBody({
                     key={key}
                     type="button"
                     className="cx-starter"
+                    disabled={streaming}
                     onClick={() => {
-                      setInput(t(key));
-                      window.setTimeout(() => inputRef.current?.focus(), 0);
+                      stickRef.current = true;
+                      void sendText(t(key));
+                      window.setTimeout(focusComposer, 30);
                     }}
                   >
                     {t(key)}
@@ -525,87 +573,85 @@ function ChatBody({
             <div className="cx-thread">
               {messages.map((message) => {
                 const isUser = message.role === "user";
-                const isAssistant = !isUser;
-                const canCopy = isAssistant && !message.streaming && message.content.trim().length > 0;
+                const canCopy =
+                  !isUser && !message.streaming && message.content.trim().length > 0;
                 return (
                   <article
                     key={message.id}
-                    className={cn("cx-msg", isUser ? "is-user" : "is-assistant")}
+                    className={cn("cx-msg-row", isUser ? "is-user" : "is-assistant")}
                     data-testid={isUser ? "chat-user-message" : "chat-assistant-message"}
                     data-streaming={message.streaming ? "true" : "false"}
                   >
-                    {isAssistant ? (
+                    <span className={cn("cx-avatar", isUser ? "is-user" : "is-assistant")} aria-hidden="true">
+                      {isUser ? <UserRound size={15} /> : <Sparkles size={17} />}
+                    </span>
+                    <div className="cx-msg-main">
                       <div className="cx-msg-head">
-                        <span className="cx-msg-author">Lexora</span>
-                        {typeof message.elapsedMs === "number" && !message.streaming ? (
+                        <span className="cx-msg-author">{isUser ? t("chat.you") : "Lexora"}</span>
+                        {!isUser && typeof message.elapsedMs === "number" && !message.streaming ? (
                           <span className="cx-msg-meta">
                             {t("chat.elapsed", { seconds: (message.elapsedMs / 1000).toFixed(1) })}
                           </span>
                         ) : null}
                       </div>
-                    ) : null}
-                    <div className={cn("cx-bubble", isUser ? "is-user" : "is-assistant")}>
-                      {isUser ? (
-                        <p className="cx-user-text">{message.content}</p>
-                      ) : message.content ? (
-                        <StreamingMarkdown
-                          text={message.content}
-                          streaming={message.streaming === true}
-                          className="cx-markdown"
-                          data-testid="chat-assistant-text"
-                        />
-                      ) : message.streaming ? (
-                        <span className="cx-thinking" data-testid="chat-thinking" aria-label={t("chat.thinking")}>
-                          <i />
-                          <i />
-                          <i />
-                        </span>
-                      ) : null}
-                      {message.error ? (
-                        <div className="cx-msg-error" role="alert" data-testid="chat-message-error">
-                          <p>{message.error.message || t("chat.errorGeneric")}</p>
-                          {message.error.hint ? <p>{message.error.hint}</p> : null}
-                        </div>
-                      ) : null}
-                      {message.stopped ? (
-                        <span className="cx-msg-meta">{t("chat.stopped")}</span>
-                      ) : null}
-                    </div>
-                    {canCopy || (isAssistant && !message.streaming && speakingId === message.id) ? (
-                      <div className="cx-msg-actions">
-                        {canCopy ? (
-                          <button
-                            type="button"
-                            className="cx-msg-action"
-                            data-testid="chat-copy"
-                            aria-label={copiedId === message.id ? t("chat.copied") : t("chat.copy")}
-                            onClick={() => void copyMessage(message)}
-                          >
-                            {copiedId === message.id ? (
-                              <Check size={13} aria-hidden="true" />
-                            ) : (
-                              <Copy size={13} aria-hidden="true" />
-                            )}
-                            <span>{copiedId === message.id ? t("chat.copied") : t("chat.copy")}</span>
-                          </button>
+                      <div className={cn("cx-bubble", isUser ? "is-user" : "is-assistant")}>
+                        {isUser ? (
+                          <p className="cx-user-text">{message.content}</p>
+                        ) : message.content ? (
+                          <StreamingMarkdown
+                            text={message.content}
+                            streaming={message.streaming === true}
+                            className="cx-markdown"
+                            data-testid="chat-assistant-text"
+                          />
+                        ) : message.streaming ? (
+                          <span className="cx-thinking" data-testid="chat-thinking" role="status" aria-label={t("chat.thinking")}>
+                            <LoadingIndicator variant="orbit" size="sm" label="" />
+                            <span>{t("chat.thinking")}</span>
+                          </span>
                         ) : null}
-                        {canCopy ? (
-                          <button
-                            type="button"
-                            className="cx-msg-action"
-                            data-testid="chat-speak"
-                            aria-label={
-                              speakingId === message.id ? t("chat.stopSpeak") : t("chat.speak")
-                            }
-                            aria-pressed={speakingId === message.id}
-                            onClick={() => toggleSpeak(message)}
-                          >
-                            <Volume2 size={13} aria-hidden="true" />
-                            <span>{t("chat.speakShort")}</span>
-                          </button>
+                        {message.error ? (
+                          <div className="cx-msg-error" role="alert" data-testid="chat-message-error">
+                            <p>{message.error.message || t("chat.errorGeneric")}</p>
+                            {message.error.hint ? <p>{message.error.hint}</p> : null}
+                          </div>
+                        ) : null}
+                        {message.stopped ? (
+                          <span className="cx-msg-meta">{t("chat.stopped")}</span>
                         ) : null}
                       </div>
-                    ) : null}
+                      {!isUser && (canCopy || speakingId === message.id) ? (
+                        <div className="cx-msg-actions">
+                          {canCopy ? (
+                            <button
+                              type="button"
+                              className="cx-action-btn"
+                              data-testid="chat-copy"
+                              aria-label={copiedId === message.id ? t("chat.copied") : t("chat.copy")}
+                              onClick={() => void copyMessage(message)}
+                            >
+                              {copiedId === message.id ? (
+                                <Check size={14} aria-hidden="true" />
+                              ) : (
+                                <Copy size={14} aria-hidden="true" />
+                              )}
+                            </button>
+                          ) : null}
+                          {canCopy ? (
+                            <button
+                              type="button"
+                              className="cx-action-btn"
+                              data-testid="chat-speak"
+                              aria-label={speakingId === message.id ? t("chat.stopSpeak") : t("chat.speak")}
+                              aria-pressed={speakingId === message.id}
+                              onClick={() => toggleSpeak(message)}
+                            >
+                              <Volume2 size={14} aria-hidden="true" />
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
                   </article>
                 );
               })}
@@ -614,45 +660,31 @@ function ChatBody({
         </main>
 
         <footer className="cx-composer-wrap">
-          <div className={cn("cx-composer", streaming && "is-streaming")}>
-            <textarea
-              ref={inputRef}
-              data-testid="chat-input"
-              className="cx-input"
-              rows={2}
-              value={input}
+          <div className="cx-rare-input-wrap" onKeyDownCapture={guardImeSubmit}>
+            <RareChatInput
               placeholder={t("chat.inputPlaceholder")}
-              aria-label={t("chat.inputAria")}
-              spellCheck={false}
-              onChange={(event) => setInput(event.target.value)}
-              onKeyDown={onInputKeyDown}
-            />
-            <button
-              type="button"
-              className={cn("cx-send", streaming && "is-stop")}
-              data-testid="chat-send"
-              data-state={streaming ? "stop" : "send"}
-              disabled={!canSend}
-              aria-label={streaming ? t("chat.stop") : t("chat.send")}
-              onClick={() => {
-                if (streaming) void stop();
-                else void send();
+              onSubmit={(value) => {
+                stickRef.current = true;
+                void sendText(value);
               }}
-            >
-              {streaming ? (
-                <Square size={14} aria-hidden="true" fill="currentColor" />
-              ) : (
-                <ArrowUp size={17} aria-hidden="true" strokeWidth={2.4} />
-              )}
-            </button>
-          </div>
-          <div className="cx-composer-meta">
-            <span className="cx-hint">
-              {streaming ? t("chat.streamingHint") : t("chat.composerHint")}
-            </span>
-            <span className="cx-kbd" data-testid="chat-hotkey">
-              {hotkeyLabel}
-            </span>
+              disabled={streaming || loadError}
+              isGenerating={streaming}
+              onStop={() => void stop()}
+              showAttach={false}
+              showMic={false}
+              className="cx-rare-input"
+              data-testid="chat-composer"
+              toolbarSlot={
+                <span className="cx-input-meta">
+                  <span className="cx-hint">
+                    {streaming ? t("chat.streamingHint") : t("chat.composerHint")}
+                  </span>
+                  <span className="cx-kbd" data-testid="chat-hotkey">
+                    {hotkeyLabel}
+                  </span>
+                </span>
+              }
+            />
           </div>
         </footer>
       </div>

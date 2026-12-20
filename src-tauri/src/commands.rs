@@ -1921,6 +1921,7 @@ pub fn chat_ready(state: State<'_, Arc<AppState>>) -> Value {
             "enabled": settings.chat.enabled,
             "hotkey": settings.chat.hotkey,
             "systemPrompt": settings.chat.system_prompt,
+            "pinned": settings.chat.pinned,
         },
         "locale": settings.effective_language(),
         "messages": state.chat_store.messages(),
@@ -1951,6 +1952,15 @@ pub fn chat_hide(app: AppHandle) -> Value {
 pub fn chat_drag_panel(app: AppHandle, dx: f64, dy: f64) -> Value {
     let ok = crate::chat::drag_panel(&app, dx, dy);
     json!({ "ok": ok })
+}
+
+#[tauri::command]
+pub fn chat_set_pinned(app: AppHandle, pinned: bool) -> Value {
+    if crate::chat::set_pinned(&app, pinned) {
+        json!({ "ok": true, "pinned": pinned })
+    } else {
+        json!({ "ok": false, "error": "无法保存置顶状态。" })
+    }
 }
 
 /// Normalizes + re-registers the quick-chat hotkey and persists the canonical

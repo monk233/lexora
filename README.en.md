@@ -47,7 +47,7 @@ Lexora is a desktop AI translation and understanding tool for Windows. Select te
 <p align="center">
   <img src="docs/images/quicktranslate.png" alt="Lexora Quick translate: two-column source and streaming translation" width="720">
 </p>
-<p align="center"><sub>Quick translate — a frameless two-column workbench summoned with Alt+Space, with adaptive height</sub></p>
+<p align="center"><sub>Quick translate — a frameless two-column workbench summoned with Alt+X, with adaptive height</sub></p>
 
 <p align="center">
   <img src="docs/images/picker.png" alt="Lexora AI result panel with source and target languages, original text, translation and follow-up input" width="360">
@@ -102,14 +102,15 @@ Lexora is a desktop AI translation and understanding tool for Windows. Select te
 
 ### Quick translate panel
 
-- Press **Alt+Space** (configurable) to open a frameless standalone window with source text on the left and a streaming translation on the right. Supports `Ctrl+Enter`, language swap, copy, read aloud, pinning and elapsed-time display.
+- Press **Alt+X** (configurable) to open a frameless standalone window with source text on the left and a streaming translation on the right. Supports `Ctrl+Enter`, language swap, copy, read aloud, pinning and elapsed-time display.
 - Source language can be auto-detected offline across 38 languages or chosen manually. The target is a concrete language from 38 options — never a vague “Auto detect” entry.
 - History keeps the latest 500 translations with search, single-item delete, confirmed clear and click-to-refill. Window height adapts smoothly, and the window hides on blur unless pinned.
 - UI language changes apply immediately, with complete Chinese and English interface copy.
 
 ### Quick chat mini window (first R4 release)
 
-- Press **Ctrl+Alt+Space** (remappable in Settings → Keyboard shortcuts) to open a frameless, always-on-top Taste-styled chat mini window. Drag to move, `Esc` to hide, and reopen to resume the conversation.
+- Press **Alt+Space** (remappable in Settings → Keyboard shortcuts) to open a frameless Taste-styled chat mini window. The header Pin keeps it pinned on top (pinned by default; when unpinned it hides on blur); drag to move, `Esc` to hide, and reopen to resume the conversation.
+- Bubbles and the composer follow **Rare UI**'s Chat language: avatar + sender + bubble rows, hover-revealed copy/read icon actions, the built-in `ChatInput` with auto-grow, focus border, springy send/stop buttons and loading indicator. Colours, fonts and radii follow the selected Taste theme instead of hard-coded rounded corners.
 - Uses the current model service: **DeepSeek, ChatGPT (OpenAI), Gemini** and the other compatible presets online, or Qwen3.5 locally (CPU / Vulkan GPU with Performance mode and idle unload). Click the service indicator in the header to open Model service settings.
 - Multi-turn streaming Markdown, send/stop, copy answer, read aloud, new chat/clear; context is trimmed to the latest 20 messages / 8,000 characters; the conversation persists in `data/chat-session.json`.
 
@@ -139,7 +140,7 @@ Lexora is a desktop AI translation and understanding tool for Windows. Select te
 
 - Interface language: Follow system / 简体中文 / English. First launch picks a language from the Windows region and time zone; switching applies immediately without restart and covers Quick translate, Picker, capture, Pin, long screenshot, Settings and hints. A small number of low-level Rust diagnostic messages remain Chinese.
 - **One portable executable**: about 13 MB in 0.4.3, no installer or extra runtime bundles. Starts silently in the system tray as a single instance, with optional launch at login, and can be exited from Settings.
-- Data defaults to the `data/` folder beside the executable (restricted directories fall back to the application data folder). Engines, models, logs, settings, chat sessions and history stay local. Settings schema is **15**; older configurations normalize and migrate automatically while preserving custom skills.
+- Data defaults to the `data/` folder beside the executable (restricted directories fall back to the application data folder). Engines, models, logs, settings, chat sessions and history stay local. Settings schema is **16**; older configurations normalize and migrate automatically while preserving custom skills.
 
 ### Automatic updates and release channels
 
@@ -157,7 +158,8 @@ Lexora is a desktop AI translation and understanding tool for Windows. Select te
    - **Online API**: choose a provider preset, enter the API key, click “Fetch models” to pick a model (or type one), then “Test connection”.
    - **Local models**: switch to Local model, download or import a GGUF model, manually select a Qwen3.5 model and click “Start”. The engine and models stay local and work offline.
 4. Select any text to see the floating toolbar. Default shortcuts:
-   - `Alt+Space`: open Quick translate
+   - `Alt+X`: open Quick translate
+   - `Alt+Space`: open Quick chat
    - `Win+Shift+X`: capture a region (then choose OCR, Translate, Explain, Long screenshot and more)
    - Shortcuts, toolbar skills, prompts, theme, interface animations and update channel can all be changed in Settings.
 
@@ -232,10 +234,10 @@ Core stack: **Tauri v2 / Rust** (`rdev`, Windows UI Automation, `xcap` WGC, `nat
 
 ## Settings and data
 
-- Settings file: `<data directory>/settings.json`, schema version **15**. Values are normalized, clamped and migrated on load/save; invalid fields fall back to defaults.
+- Settings file: `<data directory>/settings.json`, schema version **16**. Values are normalized, clamped and migrated on load/save; invalid fields fall back to defaults. Upgrades move a legacy default Quick-translate shortcut from `Alt+Space` to `Alt+X` so it no longer collides with the new chat shortcut; customised shortcuts stay unchanged.
 - Key switches: `app.animations` (interface motion, default `true`), `app.updateChannel` (`stable` by default / `preview`), `app.language` (`system` / `zh` / `en`), `picker.panelMode` (`auto` by default; legacy `scroll` remains compatible).
 - Local inference: `provider.local.device` (`cpu` by default / `gpu` Vulkan), `provider.local.lowResource` (`true` by default: no startup preload, wake on demand), `provider.local.idleTimeoutMinutes` (`0` never unload, or `1/5/10/30/60`, default `5`).
-- Quick chat: `chat.enabled` (default `true`), `chat.hotkey` (default `Ctrl+Alt+Space`), `chat.systemPrompt` (optional override; empty uses the built-in default).
+- Quick chat: `chat.enabled` (default `true`), `chat.hotkey` (default `Alt+Space`), `chat.systemPrompt` (optional override; empty uses the built-in default), `chat.pinned` (default `true`, keep the mini window on top).
 - Screenshot skills: `picker.captureSkills` stores enabled entries in toolbar order; the current default includes `longshot` and excludes `number`. Image custom skills are enabled in the screenshot toolbar list, text custom skills in the text toolbar list.
 - Update-channel resolution runs in the Rust backend; manual checks, update installation and the background auto-check read the same persisted setting. Switching channels clears old check results and ignores stale background events.
 - Documentation: build and release process in [docs/building.md](docs/building.md), architecture in [docs/architecture.md](docs/architecture.md), behavior contracts in [docs/contracts.md](docs/contracts.md), and the user guide in [docs/user-guide.md](docs/user-guide.md).

@@ -12,9 +12,9 @@ use std::sync::{Arc, RwLock};
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 15;
+pub const SETTINGS_VERSION: u32 = 16;
 /// Default global shortcut that toggles the quick-chat window.
-pub const DEFAULT_CHAT_SHORTCUT: &str = "Ctrl+Alt+Space";
+pub const DEFAULT_CHAT_SHORTCUT: &str = "Alt+Space";
 /// Explicit local inference devices. `gpu` maps to the Vulkan llama.cpp build.
 pub const LOCAL_DEVICES: [&str; 2] = ["cpu", "gpu"];
 /// Idle-unload choices in minutes; `0` keeps the local server resident.
@@ -24,7 +24,7 @@ pub const DEFAULT_LOCAL_IDLE_TIMEOUT_MINUTES: u32 = 5;
 /// Default global shortcut that starts a region screenshot.
 pub const DEFAULT_REGION_SHORTCUT: &str = "Win+Shift+X";
 /// Default global shortcut that opens the quick-translate panel.
-pub const DEFAULT_QUICK_SHORTCUT: &str = "Alt+Space";
+pub const DEFAULT_QUICK_SHORTCUT: &str = "Alt+X";
 /// Target language used by the quick panel when the stored value is missing,
 /// unknown or `auto` (the panel always translates into one concrete language).
 pub const DEFAULT_QUICK_TARGET_LANG: &str = "auto";
@@ -287,6 +287,8 @@ pub struct ChatSettings {
     pub hotkey: String,
     /// Optional system prompt override; empty uses the built-in assistant prompt.
     pub system_prompt: String,
+    /// Remembered "always on top" state of the mini window.
+    pub pinned: bool,
 }
 
 impl Default for ChatSettings {
@@ -295,6 +297,7 @@ impl Default for ChatSettings {
             enabled: true,
             hotkey: DEFAULT_CHAT_SHORTCUT.to_string(),
             system_prompt: String::new(),
+            pinned: true,
         }
     }
 }
@@ -600,6 +603,7 @@ impl Settings {
 
     /// Clamps every field into a sane range and drops unknown skills/languages.
     pub fn normalize(mut self) -> Self {
+        let original_version = self.version;
         // Text-toolbar skills before validation/migration. Used to move legacy
         // custom image skills into `captureSkills` exactly once: an image skill
         // the user later disables must stay disabled instead of being re-added
@@ -870,6 +874,12 @@ impl Settings {
         // `auto` or a known source code, and both prompt overrides are
         // trimmed/capped like every other prompt.
         self.quick.hotkey = normalize_quick_shortcut(&self.quick.hotkey);
+        // Schema 16 moves the quick-chat default onto Alt+Space and shifts the
+        // legacy quick-translate default from Alt+Space to Alt+X, so upgrades
+        // never leave both windows competing for the same global shortcut.
+        if original_version < 16 && self.quick.hotkey == "Alt+Space" {
+            self.quick.hotkey = DEFAULT_QUICK_SHORTCUT.to_string();
+        }
         self.quick.target_lang = {
             let value = self.quick.target_lang.trim().to_ascii_lowercase();
             if TARGET_LANGS.contains(&value.as_str()) {
@@ -893,6 +903,9 @@ impl Settings {
         self.quick.word_lookup_prompt =
             truncate(&self.quick.word_lookup_prompt, PROMPT_MAX_CHARS);
         self.chat.hotkey = normalize_chat_shortcut(&self.chat.hotkey);
+        if original_version < 16 && self.chat.hotkey == "Ctrl+Alt+Space" {
+            self.chat.hotkey = DEFAULT_CHAT_SHORTCUT.to_string();
+        }
         self.chat.system_prompt = truncate(&self.chat.system_prompt, PROMPT_MAX_CHARS);
         self.version = SETTINGS_VERSION;
         self
@@ -1120,7 +1133,7 @@ pub fn normalize_quick_shortcut(raw: &str) -> String {
         .unwrap_or_else(|| DEFAULT_QUICK_SHORTCUT.to_string())
 }
 
-/// Normalizes the quick-chat hotkey; invalid values fall back to `Ctrl+Alt+Space`.
+/// Normalizes the quick-chat hotkey; invalid values fall back to `Alt+Space`.
 pub fn normalize_chat_shortcut(raw: &str) -> String {
     parse_shortcut(raw)
         .map(|shortcut| shortcut.label())
@@ -1420,8 +1433,9 @@ mod tests {
     fn chat_defaults_and_hotkey_normalize_and_roundtrip() {
         let defaults = Settings::default();
         assert!(defaults.chat.enabled);
-        assert_eq!(defaults.chat.hotkey, "Ctrl+Alt+Space");
+        assert_eq!(defaults.chat.hotkey, "Alt+Space");
         assert!(defaults.chat.system_prompt.is_empty());
+        assert!(defaults.chat.pinned);
 
         let (store, _dir) = store();
         let updated = store
@@ -1439,14 +1453,48 @@ mod tests {
         let normalized = store
             .update_json(json!({"chat": {"hotkey": "not-a-shortcut"}}))
             .unwrap();
-        assert_eq!(normalized.chat.hotkey, "Ctrl+Alt+Space");
+        assert_eq!(normalized.chat.hotkey, "Alt+Space");
+    }
+
+    #[test]
+    fn schema_16_migrates_legacy_shortcut_defaults_without_overwriting_custom_choices() {
+        let legacy: Settings = serde_json::from_value(json!({
+            "version": 15,
+            "quick": {"hotkey": "Alt+Space"},
+            "chat": {"hotkey": "Ctrl+Alt+Space", "pinned": false}
+        }))
+        .unwrap();
+        let migrated = legacy.normalize();
+        assert_eq!(migrated.version, 16);
+        assert_eq!(migrated.quick.hotkey, "Alt+X");
+        assert_eq!(migrated.chat.hotkey, "Alt+Space");
+        assert!(!migrated.chat.pinned);
+
+        let custom: Settings = serde_json::from_value(json!({
+            "version": 15,
+            "quick": {"hotkey": "Ctrl+Shift+Q"},
+            "chat": {"hotkey": "Ctrl+Shift+C"}
+        }))
+        .unwrap();
+        let custom = custom.normalize();
+        assert_eq!(custom.quick.hotkey, "Ctrl+Shift+Q");
+        assert_eq!(custom.chat.hotkey, "Ctrl+Shift+C");
+        assert!(custom.chat.pinned);
+
+        let current_json: Settings = serde_json::from_value(json!({
+            "version": 16,
+            "quick": {"hotkey": "Alt+Space"}
+        }))
+        .unwrap();
+        let current = current_json.normalize();
+        assert_eq!(current.quick.hotkey, "Alt+Space");
     }
 
     #[test]
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 15);
+        assert_eq!(SETTINGS_VERSION, 16);
         let expected = vec![
             "translate",
             "summarize",
@@ -2743,7 +2791,7 @@ mod tests {
         assert_eq!(settings.quick, QuickSettings::default());
         assert!(settings.quick.enabled);
         assert_eq!(settings.quick.hotkey, DEFAULT_QUICK_SHORTCUT);
-        assert_eq!(settings.quick.hotkey, "Alt+Space");
+        assert_eq!(settings.quick.hotkey, "Alt+X");
         assert_eq!(settings.quick.target_lang, DEFAULT_QUICK_TARGET_LANG);
         assert_eq!(settings.quick.target_lang, "auto");
         assert_eq!(settings.quick.source_lang, DEFAULT_QUICK_SOURCE_LANG);
@@ -2757,7 +2805,7 @@ mod tests {
             value["quick"],
             json!({
                 "enabled": true,
-                "hotkey": "Alt+Space",
+                "hotkey": "Alt+X",
                 "targetLang": "auto",
                 "sourceLang": "auto",
                 "prompt": "",

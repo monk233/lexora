@@ -574,7 +574,7 @@ describe("overview, events and toasts", () => {
     expect(screen.queryByTestId("overview-provider-badge")).toBeNull();
     expect(overview.querySelector(".st-hero")).toBeNull();
     expect(within(overview).getByText("Win + Shift + X")).toBeInTheDocument();
-    expect(within(overview).getByText("Alt + Space")).toBeInTheDocument();
+    expect(within(overview).getByText("Alt + X")).toBeInTheDocument();
     expect(overview.textContent).toContain(zh("settings.provider.onlineReady"));
     expect(overview.textContent).toContain("8 / 10");
 

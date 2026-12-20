@@ -304,7 +304,7 @@ async function main() {
       local: { selectedModel: "", contextSize: 4096, threads: 0, gpuLayers: 0, autoStart: false, keepRunning: false },
     },
     app: { closeToTray: true, startAtLogin: false, animations: true, theme: "light", language: "zh" },
-    quick: { enabled: true, hotkey: "Alt+Space", sourceLang: "auto", targetLang: "zh", prompt: "", wordLookupPrompt: "", pinned: false },
+    quick: { enabled: true, hotkey: "Alt+X", sourceLang: "auto", targetLang: "zh", prompt: "", wordLookupPrompt: "", pinned: false },
     capture: { regionShortcut: "Win+Shift+X" },
   };
   writeFileSync(path.join(dataDir, "settings.json"), JSON.stringify(settings, null, 2));
@@ -733,10 +733,10 @@ async function main() {
     );
 const initialCapture = await readSettings("r.settings.capture.regionShortcut");
 const initialQuick = await readSettings("r.settings.quick.hotkey");
-assert(initialCapture === "Win+Shift+X" && initialQuick === "Alt+Space", `快捷键初始值异常: ${initialCapture}/${initialQuick}`);
+assert(initialCapture === "Win+Shift+X" && initialQuick === "Alt+X", `快捷键初始值异常: ${initialCapture}/${initialQuick}`);
 await waitFor(
 "chat hotkey recorder rendered",
-`document.querySelector('#chat-hotkey')?.textContent.includes('Ctrl + Alt + Space')`
+`document.querySelector('#chat-hotkey')?.textContent.includes('Alt + Space')`
 );
 
     /* 开始录制 → 仅按修饰键继续等待 → 无修饰键报错 → Esc 取消保留旧值 */
@@ -774,10 +774,10 @@ await waitFor(
     await click("#capture-hotkey-restore");
     await waitSetting("capture hotkey restored", `r.settings.capture.regionShortcut === "Win+Shift+X"`);
     await click("#quick-hotkey-restore");
-    await waitSetting("quick hotkey restored", `r.settings.quick.hotkey === "Alt+Space"`);
+    await waitSetting("quick hotkey restored", `r.settings.quick.hotkey === "Alt+X"`);
     await waitFor(
       "restore display updated",
-      `document.querySelector('#capture-hotkey').textContent.includes('Win + Shift + X') && document.querySelector('#quick-hotkey').textContent.includes('Alt + Space')`
+      `document.querySelector('#capture-hotkey').textContent.includes('Win + Shift + X') && document.querySelector('#quick-hotkey').textContent.includes('Alt + X')`
     );
   });
 

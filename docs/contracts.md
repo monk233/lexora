@@ -112,17 +112,18 @@ lexora/
   },
   "quick": {                              // 快捷翻译面板（schema 10 引入；契约见 §7.4）
     "enabled": true,
-    "hotkey": "Alt+Space",                // 全局快捷键（规范格式；非法值回退 Alt+Space）
+    "hotkey": "Alt+X",                    // 全局快捷键（规范格式；非法值回退 Alt+X）
     "sourceLang": "auto",                 // auto + SOURCE_LANGS（38 种目标语言 + 常见补充语言）
     "targetLang": "zh",                   // 38 种目标语言（不含 auto）
     "prompt": "",                         // 段落 / 长句提示词；空 = 内置默认
     "wordLookupPrompt": "",               // 单词 / 短语提示词；空 = 内置默认
     "pinned": false                       // 面板置顶偏好，重启后恢复
   },
-  "chat": {                               // 快速聊天小窗（schema 15 引入）
+  "chat": {                               // 快速聊天小窗（schema 15 引入；schema 16 增加 pinned）
     "enabled": true,
-    "hotkey": "Ctrl+Alt+Space",            // 全局快捷键（规范格式；非法值回退 Ctrl+Alt+Space）
-    "systemPrompt": ""                    // 可选系统提示词覆盖；空 = 内置默认
+    "hotkey": "Alt+Space",                 // 全局快捷键（规范格式；非法值回退 Alt+Space）
+    "systemPrompt": "",                   // 可选系统提示词覆盖；空 = 内置默认
+    "pinned": true                        // 钉在桌面置顶（默认 true；false 时失焦自动隐藏）
   }
 }
 ```
@@ -133,9 +134,9 @@ lexora/
 
 界面语言字段：`app.language` 取 `system|zh|en`，默认 `system`。归一化接受 `zh`/`zh-CN`、`en`/`en-US`/`en-GB`（大小写与空格容错），其他值（含空字符串）回退 `system`；归一化永不失败。生效语言由 `Settings::effective_language()` 解析：显式 `zh`/`en` 直接返回；`system` 先按 Windows 用户区域（`GetUserDefaultLocaleName`，`zh*`→`zh`、`en*`→`en`，`zh-Hant`/`zh-TW` 等一律归 `zh`），区域不支持时再按时区键（`GetDynamicTimeZoneInformation`：China/Taipei/Hong Kong/Singapore Standard Time→`zh`；GMT/UTC/W. Europe/Eastern/Central/Mountain/Pacific/Tokyo/Korea Standard Time→`en`），最后回退 `en`。首批仅提供简体中文与英文两种界面，不提供繁体或日语。`system` 只在运行时解析，配置文件里始终保存原始设置值。
 
-快捷翻译字段：`quick` 块取 `{enabled, hotkey, sourceLang, targetLang, prompt, wordLookupPrompt, pinned}`。`hotkey` 归一化为规范组合键格式，非法值回退 `Alt+Space`；`sourceLang` 必须 ∈ `SOURCE_LANGS`（`auto` + 38 种目标语言 + 常见补充语言），否则回退 `auto`；`targetLang` 必须 ∈ `TARGET_LANGS` 且 ≠ `auto`，否则回退 `zh`；`prompt` / `wordLookupPrompt` trim 后截断 4000 字符；`enabled` / `pinned` 为布尔值。该块由 0.4.2 的 schema 10 引入，合并后 schema 11 = 10 + `app.language`，旧配置升级只需 `#[serde(default)]` 补默认值。详见 §7.4 与 [quick-translate.md](quick-translate.md)。
+快捷翻译字段：`quick` 块取 `{enabled, hotkey, sourceLang, targetLang, prompt, wordLookupPrompt, pinned}`。`hotkey` 归一化为规范组合键格式，非法值回退 `Alt+X`；`sourceLang` 必须 ∈ `SOURCE_LANGS`（`auto` + 38 种目标语言 + 常见补充语言），否则回退 `auto`；`targetLang` 必须 ∈ `TARGET_LANGS` 且 ≠ `auto`，否则回退 `zh`；`prompt` / `wordLookupPrompt` trim 后截断 4000 字符；`enabled` / `pinned` 为布尔值。该块由 0.4.2 的 schema 10 引入，合并后 schema 11 = 10 + `app.language`，旧配置升级只需 `#[serde(default)]` 补默认值。详见 §7.4 与 [quick-translate.md](quick-translate.md)。schema 16 迁移：旧配置（version < 16）中仍为旧默认 `Alt+Space` 的 `quick.hotkey` 自动改为 `Alt+X`；其它自定义组合保持不变。
 
-快速聊天字段：`chat` 块取 `{enabled, hotkey, systemPrompt}`，schema 15 引入。`enabled` 默认 `true`；`hotkey` 规范化后非法值回退 `Ctrl+Alt+Space`，改动时同步独立热键线程，冲突保留旧值并返回错误/提示；`systemPrompt` trim 后截断 4000 字符，空字符串使用内置聊天系统提示词并追加当前界面语言的回答语言说明。会话保存在 `<data>/chat-session.json`，仅接受 `user` / `assistant` 角色，按最近 20 条、总计 8000 字符裁剪（单条最多 4000 字符）。
+快速聊天字段：`chat` 块取 `{enabled, hotkey, systemPrompt, pinned}`，schema 15 引入、schema 16 增加 `pinned`。`enabled` 默认 `true`；`hotkey` 默认 `Alt+Space`，规范化后非法值回退 `Alt+Space`，改动时同步独立热键线程，冲突保留旧值并返回错误/提示；schema 16 迁移把旧默认 `Ctrl+Alt+Space` 改为 `Alt+Space`；`systemPrompt` trim 后截断 4000 字符，空字符串使用内置聊天系统提示词并追加当前界面语言的回答语言说明；`pinned` 默认 `true`，`chat_set_pinned` 持久化并同步窗口置顶，取消钉住后聊天窗失焦自动隐藏。会话保存在 `<data>/chat-session.json`，仅接受 `user` / `assistant` 角色，按最近 20 条、总计 8000 字符裁剪（单条最多 4000 字符）。
 
 规则：归一化永不失败；非法值回退默认。运行时环境变量覆盖：`LEXORA_API_KEY`（覆盖 apiKey）、`LEXORA_LLAMA_URL`（引擎下载地址覆盖）、`LEXORA_UPDATE_API`（自更新 Release API 覆盖，仅测试用；覆盖时允许本地 http）。
 
@@ -462,7 +463,7 @@ pub struct SelectionService {
 
 详细契约见 [quick-translate.md](quick-translate.md)。摘要：
 
-- 独立窗口 label `quicktranslate`（`web/quicktranslate.html`），默认隐藏；全局快捷键默认 `Alt+Space`（设置 `quick.hotkey`，可改），按下切换显隐；`Esc` 与关闭按钮只隐藏窗口，失焦不隐藏；隐藏时中止进行中的流。
+- 独立窗口 label `quicktranslate`（`quicktranslate.html`），默认隐藏；全局快捷键默认 `Alt+X`（设置 `quick.hotkey`，可改；schema 16 迁移旧默认 `Alt+Space`），按下切换显隐；`Esc` 与关闭按钮只隐藏窗口，失焦不隐藏；隐藏时中止进行中的流。
 - 窗口为**无边框透明浮层**（decorations false / transparent true / shadow false），白色圆角卡片 + 顶栏拖动；高度由渲染端按内容自适应并调用 `quick_resize`（高 clamp `[420, min(760, 屏幕可用高度-80)]`，宽固定 900，两栏内部滚动且滚动条隐藏）；顶栏空白可拖动窗口（`quick_drag_panel`）。
 - 命令：`quick_ready` / `quick_open` / `quick_hide` / `quick_pin` / `quick_set_hotkey` / `quick_set_source_lang` / `quick_set_target_lang` / `quick_translate`（携带 `sourceLang`）/ `quick_abort_translate` / `quick_history_list` / `quick_history_delete` / `quick_history_clear` / `quick_copy` / `quick_open_settings` / `quick_resize` / `quick_drag_panel`；`quick_ready` 额外返回生效语言 `locale`（见 §7.3）。
 - 事件：`translate-event`（chunk/error/done，定向 `quicktranslate` 窗口，done 带 `elapsedMs`）、`quick-show`、`quick-locale`（`{locale:"zh"|"en"}`，界面语言切换时推送，窗口隐藏时也送达）。

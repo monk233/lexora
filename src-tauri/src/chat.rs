@@ -193,6 +193,10 @@ pub fn show(app: &AppHandle) {
         }
         return;
     };
+    let pinned = state_of(app)
+        .map(|state| state.settings.get().chat.pinned)
+        .unwrap_or(true);
+    let _ = window.set_always_on_top(pinned);
     let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();
@@ -200,6 +204,29 @@ pub fn show(app: &AppHandle) {
     if let Some(state) = state_of(app) {
         state.log.info("chat window shown");
     }
+}
+
+/// Persists and applies the "pin on top" state of the mini window.
+pub fn set_pinned(app: &AppHandle, pinned: bool) -> bool {
+    let Some(state) = state_of(app) else {
+        return false;
+    };
+    if let Err(error) = state
+        .settings
+        .update_json(serde_json::json!({ "chat": { "pinned": pinned } }))
+    {
+        state
+            .log
+            .warn(&format!("could not persist chat pin state: {error}"));
+        return false;
+    }
+    if let Some(window) = app.get_webview_window(CHAT_LABEL) {
+        let _ = window.set_always_on_top(pinned);
+    }
+    state
+        .log
+        .info(&format!("chat window pinned={pinned}"));
+    true
 }
 
 /// Hides the panel and aborts the active stream (keeping the persisted session).

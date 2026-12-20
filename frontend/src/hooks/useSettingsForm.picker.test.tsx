@@ -775,7 +775,7 @@ describe("hotkey panel", () => {
     const capture = byId<HTMLButtonElement>("capture-hotkey");
     const quick = byId<HTMLButtonElement>("quick-hotkey");
     expect(capture).toHaveTextContent("Win + Shift + X");
-    expect(quick).toHaveTextContent("Alt + Space");
+    expect(quick).toHaveTextContent("Alt + X");
     expect(capture).toHaveAttribute("aria-label", zh("settings.hotkey.currentAriaWithLabel", {
       label: zh("settings.hotkey.captureLabel"),
       shortcut: "Win + Shift + X",
@@ -897,6 +897,6 @@ describe("hotkey panel", () => {
     await waitFor(() => expect(byId("capture-hotkey")).toHaveTextContent("Win + Shift + X"));
     expect(failing.state.settings.capture.regionShortcut).toBe("Win+Shift+X");
     expect(byId("capture-hotkey-error")).toHaveAttribute("hidden");
-    expect(byId("quick-hotkey")).toHaveTextContent("Alt + Space");
+    expect(byId("quick-hotkey")).toHaveTextContent("Alt + X");
   });
 });

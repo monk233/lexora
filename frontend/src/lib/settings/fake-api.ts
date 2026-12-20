@@ -258,7 +258,7 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
       capture: { regionShortcut: "Win+Shift+X" },
       quick: {
         enabled: true,
-        hotkey: "Alt+Space",
+        hotkey: "Alt+X",
         sourceLang: "auto",
         targetLang: "zh",
         prompt: "",
@@ -267,8 +267,9 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
       },
       chat: {
         enabled: true,
-        hotkey: "Ctrl+Alt+Space",
+        hotkey: "Alt+Space",
         systemPrompt: "",
+        pinned: true,
       },
     },
     engine: {

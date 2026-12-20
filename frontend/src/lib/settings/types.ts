@@ -123,6 +123,7 @@ export interface ChatSettings {
   enabled: boolean;
   hotkey: string;
   systemPrompt: string;
+  pinned: boolean;
 }
 
 export interface Settings {

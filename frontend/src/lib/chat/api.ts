@@ -20,7 +20,7 @@ export interface ChatProviderInfo {
 export interface ChatReadyResult {
   ok: boolean;
   error?: string;
-  settings?: { enabled: boolean; hotkey: string; systemPrompt: string };
+  settings?: { enabled: boolean; hotkey: string; systemPrompt: string; pinned?: boolean };
   locale?: string;
   messages?: ChatWireMessage[];
   provider?: ChatProviderInfo;
@@ -50,6 +50,7 @@ export interface ChatApi {
   open(): Promise<ChatCommandResult>;
   hide(): Promise<ChatCommandResult>;
   dragPanel(dx: number, dy: number): Promise<ChatCommandResult>;
+  setPinned(pinned: boolean): Promise<ChatCommandResult & { pinned?: boolean }>;
   send(requestId: string, messages: ChatWireMessage[]): Promise<ChatCommandResult>;
   abort(requestId: string): Promise<ChatCommandResult>;
   saveSession(messages: ChatWireMessage[]): Promise<ChatSessionResult>;
@@ -74,6 +75,7 @@ export const chatAPI: ChatApi = {
   hide: () => call("chat_hide"),
   dragPanel: (dx, dy) =>
     call("chat_drag_panel", { dx: Number(dx) || 0, dy: Number(dy) || 0 }),
+  setPinned: (pinned) => call("chat_set_pinned", { pinned: !!pinned }),
   send: (requestId, messages) =>
     call("chat_send", {
       requestId: String(requestId ?? ""),

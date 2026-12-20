@@ -148,7 +148,7 @@ export function useQuickTranslate({ api, t, locale, onLocale, sourceRef, searchR
     const currentT = tRef.current;
     const normalized: QuickConfig = {
       enabled: quick.enabled !== false,
-      hotkey: String(quick.hotkey || "Alt+Space"),
+      hotkey: String(quick.hotkey || "Alt+X"),
       sourceLang: normalizeSourceLang(quick.sourceLang, buildSourceLanguages(currentT)),
       targetLang: normalizeTargetLang(quick.targetLang),
       prompt: String(quick.prompt || ""),
