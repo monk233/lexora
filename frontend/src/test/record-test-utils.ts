@@ -213,6 +213,7 @@ export function createFakeRecordStartApi(
     sources: record.api.sources,
     start: record.api.start,
     close: vi.fn(async () => ({ ok: true })),
+    setHeight: vi.fn(async () => ({ ok: true })),
     beginRegionSelect: record.api.beginRegionSelect,
     onOpen: (callback) => {
       openListeners.add(callback);

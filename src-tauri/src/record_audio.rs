@@ -586,8 +586,10 @@ mod tests {
     }
 
     /// Manual device smoke test (ignored by default): opens the default WASAPI
-    /// output as a loopback input through cpal 0.18, captures ~0.8s of silence
-    /// or system audio and verifies a finalized 48 kHz stereo WAV.
+    /// output as a loopback input through cpal 0.18 while PowerShell plays a
+    /// generated 440 Hz WAV on the default output, then verifies the finalized
+    /// 48 kHz stereo WAV contains captured frames. (Silent WASAPI output can
+    /// suppress loopback callbacks entirely, so an active test tone is needed.)
     /// `cargo test real_audio_loopback_capture_smoke -- --ignored --nocapture`
     #[test]
     #[ignore = "requires a Windows audio output device"]
@@ -595,10 +597,45 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let log = Logger::new(&temp.path().join("logs"), "record-audio-smoke");
         let path = temp.path().join("loopback.wav");
+        // Generate a 1.2s stereo 48 kHz test tone and play it on the default
+        // output via Windows PowerShell's SoundPlayer.
+        let tone_path = temp.path().join("tone.wav");
+        let tone_frames = TARGET_SAMPLE_RATE as usize * 12 / 10;
+        let data_bytes = (tone_frames * TARGET_BLOCK_ALIGN as usize) as u32;
+        let mut tone = Vec::with_capacity(44 + data_bytes as usize);
+        tone.extend_from_slice(&build_wav_header(data_bytes));
+        for index in 0..tone_frames {
+            let sample = (index as f32 * 2.0 * std::f32::consts::PI * 440.0
+                / TARGET_SAMPLE_RATE as f32)
+                .sin()
+                * 0.2;
+            let pcm = float_to_i16(sample).to_le_bytes();
+            tone.extend_from_slice(&pcm);
+            tone.extend_from_slice(&pcm);
+        }
+        std::fs::write(&tone_path, tone).unwrap();
+        let script = format!(
+            "(New-Object System.Media.SoundPlayer '{}').PlaySync()",
+            tone_path.to_string_lossy().replace('\'', "''")
+        );
+        let mut player = {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            std::process::Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .creation_flags(CREATE_NO_WINDOW)
+                .spawn()
+                .expect("spawn PowerShell SoundPlayer test tone")
+        };
+        thread::sleep(Duration::from_millis(180));
         let recorder = AudioRecorder::start(path.clone(), "system", "", log)
             .expect("default output loopback stream should start");
-        thread::sleep(Duration::from_millis(850));
+        thread::sleep(Duration::from_millis(750));
         let frames = recorder.stop().expect("audio capture should stop cleanly");
+        let _ = player.wait();
         let bytes = std::fs::read(&path).expect("wav exists");
         println!(
             "loopback captured {frames} frames ({:.3}s), {} bytes",

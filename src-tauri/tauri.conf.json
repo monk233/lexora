@@ -168,19 +168,24 @@
       },
       {
         "label": "record-start",
-        "title": "Lexora 录制",
+        "title": "Lexora 快捷键录制",
         "url": "record-start.html",
-        "width": 1040,
-        "height": 760,
-        "minWidth": 960,
-        "minHeight": 700,
+        "width": 660,
+        "height": 72,
         "resizable": false,
-        "decorations": true,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "shadow": false,
         "visible": false,
-        "center": true,
+        "center": false,
         "focus": true,
-        "skipTaskbar": false,
-        "dragDropEnabled": false
+        "maximizable": false,
+        "minimizable": false,
+        "closable": false,
+        "dragDropEnabled": false,
+        "backgroundColor": "#00000000"
       }
     ],
     "security": {

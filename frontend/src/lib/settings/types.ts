@@ -157,6 +157,10 @@ export interface RecordSettings {
   resolution: "source" | "1080p" | "720p" | "480p";
   quality: "high" | "balanced" | "compact";
   audioMode: "system" | "microphone" | "mute";
+  /** Capture the default/selected microphone (schema 25; independent of system audio). */
+  microphoneEnabled: boolean;
+  /** Capture system playback loopback (schema 25; independent of the microphone). */
+  systemAudioEnabled: boolean;
   microphoneId: string;
   showCursor: boolean;
   autoFocus: boolean;

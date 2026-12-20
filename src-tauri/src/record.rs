@@ -70,6 +70,14 @@ static KILL_JOB: OnceLock<usize> = OnceLock::new();
 const MIN_REGION_SIDE: f64 = 64.0;
 const MAX_KEYFRAMES: usize = 300;
 const KEYFRAME_INTERVAL_MS: u64 = 200;
+/// Floating start capsule geometry, expressed in logical pixels on the primary
+/// monitor. The backend positions/sizes it in physical pixels using xcap's
+/// primary-monitor scale factor.
+const START_PANEL_LOGICAL_WIDTH: f64 = 660.0;
+const START_PANEL_COLLAPSED_HEIGHT: f64 = 72.0;
+const START_PANEL_MIN_HEIGHT: f64 = 72.0;
+const START_PANEL_MAX_HEIGHT: f64 = 540.0;
+const START_PANEL_BOTTOM_MARGIN_LOGICAL: f64 = 44.0;
 
 // ---------------------------------------------------------------------------
 // IPC payloads
@@ -492,7 +500,12 @@ pub fn on_setup(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(RECORD_SELECT_LABEL) {
         let _ = crate::win32::set_capture_excluded(&window, true);
     }
-    for label in [RECORD_BAR_LABEL, RECORD_SELECT_LABEL, RECORD_PREVIEW_LABEL] {
+    for label in [
+        RECORD_BAR_LABEL,
+        RECORD_SELECT_LABEL,
+        RECORD_PREVIEW_LABEL,
+        RECORD_START_LABEL,
+    ] {
         if let Some(window) = app.get_webview_window(label) {
             let _ = crate::win32::disable_transitions(&window);
         }
@@ -869,6 +882,109 @@ fn hide_record_start(app: &AppHandle) {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct StartPanelGeometry {
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    logical_height: f64,
+    scale_factor: f64,
+}
+
+/// Returns `None` for non-finite heights; finite values are clamped to the
+/// capsule range 72..=540 logical pixels.
+fn normalize_start_panel_height(height: f64) -> Option<f64> {
+    height
+        .is_finite()
+        .then(|| height.clamp(START_PANEL_MIN_HEIGHT, START_PANEL_MAX_HEIGHT))
+}
+
+/// Physical-pixel geometry of the start capsule on the primary monitor:
+/// 660 logical px wide, `logical_height` tall, horizontally centered and with
+/// its bottom edge `44 * scale` physical pixels above the monitor bottom
+/// (i.e. the bottom edge stays fixed while the capsule expands/collapses).
+fn start_panel_geometry(monitor: &MonitorInfo, logical_height: f64) -> Option<StartPanelGeometry> {
+    let logical_height = normalize_start_panel_height(logical_height)?;
+    let scale = if monitor.scale_factor.is_finite() && monitor.scale_factor > 0.1 {
+        monitor.scale_factor
+    } else {
+        1.0
+    };
+    let width =
+        ((START_PANEL_LOGICAL_WIDTH * scale).round() as i64).clamp(1, i64::from(u32::MAX)) as u32;
+    let height = ((logical_height * scale).round() as i64).clamp(1, i64::from(u32::MAX)) as u32;
+    let margin = (START_PANEL_BOTTOM_MARGIN_LOGICAL * scale).round() as i64;
+    let center_x =
+        i64::from(monitor.x) + (i64::from(monitor.width).saturating_sub(i64::from(width))) / 2;
+    let bottom = i64::from(monitor.y) + i64::from(monitor.height) - margin;
+    let y = bottom - i64::from(height);
+    Some(StartPanelGeometry {
+        x: center_x.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+        y: y.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+        width,
+        height,
+        logical_height,
+        scale_factor: scale,
+    })
+}
+
+fn primary_recording_monitor() -> Result<MonitorInfo, RecordError> {
+    let monitors = enumerate_monitors()?;
+    monitors
+        .iter()
+        .find(|monitor| monitor.primary)
+        .cloned()
+        .or_else(|| monitors.first().cloned())
+        .ok_or_else(|| RecordError::new("未检测到可用显示器。", "请确认显示器连接正常后重试。"))
+}
+
+/// Resets physical size and position on the primary monitor. Used both before
+/// every show (collapsed 660×72) and by `record_start_set_height` (bottom edge
+/// pinned). No window animation is used because DWM transitions are disabled
+/// for this window during setup.
+fn apply_start_panel_geometry(
+    app: &AppHandle,
+    window: &tauri::WebviewWindow,
+    logical_height: f64,
+) -> Result<(StartPanelGeometry, MonitorInfo), RecordError> {
+    let monitor = primary_recording_monitor()?;
+    let geometry = start_panel_geometry(&monitor, logical_height).ok_or_else(|| {
+        RecordError::new("录制面板高度无效。", "请提供 72 到 540 之间的有限数值。")
+    })?;
+    let _ = window.unminimize();
+    let _ = window.set_always_on_top(true);
+    window
+        .set_size(PhysicalSize::new(geometry.width, geometry.height))
+        .map_err(|error| {
+            RecordError::new(
+                "无法调整录制面板尺寸。",
+                format!("请重试或重启程序（{error}）。"),
+            )
+        })?;
+    window
+        .set_position(PhysicalPosition::new(geometry.x, geometry.y))
+        .map_err(|error| {
+            RecordError::new(
+                "无法定位录制面板。",
+                format!("请重试或重启程序（{error}）。"),
+            )
+        })?;
+    if let Some(state) = app.try_state::<Arc<AppState>>() {
+        state.log.info(&format!(
+            "record: start panel on primary {} at ({}, {}) {}x{} physical (logical 660x{:.1}, scale {:.3}, bottom margin 44)",
+            monitor.id,
+            geometry.x,
+            geometry.y,
+            geometry.width,
+            geometry.height,
+            geometry.logical_height,
+            geometry.scale_factor
+        ));
+    }
+    Ok((geometry, monitor))
+}
+
 /// Opens (or raises) the pre-recording panel where the user chooses the
 /// source, video quality and audio mode before starting. Idle hotkey presses
 /// and the settings page "Start recording" action enter this panel first.
@@ -876,7 +992,10 @@ pub fn open_start_panel(app: &AppHandle, state: &Arc<AppState>) -> Value {
     {
         let slot = lock(&state.record.slot);
         if slot.starting
-            || matches!(slot.state.status.as_str(), "countdown" | "recording" | "processing")
+            || matches!(
+                slot.state.status.as_str(),
+                "countdown" | "recording" | "processing"
+            )
         {
             return json!({
                 "ok": false,
@@ -899,7 +1018,17 @@ pub fn open_start_panel(app: &AppHandle, state: &Arc<AppState>) -> Value {
             "hint": "请重启程序后重试。"
         });
     };
-    let _ = window.unminimize();
+    // Every open starts collapsed at 660×72 logical on the primary monitor,
+    // centered horizontally with a 44-logical-px bottom margin. The frontend
+    // expands it afterwards via `record_start_set_height`.
+    if let Err(error) = apply_start_panel_geometry(app, &window, START_PANEL_COLLAPSED_HEIGHT) {
+        state.log.warn(&format!(
+            "record: opening start panel failed: {} ({})",
+            error.error,
+            error.hint.as_deref().unwrap_or("")
+        ));
+        return failure(&error);
+    }
     let _ = window.show();
     let _ = window.set_focus();
     let _ = app.emit_to(RECORD_START_LABEL, EVENT_RECORD_START_OPEN, json!({}));
@@ -917,6 +1046,49 @@ pub fn record_open_start(app: AppHandle, state: State<'_, Arc<AppState>>) -> Val
 pub fn record_start_close(app: AppHandle) -> Value {
     hide_record_start(&app);
     json!({ "ok": true })
+}
+
+/// `record_start_set_height {height}` — resizes the capsule (logical width
+/// fixed at 660, logical height clamped to 72..=540) while keeping its bottom
+/// edge fixed on the primary monitor's bottom center.
+#[tauri::command]
+pub fn record_start_set_height(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    height: f64,
+) -> Value {
+    let Some(applied) = normalize_start_panel_height(height) else {
+        state.log.warn(&format!(
+            "record: start panel height rejected (non-finite): {height}"
+        ));
+        return failure(&RecordError::new(
+            "录制面板高度无效。",
+            "请提供 72 到 540 之间的有限数值。",
+        ));
+    };
+    let Some(window) = app.get_webview_window(RECORD_START_LABEL) else {
+        return failure(&RecordError::new(
+            "录制面板尚未就绪。",
+            "请重启程序后重试。",
+        ));
+    };
+    match apply_start_panel_geometry(&app, &window, applied) {
+        Ok((geometry, _monitor)) => {
+            state.log.info(&format!(
+                "record: start panel height requested={height:.1} applied={applied:.1} logical ({} physical px)",
+                geometry.height
+            ));
+            json!({ "ok": true, "height": applied })
+        }
+        Err(error) => {
+            state.log.warn(&format!(
+                "record: start panel resize failed: {} ({})",
+                error.error,
+                error.hint.as_deref().unwrap_or("")
+            ));
+            failure(&error)
+        }
+    }
 }
 
 /// `record_stop {}`
@@ -1263,6 +1435,7 @@ fn start_recording(
 
     hide_record_select(app);
     hide_record_preview(app);
+    hide_record_start(app);
     crate::windows::hide_picker(app);
     crate::windows::hide_toolbar(app);
     state.selection.set_record_active(true);
@@ -1321,12 +1494,78 @@ fn start_recording(
 
 struct StartedCapture {
     raw_path: PathBuf,
-    audio_path: PathBuf,
     raw_log: PathBuf,
     temp_dir: PathBuf,
     recording_started: Instant,
     created_at: u64,
     tracker: MouseTracker,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AudioSourceKind {
+    System,
+    Microphone,
+}
+
+impl AudioSourceKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Microphone => "microphone",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::System => "系统声音",
+            Self::Microphone => "麦克风",
+        }
+    }
+}
+
+/// The v25 capture decision: independent system-audio and microphone toggles.
+/// The legacy `audioMode` field is intentionally not consulted.
+fn planned_audio_sources(settings: &RecordSettings) -> Vec<AudioSourceKind> {
+    let mut sources = Vec::with_capacity(2);
+    if settings.system_audio_enabled {
+        sources.push(AudioSourceKind::System);
+    }
+    if settings.microphone_enabled {
+        sources.push(AudioSourceKind::Microphone);
+    }
+    sources
+}
+
+fn audio_track_filename(kind: AudioSourceKind) -> &'static str {
+    match kind {
+        AudioSourceKind::System => "audio-system.wav",
+        AudioSourceKind::Microphone => "audio-mic.wav",
+    }
+}
+
+struct AudioTrackRuntime {
+    kind: AudioSourceKind,
+    path: PathBuf,
+    receiver: Option<mpsc::Receiver<Result<AudioRecorder, String>>>,
+    starter: Option<JoinHandle<()>>,
+    recorder: Option<AudioRecorder>,
+    delay_ms: u64,
+    finished: bool,
+    warning: Option<String>,
+    result: Option<Result<u64, String>>,
+}
+
+#[derive(Debug, Clone)]
+struct ValidAudioTrack {
+    kind: AudioSourceKind,
+    path: PathBuf,
+    delay_ms: u64,
+}
+
+struct MuxAttempt {
+    wav: PathBuf,
+    delay_ms: u64,
+    mode: &'static str,
 }
 
 #[derive(Debug)]
@@ -1420,7 +1659,6 @@ fn start_capture_resources(
         )
     })?;
     let raw_path = temp_dir.join("raw.mp4");
-    let audio_path = temp_dir.join("audio.wav");
     let raw_log = temp_dir.join("ffmpeg.log");
     let args = raw_capture_args(
         &plan.source.bounds,
@@ -1447,7 +1685,6 @@ fn start_capture_resources(
     ));
     Ok(StartedCapture {
         raw_path,
-        audio_path,
         raw_log,
         temp_dir,
         recording_started,
@@ -1603,39 +1840,8 @@ async fn run_pipeline(
         .log
         .info(&format!("record: session {} is recording", plan.session_id));
 
-    // Start audio on a helper thread so UI ticks and stop requests stay
-    // responsive even if a device endpoint takes a moment to initialize.
-    let audio_mode = plan.settings.audio_mode.clone();
-    let mut audio_rx: Option<mpsc::Receiver<Result<AudioRecorder, String>>> = None;
-    let mut audio_starter: Option<JoinHandle<()>> = None;
-    let mut audio_finished = true;
-    let mut audio_warning: Option<String> = None;
-    if audio_mode != "mute" {
-        let (sender, receiver) = mpsc::channel::<Result<AudioRecorder, String>>();
-        let audio_path = started.audio_path.clone();
-        let mode = audio_mode.clone();
-        let microphone = plan.settings.microphone_id.clone();
-        let log = state.log.clone();
-        match std::thread::Builder::new()
-            .name("lexora-record-audio-start".to_string())
-            .spawn(move || {
-                let result = AudioRecorder::start(audio_path, &mode, &microphone, log);
-                let _ = sender.send(result);
-            }) {
-            Ok(handle) => {
-                audio_rx = Some(receiver);
-                audio_starter = Some(handle);
-                audio_finished = false;
-            }
-            Err(error) => {
-                audio_warning = Some(format!("音频采集未启动，已录制无声音视频：{error}"));
-            }
-        }
-    }
-
     let StartedCapture {
         raw_path,
-        audio_path,
         raw_log,
         temp_dir,
         recording_started,
@@ -1643,34 +1849,106 @@ async fn run_pipeline(
         tracker,
     } = started;
     let mut tracker = Some(tracker);
-    let mut audio: Option<AudioRecorder> = None;
-    let mut audio_delay_ms: u64 = 0;
+
+    // Start each enabled audio source on its own helper thread. System loopback
+    // and microphone are independent: both can run together, either can fail
+    // without discarding the other, and both disabled records silent video.
+    // Device setup happens off the async task so UI ticks and stop stay
+    // responsive even when an endpoint takes a moment to initialize.
+    let planned_audio = planned_audio_sources(&plan.settings);
+    let mut tracks: Vec<AudioTrackRuntime> = Vec::with_capacity(planned_audio.len());
+    for kind in planned_audio {
+        let path = temp_dir.join(audio_track_filename(kind));
+        let (sender, receiver) = mpsc::channel::<Result<AudioRecorder, String>>();
+        let log = state.log.clone();
+        let path_for_thread = path.clone();
+        let mode = kind.as_str();
+        let microphone = if kind == AudioSourceKind::Microphone {
+            plan.settings.microphone_id.clone()
+        } else {
+            String::new()
+        };
+        match std::thread::Builder::new()
+            .name(format!("lexora-record-audio-start-{}", kind.as_str()))
+            .spawn(move || {
+                let result = AudioRecorder::start(path_for_thread, mode, &microphone, log);
+                let _ = sender.send(result);
+            }) {
+            Ok(starter) => tracks.push(AudioTrackRuntime {
+                kind,
+                path,
+                receiver: Some(receiver),
+                starter: Some(starter),
+                recorder: None,
+                delay_ms: 0,
+                finished: false,
+                warning: None,
+                result: None,
+            }),
+            Err(error) => {
+                let warning = format!(
+                    "{}音频采集线程未启动，已继续录制视频：{error}",
+                    kind.label()
+                );
+                state.log.warn(&format!("record: {warning}"));
+                tracks.push(AudioTrackRuntime {
+                    kind,
+                    path,
+                    receiver: None,
+                    starter: None,
+                    recorder: None,
+                    delay_ms: 0,
+                    finished: true,
+                    warning: Some(warning),
+                    result: None,
+                });
+            }
+        }
+    }
     let mut last_emit = Instant::now();
+    #[allow(unused_assignments)]
     let mut exit = LoopExit::Stop;
 
     // ---------------------------------------------------- recording loop
     loop {
-        if !audio_finished {
-            if let Some(receiver) = &audio_rx {
-                match receiver.try_recv() {
-                    Ok(Ok(recorder)) => {
-                        audio = Some(recorder);
-                        audio_delay_ms = recording_started.elapsed().as_millis() as u64;
-                        audio_finished = true;
-                    }
-                    Ok(Err(error)) => {
-                        state.log.warn(&format!(
-                            "record: audio unavailable; continuing with silent video: {error}"
-                        ));
-                        audio_warning = Some(format!("音频采集未启动，已录制无声音视频：{error}"));
-                        audio_finished = true;
-                    }
-                    Err(mpsc::TryRecvError::Empty) => {}
-                    Err(mpsc::TryRecvError::Disconnected) => {
-                        audio_warning =
-                            Some("音频采集线程提前结束，已录制无声音视频。".to_string());
-                        audio_finished = true;
-                    }
+        for track in tracks.iter_mut() {
+            if track.finished {
+                continue;
+            }
+            let event = match track.receiver.as_ref() {
+                Some(receiver) => receiver.try_recv(),
+                None => {
+                    track.finished = true;
+                    continue;
+                }
+            };
+            match event {
+                Ok(Ok(recorder)) => {
+                    track.recorder = Some(recorder);
+                    track.delay_ms = recording_started.elapsed().as_millis() as u64;
+                    track.finished = true;
+                    track.receiver = None;
+                }
+                Ok(Err(error)) => {
+                    let warning = format!(
+                        "{}音频采集未启动，已继续录制视频：{error}",
+                        track.kind.label()
+                    );
+                    state.log.warn(&format!("record: {warning}"));
+                    track.warning = Some(warning);
+                    track.finished = true;
+                    track.receiver = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    let warning = format!(
+                        "{}音频采集线程提前结束，已继续录制视频。",
+                        track.kind.label()
+                    );
+                    state.log.warn(&format!("record: {warning}"));
+                    track.warning = Some(warning);
+                    track.finished = true;
+                    track.receiver = None;
                 }
             }
         }
@@ -1841,58 +2119,146 @@ async fn run_pipeline(
     }
     let video_elapsed_ms = recording_started.elapsed().as_millis() as u64;
 
-    // --------------------------- finish audio init (if still pending) + stop
-    if !audio_finished {
-        if let (Some(receiver), Some(starter)) = (audio_rx.take(), audio_starter.take()) {
-            let waited = tauri::async_runtime::spawn_blocking(move || {
-                let result = receiver.recv_timeout(Duration::from_secs(7));
-                let _ = starter.join();
-                result
-            })
-            .await;
-            match waited {
-                Ok(Ok(Ok(recorder))) => {
-                    audio = Some(recorder);
-                    audio_delay_ms = recording_started.elapsed().as_millis() as u64;
+    // ----------------------- finish audio init (if still pending) + stop all
+    // Tracks whose startup result never arrived while recording are awaited in
+    // one blocking worker (their device setup threads already run in parallel).
+    let pending: Vec<(
+        usize,
+        mpsc::Receiver<Result<AudioRecorder, String>>,
+        JoinHandle<()>,
+    )> = tracks
+        .iter_mut()
+        .enumerate()
+        .filter_map(|(index, track)| {
+            if track.finished {
+                return None;
+            }
+            let receiver = track.receiver.take();
+            let starter = track.starter.take();
+            match (receiver, starter) {
+                (Some(receiver), Some(starter)) => Some((index, receiver, starter)),
+                _ => None,
+            }
+        })
+        .collect();
+    if !pending.is_empty() {
+        let waited = tauri::async_runtime::spawn_blocking(move || {
+            pending
+                .into_iter()
+                .map(|(index, receiver, starter)| {
+                    let result = receiver.recv_timeout(Duration::from_secs(7));
+                    let _ = starter.join();
+                    (index, result)
+                })
+                .collect::<Vec<_>>()
+        })
+        .await
+        .unwrap_or_default();
+        for (index, result) in waited {
+            let Some(track) = tracks.get_mut(index) else {
+                continue;
+            };
+            match result {
+                Ok(Ok(recorder)) => {
+                    track.recorder = Some(recorder);
+                    track.delay_ms = recording_started.elapsed().as_millis() as u64;
                 }
-                Ok(Ok(Err(error))) => {
-                    audio_warning = Some(format!("音频采集未启动，已录制无声音视频：{error}"));
+                Ok(Err(error)) => {
+                    track.warning = Some(format!(
+                        "{}音频采集未启动，已继续录制视频：{error}",
+                        track.kind.label()
+                    ));
                 }
-                _ => {
-                    audio_warning = Some("等待音频采集启动超时，已录制无声音视频。".to_string());
+                Err(_) => {
+                    track.warning = Some(format!(
+                        "等待{}音频采集启动超时，已继续录制视频。",
+                        track.kind.label()
+                    ));
                 }
             }
+            track.finished = true;
         }
-    } else if let Some(starter) = audio_starter.take() {
-        let _ = starter.join();
+    }
+    // Join startup helper handles for tracks whose result was consumed inside
+    // the loop; those threads have already sent their result and are exiting.
+    let remaining_starters: Vec<JoinHandle<()>> = tracks
+        .iter_mut()
+        .filter_map(|track| track.starter.take())
+        .collect();
+    if !remaining_starters.is_empty() {
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            for starter in remaining_starters {
+                let _ = starter.join();
+            }
+        })
+        .await;
     }
 
-    let audio_result = if let Some(recorder) = audio.take() {
-        match tauri::async_runtime::spawn_blocking(move || recorder.stop()).await {
-            Ok(result) => Some(result),
+    let recorder_indices: Vec<usize> = tracks
+        .iter()
+        .enumerate()
+        .filter(|(_, track)| track.recorder.is_some())
+        .map(|(index, _)| index)
+        .collect();
+    let recorders: Vec<(usize, AudioRecorder)> = tracks
+        .iter_mut()
+        .enumerate()
+        .filter_map(|(index, track)| track.recorder.take().map(|recorder| (index, recorder)))
+        .collect();
+    if !recorders.is_empty() {
+        match tauri::async_runtime::spawn_blocking(move || {
+            recorders
+                .into_iter()
+                .map(|(index, recorder)| (index, recorder.stop()))
+                .collect::<Vec<_>>()
+        })
+        .await
+        {
+            Ok(results) => {
+                for (index, result) in results {
+                    if let Some(track) = tracks.get_mut(index) {
+                        track.result = Some(result);
+                    }
+                }
+            }
             Err(error) => {
-                audio_warning = Some(format!("停止音频线程失败，已保留无声音视频：{error}"));
-                None
+                for index in recorder_indices {
+                    if let Some(track) = tracks.get_mut(index) {
+                        track.warning = Some(format!(
+                            "停止{}音频采集线程失败，已继续录制视频：{error}",
+                            track.kind.label()
+                        ));
+                    }
+                }
             }
         }
-    } else {
-        None
-    };
-    let mut audio_ok = false;
-    match &audio_result {
-        Some(Ok(frames)) => {
-            if *frames > 0 {
-                audio_ok = true;
-            } else {
-                audio_warning = Some("未采集到有效音频数据，已保留无声视频。".to_string());
-            }
-        }
-        Some(Err(error)) => {
-            audio_warning = Some(format!("音频采集失败，已保留无声音视频：{error}"));
-        }
-        None => {}
     }
-    if let Some(warning) = &audio_warning {
+    let mut warnings: Vec<String> = Vec::new();
+    let mut valid_audio: Vec<ValidAudioTrack> = Vec::new();
+    for track in &mut tracks {
+        if let Some(warning) = track.warning.take() {
+            warnings.push(warning);
+        }
+        match track.result.take() {
+            Some(Ok(frames)) if frames > 0 && file_has_content(&track.path) => {
+                valid_audio.push(ValidAudioTrack {
+                    kind: track.kind,
+                    path: track.path.clone(),
+                    delay_ms: track.delay_ms,
+                });
+            }
+            Some(Ok(_)) => warnings.push(format!(
+                "{}未采集到有效音频数据，已继续保留视频。",
+                track.kind.label()
+            )),
+            Some(Err(error)) => warnings.push(format!(
+                "{}音频采集失败，已继续保留视频：{error}",
+                track.kind.label()
+            )),
+            None => {}
+        }
+    }
+    for warning in &warnings {
         state.log.warn(&format!("record: {warning}"));
     }
     let telemetry = if let Some(tracker) = tracker.take() {
@@ -1969,26 +2335,138 @@ async fn run_pipeline(
     }
 
     // ------------------------------------------------------------ mux audio
-    let mut warnings: Vec<String> = Vec::new();
-    if let Some(warning) = audio_warning {
-        warnings.push(warning);
-    }
-    let wav_usable = audio_ok && file_has_content(&audio_path);
+    // `warnings` already contains any per-source capture failures. Build mux
+    // attempts from the sources that actually produced usable WAV data:
+    //  - both valid: mix with FFmpeg amix first (delays compensated), then mux;
+    //    if the double mix/mux fails, degrade to a single valid source;
+    //  - one valid: mux that source;
+    //  - none: keep the video-only raw file (intentional mute has no warning).
     let mut candidate_path = raw_path.clone();
-    let muxed_path = temp_dir.join("muxed.mp4");
-    if wav_usable {
-        let args = mux_args(&raw_path, &audio_path, &muxed_path, audio_delay_ms);
-        match run_ffmpeg_async(
-            plan.tool.clone(),
-            args,
-            temp_dir.join("mux.log"),
-            child_slot.clone(),
-        )
-        .await
-        {
-            Ok(()) if file_has_content(&muxed_path) => candidate_path = muxed_path,
+    let mut effective_audio_mode = "mute".to_string();
+    let mut attempts: Vec<MuxAttempt> = Vec::new();
+    match valid_audio.as_slice() {
+        [] => {}
+        [only] => attempts.push(MuxAttempt {
+            wav: only.path.clone(),
+            delay_ms: only.delay_ms,
+            mode: only.kind.as_str(),
+        }),
+        many => {
+            let system = many
+                .iter()
+                .find(|track| track.kind == AudioSourceKind::System);
+            let microphone = many
+                .iter()
+                .find(|track| track.kind == AudioSourceKind::Microphone);
+            if let (Some(system), Some(microphone)) = (system, microphone) {
+                let mixed_path = temp_dir.join("audio-mixed.wav");
+                let mix_log = temp_dir.join("mix.log");
+                let mix = mix_audio_args(
+                    &system.path,
+                    system.delay_ms,
+                    &microphone.path,
+                    microphone.delay_ms,
+                    &mixed_path,
+                );
+                match run_ffmpeg_async(plan.tool.clone(), mix, mix_log, child_slot.clone()).await {
+                    Ok(()) if file_has_content(&mixed_path) => {
+                        attempts.push(MuxAttempt {
+                            wav: mixed_path,
+                            delay_ms: 0,
+                            mode: "both",
+                        });
+                        attempts.push(MuxAttempt {
+                            wav: system.path.clone(),
+                            delay_ms: system.delay_ms,
+                            mode: system.kind.as_str(),
+                        });
+                        attempts.push(MuxAttempt {
+                            wav: microphone.path.clone(),
+                            delay_ms: microphone.delay_ms,
+                            mode: microphone.kind.as_str(),
+                        });
+                    }
+                    Ok(()) => {
+                        warnings
+                            .push("双路音频混音未生成有效文件，将尝试保留单路声音。".to_string());
+                        attempts.push(MuxAttempt {
+                            wav: system.path.clone(),
+                            delay_ms: system.delay_ms,
+                            mode: system.kind.as_str(),
+                        });
+                        attempts.push(MuxAttempt {
+                            wav: microphone.path.clone(),
+                            delay_ms: microphone.delay_ms,
+                            mode: microphone.kind.as_str(),
+                        });
+                    }
+                    Err(error) => {
+                        if abandon_requested(&state, generation) {
+                            cleanup_temp_dir(&temp_dir);
+                            finish_abort_idle(&app, &state, generation);
+                            return;
+                        }
+                        warnings.push(format!(
+                            "双路音频混音失败，将尝试保留单路声音：{}",
+                            error.error
+                        ));
+                        attempts.push(MuxAttempt {
+                            wav: system.path.clone(),
+                            delay_ms: system.delay_ms,
+                            mode: system.kind.as_str(),
+                        });
+                        attempts.push(MuxAttempt {
+                            wav: microphone.path.clone(),
+                            delay_ms: microphone.delay_ms,
+                            mode: microphone.kind.as_str(),
+                        });
+                    }
+                }
+            } else {
+                for track in many {
+                    attempts.push(MuxAttempt {
+                        wav: track.path.clone(),
+                        delay_ms: track.delay_ms,
+                        mode: track.kind.as_str(),
+                    });
+                }
+            }
+        }
+    }
+    let first_attempt_is_both = attempts
+        .first()
+        .map(|attempt| attempt.mode == "both")
+        .unwrap_or(false);
+    let mut first_attempt_error: Option<String> = None;
+    let mut later_attempt_error: Option<String> = None;
+    for (index, attempt) in attempts.iter().enumerate() {
+        let muxed_path = temp_dir.join(format!("muxed-{index}.mp4"));
+        let log_path = temp_dir.join(format!("mux-{index}.log"));
+        let args = mux_args(&raw_path, &attempt.wav, &muxed_path, attempt.delay_ms);
+        match run_ffmpeg_async(plan.tool.clone(), args, log_path, child_slot.clone()).await {
+            Ok(()) if file_has_content(&muxed_path) => {
+                if index > 0 && first_attempt_is_both {
+                    let detail = first_attempt_error
+                        .clone()
+                        .unwrap_or_else(|| "未生成有效文件".to_string());
+                    let label = match attempt.mode {
+                        "system" => "系统",
+                        "microphone" => "麦克风",
+                        _ => "单路",
+                    };
+                    warnings.push(format!("双路音频混流失败，已保留{label}声音：{detail}"));
+                }
+                candidate_path = muxed_path;
+                effective_audio_mode = attempt.mode.to_string();
+                break;
+            }
             Ok(()) => {
-                warnings.push("音频混流未生成有效文件，已保留无声音视频。".to_string());
+                let message = "音频混流未生成有效文件。".to_string();
+                if index == 0 {
+                    first_attempt_error = Some(message);
+                } else {
+                    later_attempt_error = Some(message);
+                }
             }
             Err(error) => {
                 if abandon_requested(&state, generation) {
@@ -1996,9 +2474,25 @@ async fn run_pipeline(
                     finish_abort_idle(&app, &state, generation);
                     return;
                 }
-                warnings.push(format!("音频混流失败，已保留无声音视频：{}", error.error));
+                if index == 0 {
+                    first_attempt_error = Some(error.error);
+                } else {
+                    later_attempt_error = Some(error.error);
+                }
             }
         }
+    }
+    if effective_audio_mode == "mute" && !attempts.is_empty() {
+        let detail = if first_attempt_is_both {
+            first_attempt_error
+                .or(later_attempt_error)
+                .unwrap_or_else(|| "未生成有效文件".to_string())
+        } else {
+            first_attempt_error
+                .or(later_attempt_error)
+                .unwrap_or_else(|| "未生成有效文件".to_string())
+        };
+        warnings.push(format!("音频混流失败，已保留无声音视频：{detail}"));
     }
     if abandon_requested(&state, generation) {
         cleanup_temp_dir(&temp_dir);
@@ -2119,7 +2613,7 @@ async fn run_pipeline(
         size_bytes,
         source_kind: plan.settings.source_kind.clone(),
         source_label: plan.label.clone(),
-        audio_mode: plan.settings.audio_mode.clone(),
+        audio_mode: effective_audio_mode.clone(),
         auto_focused,
         edited_from: None,
         error: if warnings.is_empty() {
@@ -2618,6 +3112,17 @@ fn edit_recording_blocking(
         .file_name()
         .map(|value| value.to_string_lossy().to_string())
         .unwrap_or_else(|| format!("{base_name}.mp4"));
+    let output_has_audio = probe_has_audio(tool, &output_path).unwrap_or_else(|| {
+        !mute
+            && known
+                .map(|session| session.audio_mode != "mute")
+                .unwrap_or(false)
+    });
+    let audio_mode = edited_audio_mode(
+        mute,
+        known.map(|session| session.audio_mode.as_str()),
+        output_has_audio,
+    );
     Ok(RecordSession {
         id: new_session_id(),
         path: plain_path(&output_path),
@@ -2640,19 +3145,7 @@ fn edit_recording_blocking(
                     .map(|value| value.to_string_lossy().to_string())
                     .unwrap_or_else(|| "视频文件".to_string())
             }),
-        audio_mode: if mute {
-            "mute".to_string()
-        } else {
-            known
-                .map(|session| {
-                    if session.audio_mode == "mute" {
-                        "system".to_string()
-                    } else {
-                        session.audio_mode.clone()
-                    }
-                })
-                .unwrap_or_else(|| "system".to_string())
-        },
+        audio_mode,
         auto_focused: known.map(|session| session.auto_focused).unwrap_or(false),
         edited_from: known.map(|session| session.id.clone()),
         error: None,
@@ -3714,6 +4207,65 @@ fn mux_args(
     args
 }
 
+/// Mixes the system-loopback and microphone WAVs into one 48 kHz stereo
+/// 16-bit WAV. `adelay` pads each source's measured startup delay (silence at
+/// the beginning), and `amix` with `normalize=1` scales the sum by the input
+/// count so two simultaneous loud sources cannot clip. The caller then muxes
+/// this mixed WAV with the video (delay 0 because leading silence is baked in).
+fn mix_audio_args(
+    system_wav: &Path,
+    system_delay_ms: u64,
+    microphone_wav: &Path,
+    microphone_delay_ms: u64,
+    output_wav: &Path,
+) -> Vec<String> {
+    let mut args = Vec::new();
+    push_args(
+        &mut args,
+        &[
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-nostats",
+            "-y",
+            "-i",
+            &system_wav.to_string_lossy(),
+            "-i",
+            &microphone_wav.to_string_lossy(),
+        ],
+    );
+    let system_filter = if system_delay_ms > 0 {
+        format!("[0:a]adelay=delays={system_delay_ms}:all=1[sys]")
+    } else {
+        "[0:a]anull[sys]".to_string()
+    };
+    let microphone_filter = if microphone_delay_ms > 0 {
+        format!("[1:a]adelay=delays={microphone_delay_ms}:all=1[mic]")
+    } else {
+        "[1:a]anull[mic]".to_string()
+    };
+    let graph = format!(
+        "{system_filter};{microphone_filter};[sys][mic]amix=inputs=2:duration=longest:dropout_transition=0:normalize=1[a]"
+    );
+    push_args(
+        &mut args,
+        &[
+            "-filter_complex",
+            &graph,
+            "-map",
+            "[a]",
+            "-c:a",
+            "pcm_s16le",
+            "-ar",
+            "48000",
+            "-ac",
+            "2",
+            &output_wav.to_string_lossy(),
+        ],
+    );
+    args
+}
+
 /// Auto-focus re-encodes the muxed candidate with the zoompan filter. Audio
 /// (if present) is copied without another lossy generation.
 fn focus_args(input_path: &Path, output_path: &Path, filter: &str) -> Vec<String> {
@@ -4088,6 +4640,54 @@ fn probe_media(tool: &FfmpegTool, path: &Path) -> Option<MediaProbe> {
         height,
         fps,
     })
+}
+
+/// Returns whether the file contains at least one audio stream. `None` means
+/// ffprobe could not be run/read, letting callers use a conservative fallback.
+fn probe_has_audio(tool: &FfmpegTool, path: &Path) -> Option<bool> {
+    let program = ffprobe_program(tool);
+    let mut command = hidden_command(&program);
+    command
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "a:0",
+            "-show_entries",
+            "stream=codec_type",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let output = command.output().ok()?;
+    output
+        .status
+        .success()
+        .then(|| !String::from_utf8_lossy(&output.stdout).trim().is_empty())
+}
+
+/// Mode recorded on an edit result: muted/no-audio outputs are `"mute"`,
+/// otherwise inherit `"both"`/`"system"`/`"microphone"` from the source session.
+/// Legacy `"mute"` source with an audio track (or an unknown external file)
+/// falls back to `"system"` since an audio stream is present.
+fn edited_audio_mode(mute: bool, source_mode: Option<&str>, output_has_audio: bool) -> String {
+    if mute || !output_has_audio {
+        return "mute".to_string();
+    }
+    match source_mode
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "both" => "both".to_string(),
+        "microphone" => "microphone".to_string(),
+        "system" | "mute" | "" => "system".to_string(),
+        _ => "system".to_string(),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -4703,9 +5303,30 @@ pub fn start_hotkey_listener(app: AppHandle) {
     }
 }
 
-/// Hotkey toggle semantics: idle/finished/error → start with the persisted
-/// settings; countdown/recording → stop gracefully; processing → ignored. A
-/// screenshot in progress suppresses start (never interferes with capture).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum IdleHotkeyAction {
+    HideStartPanel,
+    IgnoreScreenshot,
+    OpenStartPanel,
+}
+
+/// Idle/finished/error hotkey behavior. A visible start capsule is dismissed
+/// first (even if a screenshot is also active); otherwise an active screenshot
+/// suppresses opening the panel and the normal case opens it.
+fn idle_hotkey_action(start_panel_visible: bool, screenshot_active: bool) -> IdleHotkeyAction {
+    if start_panel_visible {
+        IdleHotkeyAction::HideStartPanel
+    } else if screenshot_active {
+        IdleHotkeyAction::IgnoreScreenshot
+    } else {
+        IdleHotkeyAction::OpenStartPanel
+    }
+}
+
+/// Hotkey toggle semantics: idle/finished/error → hide a visible start panel,
+/// else open the panel; countdown/recording → stop gracefully; processing →
+/// ignored. A screenshot in progress suppresses opening (never interferes
+/// with capture), while a visible start panel always toggles closed.
 async fn hotkey_toggle(app: &AppHandle) {
     let Some(state) = app.try_state::<Arc<AppState>>() else {
         return;
@@ -4743,11 +5364,28 @@ async fn hotkey_toggle(app: &AppHandle) {
         }
         _ => {}
     }
-    if state.capture.is_active() || state.selection.is_capture_active() {
-        state
-            .log
-            .info("record hotkey ignored: a screenshot is in progress");
-        return;
+    let start_visible = app
+        .get_webview_window(RECORD_START_LABEL)
+        .and_then(|window| window.is_visible().ok())
+        .unwrap_or(false);
+    match idle_hotkey_action(
+        start_visible,
+        state.capture.is_active() || state.selection.is_capture_active(),
+    ) {
+        IdleHotkeyAction::HideStartPanel => {
+            state
+                .log
+                .info("record hotkey pressed: hiding the start panel");
+            hide_record_start(app);
+            return;
+        }
+        IdleHotkeyAction::IgnoreScreenshot => {
+            state
+                .log
+                .info("record hotkey ignored: a screenshot is in progress");
+            return;
+        }
+        IdleHotkeyAction::OpenStartPanel => {}
     }
     state
         .log
@@ -5293,6 +5931,204 @@ mod tests {
         );
     }
 
+    #[test]
+    fn audio_capture_toggles_are_independent_from_legacy_audio_mode() {
+        let mut settings = RecordSettings::default();
+        assert!(settings.system_audio_enabled && settings.microphone_enabled);
+        assert_eq!(
+            planned_audio_sources(&settings),
+            vec![AudioSourceKind::System, AudioSourceKind::Microphone]
+        );
+        assert_eq!(
+            audio_track_filename(AudioSourceKind::System),
+            "audio-system.wav"
+        );
+        assert_eq!(
+            audio_track_filename(AudioSourceKind::Microphone),
+            "audio-mic.wav"
+        );
+
+        // The legacy v24 selector must not override the two independent toggles.
+        settings.audio_mode = "mute".to_string();
+        assert_eq!(
+            planned_audio_sources(&settings),
+            vec![AudioSourceKind::System, AudioSourceKind::Microphone]
+        );
+        settings.audio_mode = "microphone".to_string();
+        settings.system_audio_enabled = false;
+        assert_eq!(
+            planned_audio_sources(&settings),
+            vec![AudioSourceKind::Microphone]
+        );
+        settings.system_audio_enabled = true;
+        settings.microphone_enabled = false;
+        assert_eq!(
+            planned_audio_sources(&settings),
+            vec![AudioSourceKind::System]
+        );
+        settings.system_audio_enabled = false;
+        assert!(planned_audio_sources(&settings).is_empty());
+        settings.audio_mode = "system".to_string();
+        settings.microphone_enabled = true;
+        assert_eq!(
+            planned_audio_sources(&settings),
+            vec![AudioSourceKind::Microphone]
+        );
+    }
+
+    #[test]
+    fn mix_audio_args_compensates_delays_and_prevents_clipping() {
+        let args = mix_audio_args(
+            Path::new("C:\\tmp\\audio-system.wav"),
+            80,
+            Path::new("C:\\tmp\\audio-mic.wav"),
+            0,
+            Path::new("C:\\tmp\\audio-mixed.wav"),
+        );
+        let inputs: Vec<&str> = args
+            .iter()
+            .enumerate()
+            .filter(|(_, value)| value.as_str() == "-i")
+            .map(|(index, _)| args[index + 1].as_str())
+            .collect();
+        assert_eq!(
+            inputs,
+            vec!["C:\\tmp\\audio-system.wav", "C:\\tmp\\audio-mic.wav"]
+        );
+        let graph = arg_after(&args, "-filter_complex");
+        assert_eq!(
+            graph,
+            "[0:a]adelay=delays=80:all=1[sys];[1:a]anull[mic];[sys][mic]amix=inputs=2:duration=longest:dropout_transition=0:normalize=1[a]"
+        );
+        assert_eq!(arg_after(&args, "-map"), "[a]");
+        assert_eq!(arg_after(&args, "-c:a"), "pcm_s16le");
+        assert_eq!(arg_after(&args, "-ar"), "48000");
+        assert_eq!(arg_after(&args, "-ac"), "2");
+        assert_eq!(args.last().unwrap(), "C:\\tmp\\audio-mixed.wav");
+
+        // Both delayed, and both zero-delay cases.
+        let both_delayed = mix_audio_args(
+            Path::new("sys.wav"),
+            35,
+            Path::new("mic.wav"),
+            120,
+            Path::new("mixed.wav"),
+        );
+        let graph = arg_after(&both_delayed, "-filter_complex");
+        assert!(graph.contains("[0:a]adelay=delays=35:all=1[sys]"));
+        assert!(graph.contains("[1:a]adelay=delays=120:all=1[mic]"));
+        assert!(graph.ends_with("normalize=1[a]"));
+
+        let both_zero = mix_audio_args(
+            Path::new("sys.wav"),
+            0,
+            Path::new("mic.wav"),
+            0,
+            Path::new("mixed.wav"),
+        );
+        let graph = arg_after(&both_zero, "-filter_complex");
+        assert!(graph.starts_with("[0:a]anull[sys];[1:a]anull[mic];"));
+        assert!(!graph.contains("adelay"));
+    }
+
+    #[test]
+    fn edited_audio_mode_keeps_actual_source_audio_classification() {
+        assert_eq!(edited_audio_mode(true, Some("both"), true), "mute");
+        assert_eq!(edited_audio_mode(false, Some("both"), false), "mute");
+        assert_eq!(edited_audio_mode(false, Some("both"), true), "both");
+        assert_eq!(edited_audio_mode(false, Some("system"), true), "system");
+        assert_eq!(
+            edited_audio_mode(false, Some("microphone"), true),
+            "microphone"
+        );
+        // Legacy mute source with a non-muted edit that actually contains audio,
+        // and an unknown external file, both fall back to the generic label.
+        assert_eq!(edited_audio_mode(false, Some("mute"), true), "system");
+        assert_eq!(edited_audio_mode(false, None, true), "system");
+    }
+
+    #[test]
+    fn start_panel_geometry_centers_on_primary_bottom_and_pins_bottom_edge() {
+        assert_eq!(normalize_start_panel_height(72.0), Some(72.0));
+        assert_eq!(normalize_start_panel_height(460.0), Some(460.0));
+        assert_eq!(normalize_start_panel_height(-5.0), Some(72.0));
+        assert_eq!(normalize_start_panel_height(10_000.0), Some(540.0));
+        assert_eq!(normalize_start_panel_height(f64::NAN), None);
+        assert_eq!(normalize_start_panel_height(f64::INFINITY), None);
+
+        let primary = MonitorInfo {
+            id: "monitor-0".to_string(),
+            name: "Primary".to_string(),
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+            scale_factor: 1.0,
+            primary: true,
+        };
+        let collapsed = start_panel_geometry(&primary, 72.0).unwrap();
+        assert_eq!(collapsed.width, 660);
+        assert_eq!(collapsed.height, 72);
+        assert_eq!(collapsed.x, 630);
+        assert_eq!(collapsed.y, 964);
+        assert_eq!(collapsed.y + collapsed.height as i32, 1080 - 44);
+        let expanded = start_panel_geometry(&primary, 460.0).unwrap();
+        assert_eq!((expanded.x, expanded.width), (630, 660));
+        assert_eq!((expanded.y, expanded.height), (576, 460));
+        // Bottom edge is unchanged by expansion; width stays 660 logical.
+        assert_eq!(expanded.y + expanded.height as i32, 1036);
+        let clamped = start_panel_geometry(&primary, 10_000.0).unwrap();
+        assert_eq!((clamped.height, clamped.logical_height), (540, 540.0));
+        assert_eq!(clamped.y + clamped.height as i32, 1036);
+
+        // 150% scaling on an arbitrary primary-monitor origin (negative y):
+        // physical geometry is 990x72*1.5..540*1.5, 66 px margin, centered on
+        // that monitor, and the bottom edge stays at the same physical pixel.
+        let hidpi = MonitorInfo {
+            id: "monitor-1".to_string(),
+            name: "HiDPI".to_string(),
+            x: 2560,
+            y: -200,
+            width: 2560,
+            height: 1440,
+            scale_factor: 1.5,
+            primary: true,
+        };
+        let collapsed = start_panel_geometry(&hidpi, 72.0).unwrap();
+        assert_eq!((collapsed.width, collapsed.height), (990, 108));
+        assert_eq!(collapsed.x, 2560 + (2560 - 990) / 2);
+        assert_eq!(collapsed.y + collapsed.height as i32, -200 + 1440 - 66);
+        let expanded = start_panel_geometry(&hidpi, 500.0).unwrap();
+        assert_eq!((expanded.width, expanded.height), (990, 750));
+        assert_eq!(expanded.x, collapsed.x);
+        assert_eq!(
+            expanded.y + expanded.height as i32,
+            collapsed.y + collapsed.height as i32
+        );
+    }
+
+    #[test]
+    fn idle_hotkey_action_toggles_visible_capsule_before_screenshot_guard() {
+        assert_eq!(
+            idle_hotkey_action(true, false),
+            IdleHotkeyAction::HideStartPanel
+        );
+        // A visible capsule is dismissed by the hotkey even if a screenshot is
+        // also active; otherwise a screenshot suppresses opening.
+        assert_eq!(
+            idle_hotkey_action(true, true),
+            IdleHotkeyAction::HideStartPanel
+        );
+        assert_eq!(
+            idle_hotkey_action(false, true),
+            IdleHotkeyAction::IgnoreScreenshot
+        );
+        assert_eq!(
+            idle_hotkey_action(false, false),
+            IdleHotkeyAction::OpenStartPanel
+        );
+    }
+
     fn wait_child_graceful(child: &mut Child, timeout: Duration) -> bool {
         if let Some(mut stdin) = child.stdin.take() {
             let _ = stdin.write_all(b"q\n");
@@ -5441,6 +6277,95 @@ mod tests {
         );
         assert!(streams_text.contains("aac"), "audio stream is not AAC");
         assert!(streams_text.contains("h264"), "video stream is not H.264");
+        assert_eq!(probe_has_audio(&tool, &muxed_path), Some(true));
+        assert_eq!(probe_has_audio(&tool, &raw_path), Some(false));
+
+        // v25 dual audio path: mix system + microphone WAVs with amix/adelay,
+        // verify the mixed WAV format/duration, then mux it with the raw video.
+        let mic_path = temp.path().join("audio-mic.wav");
+        write_test_wav(&mic_path, 48_000 * 24 / 10);
+        let mixed_path = temp.path().join("audio-mixed.wav");
+        let mix_log = temp.path().join("mix.log");
+        let mix_slot = Arc::new(Mutex::new(None));
+        let mix_args_dual = mix_audio_args(&wav_path, 40, &mic_path, 120, &mixed_path);
+        run_ffmpeg_tracked(&tool, &mix_args_dual, &mix_log, &mix_slot).unwrap_or_else(|error| {
+            panic!(
+                "dual mix failed: {:?}; log={}",
+                error,
+                read_log_tail(&mix_log, 2_000)
+            )
+        });
+        assert!(file_has_content(&mixed_path));
+        let mixed_meta = hidden_command(&ffprobe)
+            .args([
+                "-v",
+                "error",
+                "-show_entries",
+                "stream=codec_name,sample_rate,channels:format=duration",
+                "-of",
+                "json",
+            ])
+            .arg(&mixed_path)
+            .output()
+            .unwrap();
+        let mixed_json: Value = serde_json::from_slice(&mixed_meta.stdout).unwrap();
+        let mixed_stream = &mixed_json["streams"][0];
+        let mixed_duration = json_duration(mixed_json.pointer("/format/duration")).unwrap_or(0.0);
+        println!(
+            "dual mix: codec={} rate={} channels={} duration={:.3}s",
+            mixed_stream["codec_name"],
+            mixed_stream["sample_rate"],
+            mixed_stream["channels"],
+            mixed_duration
+        );
+        assert_eq!(mixed_stream["codec_name"], "pcm_s16le");
+        assert_eq!(mixed_stream["sample_rate"], "48000");
+        assert_eq!(mixed_stream["channels"], 2);
+        // Both 2.4s sources with 40ms/120ms leading silence: amix keeps the
+        // longest delayed tail (~2.52s), without clipping normalization.
+        assert!(
+            (2.35..=2.8).contains(&mixed_duration),
+            "unexpected mixed duration {mixed_duration}"
+        );
+        let muxed_both_path = temp.path().join("muxed-both.mp4");
+        let mux_both_log = temp.path().join("mux-both.log");
+        let mux_both_slot = Arc::new(Mutex::new(None));
+        run_ffmpeg_tracked(
+            &tool,
+            &mux_args(&raw_path, &mixed_path, &muxed_both_path, 0),
+            &mux_both_log,
+            &mux_both_slot,
+        )
+        .unwrap_or_else(|error| {
+            panic!(
+                "dual mux failed: {:?}; log={}",
+                error,
+                read_log_tail(&mux_both_log, 2_000)
+            )
+        });
+        let both_probe = probe_media(&tool, &muxed_both_path).expect("ffprobe both muxed");
+        let both_streams = hidden_command(&ffprobe)
+            .args([
+                "-v",
+                "error",
+                "-show_entries",
+                "stream=codec_type,codec_name",
+                "-of",
+                "csv=p=0",
+            ])
+            .arg(&muxed_both_path)
+            .output()
+            .unwrap();
+        let both_streams = String::from_utf8_lossy(&both_streams.stdout);
+        println!(
+            "dual muxed: {} ms {}x{} streams={}",
+            both_probe.duration_ms,
+            both_probe.width,
+            both_probe.height,
+            both_streams.replace('\n', " ")
+        );
+        assert!(both_streams.contains("h264") && both_streams.contains("video"));
+        assert!(both_streams.contains("aac") && both_streams.contains("audio"));
 
         // Synthetic mouse telemetry covering the recording duration.
         let duration_ms = mux_probe.duration_ms.max(2_400);
@@ -5553,6 +6478,45 @@ mod tests {
             !edited_streams.contains("audio"),
             "muted edit still has audio: {edited_streams}"
         );
+        // Non-muted edit re-encodes audio to AAC 160k and keeps the video.
+        let edited_audio_path = temp.path().join("edited-audio.mp4");
+        let edit_audio_log = temp.path().join("edit-audio.log");
+        let edit_audio_slot = Arc::new(Mutex::new(None));
+        let edit_audio = edit_args(&muxed_path, &edited_audio_path, 0.3, 0.8, false);
+        run_ffmpeg_tracked(&tool, &edit_audio, &edit_audio_log, &edit_audio_slot).unwrap_or_else(
+            |error| {
+                panic!(
+                    "non-muted edit failed: {:?}; log={}",
+                    error,
+                    read_log_tail(&edit_audio_log, 2_000)
+                )
+            },
+        );
+        let edited_audio_probe =
+            probe_media(&tool, &edited_audio_path).expect("ffprobe non-muted edit");
+        let edited_audio_streams = hidden_command(&ffprobe)
+            .args([
+                "-v",
+                "error",
+                "-show_entries",
+                "stream=codec_type,codec_name",
+                "-of",
+                "csv=p=0",
+            ])
+            .arg(&edited_audio_path)
+            .output()
+            .unwrap();
+        let edited_audio_streams = String::from_utf8_lossy(&edited_audio_streams.stdout);
+        println!(
+            "edited (audio kept): {} ms {}x{} streams={}",
+            edited_audio_probe.duration_ms,
+            edited_audio_probe.width,
+            edited_audio_probe.height,
+            edited_audio_streams.replace('\n', " ")
+        );
+        assert!((650..=1_050).contains(&edited_audio_probe.duration_ms));
+        assert_eq!(probe_has_audio(&tool, &edited_audio_path), Some(true));
+        assert!(edited_audio_streams.contains("aac"));
         assert!(
             file_has_content(&raw_path) && file_has_content(&muxed_path),
             "originals must remain untouched"

@@ -58,7 +58,7 @@ afterEach(() => {
 });
 
 describe("RecordPanel — slim hero and start-panel hand-off", () => {
-  it("keeps only the slim hero/preferences/encoding/hotkey cards and opens record-start via record_open_start", async () => {
+  it("keeps only the slim hero/preferences/encoding cards and opens record-start via record_open_start", async () => {
     const { harness, settingsApi } = renderPanel();
     const panel = await screen.findByTestId("record-panel");
     expect(panel).toBeTruthy();
@@ -71,15 +71,21 @@ describe("RecordPanel — slim hero and start-panel hand-off", () => {
     expect(screen.getByTestId("record-hero")).toBeInTheDocument();
     expect(screen.getByTestId("record-start")).toHaveTextContent("开始录制");
     expect(screen.getByTestId("record-ffmpeg-badge")).toHaveTextContent("FFmpeg 可用");
-    expect(screen.getByTestId("record-hotkey-chip")).toHaveTextContent("Alt + Shift + R");
     expect(screen.getByTestId("record-focus-card")).toBeInTheDocument();
     expect(screen.getByTestId("record-encoding-card")).toBeInTheDocument();
-    expect(screen.getByTestId("record-hotkey-card")).toBeInTheDocument();
     expect(screen.getByTestId("record-output-dir")).toBeInTheDocument();
     expect(screen.getByTestId("record-choose-dir")).toBeInTheDocument();
     expect(screen.getByTestId("record-open-folder")).toBeInTheDocument();
     expect(screen.getByTestId("record-ffmpeg-path")).toBeInTheDocument();
     expect(screen.getByTestId("record-ffmpeg-check")).toBeInTheDocument();
+
+    // Shortcut controls live only on the keyboard-shortcuts settings page now.
+    expect(screen.queryByTestId("record-hotkey-chip")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("record-hotkey-card")).not.toBeInTheDocument();
+    expect(document.getElementById("record-panel-hotkey")).toBeNull();
+    expect(document.getElementById("record-panel-hotkey-restore")).toBeNull();
+    expect(panel).not.toHaveTextContent("Alt + Shift + R");
+    expect(panel).not.toHaveTextContent("全局快捷键");
 
     // The source / quality / audio UI moved to record-start and is gone here.
     for (const old of [
@@ -240,34 +246,8 @@ describe("RecordPanel — autosaved preferences and encoding", () => {
   });
 });
 
-describe("RecordPanel — hotkey and settings integration", () => {
-  it("records a new shortcut through the panel recorder under unique DOM ids", async () => {
-    const { settingsApi } = renderPanel();
-    await screen.findByTestId("record-panel");
-    const button = document.getElementById("record-panel-hotkey") as HTMLButtonElement;
-    expect(button).toBeTruthy();
-    expect(document.getElementById("record-panel-hotkey-restore")).toBeTruthy();
-    expect(document.getElementById("record-panel-hotkey-error")).toBeTruthy();
-    expect(button).toHaveTextContent("Alt + Shift + R");
-
-    fireEvent.click(button);
-    expect(button).toHaveAttribute("data-recording", "true");
-    fireEvent.keyDown(window, {
-      key: "k",
-      code: "KeyK",
-      ctrlKey: true,
-      altKey: true,
-      shiftKey: true,
-    });
-    await waitFor(() => expect(settingsApi.callsOf("record_set_hotkey")).toHaveLength(1));
-    expect(settingsApi.callsOf("record_set_hotkey")[0].args).toEqual({
-      shortcut: "Ctrl+Alt+Shift+K",
-    });
-    await waitFor(() => expect(button).toHaveTextContent("Ctrl + Alt + Shift + K"));
-    expect(settingsApi.state.settings.record?.hotkey).toBe("Ctrl+Alt+Shift+K");
-  });
-
-  it("moves the record entry into the assistants group after quick chat and keeps recorder ids unique", async () => {
+describe("RecordPanel — settings integration", () => {
+  it("moves the record entry into the assistants group after quick chat and leaves shortcuts on the hotkey page", async () => {
     const settingsApi = createFakeSettingsApi();
     render(<SettingsWindow api={settingsApi} initialLocale="zh" />);
     await screen.findByTestId("provider-online-panel");
@@ -311,16 +291,12 @@ describe("RecordPanel — hotkey and settings integration", () => {
     expect(screen.getByTestId("record-hero")).toBeInTheDocument();
     expect(document.getElementById("workspace-title")).toHaveTextContent("录屏");
 
-    for (const id of [
-      "capture-hotkey",
-      "quick-hotkey",
-      "record-hotkey",
-      "chat-hotkey",
-      "record-panel-hotkey",
-    ]) {
+    for (const id of ["capture-hotkey", "quick-hotkey", "record-hotkey", "chat-hotkey"]) {
       expect(document.querySelectorAll(`#${id}`), id).toHaveLength(1);
     }
     expect(document.getElementById("record-hotkey")).toHaveTextContent("Alt + Shift + R");
-    expect(document.getElementById("record-panel-hotkey")).toHaveTextContent("Alt + Shift + R");
+    expect(document.getElementById("record-panel-hotkey")).toBeNull();
+    expect(screen.queryByTestId("record-hotkey-chip")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("record-hotkey-card")).not.toBeInTheDocument();
   });
 });

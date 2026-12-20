@@ -238,6 +238,8 @@ export const DEFAULT_RECORD_SETTINGS: RecordSettings = {
   resolution: "source",
   quality: "balanced",
   audioMode: "system",
+  microphoneEnabled: true,
+  systemAudioEnabled: true,
   microphoneId: "",
   showCursor: true,
   autoFocus: true,
@@ -269,6 +271,11 @@ export function resolveRecordSettings(value: unknown): RecordSettings {
   merged.resolution = asResolution(source.resolution, DEFAULT_RECORD_SETTINGS.resolution);
   merged.quality = asQuality(source.quality, DEFAULT_RECORD_SETTINGS.quality);
   merged.audioMode = asAudioMode(source.audioMode, DEFAULT_RECORD_SETTINGS.audioMode);
+  merged.microphoneEnabled = bool("microphoneEnabled", DEFAULT_RECORD_SETTINGS.microphoneEnabled);
+  merged.systemAudioEnabled = bool(
+    "systemAudioEnabled",
+    DEFAULT_RECORD_SETTINGS.systemAudioEnabled
+  );
   merged.microphoneId = str("microphoneId", DEFAULT_RECORD_SETTINGS.microphoneId);
   merged.showCursor = bool("showCursor", DEFAULT_RECORD_SETTINGS.showCursor);
   merged.autoFocus = bool("autoFocus", DEFAULT_RECORD_SETTINGS.autoFocus);

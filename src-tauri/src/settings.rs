@@ -16,7 +16,7 @@ use crate::secrets::{
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 24;
+pub const SETTINGS_VERSION: u32 = 25;
 /// Tool provider ids currently implemented. The per-capability selection is
 /// stored separately so more providers can be added without reshaping the
 /// capability blocks.
@@ -504,7 +504,7 @@ impl Default for ChatSettings {
     }
 }
 
-/// Screen-recording preferences (schema `v24`). All values are normalized so
+/// Screen-recording preferences (schema `v25`). All values are normalized so
 /// the recorder can consume the persisted snapshot without re-validating it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
@@ -524,7 +524,15 @@ pub struct RecordSettings {
     /// `high`, `balanced` or `compact`.
     pub quality: String,
     /// `system` (WASAPI output loopback), `microphone` or `mute`.
+    /// Legacy v24 selector kept for configuration compatibility; capture now
+    /// follows `system_audio_enabled` and `microphone_enabled` independently.
     pub audio_mode: String,
+    /// Capture system output (WASAPI loopback) while recording (v25).
+    #[serde(default = "default_true")]
+    pub system_audio_enabled: bool,
+    /// Capture the default/selected microphone while recording (v25).
+    #[serde(default = "default_true")]
+    pub microphone_enabled: bool,
     /// Stable cpal/WASAPI device id; empty selects the default microphone.
     pub microphone_id: String,
     /// Draw the mouse cursor into captured frames.
@@ -552,6 +560,8 @@ impl Default for RecordSettings {
             resolution: "source".to_string(),
             quality: "balanced".to_string(),
             audio_mode: "system".to_string(),
+            system_audio_enabled: true,
+            microphone_enabled: true,
             microphone_id: String::new(),
             show_cursor: true,
             auto_focus: true,
@@ -1444,8 +1454,9 @@ impl Settings {
         self.chat.system_prompt = truncate(&self.chat.system_prompt, PROMPT_MAX_CHARS);
         let raw_instructions = std::mem::take(&mut self.chat.instructions);
         self.chat.instructions = normalize_chat_instructions(raw_instructions);
-        // Screen recording (v24): keep the persisted snapshot canonical so
-        // every backend consumer can map enums directly.
+        // Screen recording (v25): keep the persisted snapshot canonical so
+        // every backend consumer can map enums directly. The v25 capture
+        // toggles are plain booleans (missing keys default true via serde).
         self.record.hotkey = normalize_record_shortcut(&self.record.hotkey);
         self.record.source_kind = match self.record.source_kind.trim().to_ascii_lowercase().as_str() {
             "window" => "window".to_string(),
@@ -2379,7 +2390,7 @@ mod tests {
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 24);
+        assert_eq!(SETTINGS_VERSION, 25);
         let expected = vec![
             "translate",
             "summarize",
@@ -3976,9 +3987,9 @@ mod tests {
     }
 
     #[test]
-    fn schema_24_record_settings_defaults_migrate_and_serialize_camel_case() {
+    fn schema_25_record_settings_defaults_migrate_and_serialize_camel_case() {
         let defaults = Settings::default().normalize();
-        assert_eq!(SETTINGS_VERSION, 24);
+        assert_eq!(SETTINGS_VERSION, 25);
         assert_eq!(defaults.record, RecordSettings::default());
         assert_eq!(defaults.record.hotkey, "Alt+Shift+R");
         assert_eq!(defaults.record.source_kind, "monitor");
@@ -3988,6 +3999,8 @@ mod tests {
         assert_eq!(defaults.record.resolution, "source");
         assert_eq!(defaults.record.quality, "balanced");
         assert_eq!(defaults.record.audio_mode, "system");
+        assert!(defaults.record.system_audio_enabled);
+        assert!(defaults.record.microphone_enabled);
         assert_eq!(defaults.record.microphone_id, "");
         assert!(defaults.record.show_cursor);
         assert!(defaults.record.auto_focus);
@@ -4005,7 +4018,7 @@ mod tests {
         }))
         .unwrap();
         let migrated = legacy.normalize();
-        assert_eq!(migrated.version, 24);
+        assert_eq!(migrated.version, 25);
         assert_eq!(migrated.record, RecordSettings::default());
         assert_eq!(migrated.capture.region_shortcut, "Ctrl+Alt+P");
         assert_eq!(migrated.app.theme, "dark");
@@ -4015,8 +4028,33 @@ mod tests {
         assert_eq!(value["record"]["hotkey"], "Alt+Shift+R");
         assert_eq!(value["record"]["sourceKind"], "monitor");
         assert_eq!(value["record"]["audioMode"], "system");
+        assert_eq!(value["record"]["systemAudioEnabled"], true);
+        assert_eq!(value["record"]["microphoneEnabled"], true);
         assert_eq!(value["record"]["countdownSecs"], 3);
         assert_eq!(value["record"]["ffmpegPath"], "");
+
+        // A schema-24 file has the legacy audioMode selector but no v25 audio
+        // toggles: both toggles default to true while every other old value
+        // (including the legacy audioMode field) survives normalization.
+        let legacy_v24: Settings = serde_json::from_value(json!({
+            "version": 24,
+            "record": {
+                "audioMode": "mute",
+                "microphoneId": "mic-usb",
+                "fps": 60,
+                "sourceKind": "window"
+            }
+        }))
+        .unwrap();
+        let migrated_v24 = legacy_v24.normalize();
+        assert_eq!(migrated_v24.version, 25);
+        assert_eq!(migrated_v24.record.audio_mode, "mute");
+        assert_eq!(migrated_v24.record.microphone_id, "mic-usb");
+        assert_eq!(migrated_v24.record.fps, 60);
+        assert_eq!(migrated_v24.record.source_kind, "window");
+        assert!(migrated_v24.record.system_audio_enabled);
+        assert!(migrated_v24.record.microphone_enabled);
+        assert_eq!(migrated_v24.clone().normalize(), migrated_v24);
     }
 
     #[test]
@@ -4031,6 +4069,8 @@ mod tests {
             resolution: "720P".to_string(),
             quality: "COMPACT".to_string(),
             audio_mode: "Microphone".to_string(),
+            system_audio_enabled: false,
+            microphone_enabled: true,
             microphone_id: "  mic-id  ".to_string(),
             show_cursor: false,
             auto_focus: false,
@@ -4048,6 +4088,8 @@ mod tests {
         assert_eq!(normalized.record.resolution, "720p");
         assert_eq!(normalized.record.quality, "compact");
         assert_eq!(normalized.record.audio_mode, "microphone");
+        assert!(!normalized.record.system_audio_enabled);
+        assert!(normalized.record.microphone_enabled);
         assert_eq!(normalized.record.microphone_id, "mic-id");
         assert!(!normalized.record.show_cursor);
         assert!(!normalized.record.auto_focus);
@@ -4075,6 +4117,8 @@ mod tests {
                     "resolution": "480P",
                     "quality": "HIGH",
                     "audioMode": "MUTE",
+                    "systemAudioEnabled": false,
+                    "microphoneEnabled": true,
                     "showCursor": false,
                     "autoFocus": false,
                     "focusStrength": "SUBTLE",
@@ -4090,6 +4134,8 @@ mod tests {
         assert_eq!(updated.record.resolution, "480p");
         assert_eq!(updated.record.quality, "high");
         assert_eq!(updated.record.audio_mode, "mute");
+        assert!(!updated.record.system_audio_enabled);
+        assert!(updated.record.microphone_enabled);
         assert_eq!(updated.record.focus_strength, "subtle");
         assert_eq!(updated.record.countdown_secs, 0);
         assert_eq!(updated.record.output_dir, "D:\\Recordings");

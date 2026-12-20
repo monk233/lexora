@@ -1,43 +1,53 @@
-/* Pre-recording start panel (window label `record-start`, entry
- * record-start.html, native titlebar 1040×760).
+/* Pre-recording floating capsule (window label `record-start`, entry
+ * record-start.html). The backend shows this transparent frameless 660×72
+ * window bottom-centered on the primary display and keeps its bottom edge
+ * fixed while `record_start_set_height` resizes it for open popovers.
  *
- * Opened through `record_open_start` from the settings hero or the global
- * shortcut. It is the single place that owns source / quality / audio choice:
- * on mount (and on every `record-start-open`) it reloads `get_state`,
- * `record_sources` and `record_status`; `record-region-selected` updates the
- * chosen area. "开始录制" writes the complete recording patch through
- * `update_settings` first and then calls `record_start` with the resolved
- * source override. "取消" calls `record_start_close`.
+ * Controls, left to right: close icon, source trigger → source popover
+ * (displays / windows / region), quality trigger → quality popover
+ * (resolution · frame rate · quality · countdown), a divider, microphone and
+ * system-audio toggles, and the accent icon-only "start recording" button.
+ * Audio used to be a dropdown; it is now two independent boolean toggles
+ * (`microphoneEnabled` / `systemAudioEnabled`), persisted with the rest of the
+ * patch on submit. The global microphone device (`microphoneId`) is left
+ * untouched so the backend keeps using the saved/default device.
  *
- * Visual language follows the Taste/theme tokens (light default, dark theme
- * automatic) and reuses the settings workspace primitives.
+ * Mount (and every `record-start-open`) reloads `get_state` + `record_sources`
+ * + `record_status`; `record-region-selected` updates the chosen area and
+ * closes the popover. Submit writes `update_settings` first, then calls
+ * `record_start` with the resolved source override. Esc closes an open popover
+ * before it falls back to `record_start_close`.
  */
 import {
   useCallback,
   useEffect,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
   AppWindow,
   Check,
+  ChevronDown,
+  Circle,
   Crosshair,
   Globe2,
   LoaderCircle,
+  Mic,
+  MicOff,
   Monitor,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   TriangleAlert,
+  Volume2,
+  VolumeX,
+  X,
 } from "lucide-react";
 
-import {
-  Field,
-  PanelCard,
-  SegmentedControl,
-  SelectControl,
-} from "@/components/settings/ui";
+import { SegmentedControl } from "@/components/settings/ui";
 import { I18nProvider, normalizeLocale, useI18n, type Locale } from "@/lib/i18n";
 import { createRecordStartApi, type RecordStartApi } from "@/lib/record/api";
 import { errorText, parseRegionSize } from "@/lib/record/format";
@@ -52,12 +62,21 @@ import {
   type RecordSettings,
   type RecordSourceKind,
   type RecordSourcesResult,
-  type RecordStatusResult,
   type RecordWindowSource,
 } from "@/lib/record/types";
 import { cn } from "@/lib/utils";
 
 const startRecordApi = createRecordStartApi();
+
+/** Native window heights requested from the backend (bottom edge stays fixed). */
+export const RECORD_START_HEIGHTS = {
+  collapsed: 72,
+  sourceMenu: 500,
+  qualityMenu: 460,
+  bubble: 140,
+} as const;
+
+type MenuId = "source" | "quality";
 
 type StartDraft = Pick<
   RecordSettings,
@@ -67,9 +86,9 @@ type StartDraft = Pick<
   | "fps"
   | "resolution"
   | "quality"
-  | "audioMode"
-  | "microphoneId"
   | "countdownSecs"
+  | "microphoneEnabled"
+  | "systemAudioEnabled"
 >;
 
 function draftFrom(record: RecordSettings): StartDraft {
@@ -80,10 +99,20 @@ function draftFrom(record: RecordSettings): StartDraft {
     fps: record.fps,
     resolution: record.resolution,
     quality: record.quality,
-    audioMode: record.audioMode,
-    microphoneId: record.microphoneId,
     countdownSecs: record.countdownSecs,
+    microphoneEnabled: record.microphoneEnabled,
+    systemAudioEnabled: record.systemAudioEnabled,
   };
+}
+
+/** Legacy single-selector fallback derived from the two independent toggles.
+ * System audio wins when both are on; microphone wins when it is the only one. */
+export function deriveRecordAudioMode(
+  microphoneEnabled: boolean,
+  systemAudioEnabled: boolean
+): RecordAudioMode {
+  if (!microphoneEnabled && !systemAudioEnabled) return "mute";
+  return systemAudioEnabled ? "system" : "microphone";
 }
 
 function messageOf(error: string | undefined, hint: string | undefined, fallback: string): string {
@@ -136,21 +165,46 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
   const [sources, setSources] = useState<RecordSourcesResult | null>(null);
   const [sourcesLoading, setSourcesLoading] = useState(true);
   const [sourcesError, setSourcesError] = useState<string | null>(null);
-  const [statusInfo, setStatusInfo] = useState<RecordStatusResult | null>(null);
   const [windowQuery, setWindowQuery] = useState("");
   const [regionRect, setRegionRect] = useState<{ width: number; height: number } | null>(null);
   const [regionBusy, setRegionBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [openMenu, setOpenMenu] = useState<MenuId | null>(null);
 
   const loadedRef = useRef(false);
   const loadSeqRef = useRef(0);
   const sourcesRef = useRef<RecordSourcesResult | null>(null);
   sourcesRef.current = sources;
+  const menuOpenRef = useRef(false);
+  menuOpenRef.current = openMenu !== null;
+  const actionsRef = useRef<{ close: () => void; closeMenu: () => void }>({
+    close: () => undefined,
+    closeMenu: () => undefined,
+  });
+
+  /* A submission error or a failed initial load gets a compact pill above the
+   * capsule; the native window grows just enough to show it. */
+  const loadFailed = !loading && !loaded;
+  const bubbleVisible = !!error || loadFailed;
+  const desiredHeight =
+    openMenu === "source"
+      ? RECORD_START_HEIGHTS.sourceMenu
+      : openMenu === "quality"
+        ? RECORD_START_HEIGHTS.qualityMenu
+        : bubbleVisible
+          ? RECORD_START_HEIGHTS.bubble
+          : RECORD_START_HEIGHTS.collapsed;
 
   useEffect(() => {
     document.title = t("record.start.windowTitle");
   }, [t]);
+
+  useEffect(() => {
+    void api
+      .setHeight(desiredHeight)
+      .catch(() => undefined);
+  }, [api, desiredHeight]);
 
   const reload = useCallback(async () => {
     const seq = ++loadSeqRef.current;
@@ -164,7 +218,7 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
       setSourcesError(null);
     }
     try {
-      const [stateRes, sourcesRes, statusRes] = await Promise.all([
+      const [stateRes, sourcesRes] = await Promise.all([
         api.getState(),
         api.sources(),
         api.status(),
@@ -193,7 +247,6 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
         setSourcesError(sourcesRes?.error || "");
       }
       setSourcesLoading(false);
-      setStatusInfo(statusRes && statusRes.ok ? statusRes : null);
 
       if (loadedRef.current) {
         setWindowQuery("");
@@ -217,6 +270,10 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
   useEffect(() => {
     void reloadRef.current();
     const offOpen = api.onOpen(() => {
+      setOpenMenu(null);
+      setError(null);
+      setWindowQuery("");
+      void api.setHeight(RECORD_START_HEIGHTS.collapsed).catch(() => undefined);
       void reloadRef.current();
     });
     const offRegion = api.onRegionSelected((info) => {
@@ -232,6 +289,8 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
         setRegionRect(parseRegionSize(info.sourceLabel));
       }
       setError(null);
+      setWindowQuery("");
+      setOpenMenu(null);
     });
     return () => {
       offOpen();
@@ -245,7 +304,6 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
     ? draft.sourceId
     : primaryMonitor?.id || "";
   const allWindows = sources?.windows ?? [];
-  const microphones = sources?.microphones ?? [];
   const query = windowQuery.trim().toLowerCase();
   const filteredWindows = query
     ? allWindows.filter((item) =>
@@ -261,23 +319,34 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
     : "";
   const regionDisplay = draft.sourceLabel || regionSizeText || draft.sourceId;
 
-  const ffmpegMissing = loaded && !(statusInfo && statusInfo.ffmpegAvailable);
-
-  const microphoneOptions = [
-    { value: "", label: t("record.start.audio.microphoneDefault") },
-    ...microphones.map((microphone) => ({
-      value: microphone.id,
-      label: microphone.isDefault
-        ? `${microphone.name} · ${t("record.start.audio.microphoneDefaultMark")}`
-        : microphone.name,
-    })),
-  ];
-  if (
-    draft.microphoneId &&
-    !microphones.some((microphone) => microphone.id === draft.microphoneId)
-  ) {
-    microphoneOptions.push({ value: draft.microphoneId, label: draft.microphoneId });
-  }
+  const selectedMonitor =
+    monitors.find((monitor) => monitor.id === draft.sourceId) ?? primaryMonitor;
+  const sourceSummary =
+    draft.sourceKind === "window"
+      ? draft.sourceId
+        ? draft.sourceLabel ||
+          allWindows.find((item) => item.id === draft.sourceId)?.title ||
+          allWindows.find((item) => item.id === draft.sourceId)?.app ||
+          draft.sourceId
+        : t("record.start.source.chooseWindow")
+      : draft.sourceKind === "region"
+        ? regionSelected
+          ? regionDisplay
+          : t("record.start.source.chooseRegion")
+        : selectedMonitor?.name ||
+          draft.sourceLabel ||
+          t("record.start.source.monitor");
+  const resolutionSummary =
+    draft.resolution === "source"
+      ? t("record.start.resolution.source")
+      : draft.resolution;
+  const qualitySummary = `${resolutionSummary} · ${draft.fps}`;
+  const SourceIcon =
+    draft.sourceKind === "window"
+      ? AppWindow
+      : draft.sourceKind === "region"
+        ? Crosshair
+        : Monitor;
 
   const changeSourceKind = (next: RecordSourceKind) => {
     setError(null);
@@ -296,6 +365,7 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
     });
   };
 
+  /* Picking a concrete display/window commits the choice and folds the popover. */
   const selectMonitor = (monitor: (typeof monitors)[number]) => {
     setError(null);
     setDraft((previous) => ({
@@ -304,6 +374,7 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
       sourceId: monitor.id,
       sourceLabel: monitor.name,
     }));
+    setOpenMenu(null);
   };
 
   const selectWindow = (source: RecordWindowSource) => {
@@ -314,6 +385,19 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
       sourceId: source.id,
       sourceLabel: source.title || source.app || source.id,
     }));
+    setWindowQuery("");
+    setOpenMenu(null);
+  };
+
+  const toggleMenu = (menu: MenuId) => {
+    if (!loaded || submitting) return;
+    setError(null);
+    setOpenMenu((current) => (current === menu ? null : menu));
+  };
+
+  const toggleAudio = (field: "microphoneEnabled" | "systemAudioEnabled") => {
+    setError(null);
+    setDraft((previous) => ({ ...previous, [field]: !previous[field] }));
   };
 
   const pickRegion = async () => {
@@ -374,6 +458,7 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
   };
 
   const closePanel = async () => {
+    if (submitting) return;
     setError(null);
     try {
       const res = await api.close();
@@ -393,18 +478,28 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
     }
   };
 
+  actionsRef.current = {
+    close: () => {
+      void closePanel();
+    },
+    closeMenu: () => setOpenMenu(null),
+  };
+
   const submit = async () => {
     if (submitting || loading || !loaded) return;
     const target = resolveTarget();
     if (!target.ok) {
+      setOpenMenu(null);
       setError(target.error);
       return;
     }
     setSubmitting(true);
+    setOpenMenu(null);
     setError(null);
     try {
-      /* Persist every choice made in this panel before the backend reads the
-       * runtime settings for `record_start` (single atomic patch). */
+      /* Persist every choice made in this capsule before the backend reads the
+       * runtime settings for `record_start` (single atomic patch). The global
+       * `microphoneId` is intentionally left untouched. */
       const saved = await api.updateSettings({
         record: {
           sourceKind: target.sourceKind,
@@ -413,9 +508,13 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
           fps: draft.fps,
           resolution: draft.resolution,
           quality: draft.quality,
-          audioMode: draft.audioMode,
-          microphoneId: draft.microphoneId,
           countdownSecs: draft.countdownSecs,
+          microphoneEnabled: draft.microphoneEnabled,
+          systemAudioEnabled: draft.systemAudioEnabled,
+          audioMode: deriveRecordAudioMode(
+            draft.microphoneEnabled,
+            draft.systemAudioEnabled
+          ),
         },
       });
       if (!saved || saved.ok === false) {
@@ -439,8 +538,8 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
         );
         return;
       }
-      /* On success the backend hides this window; keep the resolved target so a
-       * delayed hide/reopen does not flash the previous selection. */
+      /* On success the backend hides the window and resets its height; keep
+       * the resolved target locally so a delayed hide does not flash stale data. */
       setDraft((previous) => ({
         ...previous,
         sourceKind: target.sourceKind,
@@ -458,98 +557,123 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
     }
   };
 
+  /* Esc: an open popover wins; otherwise the capsule closes like `record_start_close`. */
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing) return;
+      if (event.key !== "Escape" && event.key !== "Esc") return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (menuOpenRef.current) {
+        actionsRef.current.closeMenu();
+      } else {
+        actionsRef.current.close();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  /* Clicking the transparent area around the capsule / popover folds the
+   * popover; a submission error pill is dismissed the same way. */
+  const onRootClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      typeof target.closest === "function" &&
+      target.closest(".rst-capsule, .rst-menu, .rst-error-pill")
+    ) {
+      return;
+    }
+    if (openMenu) {
+      setOpenMenu(null);
+      return;
+    }
+    if (error) setError(null);
+  };
+
   const submitDisabled = submitting || loading || !loaded;
+  const bubbleText = loadFailed
+    ? t("record.start.loadError", { error: loadError || t("common.unknownError") })
+    : error || "";
 
   return (
     <div
       className="rst-window"
       data-testid="record-start-panel"
       data-ready={loaded ? "true" : "false"}
+      data-expanded={openMenu ?? "none"}
+      onClick={onRootClick}
     >
-      <header className="rst-header">
-        <h1 className="rst-title">{t("record.start.title")}</h1>
-        <p className="rst-desc">{t("record.start.desc")}</p>
-      </header>
-
-      {ffmpegMissing && loaded ? (
-        <div
-          className="rst-warning"
-          role="status"
-          data-testid="record-start-ffmpeg-warning"
-        >
-          <TriangleAlert size={14} aria-hidden="true" />
-          <span>{t("record.start.ffmpegMissing")}</span>
-        </div>
-      ) : null}
-
-      {loading ? (
-        <div className="rst-state" role="status" aria-live="polite" data-testid="record-start-loading">
-          <LoaderCircle size={22} className="rec-spin" aria-hidden="true" />
-          <p className="rst-state-text">{t("record.start.loading")}</p>
-        </div>
-      ) : !loaded ? (
-        <div className="rst-state" role="alert" data-testid="record-start-load-error">
-          <span className="rst-state-icon" data-tone="error" aria-hidden="true">
-            <TriangleAlert size={24} />
-          </span>
-          <p className="rst-state-text">
-            {t("record.start.loadError", { error: loadError || t("common.unknownError") })}
-          </p>
-          <button
-            type="button"
-            className="rec-btn"
-            data-testid="record-start-retry"
-            onClick={() => void reload()}
+      <div className="rst-stack">
+        {bubbleVisible ? (
+          <div
+            className="rst-error-pill"
+            role="alert"
+            data-testid={loadFailed ? "record-start-load-error" : "record-start-error"}
+            title={bubbleText}
           >
-            <RefreshCw size={14} aria-hidden="true" />
-            <span>{t("common.retry")}</span>
-          </button>
-        </div>
-      ) : (
-        <main className="rst-main">
-          {/* ---------------- Source ---------------- */}
-          <PanelCard
-            className="rst-card rst-source-card"
-            data-testid="record-start-source-card"
-            title={t("record.start.source.title")}
-          >
-            <div className="rst-source">
-              <SegmentedControl<RecordSourceKind>
-                value={draft.sourceKind}
-                options={[
-                  {
-                    value: "monitor",
-                    testId: "record-start-source-monitor",
-                    label: (
-                      <TabLabel icon={<Monitor size={14} aria-hidden="true" />}>
-                        {t("record.start.source.monitor")}
-                      </TabLabel>
-                    ),
-                  },
-                  {
-                    value: "window",
-                    testId: "record-start-source-window",
-                    label: (
-                      <TabLabel icon={<AppWindow size={14} aria-hidden="true" />}>
-                        {t("record.start.source.window")}
-                      </TabLabel>
-                    ),
-                  },
-                  {
-                    value: "region",
-                    testId: "record-start-source-region",
-                    label: (
-                      <TabLabel icon={<Crosshair size={14} aria-hidden="true" />}>
-                        {t("record.start.source.region")}
-                      </TabLabel>
-                    ),
-                  },
-                ]}
-                onChange={changeSourceKind}
-                ariaLabel={t("record.start.source.title")}
-                className="rst-seg rst-source-tabs"
-              />
+            <TriangleAlert size={14} aria-hidden="true" />
+            <span className="rst-error-text">{bubbleText}</span>
+            {loadFailed ? (
+              <button
+                type="button"
+                className="rst-error-retry"
+                data-testid="record-start-retry"
+                onClick={() => void reload()}
+              >
+                <RefreshCw size={13} aria-hidden="true" />
+                <span>{t("common.retry")}</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
 
+        {openMenu === "source" ? (
+          <div
+            className="rst-menu rst-source-menu"
+            id="record-start-source-menu"
+            data-testid="record-start-source-menu"
+            role="dialog"
+            aria-label={t("record.start.source.title")}
+          >
+            <SegmentedControl<RecordSourceKind>
+              value={draft.sourceKind}
+              options={[
+                {
+                  value: "monitor",
+                  testId: "record-start-source-monitor",
+                  label: (
+                    <TabLabel icon={<Monitor size={14} aria-hidden="true" />}>
+                      {t("record.start.source.monitor")}
+                    </TabLabel>
+                  ),
+                },
+                {
+                  value: "window",
+                  testId: "record-start-source-window",
+                  label: (
+                    <TabLabel icon={<AppWindow size={14} aria-hidden="true" />}>
+                      {t("record.start.source.window")}
+                    </TabLabel>
+                  ),
+                },
+                {
+                  value: "region",
+                  testId: "record-start-source-region",
+                  label: (
+                    <TabLabel icon={<Crosshair size={14} aria-hidden="true" />}>
+                      {t("record.start.source.region")}
+                    </TabLabel>
+                  ),
+                },
+              ]}
+              onChange={changeSourceKind}
+              ariaLabel={t("record.start.source.title")}
+              className="rst-seg rst-source-tabs"
+            />
+
+            <div className="rst-source-panel">
               {draft.sourceKind === "monitor" ? (
                 sourcesLoading && !sources ? (
                   <div className="rst-source-state" role="status">
@@ -565,11 +689,11 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
                     <span>{t("record.start.source.loadError")}</span>
                     <button
                       type="button"
-                      className="rec-btn"
+                      className="rst-small-btn"
                       data-testid="record-start-sources-retry"
                       onClick={() => void reload()}
                     >
-                      <RefreshCw size={14} aria-hidden="true" />
+                      <RefreshCw size={13} aria-hidden="true" />
                       <span>{t("common.retry")}</span>
                     </button>
                   </div>
@@ -655,11 +779,11 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
                       <span>{t("record.start.source.loadError")}</span>
                       <button
                         type="button"
-                        className="rec-btn"
+                        className="rst-small-btn"
                         data-testid="record-start-sources-retry"
                         onClick={() => void reload()}
                       >
-                        <RefreshCw size={14} aria-hidden="true" />
+                        <RefreshCw size={13} aria-hidden="true" />
                         <span>{t("common.retry")}</span>
                       </button>
                     </div>
@@ -733,7 +857,7 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
                 <div className="rst-region-pane" data-testid="record-start-region-pane">
                   <div className="rst-region-copy">
                     <span className="rst-region-icon" aria-hidden="true">
-                      <Crosshair size={22} />
+                      <Crosshair size={20} />
                     </span>
                     <div className="rst-region-text">
                       <p className="rst-region-desc">
@@ -752,7 +876,7 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
                   </div>
                   <button
                     type="button"
-                    className="rec-btn"
+                    className="rst-small-btn"
                     data-testid="record-start-pick-region"
                     disabled={regionBusy}
                     onClick={() => void pickRegion()}
@@ -771,15 +895,19 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
                 </div>
               )}
             </div>
-          </PanelCard>
+          </div>
+        ) : null}
 
-          {/* ---------------- Options ---------------- */}
-          <PanelCard
-            className="rst-card rst-options-card"
-            data-testid="record-start-options-card"
-            title={t("record.start.options.title")}
+        {openMenu === "quality" ? (
+          <div
+            className="rst-menu rst-quality-menu"
+            id="record-start-quality-menu"
+            data-testid="record-start-quality-menu"
+            role="dialog"
+            aria-label={t("record.start.options.title")}
           >
-            <Field label={t("record.start.resolution.label")}>
+            <div className="rst-option-row">
+              <span className="rst-option-label">{t("record.start.resolution.label")}</span>
               <SegmentedControl<string>
                 value={draft.resolution}
                 options={[
@@ -799,11 +927,12 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
                   }))
                 }
                 ariaLabel={t("record.start.resolution.label")}
-                className="rst-seg rst-block-seg"
+                className="rst-option-seg"
               />
-            </Field>
+            </div>
 
-            <Field label={t("record.start.fps.label")}>
+            <div className="rst-option-row">
+              <span className="rst-option-label">{t("record.start.fps.label")}</span>
               <SegmentedControl<string>
                 value={String(draft.fps)}
                 options={[24, 30, 60].map((value) => ({
@@ -815,15 +944,20 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
                   setDraft((previous) => ({ ...previous, fps: Number(next) as RecordFps }))
                 }
                 ariaLabel={t("record.start.fps.label")}
-                className="rst-seg rst-block-seg"
+                className="rst-option-seg"
               />
-            </Field>
+            </div>
 
-            <Field label={t("record.start.quality.label")}>
+            <div className="rst-option-row">
+              <span className="rst-option-label">{t("record.start.quality.label")}</span>
               <SegmentedControl<string>
                 value={draft.quality}
                 options={[
-                  { value: "high", testId: "record-start-quality-high", label: t("record.start.quality.high") },
+                  {
+                    value: "high",
+                    testId: "record-start-quality-high",
+                    label: t("record.start.quality.high"),
+                  },
                   {
                     value: "balanced",
                     testId: "record-start-quality-balanced",
@@ -842,15 +976,20 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
                   }))
                 }
                 ariaLabel={t("record.start.quality.label")}
-                className="rst-seg rst-block-seg"
+                className="rst-option-seg"
               />
-            </Field>
+            </div>
 
-            <Field label={t("record.start.countdown.label")}>
+            <div className="rst-option-row">
+              <span className="rst-option-label">{t("record.start.countdown.label")}</span>
               <SegmentedControl<string>
                 value={String(draft.countdownSecs)}
                 options={[
-                  { value: "0", testId: "record-start-countdown-0", label: t("record.start.countdown.off") },
+                  {
+                    value: "0",
+                    testId: "record-start-countdown-0",
+                    label: t("record.start.countdown.off"),
+                  },
                   {
                     value: "3",
                     testId: "record-start-countdown-3",
@@ -869,105 +1008,123 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
                   }))
                 }
                 ariaLabel={t("record.start.countdown.label")}
-                className="rst-seg rst-block-seg"
+                className="rst-option-seg"
               />
-            </Field>
+            </div>
+          </div>
+        ) : null}
 
-            <Field label={t("record.start.audio.label")}>
-              <SegmentedControl<RecordAudioMode>
-                value={draft.audioMode}
-                options={[
-                  {
-                    value: "system",
-                    testId: "record-start-audio-system",
-                    label: t("record.start.audio.system"),
-                  },
-                  {
-                    value: "microphone",
-                    testId: "record-start-audio-microphone",
-                    label: t("record.start.audio.microphone"),
-                  },
-                  {
-                    value: "mute",
-                    testId: "record-start-audio-mute",
-                    label: t("record.start.audio.mute"),
-                  },
-                ]}
-                onChange={(next) =>
-                  setDraft((previous) => ({ ...previous, audioMode: next }))
-                }
-                ariaLabel={t("record.start.audio.label")}
-                className="rst-seg rst-block-seg"
-              />
-            </Field>
-
-            {draft.audioMode === "microphone" ? (
-              <Field
-                label={t("record.start.audio.microphoneLabel")}
-                data-testid="record-start-microphone-row"
-              >
-                <SelectControl
-                  id="record-start-microphone-select"
-                  data-testid="record-start-microphone-select"
-                  value={draft.microphoneId}
-                  options={microphoneOptions}
-                  onChange={(next) =>
-                    setDraft((previous) => ({
-                      ...previous,
-                      audioMode: "microphone",
-                      microphoneId: next,
-                    }))
-                  }
-                  ariaLabel={t("record.start.audio.microphoneLabel")}
-                  disabled={sourcesLoading}
-                />
-              </Field>
-            ) : null}
-          </PanelCard>
-        </main>
-      )}
-
-      <footer className="rst-footer">
-        <div className="rst-footer-status" aria-live="polite">
-          {error ? (
-            <p className="rst-error" role="alert" data-testid="record-start-error">
-              <TriangleAlert size={14} aria-hidden="true" />
-              <span>{error}</span>
-            </p>
-          ) : null}
-        </div>
-        <div className="rst-footer-actions">
+        <div
+          className="rst-capsule"
+          role="toolbar"
+          aria-label={t("record.start.windowTitle")}
+          data-testid="record-start-capsule"
+        >
           <button
             type="button"
-            className="rec-btn rst-cancel"
+            className="rst-icon-btn rst-close-btn"
             data-testid="record-start-close"
+            aria-label={t("common.close")}
+            title={t("common.close")}
             disabled={submitting}
             onClick={() => void closePanel()}
           >
-            <span>{t("common.cancel")}</span>
+            <X size={15} aria-hidden="true" />
           </button>
+
+          <button
+            type="button"
+            id="record-start-source-trigger"
+            className="rst-trigger rst-source-trigger"
+            data-testid="record-start-source-trigger"
+            aria-haspopup="dialog"
+            aria-expanded={openMenu === "source"}
+            aria-controls="record-start-source-menu"
+            aria-label={t("record.start.source.triggerAria", { label: sourceSummary })}
+            title={sourceSummary}
+            disabled={!loaded || submitting}
+            onClick={() => toggleMenu("source")}
+          >
+            <SourceIcon size={15} aria-hidden="true" />
+            <span className="rst-trigger-text">{sourceSummary}</span>
+            <ChevronDown size={14} className="rst-chevron" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            id="record-start-quality-trigger"
+            className="rst-trigger rst-quality-trigger"
+            data-testid="record-start-quality-trigger"
+            aria-haspopup="dialog"
+            aria-expanded={openMenu === "quality"}
+            aria-controls="record-start-quality-menu"
+            aria-label={t("record.start.quality.triggerAria", { summary: qualitySummary })}
+            title={qualitySummary}
+            disabled={!loaded || submitting}
+            onClick={() => toggleMenu("quality")}
+          >
+            <SlidersHorizontal size={15} aria-hidden="true" />
+            <span className="rst-trigger-text">{qualitySummary}</span>
+            <ChevronDown size={14} className="rst-chevron" aria-hidden="true" />
+          </button>
+
+          <span className="rst-divider" aria-hidden="true" />
+
+          <button
+            type="button"
+            className="rst-icon-btn"
+            data-testid="record-start-mic"
+            aria-pressed={draft.microphoneEnabled}
+            aria-label={t("record.start.mic.label")}
+            title={t("record.start.mic.label")}
+            disabled={!loaded || submitting}
+            onClick={() => toggleAudio("microphoneEnabled")}
+          >
+            {draft.microphoneEnabled ? (
+              <Mic size={17} aria-hidden="true" />
+            ) : (
+              <MicOff size={17} aria-hidden="true" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            className="rst-icon-btn"
+            data-testid="record-start-volume"
+            aria-pressed={draft.systemAudioEnabled}
+            aria-label={t("record.start.volume.label")}
+            title={t("record.start.volume.label")}
+            disabled={!loaded || submitting}
+            onClick={() => toggleAudio("systemAudioEnabled")}
+          >
+            {draft.systemAudioEnabled ? (
+              <Volume2 size={17} aria-hidden="true" />
+            ) : (
+              <VolumeX size={17} aria-hidden="true" />
+            )}
+          </button>
+
           <motion.button
             type="button"
-            className="rec-btn rec-btn-primary rst-submit"
+            className="rst-submit-btn"
             data-testid="record-start-submit"
+            aria-label={t("record.start.submit")}
+            title={t("record.start.submit")}
             disabled={submitDisabled}
             aria-busy={submitting || undefined}
             onClick={() => void submit()}
             whileHover={reduceMotion || submitDisabled ? undefined : { y: -1 }}
-            whileTap={reduceMotion || submitDisabled ? undefined : { scale: 0.98 }}
+            whileTap={reduceMotion || submitDisabled ? undefined : { scale: 0.94 }}
             transition={{ type: "spring", stiffness: 420, damping: 26 }}
           >
             {submitting ? (
-              <LoaderCircle size={15} className="rec-spin" aria-hidden="true" />
+              <LoaderCircle size={16} className="rec-spin" aria-hidden="true" />
             ) : (
-              <span className="rst-submit-dot" aria-hidden="true" />
+              <Circle size={12} fill="currentColor" aria-hidden="true" />
             )}
-            <span>
-              {submitting ? t("record.start.submitting") : t("record.start.submit")}
-            </span>
           </motion.button>
         </div>
-      </footer>
+      </div>
     </div>
   );
 }

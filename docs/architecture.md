@@ -238,3 +238,11 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - `RecordPanel` 瘦身：移除来源/画质/声音加载与控件，只保留自动聚焦/光标、输出/FFmpeg、快捷键；hero 主按钮改调 `record_open_start`。导航记录项移到快捷助手（`quick → chat → record`）。
 - `record.css` 全量重写为 Taste 主题 token 基线（默认浅色），RecordBar 用主题玻璃/表面，RecordPreview 改浅色工作台（保留 asset protocol 视频、裁剪/静音/导出/echo 逻辑），RecordSelect 保留功能性遮罩但主题化选区与确认条，去除「Lexora Studio」与重复小字。
 - 真实 CDP 复测：开始面板控件齐全 → 提交 → 控制条 → 预览 → 裁剪 0.4–1.6s 静音导出成功；区域框选 780×630 → 开始面板确认 → 强自动聚焦输出 594×480 H.264 成功；`settings-e2e` 13/13（无旧实例抢占热键时）。
+
+
+### R5 反馈：悬浮胶囊开始面板与双路音频（schema 25）
+
+- `record-start` 改为透明无边框置顶 660×72 胶囊窗口；`record.rs` 使用 xcap 主显示器矩形/DPI 计算底部居中位置（底边 44 逻辑 px），`record_start_set_height` 在 72..540 间调整高度并保持底边固定；`hotkey_toggle` 对已显示胶囊执行隐藏 toggle。
+- 双路音频：`RecordSettings.microphone_enabled/system_audio_enabled` 控制两路 cpal `AudioRecorder`（`audio-mic.wav`/`audio-system.wav`）；两路有效时 `mix_audio_args` 生成 `adelay` + `amix normalize=1` 混音 WAV，再走既有 AAC 混流；失败自动降级单路或无声音；`RecordSession.audioMode` 记录实际组合。
+- `RecordStartWindow.tsx` 重写为 `.rst-window/.rst-stack/.rst-capsule`：胶囊含 `record-start-close`、`record-start-source-trigger`、`record-start-quality-trigger`、`record-start-mic`、`record-start-volume`、`record-start-submit`（icon-only）；dropdown 打开时 `RecordStartApi.setHeight` 调整窗口高度；来源/画质 popover 复用原选项 testids；麦克风/音量本地状态提交时写入两个布尔字段；`RecordPanel.tsx` 删除快捷键 chip 与卡。
+- 关键验证：真实 CDP 走通胶囊打开→source/quality dropdown 高度 500/460→麦克风/音量默认 true 切换 false/true→提交录制→控制条/预览/导出；框选 780×630 + 自动聚焦；`settings-e2e` 13/13（无旧实例时）。

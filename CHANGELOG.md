@@ -17,6 +17,13 @@
 - **验证记录**：Rust `cargo check`、settings 62、record 10（+2 ignored）、record_audio 5（+1 ignored）、selection 16；真实 gdigrab 短录 MP4（H.264）+ AAC、zoompan 自动聚焦、trim+mute 编辑、cpal/WASAPI loopback 真录、窗口来源 + 默认麦克风真录（H.264 + AAC）均跑通。前端 typecheck 通过；定向 vitest 50/50（RecordPanel/Bar/Preview/Select/i18n/useSettingsForm），录屏+设置完整套件 126/126。真实 GUI CDP 联调（`.tmp-ui` 临时脚本，并收录 `tests/r2/record-e2e.mjs`）：设置页 → 开始录制 → 控制条 → 停止 → 预览播放（asset protocol）→ 裁剪 0.4–1.6s 静音导出 → ffprobe 验证 H.264 且无音频；区域框选 780×630 + 自动聚焦录制 → 480p H.264 输出成功；窗口来源（DeepSeek Harness 窗口）+ 默认麦克风「HECATE G1500 BAR」2.6s 录制 → 882×480 H.264 + AAC 输出成功。`settings-e2e` 导航断言已同步（12/13；快捷键 E 因本机 `Win+Shift+X` 被外部程序占用而失败，与本功能无关）。
 - **已知限制**：窗口来源按窗口当前物理矩形捕获桌面区域，窗口被遮挡时录到遮挡后的内容，录制中移动/缩放不跟随；浏览器标签页以浏览器顶层窗口当前可见标签页表示（无法直接枚举单 tab）；系统声音仅默认输出设备 loopback；FFmpeg 需用户环境可用（不内置 GPL 二进制）；preview 的 trim 重编码为精确逐帧，长视频导出较慢。
 
+### R5 反馈：悬浮胶囊开始面板、双路音频与精简配置页
+
+- **配置页移除快捷键提示**：RecordPanel 删除 Hero 快捷键 chip 与底部「全局快捷键」卡片/HotkeyRecorder；录屏快捷键只在「快捷键」设置页维护（默认 Alt+Shift+R）。设置页保留 Hero 开始按钮、录制偏好、保存与编码。
+- **悬浮胶囊开始面板**：`record-start` 改为 660×72 无边框透明置顶窗口（关闭任务栏/阴影），由后端定位到**主显示器底部居中**（底边距 44 逻辑 px）；打开 source/quality dropdown 时调用 `record_start_set_height({height})` 将窗口高度动态展开到 500/460（底边固定居中），收起回到 72；热键空闲时若胶囊可见则隐藏。胶囊从左到右：极简关闭图标、来源 dropdown（显示器/窗口与浏览器标签页/自由框选，含搜索、区域框选）、画质 dropdown（分辨率/帧率/画质/倒计时）、麦克风图标、音量图标、仅图标的开始录制按钮。全部跟随 Taste 主题 token、透明圆角胶囊、紧凑 popover。
+- **麦克风/音量独立开关与双路混音（schema 25）**：`RecordSettings` 新增 `microphoneEnabled` / `systemAudioEnabled`（默认均 true）；胶囊麦克风/音量图标默认亮（Mic / Volume2），点击切换禁用态（MicOff / VolumeX 置灰）并可恢复，提交时随 patch 保存。后端按两个布尔值独立启动 WASAPI 系统 loopback 与麦克风 cpal 采集（两个 WAV），两路有效时 FFmpeg adelay+amix normalize=1 混为 48k stereo PCM WAV 再与视频混流 AAC 160k；单路失败保留另一路并 warning，都禁用纯视频；`RecordSession.audioMode` 记录 both/system/microphone/mute。保留 audioMode 字段兼容旧配置；SETTINGS_VERSION 25。
+- **验证**：Rust `cargo check`，settings 62、record 15（+2 ignored）、record_audio 5（+1 ignored）通过；后端真实 smoke 覆盖双路混音/延迟/单路降级/编辑继承/主屏底居坐标与 DPI/高度命令/胶囊热键 toggle。前端 typecheck 通过，录屏+i18n 49/49，完整相关套件 137/137；i18n 1246/1246。真实 CDP record-e2e：配置页无快捷键提示 → 开始按钮打开 660×72 胶囊 → source dropdown 展开 500 → quality dropdown 展开 460/选项 → 麦克风/音量默认亮、点击变禁用再恢复 → 图标提交开始 → 控制条 → 预览 → 裁剪静音导出；区域 smoke：胶囊 source dropdown 框选 780×630 → 自动聚焦输出 594×480 H.264+AAC。`settings-e2e` **13/13** 通过。
+
 ## [0.4.4] - 2026-12-20
 
 ### 快速聊天

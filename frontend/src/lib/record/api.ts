@@ -75,6 +75,8 @@ export interface RecordStartApi {
   status(): Promise<RecordStatusResult>;
   start(input: RecordStartInput): Promise<RecordStartResult>;
   close(): Promise<RecordActionResult>;
+  /** Resize the floating start window (bottom-anchored; collapsed 72, open ~460–500). */
+  setHeight(height: number): Promise<RecordActionResult>;
   beginRegionSelect(): Promise<RecordActionResult>;
   onOpen(callback: () => void): Unsubscribe;
   onRegionSelected(callback: (info: RegionSelectionInfo) => void): Unsubscribe;
@@ -299,6 +301,14 @@ export function createRecordStartApi(): RecordStartApi {
 
     async close(): Promise<RecordActionResult> {
       return actionResult(await invokeSafe("record_start_close", {}));
+    },
+
+    async setHeight(height: number): Promise<RecordActionResult> {
+      return actionResult(
+        await invokeSafe("record_start_set_height", {
+          height: Math.round(Number(height) || 0),
+        })
+      );
     },
 
     async beginRegionSelect(): Promise<RecordActionResult> {

@@ -3,8 +3,9 @@
  * Deliberately slim: the hero opens the dedicated start panel via
  * `record_open_start` (which owns source / quality / audio selection), and the
  * cards below only hold preferences that make sense to edit while not
- * recording: auto-focus, pointer visibility, output + FFmpeg, and the global
- * shortcut. Every option autosaves through `form.save({ record: {...} })`.
+ * recording: auto-focus, pointer visibility, and output + FFmpeg. Every option
+ * autosaves through `form.save({ record: {...} })`. The global recording
+ * shortcut lives only on the keyboard-shortcuts settings page.
  * The start action flushes the settings save queue first. Runtime state only
  * feeds a compact "recording / processing" pill so the primary button can stay
  * disabled while the backend is busy (the floating bar owns stopping).
@@ -14,7 +15,6 @@ import { motion, useReducedMotion } from "motion/react";
 import {
   ExternalLink,
   FolderOpen,
-  Keyboard,
   LoaderCircle,
   RefreshCw,
   TriangleAlert,
@@ -22,7 +22,6 @@ import {
 } from "lucide-react";
 import { Switch } from "@rare-ui/core";
 
-import { HotkeyRecorder } from "@/components/settings/HotkeyRecorder";
 import {
   Field,
   InfoBadge,
@@ -42,7 +41,6 @@ import {
   type RecordSettings,
   type RecordStatusResult,
 } from "@/lib/record/types";
-import { formatShortcut, RECORD_FALLBACK } from "@/lib/settings/hotkeys";
 
 const settingsRecordApi = createRecordApi("settings");
 
@@ -363,16 +361,6 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
             )}
             <span>{opening ? t("settings.record.opening") : t("settings.record.start")}</span>
           </motion.button>
-          <span
-            className="rec-hotkey-hint"
-            data-testid="record-hotkey-chip"
-            aria-label={t("settings.record.hotkeyHint", {
-              shortcut: formatShortcut(record.hotkey || RECORD_FALLBACK),
-            })}
-          >
-            <Keyboard size={14} aria-hidden="true" />
-            <span className="rec-kbd">{formatShortcut(record.hotkey || RECORD_FALLBACK)}</span>
-          </span>
         </div>
 
         {startError ? (
@@ -535,22 +523,6 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
         ) : null}
       </PanelCard>
 
-      {/* Global shortcut */}
-      <PanelCard data-testid="record-hotkey-card" title={t("settings.record.hotkey.title")}>
-        <Field label={t("settings.field.recordHotkey")}>
-          <HotkeyRecorder
-            target="record"
-            idPrefix="record-panel"
-            labelKey="settings.hotkey.recordLabel"
-            value={record.hotkey}
-            fallback={RECORD_FALLBACK}
-            blocked={false}
-            onRecordingChange={() => undefined}
-            onSave={(shortcut) => form.api.setRecordHotkey(shortcut)}
-            onSaved={() => undefined}
-          />
-        </Field>
-      </PanelCard>
     </div>
   );
 }

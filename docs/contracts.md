@@ -954,3 +954,11 @@ editor.renderToPng(rectCss) -> string|null
 - 流程：设置页「开始录制」与热键空闲态不再直接录制，改调 `record_open_start`；开始面板加载 `get_state`/`record_sources`/`record_status`，用户确认来源/画质/声音后先 `update_settings({patch:{record:{sourceKind,sourceId,sourceLabel,fps,resolution,quality,audioMode,microphoneId,countdownSecs}}})` 再 `record_start({sourceKind,sourceId,sourceLabel})`；`record_start` 成功后后端隐藏开始面板。`record_region_selected` 现同时 emit 到 `settings` 与 `record-start`。
 - 设置页 `RecordPanel` 仅保留录制偏好（autoFocus/focusStrength/showCursor）、保存与编码（outputDir/ffmpegPath）、快捷键；来源/画质/声音控件整体迁入开始面板。导航 `record` 移至快捷助手分组（顺序 overview,quick,chat,record,picker,provider,tools,hotkey,app,about）。
 - 主题：record.css 重写为 `--lx-*`/`--taste-*` token；默认浅色、暗色自动跟随；仅框选遮罩保留功能性的半透明黑/白对比描边。
+
+
+### R5 反馈更新（schema 25）：悬浮胶囊与双路音频
+
+- `SETTINGS_VERSION = 25`；`RecordSettings` 新增 camelCase `microphoneEnabled`（默认 true）、`systemAudioEnabled`（默认 true）；旧的 `audioMode` 保留兼容但采集逻辑忽略之。`record_start` 按两布尔值采集系统 loopback 与/或麦克风，双路有效时 FFmpeg `adelay` + `amix=inputs=2:duration=longest:dropout_transition=0:normalize=1` 混为 48k stereo PCM，再与视频混流 AAC；`RecordSession.audioMode` 为 both/system/microphone/mute。
+- `record-start` 窗口改为 660×72 逻辑尺寸、无边框/透明/置顶/跳过任务栏/无阴影；`record_open_start` 定位主显示器底部居中（底边 44 逻辑 px）。新增 `record_start_set_height({height:number}) -> {ok,height}`：宽固定 660，高 clamp 72..540，保持主显示器底部居中（供 dropdown 展开/收起）。热键空闲时若胶囊可见则隐藏，否则打开；`record_start` 成功后隐藏胶囊。
+- 开始面板最终交互：关闭图标、来源 dropdown、画质 dropdown、麦克风图标（Mic/MicOff，默认亮）、音量图标（Volume2/VolumeX，默认亮）、仅图标开始按钮（无文案）；提交 patch 包含 microphoneEnabled/systemAudioEnabled/audioMode（派生）等；区域选择结果仍同时 emit 到 settings 与 record-start。
+- RecordPanel 移除快捷键 chip/卡片；录屏快捷键仅由「快捷键」页的 HotkeyPanel 维护（`record_set_hotkey`，默认 Alt+Shift+R）。
