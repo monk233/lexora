@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Capabilities for the settings, picker, quick-translate panel, screenshot overlay, pinned-window and long-screenshot preview webviews",
-  "windows": ["settings", "picker", "picker-toolbar", "quicktranslate", "chat", "capture-*", "pin-*", "longshot", "record-bar", "record-preview", "record-select"],
+  "windows": ["settings", "picker", "picker-toolbar", "quicktranslate", "chat", "capture-*", "pin-*", "longshot", "record-bar", "record-preview", "record-select", "record-start"],
   "permissions": [
     "core:default",
     "core:event:default",

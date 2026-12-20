@@ -121,7 +121,6 @@ describe("RecordBarWindow", () => {
     await emit(harness, { status: "finished", elapsedMs: 4000, sourceLabel: "浏览器标签页" });
     expect(screen.getByTestId("record-bar")).toHaveAttribute("data-status", "finished");
     expect(screen.getByTestId("record-bar-status")).toHaveTextContent("录制完成");
-    expect(screen.getByTestId("record-bar")).toHaveTextContent("视频已保存");
 
     await emit(harness, {
       status: "error",

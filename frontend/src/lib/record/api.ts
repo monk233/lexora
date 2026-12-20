@@ -7,7 +7,13 @@
  * events addressed to itself, never the global Any target.
  */
 import { invokeSafe, subscribeWindowEvent } from "@/lib/tauri";
-import type { Unsubscribe } from "@/lib/settings/types";
+import { normalizeStateResult } from "@/lib/settings/api";
+import type {
+  GetStateResult,
+  SaveResult,
+  SettingsPatch,
+  Unsubscribe,
+} from "@/lib/settings/types";
 
 import {
   normalizeRegionSelected,
@@ -49,11 +55,28 @@ export interface RecordApi {
   lastSession(): Promise<RecordLastSessionResult>;
   edit(input: RecordEditInput): Promise<RecordEditResult>;
   previewClose(): Promise<RecordActionResult>;
+  openStart(): Promise<RecordActionResult>;
   regionContext(): Promise<RecordRegionContextResult>;
   regionResult(rect: RecordRegionRect): Promise<RecordActionResult>;
   regionCancel(): Promise<RecordActionResult>;
   onState(callback: (state: RecordRuntimeState) => void): Unsubscribe;
   onSessionReady(callback: (session: RecordSession) => void): Unsubscribe;
+  onRegionSelected(callback: (info: RegionSelectionInfo) => void): Unsubscribe;
+}
+
+/** Bridge for the pre-recording start panel (`record-start` window). It owns
+ * the settings read/write pair as well as the recording commands and the
+ * `record-start-open` / `record-region-selected` events addressed to its label. */
+export interface RecordStartApi {
+  readonly label: "record-start";
+  getState(): Promise<GetStateResult>;
+  updateSettings(patch: SettingsPatch): Promise<SaveResult>;
+  sources(): Promise<RecordSourcesResult>;
+  status(): Promise<RecordStatusResult>;
+  start(input: RecordStartInput): Promise<RecordStartResult>;
+  close(): Promise<RecordActionResult>;
+  beginRegionSelect(): Promise<RecordActionResult>;
+  onOpen(callback: () => void): Unsubscribe;
   onRegionSelected(callback: (info: RegionSelectionInfo) => void): Unsubscribe;
 }
 
@@ -177,6 +200,10 @@ export function createRecordApi(label: RecordEventTarget): RecordApi {
       return actionResult(await invokeSafe("record_preview_close", {}));
     },
 
+    async openStart(): Promise<RecordActionResult> {
+      return actionResult(await invokeSafe("record_open_start", {}));
+    },
+
     async regionContext(): Promise<RecordRegionContextResult> {
       const source = raw(await invokeSafe("record_region_context", {}));
       const result: RecordRegionContextResult = actionResult(source);
@@ -223,6 +250,76 @@ export function createRecordApi(label: RecordEventTarget): RecordApi {
         const info = normalizeRegionSelected(payload);
         if (info) callback(info);
       });
+    },
+  };
+}
+
+export function createRecordStartApi(): RecordStartApi {
+  return {
+    label: "record-start",
+
+    async getState(): Promise<GetStateResult> {
+      const result = normalizeStateResult(
+        (await invokeSafe("get_state", {})) as unknown as { ok?: boolean; error?: string }
+      );
+      return { ok: result.ok, state: result.state, error: result.error };
+    },
+
+    async updateSettings(patch: SettingsPatch): Promise<SaveResult> {
+      const result = normalizeStateResult(
+        (await invokeSafe("update_settings", { patch: patch || {} })) as unknown as {
+          ok?: boolean;
+          error?: string;
+        }
+      );
+      return { ok: result.ok, state: result.state, error: result.error };
+    },
+
+    async sources(): Promise<RecordSourcesResult> {
+      return normalizeRecordSources(await invokeSafe("record_sources", {}));
+    },
+
+    async status(): Promise<RecordStatusResult> {
+      return normalizeRecordStatus(await invokeSafe("record_status", {}));
+    },
+
+    async start(input: RecordStartInput): Promise<RecordStartResult> {
+      const source = raw(
+        await invokeSafe("record_start", {
+          sourceKind: input.sourceKind,
+          sourceId: String(input.sourceId ?? ""),
+          sourceLabel: String(input.sourceLabel ?? ""),
+        })
+      );
+      const result: RecordStartResult = actionResult(source);
+      const sessionId = text(source.sessionId);
+      if (sessionId) result.sessionId = sessionId;
+      return result;
+    },
+
+    async close(): Promise<RecordActionResult> {
+      return actionResult(await invokeSafe("record_start_close", {}));
+    },
+
+    async beginRegionSelect(): Promise<RecordActionResult> {
+      return actionResult(await invokeSafe("record_begin_region_select", {}));
+    },
+
+    onOpen(callback) {
+      return subscribeWindowEvent<unknown>("record-start-open", "record-start", () => {
+        callback();
+      });
+    },
+
+    onRegionSelected(callback) {
+      return subscribeWindowEvent<unknown>(
+        "record-region-selected",
+        "record-start",
+        (payload) => {
+          const info = normalizeRegionSelected(payload);
+          if (info) callback(info);
+        }
+      );
     },
   };
 }

@@ -15,7 +15,6 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouse
 import { motion, useReducedMotion } from "motion/react";
 import {
   Check,
-  Crosshair,
   LoaderCircle,
   MousePointer2,
   RefreshCw,
@@ -133,6 +132,36 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
 
   useEffect(() => {
     void loadContext();
+  }, [loadContext]);
+
+  /* The overlay window is created hidden at app startup, so the mount-time
+   * `record_region_context` has nothing pending yet. The backend shows and
+   * focuses this static window for every region pick without emitting an
+   * event; refresh the pending monitor context (and drop any stale selection)
+   * whenever the window gains focus / becomes visible again. */
+  useEffect(() => {
+    const onShow = () => {
+      dragStartRef.current = null;
+      setDragging(false);
+      setPointer(null);
+      setSelection(null);
+      setError(null);
+      setSubmitting(false);
+      setSubmitted(false);
+      setCancelling(false);
+      setContext(null);
+      setContextError("");
+      void loadContext();
+    };
+    const onVisibility = () => {
+      if (!document.hidden) onShow();
+    };
+    window.addEventListener("focus", onShow);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("focus", onShow);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [loadContext]);
 
   const dpr =
@@ -490,28 +519,6 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
           </p>
         ) : null}
         <div className="rsel-actions" role="group" aria-label={t("record.select.actionsAria")}>
-          <span
-            className="rsel-note"
-            data-testid="record-select-note"
-            data-state={submitted ? "submitted" : valid ? "selected" : "empty"}
-          >
-            {submitted ? (
-              <Check size={14} aria-hidden="true" />
-            ) : (
-              <Crosshair size={14} aria-hidden="true" />
-            )}
-            <span>
-              {submitted
-                ? t("record.select.confirmed")
-                : valid && physical
-                  ? t("record.select.noteSelected", {
-                      width: Math.round(physical.width),
-                      height: Math.round(physical.height),
-                    })
-                  : t("record.select.noteEmpty")}
-            </span>
-          </span>
-          <span className="rsel-divider" aria-hidden="true" />
           <button
             type="button"
             className="rsel-btn rsel-btn-ghost"

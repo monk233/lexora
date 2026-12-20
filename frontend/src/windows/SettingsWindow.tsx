@@ -57,8 +57,9 @@ interface NavGroup {
   items: NavItem[];
 }
 
-/* Navigation grouping: model service and keyboard shortcuts live under the
- * application cluster; translation/selection groups keep their own tools. */
+/* Navigation grouping: the assistants cluster hosts quick translate, quick chat
+ * and screen recording (in that order); selection/capture and the application
+ * cluster (model service, tools, shortcuts, app, about) keep their own tools. */
 const NAV_GROUPS: NavGroup[] = [
   {
     items: [{ id: "overview", labelKey: "settings.nav.overview", icon: LayoutDashboard }],
@@ -68,6 +69,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: "quick", labelKey: "settings.quick.title", icon: Zap },
       { id: "chat", labelKey: "settings.chat.title", icon: MessageCircle },
+      { id: "record", labelKey: "settings.record.nav", icon: Video },
     ],
   },
   {
@@ -79,7 +81,6 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: "provider", labelKey: "settings.card.services.title", icon: Server },
       { id: "tools", labelKey: "settings.tools.title", icon: Wrench },
-      { id: "record", labelKey: "settings.record.nav", icon: Video },
       { id: "hotkey", labelKey: "settings.card.shortcuts.title", icon: Keyboard },
       { id: "app", labelKey: "settings.card.app.title", icon: SlidersHorizontal },
       { id: "about", labelKey: "settings.card.about.title", icon: Info },

@@ -105,10 +105,8 @@ describe("RecordPreviewWindow", () => {
     expect(result).toHaveTextContent(EDITED_SESSION.name);
     expect(result).toHaveTextContent(EDITED_SESSION.path);
     expect(result).toHaveAttribute("role", "status");
-    expect(result).toHaveTextContent("新剪辑已载入");
     expect(screen.getByTestId("record-preview-filename")).toHaveTextContent(EDITED_SESSION.name);
     expect(screen.getByTestId("record-meta-edited")).toHaveTextContent("已剪辑");
-    expect(screen.getByTestId("record-edited-note")).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByTestId("record-video")).toHaveAttribute(
         "src",
@@ -224,12 +222,12 @@ describe("RecordPreviewWindow", () => {
       harness.emitState({ status: "recording", elapsedMs: 0, sourceLabel: "新录制" });
       await flushMicrotasks();
     });
-    expect(screen.getByTestId("record-preview-state")).toHaveTextContent("正在录制新内容…");
+    expect(screen.getByTestId("record-preview-state")).toHaveTextContent("正在录制…");
     await act(async () => {
       harness.emitState({ status: "processing", elapsedMs: 0, sourceLabel: "新录制" });
       await flushMicrotasks();
     });
-    expect(screen.getByTestId("record-preview-state")).toHaveTextContent("正在生成新录制…");
+    expect(screen.getByTestId("record-preview-state")).toHaveTextContent("正在生成视频…");
     await act(async () => {
       harness.emitState({ status: "idle", elapsedMs: 0, sourceLabel: "" });
       await flushMicrotasks();

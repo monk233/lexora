@@ -165,6 +165,22 @@
         "closable": false,
         "dragDropEnabled": false,
         "backgroundColor": "#00000000"
+      },
+      {
+        "label": "record-start",
+        "title": "Lexora 录制",
+        "url": "record-start.html",
+        "width": 1040,
+        "height": 760,
+        "minWidth": 960,
+        "minHeight": 700,
+        "resizable": false,
+        "decorations": true,
+        "visible": false,
+        "center": true,
+        "focus": true,
+        "skipTaskbar": false,
+        "dragDropEnabled": false
       }
     ],
     "security": {

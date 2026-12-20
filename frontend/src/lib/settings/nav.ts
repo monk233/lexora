@@ -19,12 +19,12 @@ export type SectionId =
 
 export const SECTION_IDS: SectionId[] = [
   "overview",
-  "provider",
-  "tools",
-  "record",
   "quick",
   "chat",
+  "record",
   "picker",
+  "provider",
+  "tools",
   "hotkey",
   "app",
   "about",

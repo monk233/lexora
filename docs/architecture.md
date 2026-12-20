@@ -230,3 +230,11 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - **设置前端**：`RecordPanel.tsx`（Hero 开始录制、来源、画质、声音、鼠标聚焦、保存/FFmpeg、快捷键）；`nav.ts` 加 record；`HotkeyRecorder/Panel` 加 record target 与 idPrefix；`lib/record/{types,api,format,locale}.ts` 统一 IPC/数据归一化；`lib/tauri.ts` 增加 convertFileSrc。
 - **设计参考**：自动聚焦交互参考 OpenScreen（MIT）光标平滑/相机跟随思路；采用 FFmpeg zoompan 后处理而非自研 GPU 合成器，避免 Electron/native addon 与 GPL 静态链接。配置/动效沿用现有 `@rare-ui/core` + Motion。
 - **已知边界**：FFmpeg 为外部依赖（不内置）；窗口/浏览器窗口按当前桌面矩形采集（遮挡/移动不跟踪）；无进程回环（仅默认输出设备 loopback）；自动聚焦为后处理重编码，长视频耗时与表达式压缩有上限；预览编辑精确重编码。
+
+
+### R5 后续：开始面板与主题化改造
+
+- 新增静态窗口 `record-start` / `frontend/record-start.html` / `entries/record-start.tsx` / `RecordStartWindow.tsx` / `RecordStartWindow.test.tsx`：独立预录制面板承载来源（display/window/browser 窗口/region）、画质、声音与倒计时；`RecordStartApi` 封装 get_state/update_settings/record_sources/record_status/record_start/record_start_close/region API 与 `record-start-open`/`record-region-selected` 订阅。`record_open_start`/`record_start_close` 已注册，热键空闲态打开面板而非直接录制。
+- `RecordPanel` 瘦身：移除来源/画质/声音加载与控件，只保留自动聚焦/光标、输出/FFmpeg、快捷键；hero 主按钮改调 `record_open_start`。导航记录项移到快捷助手（`quick → chat → record`）。
+- `record.css` 全量重写为 Taste 主题 token 基线（默认浅色），RecordBar 用主题玻璃/表面，RecordPreview 改浅色工作台（保留 asset protocol 视频、裁剪/静音/导出/echo 逻辑），RecordSelect 保留功能性遮罩但主题化选区与确认条，去除「Lexora Studio」与重复小字。
+- 真实 CDP 复测：开始面板控件齐全 → 提交 → 控制条 → 预览 → 裁剪 0.4–1.6s 静音导出成功；区域框选 780×630 → 开始面板确认 → 强自动聚焦输出 594×480 H.264 成功；`settings-e2e` 13/13（无旧实例抢占热键时）。

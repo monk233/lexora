@@ -2,11 +2,14 @@
  *
  * The backend shows this compact transparent window while a recording is
  * counting down / running / being finalized, positions it on screen and
- * excludes it from capture. It is deliberately self-contained: `record_state`
- * hydrates the initial state, `record-state` events drive every transition and
- * `record_stop` is the only command. The elapsed timer is advanced locally
- * every 250 ms between backend ticks so the readout stays smooth even when the
- * backend reports `elapsedMs` rarely.
+ * excludes it from capture. `record_state` hydrates the initial state,
+ * `record-state` events drive every transition and `record_stop` is the only
+ * command. The elapsed timer is advanced locally every 250 ms between backend
+ * ticks so the readout stays smooth even when the backend reports `elapsedMs`
+ * rarely.
+ *
+ * Visuals follow the active Taste/theme tokens (surface, border, ink, accent,
+ * danger): light by default, automatic in dark themes. No permanent dark glass.
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { motion, useReducedMotion } from "motion/react";
@@ -175,9 +178,7 @@ function RecordBarBody({ api }: { api: RecordApi }) {
           <LoaderCircle size={19} className="rec-spin" />
         </span>
         <div className="rec-bar-main">
-          <div className="rec-bar-line">
-            <span className="rec-bar-title">{t("record.bar.preparing")}</span>
-          </div>
+          <span className="rec-bar-title">{t("record.bar.preparing")}</span>
         </div>
       </>
     );
@@ -188,19 +189,17 @@ function RecordBarBody({ api }: { api: RecordApi }) {
           <TriangleAlert size={19} />
         </span>
         <div className="rec-bar-main">
-          <div className="rec-bar-line">
-            <span className="rec-bar-title" data-tone="error">
-              {bootFailure ? t("record.bar.bootError") : t("record.bar.error")}
-            </span>
-          </div>
-          <div
-            className="rec-bar-sub"
+          <span className="rec-bar-title" data-tone="error" data-testid="record-bar-status">
+            {bootFailure ? t("record.bar.bootError") : t("record.bar.error")}
+          </span>
+          <span
+            className="rec-bar-sub rec-bar-sub-error"
             role="alert"
             title={errorMessage}
             data-testid="record-bar-error"
           >
             {errorMessage}
-          </div>
+          </span>
         </div>
         {bootFailure ? (
           <button
@@ -231,26 +230,25 @@ function RecordBarBody({ api }: { api: RecordApi }) {
           </span>
         </span>
         <div className="rec-bar-main">
-          <div className="rec-bar-line">
-            <span className="rec-bar-title" data-testid="record-bar-status">
-              {t("record.bar.countdown")}
-            </span>
-          </div>
-          <div className="rec-bar-sub">
-            <span className="rec-bar-source" data-testid="record-bar-source" title={sourceLabel}>
-              {sourceLabel}
-            </span>
-          </div>
+          <span className="rec-bar-title" data-testid="record-bar-status">
+            {t("record.bar.countdown")}
+          </span>
           {stopError ? (
-            <div
+            <span
               className="rec-bar-sub rec-bar-sub-error"
               role="alert"
               title={stopError}
               data-testid="record-bar-error"
             >
               {stopError}
-            </div>
-          ) : null}
+            </span>
+          ) : (
+            <span className="rec-bar-sub">
+              <span className="rec-bar-source" data-testid="record-bar-source" title={sourceLabel}>
+                {sourceLabel}
+              </span>
+            </span>
+          )}
         </div>
         <button
           type="button"
@@ -277,28 +275,25 @@ function RecordBarBody({ api }: { api: RecordApi }) {
           <span className="rec-bar-dot" />
         </span>
         <div className="rec-bar-main">
-          <div className="rec-bar-line">
-            <span className="rec-bar-rec">{t("record.bar.recording")}</span>
-            <span
-              className="rec-bar-timer"
-              data-testid="record-bar-timer"
-              role="timer"
-              aria-label={t("record.bar.elapsedAria", { time: timerLabel })}
-            >
-              {timerLabel}
-            </span>
-          </div>
+          <span
+            className="rec-bar-timer"
+            data-testid="record-bar-timer"
+            role="timer"
+            aria-label={t("record.bar.elapsedAria", { time: timerLabel })}
+          >
+            {timerLabel}
+          </span>
           {stopError ? (
-            <div
+            <span
               className="rec-bar-sub rec-bar-sub-error"
               role="alert"
               title={stopError}
               data-testid="record-bar-error"
             >
               {stopError}
-            </div>
+            </span>
           ) : (
-            <div className="rec-bar-sub">
+            <span className="rec-bar-sub">
               <span
                 className="rec-bar-source"
                 data-testid="record-bar-source"
@@ -306,7 +301,7 @@ function RecordBarBody({ api }: { api: RecordApi }) {
               >
                 {sourceLabel}
               </span>
-            </div>
+            </span>
           )}
         </div>
         <button
@@ -329,40 +324,26 @@ function RecordBarBody({ api }: { api: RecordApi }) {
   } else if (status === "processing") {
     content = (
       <>
-        <span className="rec-bar-glyph" data-tone="processing" aria-hidden="true">
+        <span className="rec-bar-glyph" data-tone="accent" aria-hidden="true">
           <LoaderCircle size={19} className="rec-spin" />
         </span>
         <div className="rec-bar-main">
-          <div className="rec-bar-line">
-            <span className="rec-bar-title" data-testid="record-bar-status">
-              {t("record.bar.processing")}
-            </span>
-          </div>
-          <div className="rec-bar-sub">
-            <span className="rec-bar-source" title={sourceLabel}>
-              {t("record.bar.processingHint")}
-            </span>
-          </div>
+          <span className="rec-bar-title" data-testid="record-bar-status">
+            {t("record.bar.processing")}
+          </span>
         </div>
       </>
     );
   } else if (status === "finished") {
     content = (
       <>
-        <span className="rec-bar-glyph" data-tone="ok" aria-hidden="true">
+        <span className="rec-bar-glyph" data-tone="accent" aria-hidden="true">
           <CheckCircle2 size={19} />
         </span>
         <div className="rec-bar-main">
-          <div className="rec-bar-line">
-            <span className="rec-bar-title" data-testid="record-bar-status">
-              {t("record.bar.finished")}
-            </span>
-          </div>
-          <div className="rec-bar-sub">
-            <span className="rec-bar-source" title={sourceLabel}>
-              {t("record.bar.finishedHint")} · {sourceLabel}
-            </span>
-          </div>
+          <span className="rec-bar-title" data-testid="record-bar-status">
+            {t("record.bar.finished")}
+          </span>
         </div>
       </>
     );
@@ -373,14 +354,9 @@ function RecordBarBody({ api }: { api: RecordApi }) {
           <span className="rec-bar-dot" data-idle="true" />
         </span>
         <div className="rec-bar-main">
-          <div className="rec-bar-line">
-            <span className="rec-bar-title" data-testid="record-bar-status">
-              {t("record.bar.idle")}
-            </span>
-          </div>
-          <div className="rec-bar-sub">
-            <span className="rec-bar-source">{t("record.bar.idleHint")}</span>
-          </div>
+          <span className="rec-bar-title" data-testid="record-bar-status">
+            {t("record.bar.idle")}
+          </span>
         </div>
       </>
     );

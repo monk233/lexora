@@ -1,13 +1,18 @@
 /* Recording preview + lightweight editor (window label `record-preview`,
  * entry record-preview.html).
  *
- * A dark "studio" surface that follows the Taste tokens for accent and
- * typography. `record_last_session` hydrates the latest recording and the
- * `record-session-ready` event replaces it whenever a new recording finishes.
- * Playback is driven by our own transport so the trim selection can bound the
- * preview (playback stops and rewinds at the trim end). Export calls
+ * Theme-following workspace (light by default via the Taste tokens, dark themes
+ * follow automatically): title + file name + one metadata line, video stage
+ * with a compact transport, and a single "简单剪辑" side card for trim, mute,
+ * export and open-folder.
+ *
+ * `record_last_session` hydrates the latest recording and `record-session-ready`
+ * replaces it whenever a new recording finishes. Playback is driven by our own
+ * transport so the trim selection can bound the preview. Export calls
  * `record_edit({ sessionId, startMs, endMs, mute })`, swaps in the returned
- * session, and shows the exported file name + path in a result banner.
+ * session and shows the exported file name + path. The backend also emits
+ * `record-session-ready` for our own edit before the command resolves; that
+ * same-id echo is ignored so it cannot wipe the export result banner.
  */
 import {
   useCallback,
@@ -23,19 +28,13 @@ import {
 import { motion, useReducedMotion } from "motion/react";
 import {
   CheckCircle2,
-  Clapperboard,
-  Clock,
-  Film,
   FolderOpen,
-  HardDrive,
   LoaderCircle,
-  Monitor,
   Pause,
   Play,
   RefreshCw,
   Scissors,
   TriangleAlert,
-  VolumeX,
   X,
 } from "lucide-react";
 import { Switch } from "@rare-ui/core";
@@ -121,8 +120,7 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
   const dragRef = useRef<"start" | "end" | null>(null);
   const exportingRef = useRef(false);
   const pendingSessionRef = useRef<RecordSession | null>(null);
-  /** Backend emits `record-session-ready` for our own `record_edit` result too.
-   * Remember the just-exported id so that echo cannot wipe the result banner. */
+  /** Echo guard for our own `record_edit` result (see file header). */
   const lastExportRef = useRef<{ id: string; at: number } | null>(null);
   const sessionEventSeqRef = useRef(0);
   const currentTimeRef = useRef(0);
@@ -190,6 +188,8 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
           : runtime.status === "error"
             ? t("record.preview.state.error")
             : "";
+  const runtimeTone =
+    runtime.status === "error" ? "error" : runtime.status === "recording" ? "recording" : "processing";
 
   /* ---- Session plumbing -------------------------------------------------- */
 
@@ -467,9 +467,7 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
       setStartInput(formatSecondsInput(clamp(startSec + step, 0, Math.max(0, endSec - minGap))));
     } else {
       lastEditedRef.current = "end";
-      setEndInput(
-        formatSecondsInput(clamp(endSec + step, startSec + minGap, durationSec))
-      );
+      setEndInput(formatSecondsInput(clamp(endSec + step, startSec + minGap, durationSec)));
     }
   };
 
@@ -566,6 +564,15 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
   const durationText = session
     ? formatClipDuration(session.durationMs > 0 ? session.durationMs : durationSec * 1000)
     : "";
+  const metaParts: Array<{ id: string; text: string }> = [];
+  if (session) {
+    if (resolutionText) metaParts.push({ id: "record-meta-resolution", text: resolutionText });
+    if (session.fps) metaParts.push({ id: "record-meta-fps", text: `${session.fps} fps` });
+    if (durationText) metaParts.push({ id: "record-meta-duration", text: durationText });
+    if (sizeText) metaParts.push({ id: "record-meta-size", text: sizeText });
+    if (session.sourceLabel) metaParts.push({ id: "record-meta-source", text: session.sourceLabel });
+    if (session.editedFrom) metaParts.push({ id: "record-meta-edited", text: t("record.preview.badge.edited") });
+  }
   const exportDisabled = exporting || !hasDuration || trimInvalid;
   const tickFractions = [0, 0.25, 0.5, 0.75, 1];
 
@@ -573,59 +580,28 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
     <div className="rcp-window" data-testid="record-preview-window" data-phase={phase}>
       <header className="rcp-header">
         <div className="rcp-title-group">
-          <span className="rcp-brand" aria-hidden="true">
-            <Film size={17} />
-          </span>
-          <div className="rcp-title-copy">
-            <h1 className="rcp-title">{t("record.preview.title")}</h1>
-            {session ? (
-              <p className="rcp-file" title={session.path} data-testid="record-preview-filename">
-                {session.name || t("record.preview.untitled")}
-              </p>
-            ) : null}
-          </div>
+          <h1 className="rcp-title">{t("record.preview.title")}</h1>
+          {session ? (
+            <span className="rcp-file" title={session.path} data-testid="record-preview-filename">
+              {session.name || t("record.preview.untitled")}
+            </span>
+          ) : null}
         </div>
 
         {session ? (
           <div className="rcp-meta" data-testid="record-preview-meta">
-            {resolutionText ? (
-              <span className="rcp-meta-pill" data-testid="record-meta-resolution">
-                <Monitor size={12} aria-hidden="true" />
-                <span>{resolutionText}</span>
+            {metaParts.map((part, index) => (
+              <span key={part.id} className="rcp-meta-item" data-testid={part.id}>
+                {index > 0 ? (
+                  <span className="rcp-meta-sep" aria-hidden="true">
+                    ·
+                  </span>
+                ) : null}
+                <span className="rcp-meta-text" title={part.text}>
+                  {part.text}
+                </span>
               </span>
-            ) : null}
-            {session.fps ? (
-              <span className="rcp-meta-pill" data-testid="record-meta-fps">
-                <span>{session.fps} fps</span>
-              </span>
-            ) : null}
-            {durationText ? (
-              <span className="rcp-meta-pill" data-testid="record-meta-duration">
-                <Clock size={12} aria-hidden="true" />
-                <span>{durationText}</span>
-              </span>
-            ) : null}
-            {sizeText ? (
-              <span className="rcp-meta-pill" data-testid="record-meta-size">
-                <HardDrive size={12} aria-hidden="true" />
-                <span>{sizeText}</span>
-              </span>
-            ) : null}
-            {session.sourceLabel ? (
-              <span
-                className="rcp-meta-pill rcp-meta-source"
-                data-testid="record-meta-source"
-                title={session.sourceLabel}
-              >
-                <Clapperboard size={12} aria-hidden="true" />
-                <span className="rcp-meta-source-text">{session.sourceLabel}</span>
-              </span>
-            ) : null}
-            {session.editedFrom ? (
-              <span className="rcp-meta-pill rcp-meta-edited" data-testid="record-meta-edited">
-                {t("record.preview.badge.edited")}
-              </span>
-            ) : null}
+            ))}
           </div>
         ) : (
           <div className="rcp-meta-spacer" />
@@ -634,11 +610,11 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
         {runtimeLabel ? (
           <span
             className="rcp-live-chip"
-            data-tone={runtime.status === "error" ? "error" : "recording"}
+            data-tone={runtimeTone}
             data-testid="record-preview-state"
             role="status"
           >
-            <span className="rec-status-dot" data-tone={runtime.status === "error" ? "error" : "recording"} aria-hidden="true" />
+            <span className="rec-status-dot" data-tone={runtimeTone} aria-hidden="true" />
             <span>{runtimeLabel}</span>
           </span>
         ) : null}
@@ -651,7 +627,7 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
           title={t("record.preview.close")}
           onClick={closePreview}
         >
-          <X size={16} aria-hidden="true" />
+          <X size={17} aria-hidden="true" />
         </button>
       </header>
 
@@ -681,7 +657,7 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
       ) : !session ? (
         <div className="rcp-state" data-testid="record-preview-empty">
           <span className="rcp-state-icon" data-tone="idle" aria-hidden="true">
-            <Film size={28} />
+            <Scissors size={26} />
           </span>
           <h2 className="rcp-state-title">{t("record.preview.empty.title")}</h2>
           <p className="rcp-state-desc">{t("record.preview.empty.desc")}</p>
@@ -697,7 +673,6 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
               aria-label={t("record.preview.stageAria")}
               onKeyDown={onStageKeyDown}
             >
-              <span className="rcp-stage-glow" aria-hidden="true" />
               <video
                 key={session.path}
                 ref={videoRef}
@@ -727,23 +702,20 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
                   aria-label={t("record.preview.bigPlay")}
                   onClick={() => void togglePlay()}
                 >
-                  <Play size={26} fill="currentColor" aria-hidden="true" />
+                  <Play size={24} fill="currentColor" aria-hidden="true" />
                 </button>
               ) : null}
 
               {videoError || !videoSrc ? (
                 <div className="rcp-video-error" role="alert" data-testid="record-video-error">
-                  <span className="rcp-video-error-icon" aria-hidden="true">
-                    <TriangleAlert size={18} />
-                  </span>
-                  <p>{!videoSrc ? t("record.preview.video.noSource") : t("record.preview.video.error")}</p>
+                  <TriangleAlert size={18} aria-hidden="true" />
+                  <p>
+                    {!videoSrc
+                      ? t("record.preview.video.noSource")
+                      : t("record.preview.video.error")}
+                  </p>
                 </div>
               ) : null}
-
-              <span className="rcp-stage-mark" aria-hidden="true">
-                <span className="rcp-stage-mark-dot" />
-                <span>Lexora Studio</span>
-              </span>
             </div>
 
             <div
@@ -761,9 +733,9 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
                 onClick={() => void togglePlay()}
               >
                 {playing ? (
-                  <Pause size={16} fill="currentColor" aria-hidden="true" />
+                  <Pause size={15} fill="currentColor" aria-hidden="true" />
                 ) : (
-                  <Play size={16} fill="currentColor" aria-hidden="true" />
+                  <Play size={15} fill="currentColor" aria-hidden="true" />
                 )}
               </button>
               <span className="rcp-time" data-testid="record-video-time">
@@ -785,22 +757,12 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
                   } as CSSProperties
                 }
               />
-              <span className="rcp-transport-trim" aria-hidden="true">
-                {selectionLabel}
-              </span>
             </div>
 
             {session.error ? (
               <p className="rcp-error rcp-stage-note" role="alert">
                 <TriangleAlert size={13} aria-hidden="true" />
                 <span>{session.error}</span>
-              </p>
-            ) : null}
-
-            {session.editedFrom ? (
-              <p className="rcp-edited-note" data-testid="record-edited-note">
-                <Scissors size={13} aria-hidden="true" />
-                <span>{t("record.preview.editedNote")}</span>
               </p>
             ) : null}
           </section>
@@ -814,10 +776,10 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
               <p className="rcp-editor-desc">{t("record.preview.editor.desc")}</p>
             </header>
 
-            <section className="rcp-panel" data-testid="record-trim-panel">
+            <section className="rcp-panel rcp-trim-panel" data-testid="record-trim-panel">
               <div className="rcp-panel-head">
                 <h3 className="rcp-panel-title">{t("record.preview.trim.title")}</h3>
-                <span className="rcp-selection-pill" data-testid="record-trim-duration">
+                <span className="rcp-selection-text" data-testid="record-trim-duration">
                   {t("record.preview.trim.selection", { duration: selectionLabel })}
                 </span>
               </div>
@@ -943,17 +905,13 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
                   <span>{trimError}</span>
                 </p>
               ) : null}
-              <p className="rcp-hint">{t("record.preview.trim.hint")}</p>
             </section>
 
-            <section className="rcp-panel" data-testid="record-export-panel">
+            <section className="rcp-panel rcp-export-panel" data-testid="record-export-panel">
               <div className="rcp-mute-row">
-                <div className="rcp-mute-copy">
-                  <span className="rcp-mute-label" id="record-mute-label">
-                    {t("record.preview.mute.label")}
-                  </span>
-                  <p className="rcp-mute-hint">{t("record.preview.mute.hint")}</p>
-                </div>
+                <span className="rcp-mute-label" id="record-mute-label">
+                  {t("record.preview.mute.label")}
+                </span>
                 <Switch
                   id="record-mute"
                   data-testid="record-mute"
@@ -964,11 +922,6 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
                   onCheckedChange={(checked) => setMute(checked === true)}
                 />
               </div>
-
-              <p className="rcp-export-note">
-                <VolumeX size={13} aria-hidden="true" />
-                <span>{t("record.preview.export.note")}</span>
-              </p>
 
               <div className="rcp-export-summary">
                 <span className="rcp-export-summary-label">
@@ -1007,9 +960,6 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
                     </strong>
                     <span className="rcp-result-path" title={exportResult.path}>
                       {exportResult.path}
-                    </span>
-                    <span className="rcp-result-hint">
-                      {t("record.preview.export.successHint")}
                     </span>
                   </span>
                 </motion.div>

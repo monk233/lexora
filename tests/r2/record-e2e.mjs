@@ -75,11 +75,27 @@ try {
   await settings.evaluate(`document.querySelector('[data-testid="nav-record"]').click(); true`);
   await waitFor(() => settings.evaluate(`!!document.querySelector('[data-testid="record-panel"]') && document.querySelector('[data-testid="record-panel"]').hidden === false`), "record panel visible");
   await delay(700);
-  await shot(settings, "r5-record-settings.png");
-  console.log("PANEL", JSON.stringify(await settings.evaluate(`JSON.stringify({ hero: document.querySelector('[data-testid="record-hero"]')?.textContent.slice(0, 120), ffmpegBadge: document.querySelector('[data-testid="record-ffmpeg-badge"]')?.textContent, startDisabled: document.querySelector('[data-testid="record-start"]')?.disabled, monitorCards: document.querySelectorAll('[data-testid^="record-monitor-"]').length, windows: document.querySelectorAll('[data-testid^="record-window-"]').length })`)));
+  await shot(settings, "r6-record-settings.png");
+  console.log("PANEL", JSON.stringify(await settings.evaluate(`JSON.stringify({ hero: document.querySelector('[data-testid="record-hero"]')?.textContent.slice(0, 120), ffmpegBadge: document.querySelector('[data-testid="record-ffmpeg-badge"]')?.textContent, startDisabled: document.querySelector('[data-testid="record-start"]')?.disabled, legacySourceCards: document.querySelectorAll('[data-testid^="record-monitor-"], [data-testid^="record-window-"]').length, hasStartButton: !!document.querySelector('[data-testid="record-start"]') })`)));
 
-  // Click the real UI start button.
+  // Click the real UI start button: it opens the pre-recording panel first.
   await settings.evaluate(`document.querySelector('[data-testid="record-start"]').click(); true`);
+  const startPanel = await connect((p) => p === "/record-start.html", "record-start", 30000);
+  await waitFor(() => startPanel.evaluate(`document.querySelector('[data-testid="record-start-panel"]')?.getAttribute('data-ready') === 'true'`), "start panel ready");
+  await delay(500);
+  const startInfo = JSON.parse(await startPanel.evaluate(`JSON.stringify({
+    monitors: document.querySelectorAll('[data-testid^="record-start-monitor-"]').length,
+    sourceTabs: ["monitor","window","region"].every((v) => !!document.querySelector('[data-testid="record-start-source-' + v + '"]')),
+    resolution: !!document.querySelector('[data-testid="record-start-resolution-720p"]'),
+    fps: !!document.querySelector('[data-testid="record-start-fps-30"]'),
+    quality: !!document.querySelector('[data-testid="record-start-quality-compact"]'),
+    audio: ["system","microphone","mute"].every((v) => !!document.querySelector('[data-testid="record-start-audio-' + v + '"]')),
+    countdown: !!document.querySelector('[data-testid="record-start-countdown-0"]')
+  })`));
+  console.log("START_PANEL", JSON.stringify(startInfo));
+  if (!startInfo.monitors || !startInfo.sourceTabs || !startInfo.resolution || !startInfo.fps || !startInfo.quality || !startInfo.audio || !startInfo.countdown) throw new Error("start panel controls missing");
+  await shot(startPanel, "r6-record-start.png");
+  await startPanel.evaluate(`document.querySelector('[data-testid="record-start-submit"]').click(); true`);
   const recState = await waitFor(async () => { const r = await invoke(settings, "record_state"); return r.state?.status === "recording" ? r.state : (r.state?.status === "error" ? Promise.reject(new Error(JSON.stringify(r.state))) : null); }, "recording state", 30000);
   console.log("RECORDING", JSON.stringify(recState));
   // Move the real cursor around a bit using Win32 Add-Type? PowerShell not available in node; use CDP real mouse on settings window (which moves cursor over app).
@@ -89,7 +105,7 @@ try {
   await waitFor(() => bar.evaluate(`!!document.querySelector('[data-testid="record-bar"]')`), "record bar rendered");
   const barInfo = await bar.evaluate(`JSON.stringify({ status: document.querySelector('[data-testid="record-bar"]')?.getAttribute('data-status'), timer: document.querySelector('[data-testid="record-bar-timer"]')?.textContent, source: document.querySelector('[data-testid="record-bar-source"]')?.textContent })`);
   console.log("BAR", barInfo);
-  await shot(bar, "r5-record-bar.png");
+  await shot(bar, "r6-record-bar.png");
   await bar.evaluate(`document.querySelector('[data-testid="record-stop"]').click(); true`);
   const finished = await waitFor(async () => { const r = await invoke(settings, "record_state"); return r.state?.status === "finished" ? r.state : (r.state?.status === "error" ? Promise.reject(new Error(JSON.stringify(r.state))) : null); }, "finished state", 90000);
   console.log("FINISHED", JSON.stringify(finished));
@@ -104,7 +120,7 @@ try {
   await waitFor(() => preview.evaluate(`!!document.querySelector('[data-testid="record-preview-window"]') && !!document.querySelector('[data-testid="record-video"]')`), "preview rendered");
   await delay(1500);
   console.log("PREVIEW", await preview.evaluate(`JSON.stringify({ videoSrc: document.querySelector('[data-testid="record-video"]')?.getAttribute('src'), videoReady: document.querySelector('[data-testid="record-video"]')?.readyState, videoError: document.querySelector('[data-testid="record-video"]')?.error?.message || '', start: document.querySelector('[data-testid="record-trim-start"]')?.value, end: document.querySelector('[data-testid="record-trim-end"]')?.value, file: document.querySelector('[data-testid="record-preview-filename"]')?.textContent, state: document.querySelector('[data-testid="record-preview-state"]')?.textContent })`));
-  await shot(preview, "r5-record-preview.png");
+  await shot(preview, "r6-record-preview.png");
 
   // Simple edit through preview UI: trim to 0.4..1.2 and mute.
   await uiSet(preview, '[data-testid="record-trim-start"]', "0.4");
@@ -119,7 +135,7 @@ try {
   const probe2 = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration,size:stream=codec_type,codec_name,width,height", "-of", "json", edited.path], { encoding: "utf8" });
   console.log("EDITED_FFPROBE", probe2.stdout.replace(/\s+/g, " "));
   console.log("PREVIEW_RESULT", await preview.evaluate(`document.querySelector('[data-testid="record-export-result"]')?.textContent || ''`));
-  await delay(700); await shot(preview, "r5-record-preview-edited.png");
+  await delay(700); await shot(preview, "r6-record-preview-edited.png");
   console.log("RECORD SMOKE OK");
 } catch (error) {
   console.error(error?.stack || String(error));

@@ -16,6 +16,7 @@ const entries = [
   "record-bar",
   "record-preview",
   "record-select",
+  "record-start",
 ];
 
 export default defineConfig(({ command }) => {

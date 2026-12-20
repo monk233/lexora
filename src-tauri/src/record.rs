@@ -45,11 +45,13 @@ use crate::state::{lock, AppState};
 pub const RECORD_BAR_LABEL: &str = "record-bar";
 pub const RECORD_PREVIEW_LABEL: &str = "record-preview";
 pub const RECORD_SELECT_LABEL: &str = "record-select";
+pub const RECORD_START_LABEL: &str = "record-start";
 /// Runtime state is pushed to the settings page, the floating bar and the
 /// preview window. The preview also receives `record-session-ready`.
 pub const EVENT_RECORD_STATE: &str = "record-state";
 pub const EVENT_RECORD_SESSION_READY: &str = "record-session-ready";
 pub const EVENT_RECORD_REGION_SELECTED: &str = "record-region-selected";
+pub const EVENT_RECORD_START_OPEN: &str = "record-start-open";
 
 /// `CREATE_NO_WINDOW` for every console child (FFmpeg invocation).
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -518,7 +520,7 @@ pub fn on_setup(app: &AppHandle) {
 pub fn is_record_window(label: &str) -> bool {
     matches!(
         label,
-        RECORD_BAR_LABEL | RECORD_PREVIEW_LABEL | RECORD_SELECT_LABEL
+        RECORD_BAR_LABEL | RECORD_PREVIEW_LABEL | RECORD_SELECT_LABEL | RECORD_START_LABEL
     )
 }
 
@@ -526,6 +528,7 @@ pub fn is_record_window(label: &str) -> bool {
 /// selection overlay behaves like `record_region_cancel`.
 pub fn on_window_close(app: &AppHandle, label: &str) {
     match label {
+        RECORD_START_LABEL => hide_record_start(app),
         RECORD_PREVIEW_LABEL => hide_record_preview(app),
         RECORD_SELECT_LABEL => {
             hide_record_select(app);
@@ -801,18 +804,21 @@ pub fn record_region_result(
     }
     hide_record_select(&app);
     lock(&state.record.slot).pending_region = None;
-    let _ = app.emit_to(
-        crate::windows::SETTINGS_LABEL,
-        EVENT_RECORD_REGION_SELECTED,
-        json!({
-            "x": rect.x,
-            "y": rect.y,
-            "width": rect.width,
-            "height": rect.height,
-            "sourceId": source_id,
-            "sourceLabel": source_label,
-        }),
-    );
+    let selected_payload = json!({
+        "x": rect.x,
+        "y": rect.y,
+        "width": rect.width,
+        "height": rect.height,
+        "sourceId": source_id,
+        "sourceLabel": source_label,
+    });
+    for label in [crate::windows::SETTINGS_LABEL, RECORD_START_LABEL] {
+        let _ = app.emit_to(
+            label,
+            EVENT_RECORD_REGION_SELECTED,
+            selected_payload.clone(),
+        );
+    }
     crate::commands::broadcast_state(&app, &state);
     state.log.info(&format!(
         "record: region selected x={} y={} w={} h={}",
@@ -849,9 +855,68 @@ pub fn record_start(
         source_label,
     };
     match start_recording(&app, &app_state, overrides) {
-        Ok(session_id) => json!({ "ok": true, "sessionId": session_id }),
+        Ok(session_id) => {
+            hide_record_start(&app);
+            json!({ "ok": true, "sessionId": session_id })
+        }
         Err(error) => failure(&error),
     }
+}
+
+fn hide_record_start(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(RECORD_START_LABEL) {
+        let _ = window.hide();
+    }
+}
+
+/// Opens (or raises) the pre-recording panel where the user chooses the
+/// source, video quality and audio mode before starting. Idle hotkey presses
+/// and the settings page "Start recording" action enter this panel first.
+pub fn open_start_panel(app: &AppHandle, state: &Arc<AppState>) -> Value {
+    {
+        let slot = lock(&state.record.slot);
+        if slot.starting
+            || matches!(slot.state.status.as_str(), "countdown" | "recording" | "processing")
+        {
+            return json!({
+                "ok": false,
+                "error": "当前正在录制或处理中。",
+                "hint": "请先停止当前录制。"
+            });
+        }
+    }
+    if state.capture.is_active() || state.selection.is_capture_active() {
+        return json!({
+            "ok": false,
+            "error": "当前正在截图。",
+            "hint": "请先完成或取消截图后再打开录制面板。"
+        });
+    }
+    let Some(window) = app.get_webview_window(RECORD_START_LABEL) else {
+        return json!({
+            "ok": false,
+            "error": "录制面板尚未就绪。",
+            "hint": "请重启程序后重试。"
+        });
+    };
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+    let _ = app.emit_to(RECORD_START_LABEL, EVENT_RECORD_START_OPEN, json!({}));
+    json!({ "ok": true })
+}
+
+/// `record_open_start {}`
+#[tauri::command]
+pub fn record_open_start(app: AppHandle, state: State<'_, Arc<AppState>>) -> Value {
+    open_start_panel(&app, &(*state).clone())
+}
+
+/// `record_start_close {}`
+#[tauri::command]
+pub fn record_start_close(app: AppHandle) -> Value {
+    hide_record_start(&app);
+    json!({ "ok": true })
 }
 
 /// `record_stop {}`
@@ -4686,12 +4751,15 @@ async fn hotkey_toggle(app: &AppHandle) {
     }
     state
         .log
-        .info("record hotkey pressed: starting recording with persisted settings");
-    if let Err(error) = start_recording(app, &state, SourceOverride::default()) {
+        .info("record hotkey pressed: opening the start panel");
+    let opened = open_start_panel(app, &state);
+    if opened.get("ok").and_then(Value::as_bool) != Some(true) {
         state.log.warn(&format!(
-            "record hotkey start failed: {} / {}",
-            error.error,
-            error.hint.as_deref().unwrap_or("")
+            "record hotkey open start panel failed: {}",
+            opened
+                .get("error")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown")
         ));
     }
 }

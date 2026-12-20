@@ -1,13 +1,18 @@
-/* Shared Vitest fake for the recording bridge (not imported by shipped code). */
+/* Shared Vitest fakes for the recording bridges (not imported by shipped code). */
 import { vi } from "vitest";
 
-import type { RecordApi } from "@/lib/record/api";
+import type { RecordApi, RecordStartApi } from "@/lib/record/api";
 import type {
   RecordRuntimeState,
   RecordSession,
   RecordSourcesResult,
   RegionSelectionInfo,
 } from "@/lib/record/types";
+import {
+  createFakeSettingsApi,
+  type FakeSettingsApi,
+} from "@/lib/settings/fake-api";
+import type { RecordSettings } from "@/lib/settings/types";
 
 export const TEST_SESSION: RecordSession = {
   id: "session-1",
@@ -123,6 +128,7 @@ export function createFakeRecordApi(overrides: Partial<RecordApi> = {}): FakeRec
     lastSession: vi.fn(async () => ({ ok: true, session: { ...TEST_SESSION } })),
     edit: vi.fn(async () => ({ ok: true, session: { ...EDITED_SESSION } })),
     previewClose: vi.fn(async () => ({ ok: true })),
+    openStart: vi.fn(async () => ({ ok: true })),
     regionContext: vi.fn(async () => ({
       ok: true,
       originX: 1920,
@@ -161,6 +167,73 @@ export function createFakeRecordApi(overrides: Partial<RecordApi> = {}): FakeRec
     },
     emitSession(session) {
       for (const listener of Array.from(sessionListeners)) listener(session);
+    },
+    emitRegion(info) {
+      for (const listener of Array.from(regionListeners)) listener(info);
+    },
+  };
+}
+
+export interface FakeRecordStartHarness {
+  api: RecordStartApi;
+  /** Backing fake settings store — inspect `callsOf("get_state" | "update_settings")`. */
+  settings: FakeSettingsApi;
+  record: FakeRecordHarness;
+  emitOpen(): void;
+  emitRegion(info: RegionSelectionInfo): void;
+}
+
+/** Fake for the `record-start` start panel. Settings reads/writes go through
+ * the standard fake settings API so `callsOf("update_settings")` exposes the
+ * exact patch; `record_start` / `record_sources` / `record_status` come from the
+ * shared recording fake. */
+export function createFakeRecordStartApi(
+  options: {
+    record?: Partial<RecordSettings>;
+    sources?: Partial<RecordSourcesResult>;
+  } = {}
+): FakeRecordStartHarness {
+  const record = createFakeRecordApi();
+  const settings = createFakeSettingsApi(
+    options.record ? { state: { settings: { record: options.record } } } : {}
+  );
+  if (options.sources) {
+    const merged = { ...TEST_SOURCES, ...options.sources };
+    vi.mocked(record.api.sources).mockResolvedValue(merged);
+  }
+
+  const openListeners = new Set<() => void>();
+  const regionListeners = new Set<(info: RegionSelectionInfo) => void>();
+
+  const api: RecordStartApi = {
+    label: "record-start",
+    getState: () => settings.getState(),
+    updateSettings: (patch) => settings.updateSettings(patch),
+    status: record.api.status,
+    sources: record.api.sources,
+    start: record.api.start,
+    close: vi.fn(async () => ({ ok: true })),
+    beginRegionSelect: record.api.beginRegionSelect,
+    onOpen: (callback) => {
+      openListeners.add(callback);
+      return () => {
+        openListeners.delete(callback);
+      };
+    },
+    onRegionSelected: (callback) => {
+      regionListeners.add(callback);
+      return () => {
+        regionListeners.delete(callback);
+      };
+    },
+  };
+
+  return {
+    api,
+    settings,
+    record,
+    emitOpen() {
+      for (const listener of Array.from(openListeners)) listener();
     },
     emitRegion(info) {
       for (const listener of Array.from(regionListeners)) listener(info);

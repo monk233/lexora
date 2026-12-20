@@ -946,3 +946,11 @@ editor.renderToPng(rectCss) -> string|null
 - **运行时状态**：`RecordRuntimeState {status:idle|countdown|recording|processing|finished|error, sessionId?, elapsedMs, remainingMs?, sourceLabel, error?, hint?, outputPath?}`；`RecordSession {id,path,name,createdAt,durationMs,width,height,fps,sizeBytes,sourceKind,sourceLabel,audioMode,autoFocused,editedFrom?,error?}`（path 返回去 `\\?\` 前缀的普通路径）。事件：`record-state` 发给 `settings`/`record-bar`/`record-preview`；`record-session-ready` 发给 `record-preview`/`record-bar`；`record-region-selected` 发给 `settings`。
 - **窗口/资产**：静态窗口 `record-bar`（420×76 透明无边框置顶，capture-excluded/no-activate）、`record-select`（透明覆盖层，定位到鼠标所在显示器）、`record-preview`（1180×800 可缩放）；capabilities 加入三个 label。assetProtocol enable + 输出目录运行时 allow_directory；CSP img-src/media-src 加 `asset: http://asset.localhost`。
 - **录制/自动聚焦**：FFmpeg 路径优先 `LEXORA_FFMPEG` → `record.ffmpegPath` → PATH `ffmpeg`；gdigrab + libx264 + AAC；系统声为 WASAPI 默认输出 loopback，麦克风按 cpal 设备 id；鼠标遥测归一化后生成 FFmpeg zoompan 逐段表达式；区域遮罩/选区返回全局物理坐标。
+
+
+### R5 录屏补充：开始面板（schema 仍 24）
+
+- 新增窗口 `record-start`（`record-start.html`，1040×760 居中原生标题栏，hidden），capabilities 加入；命令 `record_open_start()` 打开/聚焦开始面板（录制中/处理中/截图进行中拒绝并给出 error/hint），并发 `record-start-open`（to `record-start`）；`record_start_close()` 隐藏开始面板。
+- 流程：设置页「开始录制」与热键空闲态不再直接录制，改调 `record_open_start`；开始面板加载 `get_state`/`record_sources`/`record_status`，用户确认来源/画质/声音后先 `update_settings({patch:{record:{sourceKind,sourceId,sourceLabel,fps,resolution,quality,audioMode,microphoneId,countdownSecs}}})` 再 `record_start({sourceKind,sourceId,sourceLabel})`；`record_start` 成功后后端隐藏开始面板。`record_region_selected` 现同时 emit 到 `settings` 与 `record-start`。
+- 设置页 `RecordPanel` 仅保留录制偏好（autoFocus/focusStrength/showCursor）、保存与编码（outputDir/ffmpegPath）、快捷键；来源/画质/声音控件整体迁入开始面板。导航 `record` 移至快捷助手分组（顺序 overview,quick,chat,record,picker,provider,tools,hotkey,app,about）。
+- 主题：record.css 重写为 `--lx-*`/`--taste-*` token；默认浅色、暗色自动跟随；仅框选遮罩保留功能性的半透明黑/白对比描边。

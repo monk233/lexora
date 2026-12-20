@@ -57,7 +57,7 @@ describe("RecordSelectWindow", () => {
     expect(screen.getByTestId("record-select-confirm")).toHaveTextContent("录制此区域");
     expect(screen.getByTestId("record-select-cancel")).toHaveTextContent("取消");
     expect(
-      screen.getByText("拖动选择录制区域 · 松开调整 · Enter 确认 · Esc 取消")
+      screen.getByText("拖动框选区域 · Enter 确认 · Esc 取消")
     ).toBeInTheDocument();
     expect(screen.queryByTestId("record-select-size")).not.toBeInTheDocument();
 
@@ -66,7 +66,6 @@ describe("RecordSelectWindow", () => {
     expect(screen.getByTestId("record-select-box")).toBeInTheDocument();
     // 200 × 150 CSS px at scaleFactor 2 → 400 × 300 physical px.
     expect(screen.getByTestId("record-select-size")).toHaveTextContent("400 × 300");
-    expect(screen.getByTestId("record-select-note")).toHaveTextContent("已选 400 × 300 px");
     const confirm = screen.getByTestId("record-select-confirm");
     expect(confirm).not.toBeDisabled();
 
@@ -82,9 +81,6 @@ describe("RecordSelectWindow", () => {
       width: 400,
       height: 300,
     });
-    expect(screen.getByTestId("record-select-note")).toHaveTextContent(
-      "已确认选区，即将开始录制…"
-    );
     expect(screen.getByTestId("record-select-confirm")).toBeDisabled();
   });
 
@@ -94,7 +90,7 @@ describe("RecordSelectWindow", () => {
     await ready();
 
     await drag(300, 200, 100, 50);
-    expect(screen.getByTestId("record-select-note")).toHaveTextContent("已选 400 × 300 px");
+    expect(screen.getByTestId("record-select-size")).toHaveTextContent("400 × 300");
     await act(async () => {
       fireEvent.keyDown(window, { key: "Enter", code: "Enter" });
       await flushMicrotasks();
@@ -140,7 +136,7 @@ describe("RecordSelectWindow", () => {
     // 20 × 20 CSS px at dpr 2 → 40 × 40 physical px (below the 64 px minimum).
     await drag(100, 50, 120, 70);
     expect(screen.getByTestId("record-select-confirm")).toBeDisabled();
-    expect(screen.getByTestId("record-select-error")).toHaveTextContent("选区太小");
+    expect(screen.getByTestId("record-select-error")).toHaveTextContent("至少需要 64 × 64");
     expect(screen.getByTestId("record-select-error")).toHaveAttribute("role", "alert");
     expect(screen.queryByTestId("record-select-size")).not.toBeInTheDocument();
     expect(harness.api.regionResult).not.toHaveBeenCalled();
@@ -220,15 +216,76 @@ describe("RecordSelectWindow", () => {
     const error = await screen.findByTestId("record-select-error");
     expect(error).toHaveTextContent("区域超出显示器范围");
     expect(confirm).not.toBeDisabled();
-    expect(screen.queryByText("已确认选区，即将开始录制…")).not.toBeInTheDocument();
 
     await act(async () => {
       fireEvent.click(confirm);
       await flushMicrotasks();
     });
     await waitFor(() => expect(harness.api.regionResult).toHaveBeenCalledTimes(2));
-    expect(screen.getByTestId("record-select-note")).toHaveTextContent(
-      "已确认选区，即将开始录制…"
+    expect(screen.getByTestId("record-select-confirm")).toBeDisabled();
+  });
+
+  it("reloads the pending monitor context and drops stale selection when the static window is shown again", async () => {
+    const harness = createFakeRecordApi();
+    vi.mocked(harness.api.regionContext)
+      .mockResolvedValueOnce({ ok: false, error: "当前没有进行中的区域选择。" })
+      .mockResolvedValueOnce({
+        ok: true,
+        originX: 1920,
+        originY: 0,
+        width: 2560,
+        height: 1440,
+        scaleFactor: 2,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        originX: 0,
+        originY: 0,
+        width: 1920,
+        height: 1080,
+        scaleFactor: 1,
+      });
+    await mount(harness);
+    expect(await screen.findByTestId("record-select-context-error")).toBeInTheDocument();
+
+    // The backend shows + focuses the static overlay window without an event.
+    await act(async () => {
+      fireEvent.focus(window);
+      await flushMicrotasks();
+    });
+    await ready();
+    expect(harness.api.regionContext).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId("record-select-context-error")).not.toBeInTheDocument();
+
+    await drag(100, 50, 300, 200);
+    expect(screen.getByTestId("record-select-confirm")).not.toBeDisabled();
+
+    // Next region pick on another display: focus again, context reloads and
+    // the old selection is cleared before a new drag is accepted.
+    await act(async () => {
+      fireEvent.focus(window);
+      await flushMicrotasks();
+    });
+    await ready();
+    expect(harness.api.regionContext).toHaveBeenCalledTimes(3);
+    expect(screen.getByTestId("record-select-layer")).toHaveAttribute("data-selected", "false");
+    expect(screen.getByTestId("record-select-confirm")).toBeDisabled();
+    expect(screen.queryByTestId("record-select-size")).not.toBeInTheDocument();
+
+    await drag(10, 10, 110, 110);
+    await waitFor(() =>
+      expect(screen.getByTestId("record-select-confirm")).not.toBeDisabled()
     );
+    expect(screen.getByTestId("record-select-size")).toHaveTextContent("100 × 100");
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("record-select-confirm"));
+      await flushMicrotasks();
+    });
+    expect(harness.api.regionResult).toHaveBeenCalledWith({
+      x: 10,
+      y: 10,
+      width: 100,
+      height: 100,
+    });
   });
 });

@@ -399,6 +399,8 @@ fn main() {
             record::record_region_result,
             record::record_region_cancel,
             record::record_start,
+            record::record_open_start,
+            record::record_start_close,
             record::record_stop,
             record::record_state,
             record::record_last_session,
