@@ -74,7 +74,14 @@ const server = http.createServer((request, response) => {
     }
     sendJson(response, 200, {
       object: "list",
-      data: [{ id: "mock-qwen", object: "model" }],
+      data: [
+        {
+          id: "mock-qwen",
+          object: "model",
+          context_length: 32768,
+          max_completion_tokens: 4096,
+        },
+      ],
     });
     return;
   }

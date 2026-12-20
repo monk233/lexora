@@ -14,6 +14,7 @@ import type {
   HotkeyResult,
   Locale,
   OnlineModelList,
+  ModelLimits,
   SaveResult,
   SettingsPatch,
   StatePayload,
@@ -41,6 +42,7 @@ export interface FakeSettingsApiOptions {
   /** Locale the fake resolves for `app.language = "system"`. */
   systemLocale?: Locale;
   onlineModels?: string[];
+  onlineModelLimits?: Record<string, ModelLimits>;
   testResult?: Partial<ApiResult> & { latencyMs?: number; models?: string[] };
   /** Return a failure to reject a patch; return undefined to apply it. */
   updateHook?: (
@@ -234,6 +236,7 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
           apiKeySet: false,
           model: "deepseek-chat",
           models: [],
+          modelLimits: {},
           timeoutMs: 60000,
           temperature: 0.2,
           maxTokens: 1024,
@@ -282,6 +285,8 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
         })),
       },
       tools: {
+        webProvider: "deepseek",
+        ttsProvider: "deepseek",
         deepseek: {
           apiKeySet: false,
           web: { enabled: true, count: 5, fetchPages: true },
@@ -472,7 +477,13 @@ export function createFakeSettingsApi(options: FakeSettingsApiOptions = {}): Fak
 
     async listOnlineModels(input): Promise<OnlineModelList> {
       record("list_online_models", { ...input });
-      return { ok: true, models: onlineModels.slice(), error: "", hint: "" };
+      return {
+        ok: true,
+        models: onlineModels.slice(),
+        limits: clone(options.onlineModelLimits ?? {}),
+        error: "",
+        hint: "",
+      };
     },
 
     async downloadEngine() {

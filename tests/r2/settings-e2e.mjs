@@ -498,6 +498,10 @@ async function main() {
       "fetched models persisted",
       `Array.isArray(r.settings.provider.online.models) && r.settings.provider.online.models.includes("mock-qwen")`
     );
+    await waitSetting(
+      "model context/output metadata persisted",
+      `r.settings.provider.online.modelLimits?.["mock-qwen"]?.contextWindow === 32768 && r.settings.provider.online.modelLimits?.["mock-qwen"]?.maxOutputTokens === 4096`
+    );
     await click("#online-model");
     await waitFor(
       "models fetched into dropdown",
@@ -605,7 +609,21 @@ async function main() {
     await click('[data-testid="nav-tools"]');
     await waitFor(
       "tools panel visible",
-      `!!document.querySelector('[data-panel="tools"]') && document.querySelector('[data-panel="tools"]').hidden === false && !!document.querySelector('#tools-api-key')`
+      `!!document.querySelector('[data-panel="tools"]') && document.querySelector('[data-panel="tools"]').hidden === false && !!document.querySelector('#tools-api-key') && !!document.querySelector('[data-testid="tools-provider-web"]') && !!document.querySelector('[data-testid="tools-provider-tts"]')`
+    );
+    const toolsLayout = JSON.parse(
+      await evalPage(`JSON.stringify({
+        direction: getComputedStyle(document.querySelector('.st-tools-panel')).flexDirection,
+        rail: !!document.querySelector('.st-tools-rail'),
+        webProvider: document.querySelector('[data-testid="tools-web-provider-deepseek"]')?.getAttribute('aria-pressed'),
+        ttsProvider: document.querySelector('[data-testid="tools-tts-provider-deepseek"]')?.getAttribute('aria-pressed'),
+        webKey: document.querySelector('[data-testid="tools-provider-web"]')?.getAttribute('data-testid'),
+        ttsVoices: !!document.querySelector('[data-testid="tools-tts-voice-stella"]') && !!document.querySelector('[data-testid="tools-tts-voice-tide"]'),
+      })`)
+    );
+    assert(
+      toolsLayout.direction === "column" && toolsLayout.rail === false && toolsLayout.webProvider === "true" && toolsLayout.ttsProvider === "true" && toolsLayout.ttsVoices === true,
+      `工具服务应为单列卡片，且每项能力展示服务商选择: ${JSON.stringify(toolsLayout)}`
     );
     await setInput("#tools-api-key", "tools-e2e-key");
     await click("#tools-save-key");
@@ -631,11 +649,6 @@ async function main() {
     await waitSetting("fetch pages toggled off", `r.settings.tools.deepseek.web.fetchPages === false`);
     await click("#tools-web-fetch-pages");
     await waitSetting("fetch pages toggled on", `r.settings.tools.deepseek.web.fetchPages === true`);
-    await click('[data-testid="tools-tab-tts"]');
-    await waitFor(
-      "tts capability panel visible",
-      `!!document.querySelector('[data-testid="tools-tts-voice-stella"]') && !!document.querySelector('[data-testid="tools-tts-voice-tide"]')`
-    );
     await click("#tools-tts-enabled");
     await waitSetting("tts enabled", `r.settings.tools.deepseek.tts.enabled === true`);
     await click('[data-testid="tools-tts-voice-tide"]');
@@ -644,8 +657,6 @@ async function main() {
       "tide voice selected",
       `document.querySelector('[data-testid="tools-tts-voice-tide"]')?.getAttribute('aria-checked') === 'true'`
     );
-    await click('[data-testid="tools-tab-web"]');
-    await waitFor("web capability panel visible again", `!!document.querySelector('#tools-web-enabled')`);
   });
 
   await check("C1 划词行为：开关/单一提示词/拖拽排序/搜索引擎/黑名单/目标语言真实持久化", async () => {

@@ -9,7 +9,6 @@ import {
   LoaderCircle,
   Pin,
   Square,
-  Volume2,
   X,
 } from "lucide-react";
 
@@ -19,6 +18,7 @@ import { QuickHistoryDrawer } from "@/components/quick/QuickHistoryDrawer";
 import { QuickSelect } from "@/components/quick/QuickSelect";
 import { QuickToasts } from "@/components/quick/QuickToasts";
 import { Button } from "@/components/ui/button";
+import { SpeechIcon } from "@/components/speech/SpeechIcon";
 import { useQuickDrag } from "@/hooks/useQuickDrag";
 import {
   guessQuickLocale,
@@ -498,7 +498,7 @@ function QuickTranslateBody({
                   )}
                   onClick={() => speech.toggleSpeakResult(raw)}
                 >
-                  <Volume2 size={14} aria-hidden="true" />
+                  <SpeechIcon speaking={speaking} size={14} />
                 </button>
                 <button
                   type="button"
@@ -588,7 +588,7 @@ function QuickTranslateBody({
               </span>
               {speaking ? (
                 <span className="flex items-center gap-1 text-primary">
-                  <Volume2 size={12} aria-hidden="true" />
+                  <SpeechIcon speaking size={12} />
                   {t("quick.result.speakStop")}
                 </span>
               ) : null}

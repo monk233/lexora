@@ -71,7 +71,8 @@ export function presetHintKey(id: PresetId): string {
 
 /**
  * Patch applied when the preset select changes: fills the preset's base URLs
- * and clears the key / model / fetched list. A model name is never pre-filled.
+ * and clears the model / fetched list / model metadata. Saved keys live in the
+ * encrypted store per preset and are restored when switching back.
  */
 export function presetPatch(id: string): SettingsPatch {
   const preset = presetFor(id);
@@ -84,6 +85,7 @@ export function presetPatch(id: string): SettingsPatch {
         modelsBaseUrl: known ? known.modelsBaseUrl : "",
         model: "",
         models: [],
+        modelLimits: {},
       },
     },
   };

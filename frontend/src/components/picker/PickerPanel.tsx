@@ -15,7 +15,6 @@ import {
   Pin,
   RotateCcw,
   Square,
-  Volume2,
   X,
 } from "lucide-react";
 
@@ -28,6 +27,7 @@ import type { PickerSpeech } from "@/hooks/usePickerSpeech";
 import { cn } from "@/lib/utils";
 import { TasteSelect } from "@/components/ui/TasteSelect";
 import { StreamingMarkdown } from "@/components/ui/StreamingMarkdown";
+import { SpeechIcon } from "@/components/speech/SpeechIcon";
 
 import { FollowupOverlay } from "./FollowupOverlay";
 import { SkillIcon } from "./SkillIcon";
@@ -510,7 +510,7 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
           disabled={!state.panelSpeakText}
           onClick={() => controller.speakResult()}
         >
-          <Volume2 size={16} aria-hidden="true" />
+          <SpeechIcon speaking={speech.speaking} size={16} />
         </button>
         <button
           type="button"

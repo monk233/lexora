@@ -713,4 +713,45 @@ describe("ChatWindow", () => {
     await waitFor(() => expect(screen.getByTestId("chat-message-instruction")).toHaveTextContent("测试指令"));
     expect(screen.queryByTestId("chat-active-instruction")).not.toBeInTheDocument();
   });
+
+  it("persists a failed assistant turn and restores it when reopening the window", async () => {
+    const { api, emit } = makeChatApi();
+    const first = render(<ChatWindow api={api} initialLocale="zh" />);
+    await waitFor(() => expect(screen.getByTestId("chat-empty")).toBeInTheDocument());
+    fireEvent.change(textarea(), { target: { value: "触发失败" } });
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(api.send).toHaveBeenCalledTimes(1));
+    const [requestId] = (api.send as ReturnType<typeof vi.fn>).mock.calls[0] as [
+      string,
+      ChatWireMessage[],
+    ];
+    emit({
+      requestId,
+      type: "error",
+      message: "在线模型只返回了推理内容，没有生成正文。",
+      hint: "请提高最大输出 token。",
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("chat-message-error")).toHaveTextContent("只返回了推理内容")
+    );
+    await waitFor(() => {
+      const calls = (api.saveSession as ReturnType<typeof vi.fn>).mock.calls;
+      const lastWire = calls.at(-1)?.[1] as ChatWireMessage[];
+      expect(lastWire.at(-1)).toMatchObject({
+        role: "assistant",
+        content: "",
+        error: {
+          message: "在线模型只返回了推理内容，没有生成正文。",
+          hint: "请提高最大输出 token。",
+        },
+      });
+    });
+
+    first.unmount();
+    render(<ChatWindow api={api} initialLocale="zh" />);
+    await waitFor(() =>
+      expect(screen.getByTestId("chat-message-error")).toHaveTextContent("只返回了推理内容")
+    );
+    expect(screen.getByTestId("chat-status")).toHaveAttribute("data-state", "error");
+  });
 });

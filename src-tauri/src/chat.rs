@@ -79,6 +79,18 @@ pub struct ChatMessage {
     /// DeepSeek web_search / web_fetch function tools natively.
     #[serde(default, rename = "webAccess")]
     pub web_access: bool,
+    /// Persisted generation failure. Only stored history keeps this; model
+    /// context always drops failed assistant turns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<ChatError>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ChatError {
+    pub message: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub hint: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -192,6 +204,7 @@ fn normalize_messages(
     max_chars: usize,
     max_message_chars: usize,
     count_image_chars: bool,
+    keep_errors: bool,
     max_total_images: usize,
 ) -> Vec<ChatMessage> {
     let mut cleaned: Vec<ChatMessage> = Vec::new();
@@ -201,6 +214,11 @@ fn normalize_messages(
             "assistant" => "assistant",
             _ => continue,
         };
+        // A failed assistant turn is kept for display/history but never sent
+        // back to the model.
+        if !keep_errors && message.error.is_some() {
+            continue;
+        }
         let content = clean_text(&message.content, max_message_chars);
         let images = if role == "user" {
             message
@@ -239,7 +257,26 @@ fn normalize_messages(
         } else {
             None
         };
-        if content.is_empty() && images.is_empty() {
+        let error = if keep_errors && role == "assistant" {
+            message.error.as_ref().and_then(|error| {
+                let text = clean_text(&error.message, 2_000);
+                let hint = clean_text(&error.hint, 4000);
+                if text.is_empty() && hint.is_empty() {
+                    return None;
+                }
+                Some(ChatError {
+                    message: if text.is_empty() {
+                        "生成失败".to_string()
+                    } else {
+                        text
+                    },
+                    hint,
+                })
+            })
+        } else {
+            None
+        };
+        if content.is_empty() && images.is_empty() && error.is_none() {
             continue;
         }
         cleaned.push(ChatMessage {
@@ -249,6 +286,7 @@ fn normalize_messages(
             instruction,
             web_context,
             web_access: role == "user" && message.web_access,
+            error,
         });
     }
     // Keep the newest messages within both limits. Always retain at least the
@@ -325,6 +363,24 @@ pub fn sanitize_messages(messages: &[ChatMessage]) -> Vec<ChatMessage> {
         MAX_CHAT_CHARS,
         MAX_CHAT_MESSAGE_CHARS,
         false,
+        false,
+        MAX_CONTEXT_IMAGES,
+    )
+}
+
+/// Same as [`sanitize_messages`] but with a model-specific character budget
+/// derived from the provider/model context window.
+pub fn sanitize_messages_with_budget(
+    messages: &[ChatMessage],
+    max_chars: usize,
+) -> Vec<ChatMessage> {
+    normalize_messages(
+        messages,
+        MAX_CHAT_MESSAGES,
+        max_chars.max(1_000),
+        MAX_CHAT_MESSAGE_CHARS,
+        false,
+        false,
         MAX_CONTEXT_IMAGES,
     )
 }
@@ -337,6 +393,7 @@ pub fn sanitize_stored_messages(messages: &[ChatMessage]) -> Vec<ChatMessage> {
         MAX_STORED_MESSAGES,
         MAX_STORED_CHARS,
         MAX_STORED_MESSAGE_CHARS,
+        true,
         true,
         MAX_STORED_IMAGES,
     )
@@ -1207,6 +1264,7 @@ mod tests {
             instruction: None,
             web_context: None,
             web_access: false,
+            error: None,
         }
     }
 
@@ -1256,6 +1314,7 @@ mod tests {
                 }),
                 web_context: None,
                 web_access: false,
+                error: None,
             },
             ChatMessage {
                 role: "assistant".into(),
@@ -1268,6 +1327,7 @@ mod tests {
                 }),
                 web_context: None,
                 web_access: false,
+                error: None,
             },
         ]);
         assert_eq!(
@@ -1285,6 +1345,7 @@ mod tests {
             instruction: None,
             web_context: None,
             web_access: false,
+            error: None,
         }]);
         assert_eq!(image_only.len(), 1);
         assert_eq!(image_only[0].images.len(), 1);
@@ -1297,6 +1358,7 @@ mod tests {
                 instruction: None,
                 web_context: None,
                 web_access: false,
+                error: None,
             })
             .collect();
         image_turns.push(message("assistant", "ok"));
@@ -1330,6 +1392,7 @@ mod tests {
                     instruction: None,
                     web_context: None,
                     web_access: false,
+                    error: None,
                 })
                 .collect::<Vec<_>>(),
         );
@@ -1473,5 +1536,31 @@ mod tests {
         assert_eq!(title_from_messages(&[first.clone()]), "解释 · 图片");
         first.instruction = None;
         assert_eq!(title_from_messages(&[first]), "图片消息");
+    }
+
+    #[test]
+    fn failed_assistant_messages_persist_but_are_not_sent_to_the_model() {
+        let mut failed = message("assistant", "");
+        failed.error = Some(ChatError {
+            message: "在线模型只返回了推理内容，没有生成正文。".into(),
+            hint: "请提高最大输出 token 或换用普通对话模型。".into(),
+        });
+        let history = vec![message("user", "hello"), failed.clone()];
+
+        let stored = sanitize_stored_messages(&history);
+        assert_eq!(stored.len(), 2);
+        let error = stored[1].error.as_ref().expect("failure must persist");
+        assert_eq!(error.message, "在线模型只返回了推理内容，没有生成正文。");
+        assert!(error.hint.contains("最大输出"));
+        let roundtrip: ChatMessage =
+            serde_json::from_str(&serde_json::to_string(&stored[1]).unwrap()).unwrap();
+        assert_eq!(roundtrip.error, stored[1].error);
+
+        // Even a failed turn with partial text must never pollute the next request.
+        let mut partial = message("assistant", "partial text");
+        partial.error = failed.error.clone();
+        let context = sanitize_messages(&[message("user", "hello"), partial]);
+        assert_eq!(context.len(), 1);
+        assert_eq!(context[0].role, "user");
     }
 }

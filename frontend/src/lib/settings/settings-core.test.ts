@@ -250,12 +250,13 @@ describe("provider presets and base URL validation", () => {
           modelsBaseUrl: "",
           model: "",
           models: [],
+          modelLimits: {},
         },
       },
     });
     expect(presetPatch("gemini")).toEqual({
       provider: {
-        online: { preset: "custom", baseUrl: "", modelsBaseUrl: "", model: "", models: [] },
+        online: { preset: "custom", baseUrl: "", modelsBaseUrl: "", model: "", models: [], modelLimits: {} },
       },
     });
     expect(presetPatch("opencode-go")).toEqual({
@@ -266,12 +267,13 @@ describe("provider presets and base URL validation", () => {
           modelsBaseUrl: "https://opencode.ai/inference/go/v1",
           model: "",
           models: [],
+          modelLimits: {},
         },
       },
     });
     expect(presetPatch("custom")).toEqual({
       provider: {
-        online: { preset: "custom", baseUrl: "", modelsBaseUrl: "", model: "", models: [] },
+        online: { preset: "custom", baseUrl: "", modelsBaseUrl: "", model: "", models: [], modelLimits: {} },
       },
     });
   });

@@ -27,7 +27,6 @@ import {
   Square,
   Trash2,
   UserRound,
-  Volume2,
   X,
 } from "lucide-react";
 
@@ -35,6 +34,7 @@ import { AiStatus } from "@/components/ui/ai-status";
 import { StreamingResponse } from "@/components/ui/streaming-response";
 import { ProviderIcon } from "@/components/chat/ProviderIcon";
 import { InstructionIcon } from "@/components/chat/InstructionIcon";
+import { SpeechIcon } from "@/components/speech/SpeechIcon";
 import { useQuickDrag } from "@/hooks/useQuickDrag";
 import {
   chatAPI,
@@ -103,7 +103,12 @@ function makeId(prefix: string): string {
 
 function wireOf(messages: ChatUiMessage[]): ChatWireMessage[] {
   return messages
-    .filter((message) => message.content.trim().length > 0 || (message.images?.length ?? 0) > 0)
+    .filter(
+      (message) =>
+        message.content.trim().length > 0 ||
+        (message.images?.length ?? 0) > 0 ||
+        message.error !== undefined
+    )
     .map((message) => ({
       role: message.role,
       content: message.content,
@@ -116,6 +121,14 @@ function wireOf(messages: ChatUiMessage[]): ChatWireMessage[] {
               id: message.instruction.id,
               name: message.instruction.name,
               prompt: message.instruction.prompt,
+            },
+          }
+        : {}),
+      ...(message.error
+        ? {
+            error: {
+              message: message.error.message || "",
+              ...(message.error.hint ? { hint: message.error.hint } : {}),
             },
           }
         : {}),
@@ -149,13 +162,24 @@ function fromWire(messages: ChatWireMessage[] | undefined): ChatUiMessage[] {
             prompt: rawInstruction.prompt,
           }
         : undefined;
-    if (!content.trim() && images.length === 0) continue;
+    const rawError = message.error;
+    const error =
+      rawError && typeof rawError === "object" && typeof rawError.message === "string"
+        ? {
+            message: rawError.message,
+            ...(typeof rawError.hint === "string" && rawError.hint
+              ? { hint: rawError.hint }
+              : {}),
+          }
+        : undefined;
+    if (!content.trim() && images.length === 0 && !error) continue;
     out.push({
       id: makeId(message.role),
       role: message.role,
       content,
       ...(images.length > 0 ? { images } : {}),
       ...(instruction ? { instruction } : {}),
+      ...(error ? { error } : {}),
     });
   }
   return out;
@@ -592,8 +616,8 @@ function ChatBody({
     (history: ChatUiMessage[]): ChatWireMessage[] => {
       const wire = wireOf(history);
       if (!webSearchActive) return wire;
-      for (let index = history.length - 1; index >= 0; index -= 1) {
-        if (history[index].role === "user") {
+      for (let index = wire.length - 1; index >= 0; index -= 1) {
+        if (wire[index].role === "user") {
           wire[index] = { ...wire[index], webAccess: true };
           break;
         }
@@ -1533,7 +1557,7 @@ function ChatBody({
                               aria-pressed={speakingId === message.id}
                               onClick={() => toggleSpeak(message)}
                             >
-                              <Volume2 size={14} aria-hidden="true" />
+                              <SpeechIcon speaking={speakingId === message.id} size={14} />
                             </button>
                           ) : null}
                           <button

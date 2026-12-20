@@ -427,10 +427,11 @@ pub async fn list_online_models(
         api_key
     };
     match state.engine.list_online_models(&base_url, &api_key).await {
-        Ok(models) => Ok(json!({ "ok": true, "models": models })),
+        Ok(list) => Ok(json!({ "ok": true, "models": list.models, "limits": list.limits })),
         Err(error) => Ok(json!({
             "ok": false,
             "models": [],
+            "limits": {},
             "error": error.message,
             "hint": error.hint,
         })),

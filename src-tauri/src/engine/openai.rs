@@ -11,6 +11,7 @@
 //! across two TCP packets is handled correctly.
 
 use std::pin::Pin;
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use futures_util::stream::{self, BoxStream, StreamExt};
@@ -19,6 +20,7 @@ use serde_json::{json, Value};
 
 use crate::engine::EngineError;
 use crate::logger::redact_secrets;
+use crate::settings::ModelLimits;
 
 /// A resolved endpoint + credentials for one request.
 #[derive(Debug, Clone)]
@@ -517,8 +519,12 @@ fn chat_payload(
         "messages": messages,
         "stream": stream,
         "temperature": config.temperature.clamp(0.0, 2.0),
-        "max_tokens": max_tokens.clamp(1, 32_768),
     });
+    // 0 means the caller wants the provider/model default output budget.
+    // Omitting the field lets reasoning models use their own generous default.
+    if max_tokens > 0 {
+        payload["max_tokens"] = json!(max_tokens.min(32_768));
+    }
     // Local config uses the loaded GGUF file stem as its model name. Keep
     // thinking from consuming the output budget before visible text appears.
     if config.local
@@ -730,11 +736,59 @@ pub async fn ping(
 }
 
 /// Fetches the model id list from the provider's models endpoint.
+#[derive(Debug, Clone, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelList {
+    pub models: Vec<String>,
+    pub limits: BTreeMap<String, ModelLimits>,
+}
+
+fn positive_u32(value: Option<&Value>) -> Option<u32> {
+    let number = value?.as_u64().or_else(|| {
+        value?
+            .as_f64()
+            .filter(|number| number.is_finite() && *number > 0.0)
+            .map(|number| number.round() as u64)
+    })?;
+    u32::try_from(number).ok().filter(|value| *value > 0)
+}
+
+fn extract_model_limits(item: &Value) -> ModelLimits {
+    let top = item.get("top_provider");
+    let context = [
+        "context_length",
+        "context_window",
+        "max_context_length",
+        "max_input_tokens",
+        "input_token_limit",
+    ]
+    .iter()
+    .find_map(|key| positive_u32(item.get(*key)))
+    .or_else(|| {
+        top.and_then(|provider| positive_u32(provider.get("context_length")))
+    });
+    let output = [
+        "max_completion_tokens",
+        "max_output_tokens",
+        "max_output_length",
+        "output_token_limit",
+    ]
+    .iter()
+    .find_map(|key| positive_u32(item.get(*key)))
+    .or_else(|| {
+        top.and_then(|provider| positive_u32(provider.get("max_completion_tokens")))
+    });
+    ModelLimits {
+        context_window: context,
+        max_output_tokens: output,
+    }
+}
+
 pub async fn list_models(
     http: &reqwest::Client,
     config: &OnlineConfig,
     timeout: Duration,
-) -> Result<Vec<String>, EngineError> {
+) -> Result<ModelList, EngineError> {
     let base = models_endpoint(config);
     if base.trim_matches('/').is_empty() || base == "/models" {
         return Err(EngineError::new(
@@ -766,6 +820,7 @@ pub async fn list_models(
         )
     })?;
     let mut models: Vec<String> = Vec::new();
+    let mut limits: BTreeMap<String, ModelLimits> = BTreeMap::new();
     let items = value
         .get("data")
         .and_then(Value::as_array)
@@ -781,11 +836,15 @@ pub async fn list_models(
                 .unwrap_or_default();
             if !id.is_empty() && !models.iter().any(|existing| existing == id) {
                 models.push(id.to_string());
+                let extracted = extract_model_limits(item);
+                if extracted.context_window.is_some() || extracted.max_output_tokens.is_some() {
+                    limits.insert(id.to_string(), extracted);
+                }
             }
         }
     }
     models.sort_by_key(|model| model.to_ascii_lowercase());
-    Ok(models)
+    Ok(ModelList { models, limits })
 }
 
 /// Streaming chat request. Returns incremental text pieces.
@@ -1347,5 +1406,27 @@ mod tests {
             models_endpoint(&other),
             "https://opencode.ai/inference/go/openai/v1/models"
         );
+    }
+
+    #[test]
+    fn extracts_optional_context_and_output_limits_from_model_metadata() {
+        let openrouter = json!({
+            "id": "vendor/model",
+            "context_length": 200000,
+            "top_provider": { "context_length": 128000, "max_completion_tokens": 16384 }
+        });
+        let limits = extract_model_limits(&openrouter);
+        assert_eq!(limits.context_window, Some(200_000));
+        assert_eq!(limits.max_output_tokens, Some(16_384));
+
+        let nested = json!({ "top_provider": { "context_length": 65536, "max_completion_tokens": 8192 } });
+        let limits = extract_model_limits(&nested);
+        assert_eq!(limits.context_window, Some(65_536));
+        assert_eq!(limits.max_output_tokens, Some(8_192));
+
+        let plain = json!({ "id": "deepseek-chat" });
+        let limits = extract_model_limits(&plain);
+        assert_eq!(limits.context_window, None);
+        assert_eq!(limits.max_output_tokens, None);
     }
 }

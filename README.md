@@ -124,9 +124,10 @@ Lexora 是一款面向 Windows 的桌面 AI 翻译与理解工具。在浏览器
 - 默认系统提示词改为更自然、有温度的朋友式表达，减少机械、模板化措辞；设置导航中的分组由「翻译」更名为「快捷助手」（英文 Assistants）。
 - **设置下拉**：服务商预设改为自定义下拉，每个选项前显示对应官方品牌 Logo；模型下拉支持输入搜索过滤，拉取到的模型列表会写入配置（`provider.online.models`，schema 19）并随档案持久化，重启后仍可选；切换预设时清空新服务商的旧模型列表。
 - **无透明边框**：快捷聊天窗口去掉外层 8px 透明留白、卡片描边/阴影和圆角，填满整个原生窗口。
-- **工具服务 / Tools**：设置新增独立分类，按**能力**（网页搜索与抓取 / 语音合成）分组、每种能力内以 **提供商卡片** 展示配置，后续可继续追加能力与提供商。DeepSeek 工具 API Key 独立保存且只写（Windows DPAPI 加密，保存后不可查看，可替换或清除），不再提供「复用 DeepSeek 模型 Key」。支持 DeepSeek Search / Fetch / TTS 的开关、结果条数、自动抓取前两条正文、`stella`（海星女声）与 `tide`（暗潮男声）音色，默认关闭或显式触发，独立计费。
+- **工具服务 / Tools**：设置沿用普通设置页的单列 `PanelCard` 布局（不再使用左右侧栏）。顶部是服务商凭证卡片（DeepSeek，Key 只写、DPAPI 加密保存、保存后不可查看，可替换或清除；不再提供「复用 DeepSeek 模型 Key」）；下方「联网搜索」「语音合成」各为一张能力卡片，每张卡片内都有**服务商选择器**（`tools.webProvider` / `tools.ttsProvider`，当前内置 DeepSeek，后续每新增一个提供商即可在同一位置切换）以及自己的开关与参数：结果条数、读取结果正文、`stella`（海星女声）/ `tide`（暗潮男声）音色。文案精简，独立计费、默认按需触发。
+- **模型参数按服务商/模型默认**：在线请求不再发送固定 `max_tokens`（旧的全局 1024 会耗尽推理模型的输出预算导致只有推理没有正文），交由服务商按当前模型使用默认最大输出。`/v1/models` 若返回 `context_length` / `context_window` / `max_input_tokens` 与 `max_completion_tokens` / `max_output_tokens` 等元数据会保存进 `provider.online.modelLimits` 并据此裁剪聊天上下文；未返回时用保守预算并继续依赖服务商默认。本地 Qwen3.5 模型在目录中内置固定参数（8K 上下文 / 2048 输出，视觉模型仍自动提升到 8K），不再借用在线设置的 `maxTokens`。失败的 AI 消息会保留错误气泡并持久化到会话文件，重新打开聊天仍能看到；后续请求不会把失败轮次发给模型。
 - **聊天联网（原生 tool calling）**：快捷聊天输入框图片旁新增联网搜索图标（仅图标，点击高亮；图片与联网按钮悬浮/聚焦时显示说明 tips）。开启后模型通过原生 `tools` / `function calling` 自主调用 `web_search` 与 `web_fetch`，可多轮检索并在回答中引用来源；不再在发送前同步预检索，发送不再卡顿，用户消息与持久化历史保持干净。后端通过事件实时上报检索词与抓取 URL，Inline AI Status 随之切换阶段。
-- **全局朗读**：DeepSeek TTS 现在是全窗口统一的朗读后端：快捷聊天回答、快捷翻译结果、划词结果面板与工具栏朗读均优先使用 TTS，失败自动回退系统语音。TTS 音频通过 `blob:` URL 播放并在停止/结束时释放；网页 CSP 通过 `media-src 'self' blob: data:` 放行。所有朗读图标在播放期间显示统一的声波脉动动画。
+- **全局朗读**：DeepSeek TTS 现在是全窗口统一的朗读后端：快捷聊天回答、快捷翻译结果、划词结果面板与工具栏朗读均优先使用 TTS，失败自动回退系统语音。TTS 音频通过 `blob:` URL 播放并在停止/结束时释放；网页 CSP 通过 `media-src 'self' blob: data:` 放行。播放期间所有朗读图标切换为四段动态均衡器波形（每段错峰伸缩），不再是整颗图标缩放；停止后恢复扬声器图标。聊天输入框图片/联网按钮的悬浮提示精简为「添加图片」「联网搜索」。
 - **图片对话**：输入区「图片」按钮、粘贴或拖放可添加最多 4 张 PNG / JPEG / WebP（自动缩放压缩为 JPEG），支持仅图片发送；用户气泡显示图片缩略图，图片随会话保存；在线以 `image_url` 内容发送，本地多模态模型自动加载视觉投影器（mmproj）。
 - 界面精简：顶栏 Pin 固定为第一个按钮；移除空态文字说明与推荐问题、底部快捷键提示文本，以及划词/结果「发送到聊天」和聊天「引用划词」功能。
 - 输入区为跟随 Rare UI 视觉的受控输入框（自适应高度、聚焦描边、发送/停止按钮弹性动效、本地化的发送/停止无障碍标签），以支持图片选择、粘贴、拖放与仅图片发送。
@@ -158,7 +159,7 @@ Lexora 是一款面向 Windows 的桌面 AI 翻译与理解工具。在浏览器
 
 - 界面语言：跟随系统 / 简体中文 / English；首次启动按 Windows 区域与时区判断，切换立即生效无需重启。快捷翻译、Picker、截图、Pin、长截图、设置与提示文案均已覆盖；极少数 Rust 后端诊断文案仍为中文。
 - **单个便携 exe**：当前版本约 13 MB，免安装、无依赖安装器；启动后静默驻留系统托盘、单实例运行，可选开机自启；可在设置里退出程序。
-- 数据默认保存在程序旁的 `data/` 目录（受限目录会自动回退到应用数据目录）；引擎、模型、日志、设置、聊天会话、截图历史和加密后的 `secrets.json` 都在本地。设置 schema 当前为 **21**（工具 Key 改为只写 `apiKeySet` 标记 + 加密密钥库），旧版本配置会自动规范化迁移并保留自定义技能；旧 `settings.json` 中的明文 Key 在启动时迁移进 DPAPI 密钥库并从设置文件清除。
+- 数据默认保存在程序旁的 `data/` 目录（受限目录会自动回退到应用数据目录）；引擎、模型、日志、设置、聊天会话、截图历史和加密后的 `secrets.json` 都在本地。设置 schema 当前为 **22**（`modelLimits` 模型元数据、`tools.webProvider` / `tools.ttsProvider` 能力级服务商选择、持久化的失败消息错误字段），旧版本配置会自动规范化迁移并保留自定义技能；旧 `settings.json` 中的明文 Key 在启动时迁移进 DPAPI 密钥库并从设置文件清除。
 
 ### 自动更新与发布渠道
 
@@ -252,7 +253,7 @@ docs/              架构、契约、构建与使用文档；docs/images 为 REA
 
 ## 设置与数据
 
-- 设置文件：`<数据目录>/settings.json`，schema 版本 **21**；启动和每次保存时自动规范化、截断并迁移旧字段，字段非法时回退默认值。API Key 不写入设置文件，而是经 Windows DPAPI 加密后存入 `<数据目录>/secrets.json`，渲染进程与命令返回值只看到 `apiKeySet`。旧版本迁移会把仍为旧默认值的快捷翻译 `Alt+Space` 改为 `Alt+X`，避免与新的聊天快捷键冲突；已自定义的快捷键保持不变。
+- 设置文件：`<数据目录>/settings.json`，schema 版本 **22**；启动和每次保存时自动规范化、截断并迁移旧字段，字段非法时回退默认值。API Key 不写入设置文件，而是经 Windows DPAPI 加密后存入 `<数据目录>/secrets.json`，渲染进程与命令返回值只看到 `apiKeySet`。`provider.online.modelLimits` 保存 `/models` 返回的模型上下文窗口与最大输出上限；`tools.webProvider` / `tools.ttsProvider` 保存每项能力当前选用的服务商。旧版本迁移会把仍为旧默认值的快捷翻译 `Alt+Space` 改为 `Alt+X`，避免与新的聊天快捷键冲突；已自定义的快捷键保持不变。
 - 关键开关：`app.animations`（界面动画，默认 `true`）、`app.updateChannel`（`stable` 默认 / `preview`）、`app.language`（`system` / `zh` / `en`）、`picker.panelMode`（`auto` 默认；兼容旧 `scroll` 手动模式）。
 - 本地推理：`provider.local.device`（`cpu` 默认 / `gpu` Vulkan）、`provider.local.lowResource`（默认 `true`，启动不预加载、首次请求按需唤醒）、`provider.local.idleTimeoutMinutes`（`0` 不自动卸载，或 `1/5/10/30/60`，默认 `5`）。
 - 快速聊天：`chat.enabled`（默认 `true`）、`chat.hotkey`（默认 `Alt+Space`）、`chat.systemPrompt`（可选系统提示词覆盖，空使用内置默认）、`chat.pinned`（默认 `true`，钉在桌面置顶）。

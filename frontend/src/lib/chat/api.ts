@@ -16,6 +16,8 @@ export interface ChatWireMessage {
   instruction?: ChatInstructionUse;
   webContext?: string;
   webAccess?: boolean;
+  /** Persisted generation failure; shown in history, dropped from model context. */
+  error?: { message: string; hint?: string };
 }
 
 export interface ChatToolsInfo {
@@ -175,6 +177,9 @@ function wire(messages: ChatWireMessage[]): ChatWireMessage[] {
       : {}),
     ...(message.webContext ? { webContext: message.webContext } : {}),
     ...(message.webAccess ? { webAccess: true } : {}),
+    ...(message.error
+      ? { error: { message: message.error.message, ...(message.error.hint ? { hint: message.error.hint } : {}) } }
+      : {}),
   }));
 }
 

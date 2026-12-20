@@ -203,7 +203,7 @@ async function main() {
     path.join(dataDir, "settings.json"),
     JSON.stringify(
       {
-        version: 21,
+        version: 22,
         provider: {
           mode: "online",
           online: {
@@ -371,11 +371,14 @@ async function main() {
       "read-aloud uses TTS with speaking animation",
       `(() => {
         const button = document.querySelector('[data-testid="chat-speak"]');
-        const icon = button?.querySelector('svg');
-        if (!button || !icon) return false;
+        const bars = button?.querySelectorAll('[data-testid="speaking-bars"] > span') || [];
+        if (!button || bars.length !== 4) return false;
+        const animated = getComputedStyle(bars[0]).animationName.includes('lx-speak-bar');
+        const delays = new Set(Array.from(bars).map((bar) => getComputedStyle(bar).animationDelay));
         return button.getAttribute('aria-pressed') === 'true' &&
           button.classList.contains('is-speaking') &&
-          getComputedStyle(icon).animationName.includes('lx-speak-wave');
+          animated &&
+          delays.size > 1;
       })()`
     );
     const played = JSON.parse(
@@ -391,9 +394,10 @@ async function main() {
       played.src.startsWith("blob:"),
       `DeepSeek TTS 未通过 blob URL 播放（可能是 CSP 或解码失败）: ${JSON.stringify(played)}`
     );
+    await screenshot("r4-chat-speaking.png");
     await delay(160);
     await click("chat-speak");
-    await waitFor("read-aloud stops and animation resets", `document.querySelector('[data-testid="chat-speak"]').getAttribute('aria-pressed') === 'false' && !document.querySelector('[data-testid="chat-speak"]').classList.contains('is-speaking')`);
+    await waitFor("read-aloud stops and animation resets", `document.querySelector('[data-testid="chat-speak"]').getAttribute('aria-pressed') === 'false' && !document.querySelector('[data-testid="chat-speak"]').classList.contains('is-speaking') && !!document.querySelector('[data-testid="chat-speak"] svg') && !document.querySelector('[data-testid="chat-speak"] [data-testid="speaking-bars"]')`);
     await screenshot("r4-chat-conversation.png");
 
     await setComposer("Second question");
@@ -645,6 +649,56 @@ async function main() {
     await waitFor(
       "web search button toggled off",
       `document.querySelector('[data-testid="chat-web-search"]')?.getAttribute('aria-pressed') === 'false'`
+    );
+  });
+
+  await check("C5 生成失败的消息落盘，重新打开聊天后仍然保留", async () => {
+    const bad = await invoke("update_settings", { patch: { provider: { online: { apiKey: "bad-key" } } } });
+    assert(bad && bad.state, "无法写入 bad-key 以触发失败");
+    await setComposer("失败消息保留测试");
+    await clickSelector(SEND_BUTTON);
+    await waitFor(
+      "failed assistant bubble rendered",
+      `(() => { const e = document.querySelector('[data-testid="chat-message-error"]'); return e && e.textContent.trim().length > 0; })()`,
+      12000
+    );
+    const failedText = await evalPage(`document.querySelector('[data-testid="chat-message-error"]').textContent.trim()`);
+    const persisted = await waitFor(
+      "failed assistant turn saved in backend history",
+      `window.__TAURI__.core.invoke("chat_ready", {}).then((r) => {
+        const last = r.messages.at(-1);
+        return last?.role === "assistant" && last.error?.message ? JSON.stringify(last.error) : "";
+      })`
+    );
+    const persistedError = JSON.parse(persisted);
+    assert(
+      typeof persistedError.message === "string" && persistedError.message.length > 0 &&
+        !(await evalPage(`window.__TAURI__.core.invoke("chat_ready", {}).then((r) => JSON.stringify(r.messages.filter((m) => m.role === "assistant").at(-1)?.content || ""))`)).includes("失败消息保留测试"),
+      `失败消息未保存错误信息或被当作成功回答: ${persisted}`
+    );
+    const sessionRaw = readFileSync(path.join(dataDir, "chat-sessions.json"), "utf8");
+    assert(sessionRaw.includes("error") && sessionRaw.includes(persistedError.message.slice(0, 8)), "chat-sessions.json 未保存失败消息");
+
+    await invoke("chat_hide");
+    await delay(200);
+    await invoke("chat_open");
+    await waitFor("chat visible after reopen", `window.__TAURI__.window.getCurrentWindow().isVisible()`);
+    await waitFor(
+      "failed message restored after reopening chat",
+      `(() => { const e = document.querySelector('[data-testid="chat-message-error"]'); return e && e.textContent.trim() === ${JSON.stringify(failedText)} && !!document.querySelector('[data-testid="chat-status"][data-state="error"]'); })()`
+    );
+    const restored = await invoke("chat_ready");
+    assert(
+      restored.messages.at(-1)?.error?.message === persistedError.message,
+      `重新打开后模型上下文不应丢失失败消息记录: ${JSON.stringify(restored.messages.at(-1))}`
+    );
+    // The model context must stay clean: send another message after restoring the key.
+    const restore = await invoke("update_settings", { patch: { provider: { online: { apiKey: "chat-e2e-key" } } } });
+    assert(restore && restore.state, "无法恢复有效 API Key");
+    const beforeRetry = await invoke("chat_ready");
+    assert(
+      beforeRetry.messages.every((message) => !(message.role === "assistant" && message.error?.message && message.error.message.includes("bad-key"))),
+      "错误消息结构异常"
     );
   });
 

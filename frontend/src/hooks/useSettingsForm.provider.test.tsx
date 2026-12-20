@@ -168,6 +168,7 @@ describe("online provider panel", () => {
           modelsBaseUrl: "https://opencode.ai/inference/go/v1",
           model: "",
           models: [],
+          modelLimits: {},
         },
       },
     });
@@ -189,7 +190,10 @@ describe("online provider panel", () => {
   });
 
   it("fetches models with the typed URL/key, caches per credentials and selects/customizes the model", async () => {
-    const { api } = await renderSettings({ onlineModels: ["deepseek-chat", "deepseek-reasoner", "deepseek-chat"] });
+    const { api } = await renderSettings({
+      onlineModels: ["deepseek-chat", "deepseek-reasoner", "deepseek-chat"],
+      onlineModelLimits: { "deepseek-chat": { contextWindow: 32768, maxOutputTokens: 4096 } },
+    });
     go("provider");
     const apiKey = byId<HTMLInputElement>("online-api-key");
     fireEvent.focus(apiKey);
@@ -205,6 +209,11 @@ describe("online provider panel", () => {
       expect(byId("online-model-hint")).toHaveTextContent(
         zh("settings.hint.modelsLoaded", { count: 2 })
       )
+    );
+    await waitFor(() =>
+      expect(api.state.settings.provider.online.modelLimits).toEqual({
+        "deepseek-chat": { contextWindow: 32768, maxOutputTokens: 4096 },
+      })
     );
     const optionValues = openOptions("online-model");
     expect(optionValues).toEqual([

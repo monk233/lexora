@@ -189,8 +189,9 @@ export function OnlinePanel() {
     setFetching(false);
     if (result.ok) {
       const cleaned = cleanModels(result.models);
+      const limits = result.limits && typeof result.limits === "object" ? result.limits : {};
       setModelCache((previous) => ({ ...previous, [key]: cleaned }));
-      form.save({ provider: { online: { models: cleaned } } });
+      form.save({ provider: { online: { models: cleaned, modelLimits: limits } } });
       setModelError(null);
       setModelHint(
         cleaned.length

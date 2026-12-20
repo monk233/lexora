@@ -11,6 +11,7 @@ import { MoreHorizontal } from "lucide-react";
 import type { PickerController } from "@/lib/picker/controller";
 import { computeToolbarCutoff, STAGE_PADDING } from "@/lib/picker/model";
 import { cn } from "@/lib/utils";
+import { SpeechIcon } from "@/components/speech/SpeechIcon";
 
 import { SkillIcon } from "./SkillIcon";
 
@@ -200,7 +201,11 @@ export function PickerToolbar({ controller, t, speaking = false }: PickerToolbar
         onPointerDown={measure ? undefined : (event) => beginReorder(event, id)}
         onClick={measure ? undefined : () => runSkill(id)}
       >
-        <SkillIcon icon={meta.icon} size={15} />
+        {!measure && id === "read" && speaking ? (
+          <SpeechIcon speaking size={15} />
+        ) : (
+          <SkillIcon icon={meta.icon} size={15} />
+        )}
         <span className="pk-skill-label label">{meta.label}</span>
       </button>
     );

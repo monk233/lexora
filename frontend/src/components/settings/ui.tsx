@@ -293,7 +293,7 @@ export function ProgressMeter({
 
 export interface PanelCardProps {
   children: ReactNode;
-  title?: string;
+  title?: ReactNode;
   description?: string;
   action?: ReactNode;
   className?: string;

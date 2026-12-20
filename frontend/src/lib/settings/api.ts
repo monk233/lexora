@@ -17,6 +17,7 @@ import type {
   DownloadProgress,
   GetStateResult,
   HotkeyResult,
+  ModelLimits,
   OnlineModelList,
   SaveResult,
   SettingsPatch,
@@ -143,6 +144,10 @@ const api: SettingsApi = {
     return {
       ok: result.ok !== false,
       models: Array.isArray(result.models) ? (result.models as string[]) : [],
+      limits:
+        result.limits && typeof result.limits === "object"
+          ? (result.limits as Record<string, ModelLimits>)
+          : {},
       error: typeof result.error === "string" ? result.error : "",
       hint: typeof result.hint === "string" ? result.hint : "",
     };

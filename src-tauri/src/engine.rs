@@ -31,6 +31,8 @@ use crate::logger::Logger;
 use crate::paths::AppPaths;
 use crate::settings::{Settings, SettingsStore};
 
+const DEFAULT_LOCAL_MAX_OUTPUT_TOKENS: u32 = 2048;
+
 pub mod hardware;
 mod llama;
 pub(crate) mod models;
@@ -89,12 +91,39 @@ pub fn engine_download_url(device: &str) -> String {
 
 /// Request-only limits: never raise the user's limit or persist a task budget.
 fn effective_max_tokens(user_max_tokens: u32, mode: &str, prompt_source: &str) -> u32 {
+    // 0 means "no explicit limit": omit the field and let the provider apply
+    // its own default output budget for the selected model.
+    if user_max_tokens == 0 {
+        return 0;
+    }
     let budget = match (prompt_source, mode) {
         ("default", "explain" | "vision_explain") => 512,
         ("default", "summarize") => 768,
         _ => user_max_tokens,
     };
     user_max_tokens.min(budget)
+}
+
+/// Character budget for chat history. When the provider (or a built-in local
+/// model) publishes a context window, keep the history inside it while
+/// reserving roughly a quarter for the reply. Unknown online windows fall back
+/// to the conservative legacy budget.
+fn chat_context_char_budget(settings: &Settings) -> usize {
+    let context_tokens = if settings.is_local_mode() {
+        let selected = settings.provider.local.selected_model.trim();
+        crate::engine::models::spec_by_id(selected).map(|spec| spec.context_window)
+    } else {
+        let online = &settings.provider.online;
+        online
+            .model_limits
+            .get(online.model.trim())
+            .and_then(|limits| limits.context_window)
+    };
+    let Some(context_tokens) = context_tokens else {
+        return crate::chat::MAX_CHAT_CHARS;
+    };
+    let usable = context_tokens.saturating_sub(context_tokens / 4);
+    (usable.max(1_000) as usize).min(200_000)
 }
 
 fn request_config(
@@ -1712,7 +1741,8 @@ impl EngineService {
         on_status: Option<Arc<dyn Fn(&str, &str) + Send + Sync>>,
     ) -> Result<BoxStream<'static, Result<String, EngineError>>, EngineError> {
         let settings = self.settings.get_runtime();
-        let cleaned = crate::chat::sanitize_messages(history);
+        let context_budget = chat_context_char_budget(&settings);
+        let cleaned = crate::chat::sanitize_messages_with_budget(history, context_budget);
         if cleaned.is_empty() {
             return Err(EngineError::new(
                 "没有可发送的消息。",
@@ -1795,7 +1825,7 @@ impl EngineService {
                     "请先在「设置 → 工具服务」中填写 DeepSeek 工具 API Key 并启用网页搜索。",
                 ));
             }
-            if !settings.tools.deepseek.web.enabled {
+            if !crate::tools::web_enabled(&settings) {
                 return Err(EngineError::new(
                     "网页搜索与抓取已关闭。",
                     "请在「设置 → 工具服务」中启用网页搜索与抓取。",
@@ -2078,7 +2108,9 @@ impl EngineService {
             model: online.model.trim().to_string(),
             timeout_ms: online.timeout_ms,
             temperature: online.temperature,
-            max_tokens: online.max_tokens,
+            // Online models use the provider's own default max output tokens;
+            // a global 1024 cap starved reasoning models.
+            max_tokens: 0,
             preset: online.preset.trim().to_string(),
             local: false,
         }
@@ -2095,6 +2127,9 @@ impl EngineService {
                 "请先在「设置 → 本地模型」中启动本地模型，然后重试。",
             )
         })?;
+        let builtin_max_output = crate::engine::models::spec_by_filename(model_file)
+            .map(|spec| spec.max_output_tokens)
+            .unwrap_or(DEFAULT_LOCAL_MAX_OUTPUT_TOKENS);
         Ok(openai::OnlineConfig {
             base_url,
             models_base_url: String::new(),
@@ -2102,7 +2137,7 @@ impl EngineService {
             model: models::model_display_name(model_file),
             timeout_ms: LOCAL_HEADER_TIMEOUT_MS,
             temperature: settings.provider.online.temperature,
-            max_tokens: settings.provider.online.max_tokens,
+            max_tokens: builtin_max_output,
             preset: String::new(),
             local: true,
         })
@@ -2154,7 +2189,7 @@ impl EngineService {
         };
         let mut list_error: Option<EngineError> = None;
         match openai::list_models(&self.http, &list_config, timeout).await {
-            Ok(models) => result.models = models,
+            Ok(list) => result.models = list.models,
             Err(error) => {
                 self.logger.warn(&format!(
                     "test_online models request failed: {}",
@@ -2230,7 +2265,7 @@ impl EngineService {
         &self,
         base_url: &str,
         api_key: &str,
-    ) -> Result<Vec<String>, EngineError> {
+    ) -> Result<openai::ModelList, EngineError> {
         let settings = self.settings.get_runtime();
         let timeout =
             Duration::from_millis(settings.provider.online.timeout_ms.clamp(2_000, 120_000));
@@ -3365,35 +3400,59 @@ mod tests {
     }
 
     #[test]
-    fn request_budgets_are_identical_for_local_and_online_and_preserve_settings() {
+    fn online_requests_use_provider_default_output_budget_and_preserve_legacy_setting() {
         let env = test_env();
         env.store
             .update_json(json!({"provider":{"online":{"maxTokens":8192}}}))
             .unwrap();
         let settings = env.store.get();
-        for local in [false, true] {
-            let mut config = env.service.online_config(&settings);
-            config.local = local;
-            for (mode, source, expected) in [
-                ("explain", "default", 512),
-                ("vision_explain", "default", 512),
-                ("summarize", "default", 768),
-                ("explain", "custom", 8192),
-                ("translate", "default", 8192),
-                ("ocr", "default", 8192),
-                ("followup", "default", 8192),
-            ] {
-                let request = request_config(&config, mode, source);
-                assert_eq!(request.max_tokens, expected);
-                assert_eq!(request.local, local);
-                assert_eq!(request.base_url, config.base_url);
-                assert_eq!(request.model, config.model);
-                assert_eq!(request.temperature, config.temperature);
-                assert_eq!(request.timeout_ms, config.timeout_ms);
-                assert_eq!(config.max_tokens, 8192);
-            }
+        let config = env.service.online_config(&settings);
+        assert_eq!(config.max_tokens, 0, "online output limit is the provider default");
+        for (mode, source) in [
+            ("explain", "default"),
+            ("vision_explain", "default"),
+            ("summarize", "default"),
+            ("explain", "custom"),
+            ("translate", "default"),
+            ("ocr", "default"),
+            ("followup", "default"),
+        ] {
+            let request = request_config(&config, mode, source);
+            assert_eq!(request.max_tokens, 0);
+            assert_eq!(request.base_url, config.base_url);
+            assert_eq!(request.model, config.model);
+            assert_eq!(request.temperature, config.temperature);
+            assert_eq!(request.timeout_ms, config.timeout_ms);
         }
         assert_eq!(env.store.get().provider.online.max_tokens, 8192);
+    }
+
+    #[test]
+    fn chat_context_budget_uses_model_window_or_conservative_fallback() {
+        let mut settings = Settings::default();
+        // Online without `/models` metadata keeps the conservative legacy budget.
+        assert_eq!(chat_context_char_budget(&settings), crate::chat::MAX_CHAT_CHARS);
+        settings
+            .provider
+            .online
+            .model_limits
+            .insert(
+                settings.provider.online.model.clone(),
+                crate::settings::ModelLimits {
+                    context_window: Some(32_768),
+                    max_output_tokens: None,
+                },
+            );
+        assert_eq!(chat_context_char_budget(&settings), 24_576);
+
+        // Built-in local Qwen3.5 models use their fixed catalog context window.
+        settings.provider.mode = "local".into();
+        settings.provider.local.selected_model = "qwen3.5-2b-q4-k-m".into();
+        assert_eq!(chat_context_char_budget(&settings), 6_144);
+        for spec in crate::engine::models::CATALOG {
+            assert!(spec.context_window >= 4096);
+            assert!(spec.max_output_tokens >= 1024);
+        }
     }
 
     #[test]
@@ -3448,7 +3507,7 @@ mod tests {
         use std::io::{Read, Write};
         use std::net::TcpListener;
 
-        for (streaming, user_limit, expected) in [(false, 64, 64), (true, 8192, 512)] {
+        for (streaming, user_limit) in [(false, 64), (true, 8192)] {
             let env = test_env();
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             listener.set_nonblocking(true).unwrap();
@@ -3538,11 +3597,13 @@ mod tests {
                 }
             });
             let payload = server.join().unwrap();
-            assert_eq!(payload["max_tokens"], expected);
+            // Online calls omit max_tokens so providers apply their own default
+            // output budget; even a legacy 64/8192 setting must not starve it.
+            assert!(payload.get("max_tokens").is_none());
             assert_eq!(payload["stream"], streaming);
             assert_eq!(env.store.get().provider.online.max_tokens, user_limit);
             let log = std::fs::read_to_string(env.service.model_logger.path()).unwrap();
-            assert!(log.contains(&format!("effective_max_tokens={expected}")));
+            assert!(log.contains("effective_max_tokens=0"));
             assert!(log.contains("mode=explain prompt_source=default prompt_version=12"));
             assert!(!log.contains("这是一段用于测试的普通文本内容"));
             assert!(!log.contains("私密回答"));

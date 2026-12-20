@@ -16,12 +16,18 @@ export async function getToolsTtsConfig(): Promise<ToolsTtsConfig | null> {
   try {
     const result = await core.invoke<Record<string, unknown>>("get_state", {});
     const state = (result?.state ?? result) as {
-      settings?: { tools?: { deepseek?: { tts?: { enabled?: boolean; voiceId?: string } } } };
+      settings?: {
+        tools?: {
+          ttsProvider?: string;
+          deepseek?: { tts?: { enabled?: boolean; voiceId?: string } };
+        };
+      };
     };
-    const tts = state?.settings?.tools?.deepseek?.tts;
+    const tools = state?.settings?.tools;
+    const tts = tools?.deepseek?.tts;
     if (!tts || typeof tts.enabled !== "boolean") return null;
     return {
-      enabled: tts.enabled,
+      enabled: (tools?.ttsProvider ?? "deepseek") === "deepseek" && tts.enabled,
       voiceId: tts.voiceId === "tide" ? "tide" : "stella",
     };
   } catch {

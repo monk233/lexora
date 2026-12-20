@@ -6,6 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
@@ -13,7 +14,11 @@ use crate::secrets::{provider_secret_id, SecretStore, SharedSecretStore, TOOLS_S
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 21;
+pub const SETTINGS_VERSION: u32 = 22;
+/// Tool provider ids currently implemented. The per-capability selection is
+/// stored separately so more providers can be added without reshaping the
+/// capability blocks.
+pub const TOOL_PROVIDERS: [&str; 1] = ["deepseek"];
 pub const TTS_VOICES: [&str; 2] = ["stella", "tide"];
 /// Default global shortcut that toggles the quick-chat window.
 pub const DEFAULT_CHAT_SHORTCUT: &str = "Alt+Space";
@@ -232,14 +237,29 @@ pub struct Settings {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ToolsSettings {
+    #[serde(default)]
+    pub web_provider: String,
+    #[serde(default)]
+    pub tts_provider: String,
     pub deepseek: DeepSeekToolsSettings,
 }
 
 impl Default for ToolsSettings {
     fn default() -> Self {
         Self {
+            web_provider: "deepseek".to_string(),
+            tts_provider: "deepseek".to_string(),
             deepseek: DeepSeekToolsSettings::default(),
         }
+    }
+}
+
+pub fn normalize_tool_provider(raw: &str) -> String {
+    let id = raw.trim().to_ascii_lowercase();
+    if TOOL_PROVIDERS.contains(&id.as_str()) {
+        id
+    } else {
+        "deepseek".to_string()
     }
 }
 
@@ -626,9 +646,22 @@ pub struct OnlineSettings {
     /// across restarts so the model dropdown is useful before a refresh.
     #[serde(default)]
     pub models: Vec<String>,
+    /// Optional limits published by the provider's `/models` endpoint. When a
+    /// model has no metadata here the provider's own request defaults apply.
+    #[serde(default)]
+    pub model_limits: BTreeMap<String, ModelLimits>,
     pub timeout_ms: u64,
     pub temperature: f64,
     pub max_tokens: u32,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ModelLimits {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_window: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_output_tokens: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -741,6 +774,7 @@ impl Default for OnlineSettings {
             api_key_set: false,
             model: "deepseek-chat".to_string(),
             models: Vec::new(),
+            model_limits: BTreeMap::new(),
             timeout_ms: 60_000,
             temperature: 0.2,
             max_tokens: 1024,
@@ -799,6 +833,7 @@ fn normalize_online_profile(profile: &mut OnlineSettings, preset: &str) {
     profile.api_key.clear();
     profile.model = truncate(&profile.model, 200);
     profile.models = normalize_model_list(std::mem::take(&mut profile.models));
+    profile.model_limits = normalize_model_limits_map(std::mem::take(&mut profile.model_limits));
     profile.timeout_ms = profile.timeout_ms.clamp(5_000, 300_000);
     profile.temperature = profile.temperature.clamp(0.0, 1.0);
     profile.max_tokens = profile.max_tokens.clamp(64, 8192);
@@ -817,6 +852,29 @@ fn normalize_model_list(raw: Vec<String>) -> Vec<String> {
         }
     }
     models
+}
+
+fn normalize_model_limits_map(
+    raw: BTreeMap<String, ModelLimits>,
+) -> BTreeMap<String, ModelLimits> {
+    let mut limits_by_model = BTreeMap::new();
+    for (id, mut limits) in raw.into_iter().take(300) {
+        let id = truncate(id.trim(), 200);
+        if id.is_empty() {
+            continue;
+        }
+        limits.context_window = limits
+            .context_window
+            .filter(|value| (512..=4_000_000).contains(value));
+        limits.max_output_tokens = limits
+            .max_output_tokens
+            .filter(|value| (16..=4_000_000).contains(value));
+        if limits.context_window.is_none() && limits.max_output_tokens.is_none() {
+            continue;
+        }
+        limits_by_model.insert(id, limits);
+    }
+    limits_by_model
 }
 
 impl Default for LocalSettings {
@@ -1126,6 +1184,8 @@ impl Settings {
         self.provider.online.max_tokens = self.provider.online.max_tokens.clamp(64, 8192);
         self.provider.online.models =
             normalize_model_list(std::mem::take(&mut self.provider.online.models));
+        self.provider.online.model_limits =
+            normalize_model_limits_map(std::mem::take(&mut self.provider.online.model_limits));
         let raw_profiles = std::mem::take(&mut self.provider.online_profiles);
         let mut profiles = std::collections::BTreeMap::new();
         for (id, mut profile) in raw_profiles.into_iter().take(16) {
@@ -1227,6 +1287,8 @@ impl Settings {
             self.tools.deepseek.api_key_set = true;
         }
         self.tools.deepseek.api_key.clear();
+        self.tools.web_provider = normalize_tool_provider(&self.tools.web_provider);
+        self.tools.tts_provider = normalize_tool_provider(&self.tools.tts_provider);
         self.tools.deepseek.web.count = self.tools.deepseek.web.count.clamp(1, 10);
         let voice = self.tools.deepseek.tts.voice_id.trim().to_ascii_lowercase();
         self.tools.deepseek.tts.voice_id = if TTS_VOICES.contains(&voice.as_str()) {
@@ -2064,7 +2126,7 @@ mod tests {
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 21);
+        assert_eq!(SETTINGS_VERSION, 22);
         let expected = vec![
             "translate",
             "summarize",
@@ -3627,5 +3689,36 @@ mod tests {
         assert_eq!(coerced.quick.source_lang, "auto");
         // Reset restores the quick defaults like every other settings block.
         assert_eq!(store.reset().quick, QuickSettings::default());
+    }
+
+    #[test]
+    fn schema_22_model_limits_and_tool_provider_selection_roundtrip() {
+        let defaults = Settings::default().normalize();
+        assert_eq!(defaults.tools.web_provider, "deepseek");
+        assert_eq!(defaults.tools.tts_provider, "deepseek");
+        assert!(defaults.provider.online.model_limits.is_empty());
+
+        let (store, dir) = store();
+        let updated = store
+            .update_json(json!({
+                "provider": { "online": {
+                    "modelLimits": {
+                        "deepseek-chat": { "contextWindow": 128000, "maxOutputTokens": 8192 },
+                        "bad": { "contextWindow": 1, "maxOutputTokens": 0 }
+                    }
+                }},
+                "tools": { "webProvider": "future-provider", "ttsProvider": "deepseek" }
+            }))
+            .unwrap();
+        let limits = updated.provider.online.model_limits.get("deepseek-chat").unwrap();
+        assert_eq!(limits.context_window, Some(128_000));
+        assert_eq!(limits.max_output_tokens, Some(8_192));
+        assert!(!updated.provider.online.model_limits.contains_key("bad"));
+        assert_eq!(updated.tools.web_provider, "deepseek");
+        let json = serde_json::to_value(&updated).unwrap();
+        assert_eq!(json["tools"]["ttsProvider"], "deepseek");
+        assert_eq!(json["provider"]["online"]["modelLimits"]["deepseek-chat"]["maxOutputTokens"], 8192);
+        let reloaded = SettingsStore::load(dir.path().join("settings.json"));
+        assert_eq!(reloaded.get().provider.online.model_limits, updated.provider.online.model_limits);
     }
 }

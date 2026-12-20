@@ -324,11 +324,16 @@ impl LocalServer {
         self.stop(Some(logger));
 
         let port = free_port()?;
-        let context_size = effective_context_size(local.context_size, need_vision);
-        if need_vision && context_size != local.context_size.clamp(1024, 32_768) {
+        // Built-in catalog models carry their own fixed context window;
+        // imported/custom GGUF files keep using the configured value.
+        let builtin_context = crate::engine::models::spec_by_filename(&model_file)
+            .map(|spec| spec.context_window)
+            .unwrap_or(local.context_size);
+        let context_size = effective_context_size(builtin_context, need_vision);
+        if need_vision && context_size != builtin_context.clamp(1024, 32_768) {
             logger.info(&format!(
                 "vision model context raised to {context_size} (configured {})",
-                local.context_size
+                builtin_context
             ));
         }
         let threads = resolve_threads(local.threads);

@@ -82,9 +82,15 @@ export interface OnlineSettings {
   apiKeySet?: boolean;
   model: string;
   models: string[];
+  modelLimits?: Record<string, ModelLimits>;
   timeoutMs: number;
   temperature: number;
   maxTokens: number;
+}
+
+export interface ModelLimits {
+  contextWindow?: number;
+  maxOutputTokens?: number;
 }
 
 export interface LocalSettings {
@@ -157,6 +163,8 @@ export interface Settings {
 }
 
 export interface ToolsSettings {
+  webProvider?: string;
+  ttsProvider?: string;
   deepseek: {
     apiKey?: string;
     apiKeySet?: boolean;
@@ -312,6 +320,7 @@ export interface UpdateCheckResult {
 export interface OnlineModelList {
   ok: boolean;
   models: string[];
+  limits?: Record<string, ModelLimits>;
   error?: string;
   hint?: string;
 }

@@ -142,11 +142,12 @@
 - **多会话历史**：聊天窗顶栏新增对话历史抽屉，可一键切换、自动按首条提问命名、显示时间/消息数/预览、删除单条、新建对话；会话持久化到 `<data>/chat-sessions.json`，旧 `<data>/chat-session.json` 单会话首次启动自动导入并清理。
 - **按反馈移除**：结果面板「发送到聊天」按钮、聊天窗「引用划词」按钮与引用上下文链路均已删除，恢复简洁输入区与结果面板。
 - 设置页新增「快速聊天」分区：启用开关、系统提示词编辑器（带内置默认提示词展示、保存防抖与恢复默认），`promptDefaults.chatSystem` 暴露默认值；快捷键仍在「快捷键」分区。
-- **工具服务 / Tools**：独立设置分类按能力（网页搜索与抓取 / 语音合成）分组，每种能力内以提供商卡片组织，可扩展更多工具与提供商；DeepSeek 工具 Key 独立、只写，移除「复用 DeepSeek 模型 Key」按钮与回退。支持结果条数、自动抓取前两条正文、TTS 开关与 `stella`/`tide` 音色，独立计费、默认不触发。聊天输入框图片/联网按钮仅图标并带悬浮 tips。
+- **工具服务 / Tools**：独立设置分类使用标准单列 `PanelCard`：DeepSeek 凭证卡片 + 「联网搜索」「语音合成」两张能力卡片；每张能力卡片内提供「服务商」选择器（`tools.webProvider` / `tools.ttsProvider`，当前内置 DeepSeek，后续 provider 可直接接入），参数紧凑且文案精简。DeepSeek 工具 Key 独立、只写，移除「复用 DeepSeek 模型 Key」按钮与回退。支持结果条数、读取前两条正文、TTS 开关与 `stella`/`tide` 音色，独立计费、默认不触发。聊天输入框图片/联网按钮仅图标并带简洁悬浮 tips；OpenCode 图标换为官方品牌样式并全局统一 ProviderIcon 尺寸。
 - **API Key 加密**：模型与工具 Key 经 Windows DPAPI 加密存入 `secrets.json`；设置与渲染进程只看到 `apiKeySet`，保存后不可查看，仅可替换或清除；旧明文 Key 启动迁移后从 `settings.json` 清除。
 - **原生 tool calling 联网**：移除发送前同步预检索，开启联网图标后由模型通过 `web_search` / `web_fetch` 原生工具自主多轮搜索与抓取并引用来源；工具状态（检索词、抓取 URL）实时推送到 Inline AI Status。
-- **全局朗读修复**：TTS 音频统一以 `blob:` URL 播放并释放，CSP 放行 `media-src 'self' blob: data:`；快捷翻译补齐 TTS 接入，聊天/快捷翻译/划词面板与工具栏朗读统一优先 DeepSeek TTS、失败回退系统语音；全部朗读图标播放中显示声波脉动动画。
-- 设置 schema 升至 **21**：`chat: { enabled, hotkey, systemPrompt, pinned, instructions }`、`provider.onlineProfiles`、在线配置 `models`（持久化拉取结果）、`tools.deepseek` 的 `apiKeySet`/`web`/`tts` 与加密 `secrets.json`；中英文界面文案与文档同步。
+- **全局朗读修复**：TTS 音频统一以 `blob:` URL 播放并释放，CSP 放行 `media-src 'self' blob: data:`；快捷翻译补齐 TTS 接入，聊天/快捷翻译/划词面板与工具栏朗读统一优先 DeepSeek TTS、失败回退系统语音；朗读 icon（`SpeechIcon`）在加载/播放中切换为四段错峰伸缩的均衡器柱，替代整颗图标缩放。
+- **模型限额与失败消息**：在线请求省略 `max_tokens` 使用服务商默认最大输出；`/models` 返回的上下文/最大输出元数据保存到 `provider.online.modelLimits` 并按上下文窗口裁剪聊天历史；本地 Qwen3.5 内置固定 8K 上下文 / 2048 输出（视觉提升到 8K）。AI 失败消息带 `error` 持久化，重开聊天仍显示「生成失败」，但不进入模型上下文。
+- 设置 schema 升至 **22**：在 schema 21（加密 `secrets.json`、只写 `apiKeySet`）基础上新增 `provider.online.modelLimits`、`tools.webProvider` / `tools.ttsProvider`、`ChatMessage.error`；中英文界面文案与文档同步。
 
 ### 后续可扩展（不属于本次 R4 验收）
 

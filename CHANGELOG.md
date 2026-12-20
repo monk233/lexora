@@ -18,12 +18,23 @@
 - 设置页新增「快速聊天」分区：启用开关、系统提示词编辑器（内置默认提示词、保存防抖、恢复默认；`promptDefaults.chatSystem`）及快捷指令配置；默认聊天系统提示词重写为更温暖、自然、像朋友一样的表达，减少机械模板感；设置导航分组由「翻译 / Translate」更名为「快捷助手 / Assistants」。
 - **回答操作与 Rare 动效**：每条 AI 消息新增重新生成与在新对话中分支图标按钮；状态行改用 Rare UI `ai-status`（Inline AI Status），随后端实时事件在「正在思考 / 正在联网调研 / 正在分析资料 / 正在撰写回答 / 已完成 / 生成失败」间切换，每种状态有独立动效图标，活动状态带扫光渐变文字与计时；流式回答使用 `streaming-response`（Streaming Response，逐字显现、滑动光标、渐入）；移除聊天窗 8px 透明留白、外描边/阴影与卡片圆角。
 - **设置下拉升级**：服务商预设选项前显示官方 Logo；模型下拉支持搜索过滤；成功拉取的模型列表持久化到 `provider.online.models`（schema 19，去重、最多 300 项）并随服务商档案归档/恢复。
-- **工具服务 / Tools 改版**：设置工具分类按**能力**（网页搜索与抓取 / 语音合成）分组，每种能力内以 **提供商卡片** 组织 Key 与参数，便于后续追加能力与同一工具的多个提供商；移除「复用 DeepSeek 模型 Key」按钮、i18n 与后端回退，工具 Key 独立管理。API Key 改为**只写**：保存后输入框清空、不再回显，也绝不进入 `get_state` 或 `settings.json`；旧明文 Key 启动时迁移到加密存储并由设置文件清除，`persist_initial_settings` 写出清洁后的配置。
+- **工具服务 / Tools 改版**：设置工具页使用项目标准单列 `PanelCard` 布局（不使用自定义左右能力栏）：顶部一张 DeepSeek 凭证卡片（Key 只写、DPAPI 加密保存、保存后不可查看），下方「联网搜索」「语音合成」各为一张能力卡片，每张卡片内用 `SegmentedControl` 选择服务商（`tools.webProvider` / `tools.ttsProvider`，当前内置 DeepSeek，后续 provider 注册即可出现在该选择器），并只保留必要参数。i18n 文案精简，移除「复用 DeepSeek 模型 Key」按钮、文案与回退。API Key 只写：保存后输入框清空、不再回显，也绝不进入 `get_state` 或 `settings.json`；旧明文 Key 启动时迁移到加密存储并由设置文件清除。
 - **加密密钥库**：新增 `secrets.rs` 与 `<data>/secrets.json`，模型与工具 API Key 均经 **Windows DPAPI（CurrentUser + 应用附加熵，`CRYPTPROTECT_UI_FORBIDDEN`）** 逐项加密；`OnlineSettings` / `DeepSeekToolsSettings` 的 `apiKey` 序列化时跳过并清空，公开设置只带 `apiKeySet`；各在线服务商档案按 preset id 独立解密取回，`get_runtime()` 仅用于 Rust 内部引擎/工具调用，不参与任何 IPC 返回值。`test_online` / `list_online_models` 只在未填写新 Key 且请求地址与已保存地址一致时复用已保存 Key。
 - **聊天联网改用模型原生 tool calling**：发送前不再同步预检索、不再阻塞发送按钮；后端以 `tools: [web_search, web_fetch]` 与 `tool_choice: "auto"` 调用模型，最多 4 轮工具回合，支持模型自主多次搜索/抓取并在回答中引用 Markdown 来源；`web_search` 可通过设置自动抓取前 2 条结果正文，`web_fetch` 由模型按需读取指定页面；工具结果按不可信数据处理。检索词/URL 通过 `chat-event` 的 `status` 事件实时上报，驱动 Inline AI Status。用户消息与持久化历史不包含检索上下文。
 - **悬浮说明**：聊天输入框的图片上传与联网搜索按钮新增悬浮/聚焦 tooltip（`data-tip`，跟随主题配色），说明用途与操作；图标仍只保留图标。
-- **全局朗读修复**：DeepSeek TTS 音频统一以 `blob:` URL 播放（Chat、Picker、Quick Translate 三处），停止/结束/卸载时释放 Object URL 并解绑事件；CSP 增加 `media-src 'self' blob: data:`（此前 `default-src 'self'` 拦截媒体是无声根因）。快捷翻译补齐 TTS 接入，快捷聊天/快捷翻译/划词结果面板与工具栏全部优先 TTS、失败回退系统 `speechSynthesis`。所有朗读图标在播放中显示共享声波脉动动画（跨窗口样式放入 `globals.css`）。
+- **全局朗读修复**：DeepSeek TTS 音频统一以 `blob:` URL 播放（Chat、Picker、Quick Translate 三处），停止/结束/卸载时释放 Object URL 并解绑事件；CSP 增加 `media-src 'self' blob: data:`（此前 `default-src 'self'` 拦截媒体是无声根因）。快捷翻译补齐 TTS 接入，快捷聊天/快捷翻译/划词结果面板与工具栏全部优先 TTS、失败回退系统 `speechSynthesis`。
 - 设置 schema 升至 **21**：模型/工具 Key 移除明文持久化字段，新增 `apiKeySet` 标记与加密 `secrets.json`；`tools.deepseek` 继续保存 `web` / `tts` 配置。中英文文案、快捷键设置与文档同步。R3 的全量任务历史/收藏/检索分页/导出仍独立规划。
+
+### R4 反馈二：工具页规范重做、朗读均衡器与模型限额
+
+- **工具服务重新设计**：移除上一版的左右能力侧栏（`.st-tools-rail`）与自造方角卡片，回归项目设置页规范的单列 `.st-panel` + `PanelCard`：DeepSeek 凭证卡片、联网搜索卡片、语音合成卡片自上而下排列；每张能力卡片内包含「服务商」分段选择器与紧凑参数。文案大幅精简（如「结果数」+「1–10」、「读取结果正文」+「最多前 2 条」、底部一句计费说明），移除冗余说明、状态小字与装饰性样式。新增 `tools.webProvider` / `tools.ttsProvider`（schema 22），后端 `web_enabled` / `tts_enabled` 与前端 TTS 配置按所选服务商判定，后续新增提供商可复用同一能力 → 服务商 → 参数结构。
+- **服务商 Logo 修复**：OpenCode 图标原为不含底色的空心方框，视觉上像坏掉的占位符；替换为官方品牌 favicon 造型（深色底 + 灰白框），并把 `.cx-provider-official-icon` 的尺寸与 SVG 100% 规则放进全局样式，保证设置页下拉、工具页、聊天下拉一致。DeepSeek 等品牌 Logo 保持本地打包。
+- **朗读动效重做**：新增 `SpeechIcon` 组件，朗读加载/播放期间把扬声器图标替换为**四段错峰伸缩的均衡器柱**（`lx-speak-bar`，每段不同延迟），替代原先整颗图标放大缩小；聊天消息朗读、快捷翻译结果与状态提示、划词结果面板底部、划词工具栏「朗读」全部改用该组件，停止后恢复扬声器图标；关闭界面动画时显示静态柱。
+- **悬浮 tips 精简**：聊天输入框图片/联网按钮的 `data-tip` 文案改为「添加图片」「联网搜索」（英文 `Add images` / `Web search`）。
+- **在线模型默认输出与上下文元数据**：`chat_payload` 在 `max_tokens` 为 0 时省略该字段，在线配置固定为 0，让服务商按当前模型使用默认最大输出（不再用全局 1024 饿死推理模型）；`openai::list_models` 解析可选 `context_length` / `context_window` / `max_input_tokens`（含 OpenRouter `top_provider`）与 `max_completion_tokens` / `max_output_tokens`，存为 `provider.online.modelLimits`（schema 22，规范化范围并限制 300 项），`chat_context_char_budget` 按模型上下文窗口裁剪聊天历史（保留约 1/4 给回复）；无元数据时回退既有保守预算。`list_online_models` 与设置面板保存该 limits 映射。
+- **本地模型内置参数**：`ModelSpec` 新增 `context_window: 8192` / `max_output_tokens: 2048`（6 个 Qwen3.5 内置条目统一固定值）；`llama-server` 启动上下文改用内置值（视觉模型仍按原规则提升到下限 8192），本地 `OnlineConfig.max_tokens` 改用内置输出预算，不再借用在线 `maxTokens`。
+- **失败消息持久化**：`ChatMessage` 新增可选 `error: {message, hint}`；`sanitize_stored_messages` 保留失败 assistant 轮次，`sanitize_messages` 在发给模型前剔除所有 `error` 轮次；前端 `wireOf` / `fromWire` / `ChatWireMessage` 同步携带错误字段。失败后气泡与错误提示保留，重新打开聊天/切换会话仍显示「生成失败」，且不会污染后续模型上下文。
+- 设置 schema 升至 **22**：新增 `provider.online.modelLimits`、`tools.webProvider`、`tools.ttsProvider`、`ChatMessage.error`；本机迁移后旧配置自动补齐默认值。
 
 ## [0.4.4-rc1] - 2026-12-20
 

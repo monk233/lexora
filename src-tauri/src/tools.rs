@@ -16,16 +16,28 @@ pub fn effective_api_key(settings: &Settings) -> String {
     settings.tools.deepseek.api_key.trim().to_string()
 }
 
+/// Capability switches only take effect when their selected provider is the
+/// built-in DeepSeek adapter. Other providers will plug in here.
+pub fn web_enabled(settings: &Settings) -> bool {
+    settings.tools.web_provider == "deepseek" && settings.tools.deepseek.web.enabled
+}
+
+pub fn tts_enabled(settings: &Settings) -> bool {
+    settings.tools.tts_provider == "deepseek" && settings.tools.deepseek.tts.enabled
+}
+
 pub fn status(settings: &Settings) -> Value {
     let key_ready = settings.tools.deepseek.api_key_set || !effective_api_key(settings).is_empty();
     let tools = &settings.tools.deepseek;
     json!({
-        "webEnabled": tools.web.enabled,
-        "webReady": key_ready && tools.web.enabled,
+        "webProvider": settings.tools.web_provider,
+        "webEnabled": web_enabled(settings),
+        "webReady": key_ready && web_enabled(settings),
         "keyReady": key_ready,
         "tts": {
-            "enabled": tools.tts.enabled,
-            "ready": key_ready && tools.tts.enabled,
+            "provider": settings.tools.tts_provider,
+            "enabled": tts_enabled(settings),
+            "ready": key_ready && tts_enabled(settings),
             "voiceId": tools.tts.voice_id,
         }
     })
@@ -129,7 +141,7 @@ fn build_context(sources: &[Value]) -> String {
 
 pub async fn web_search(settings: &Settings, raw_query: &str) -> Result<Value, String> {
     let tools = &settings.tools.deepseek;
-    if !tools.web.enabled {
+    if !web_enabled(settings) {
         return Err("网页搜索与抓取已在「设置 → 工具服务」中关闭。".to_string());
     }
     let key = effective_api_key(settings);
@@ -249,7 +261,7 @@ pub async fn web_search(settings: &Settings, raw_query: &str) -> Result<Value, S
 
 pub async fn tts(settings: &Settings, raw_text: &str, voice_override: Option<&str>) -> Result<Value, String> {
     let tools = &settings.tools.deepseek;
-    if !tools.tts.enabled {
+    if !tts_enabled(settings) {
         return Err("DeepSeek 语音合成未启用，请在「设置 → 工具服务」中开启。".to_string());
     }
     let key = effective_api_key(settings);
@@ -374,7 +386,7 @@ pub async fn run_chat_tool(
     settings: &Settings,
 ) -> Result<String, String> {
     let tools = &settings.tools.deepseek;
-    if !tools.web.enabled {
+    if !web_enabled(settings) {
         return Err("网页搜索与抓取已在设置中关闭。".to_string());
     }
     let key = effective_api_key(settings);
