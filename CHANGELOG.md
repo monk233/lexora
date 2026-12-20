@@ -65,6 +65,16 @@
 - **对话地图整条轨道可点击**：`ChatMap` 的 track 增加点击处理，点击任意纵向位置按比例选中最近消息刻度并平滑跳转（不再要求精确点中小刻度；纸飞机/轨道线点击同样生效）；`cursor: pointer`；E2E C2b 新增轨道点击跳转断言。
 - **流光收敛**：去掉 `filter: drop-shadow` 光晕，明确 `background-color: transparent`，高光带从 28%–72% 收窄为 38%–62%，背景 250%、周期 1.6s、负 delay -0.55s；只保留主题色 `--lx-accent` 的文字流光，不再有背景/光晕过强的感觉。
 
+### R4 反馈七：免费搜索/语音服务与地图点击修复
+
+- **工具服务新增免费搜索服务商**：`WEB_PROVIDERS = deepseek | searxng | wikipedia | tavily`。`searxng` 免费无 Key，默认公共实例 `https://searxng.world`，设置中可改实例 URL（要求 `format=json`，兼容自建）；`wikipedia` 免费无 Key，走官方 MediaWiki API，按查询是否含 CJK 自动选择 `zh`/`en`，使用可识别的 `Lexora/0.4.4 (https://github.com/monk233/lexora)` User-Agent 避免 429；`tavily` 为免费额度（每月 1,000 API credits，无需信用卡，需要 API Key，`https://app.tavily.com/search`，Bearer 认证）。`web_search`、`run_chat_tool` 与 `tools_web_search` 统一按 `tools.webProvider` 分发；非 DeepSeek 的 `web_fetch` 使用内置通用 HTTP 抓取与 HTML→纯文本提取（移除 script/style/head 等，解码实体）。
+- **工具服务新增免费 TTS 服务商**：`TTS_PROVIDERS = deepseek | google | voicerss`。`google` 免费无 Key，使用 Google Translate TTS（`translate.google.com/translate_tts`，`client=tw-ob`），支持 `zh-CN/en-US/en-GB/ja-JP/ko-KR`，按标点/空白分段请求并拼接 MP3；`voicerss` 为免费额度（350 次/天，单次 100KB，需要 API Key，`api.voicerss.org`），支持 `zh-cn/en-us/en-gb/ja-jp/ko-kr`，分段 ≤400 字符并拼接 MP3；DeepSeek 仍用原有 `/v1/tools/tts`（`stella`/`tide`）。`tts()` 按 `tools.ttsProvider` 分发，`tools::status.tts.voiceId` 返回所选服务商的当前音色；长文本上限 4500 字符。免费服务按语言提供音色（无 Key）；VoiceRSS/Tavily 的 Key 同样 DPAPI 加密。
+- **设置 schema 23**：`ToolsSettings` 新增 `tavily.apiKey/apiKeySet`、`searxng.instanceUrl`、`google.tts`、`voicerss.apiKey/apiKeySet/tts`；`deepseek.web` / `deepseek.tts` 继续承载全局能力开关、结果数、抓取正文与 DeepSeek 音色（兼容 schema 22）。`secrets.json` 新增 `tools:tavily` / `tools:voicerss`（`tools_secret_id()`），`get_runtime` 注入、公开设置只留 `apiKeySet`，`extract_patch_secrets` 按 provider 落密文；迁移旧的明文 Key 同样自动加密。`web_enabled`/`tts_enabled` 变为全局开关，`web_ready`/`tts_ready` 按所选 provider 判断是否需要 Key（修复 `chat_ready` 公开快照中 `apiKeySet=true` 但 `apiKey` 为空导致 `ready=false` 的问题）。
+- **ToolsPanel 新 UI**：服务商分段选项带「免费 / 免费额度」徽标与动态说明；SearXNG 选中时显示实例地址输入（本地草稿、Enter/失焦提交）；Tavily/VoiceRSS 选中时显示各自凭证卡片（`tools-tavily-*` / `tools-voicerss-*`，含「获取 Key」链接、保存/清除、DPAPI 加密状态），切走即隐藏；TTS 音色按所选服务商显示对应选项（DeepSeek 2 个、Google/VoiceRSS 各 5 个）；新增中英文 i18n 文案。
+- **HTTP 客户端兼容代理**：`tools::client()` 在存在 `HTTPS_PROXY/http_proxy/ALL_PROXY` 等环境变量时显式配置 `reqwest::Proxy::all` 并附带 `NO_PROXY` + localhost/127.0.0.1/::1 白名单（修复 Windows 下 reqwest 忽略环境代理导致 Wikipedia 429，以及本地 mock/自建实例被错误代理）；使用 HTTP/1.1。
+- **对话地图点击修复**：保留 `.cx-chat-map-track` 的点击处理并阻止冒泡，外层 `<nav>` 也处理顶部/底部留白点击（按 track 的纵向比例 clamp 到 0..1 选择最近刻度）；纸飞机/轨道线/刻度均可触发 `onJump`；`cursor:pointer`。E2E C2b 改用 CDP `Input.dispatchMouseEvent` 真实鼠标点击验证轨道与顶部留白跳转；同时 E2E 聚焦前先 blur 以确保焦点事件触发。
+- **真实接口验证**：通过应用 IPC 调用 `tools_web_search` / `tools_tts`：Wikipedia 中文「火星」返回 3 条（火星/火星殖民/火星探测）；SearXNG「OpenAI」返回 3 条；Google TTS 中文返回 `audio/mpeg` 50112 字节（MP3 magic `fff384`）；Tavily/VoiceRSS 无 Key 时返回明确配置提示。设置 E2E 新增免费服务商切换、SearXNG 实例地址、Tavily/VoiceRSS Key 加密保存/清除、Google 5 音色、VoiceRSS 音色等断言，全部通过。
+
 ## [0.4.4-rc1] - 2026-12-20
 
 ### 本地推理引擎与性能模式

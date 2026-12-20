@@ -565,6 +565,7 @@ async function main() {
     );
     await evalPage(`(() => {
       const first = document.querySelector('[data-testid="chat-map-mark"]');
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       first.focus();
       return true;
     })()`);
@@ -578,14 +579,28 @@ async function main() {
     );
     await evalPage(`document.querySelector('[data-testid="chat-map-mark"]').blur(); (() => { const main = document.querySelector('[data-testid="chat-messages"]'); main.scrollTop = main.scrollHeight; return true; })(); true`);
     await waitFor("map returns to bottom", `(() => { const main = document.querySelector('[data-testid="chat-messages"]'); return main.scrollHeight - main.scrollTop - main.clientHeight < 40; })()`);
-    await evalPage(`(() => {
-      const track = document.querySelector('[data-testid="chat-map-track"]');
-      const rect = track.getBoundingClientRect();
-      track.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height * 0.04 }));
-      return true;
-    })()`);
+    const trackPoint = JSON.parse(await evalPage(`JSON.stringify((() => {
+      const rect = document.querySelector('[data-testid="chat-map-track"]').getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height * 0.04 };
+    })())`));
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: trackPoint.x, y: trackPoint.y });
+    await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: trackPoint.x, y: trackPoint.y, button: "left", clickCount: 1 });
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: trackPoint.x, y: trackPoint.y, button: "left", clickCount: 1 });
     await waitFor(
       "clicking anywhere on the map track jumps quickly",
+      `(() => { const main = document.querySelector('[data-testid="chat-messages"]'); return main.scrollTop < 24 && document.querySelector('[data-testid="chat-map"]')?.getAttribute('data-active-index') === '0'; })()`
+    );
+    await evalPage(`(() => { const main = document.querySelector('[data-testid="chat-messages"]'); main.scrollTop = main.scrollHeight; return true; })()`);
+    await waitFor("map reset to bottom before next check", `(() => { const main = document.querySelector('[data-testid="chat-messages"]'); return main.scrollHeight - main.scrollTop - main.clientHeight < 40; })()`);
+    const topPoint = JSON.parse(await evalPage(`JSON.stringify((() => {
+      const rect = document.querySelector('[data-testid="chat-map-track"]').getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top - 5 };
+    })())`));
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: topPoint.x, y: topPoint.y });
+    await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: topPoint.x, y: topPoint.y, button: "left", clickCount: 1 });
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: topPoint.x, y: topPoint.y, button: "left", clickCount: 1 });
+    await waitFor(
+      "clicking the top padding of the map jumps to the first message",
       `(() => { const main = document.querySelector('[data-testid="chat-messages"]'); return main.scrollTop < 24 && document.querySelector('[data-testid="chat-map"]')?.getAttribute('data-active-index') === '0'; })()`
     );
     await evalPage(`(() => { const main = document.querySelector('[data-testid="chat-messages"]'); main.scrollTop = main.scrollHeight; return true; })()`);

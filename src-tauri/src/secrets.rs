@@ -202,6 +202,10 @@ pub fn provider_secret_id(preset: &str) -> String {
 
 pub const TOOLS_SECRET_ID: &str = "tools:deepseek";
 
+pub fn tools_secret_id(provider: &str) -> String {
+    format!("tools:{}", provider.trim().to_ascii_lowercase())
+}
+
 pub type SharedSecretStore = Arc<SecretStore>;
 
 #[cfg(test)]

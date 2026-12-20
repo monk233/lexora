@@ -2886,6 +2886,17 @@ html body .st-dropdown-option.is-selected {
   gap: 7px;
 }
 
+.st-tools-free-badge {
+  padding: 1px 5px;
+  background: var(--lx-accent-soft);
+  color: var(--lx-accent);
+  font-family: var(--lx-font-ui);
+  font-size: 9.5px;
+  font-weight: 650;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
 .st-tools-provider-title .cx-provider-official-icon,
 .st-tools-provider-option .cx-provider-official-icon {
   color: var(--lx-ink);

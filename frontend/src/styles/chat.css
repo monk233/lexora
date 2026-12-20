@@ -445,6 +445,7 @@ html body .cx-icon-btn.is-active {
   padding: 12px 0;
   background: var(--lx-bg);
   user-select: none;
+  cursor: pointer;
   transition: opacity 180ms ease;
 }
 

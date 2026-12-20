@@ -10,16 +10,25 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
-use crate::secrets::{provider_secret_id, SecretStore, SharedSecretStore, TOOLS_SECRET_ID};
+use crate::secrets::{
+    provider_secret_id, tools_secret_id, SecretStore, SharedSecretStore, TOOLS_SECRET_ID,
+};
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 22;
+pub const SETTINGS_VERSION: u32 = 23;
 /// Tool provider ids currently implemented. The per-capability selection is
 /// stored separately so more providers can be added without reshaping the
 /// capability blocks.
-pub const TOOL_PROVIDERS: [&str; 1] = ["deepseek"];
+pub const WEB_PROVIDERS: [&str; 4] = ["deepseek", "searxng", "wikipedia", "tavily"];
+pub const TTS_PROVIDERS: [&str; 3] = ["deepseek", "google", "voicerss"];
+/// DeepSeek's official `/v1/tools/tts` voice ids.
 pub const TTS_VOICES: [&str; 2] = ["stella", "tide"];
+/// Google Translate TTS language voices (free, no API key).
+pub const GOOGLE_TTS_VOICES: [&str; 5] = ["zh-CN", "en-US", "en-GB", "ja-JP", "ko-KR"];
+/// VoiceRSS language voices (free tier, API key required).
+pub const VOICERSS_TTS_VOICES: [&str; 5] = ["zh-cn", "en-us", "en-gb", "ja-jp", "ko-kr"];
+pub const DEFAULT_SEARXNG_INSTANCE: &str = "https://searxng.world";
 /// Default global shortcut that toggles the quick-chat window.
 pub const DEFAULT_CHAT_SHORTCUT: &str = "Alt+Space";
 /// Explicit local inference devices. `gpu` maps to the Vulkan llama.cpp build.
@@ -242,6 +251,14 @@ pub struct ToolsSettings {
     #[serde(default)]
     pub tts_provider: String,
     pub deepseek: DeepSeekToolsSettings,
+    #[serde(default)]
+    pub tavily: KeyedToolsSettings,
+    #[serde(default)]
+    pub searxng: SearxngToolsSettings,
+    #[serde(default)]
+    pub google: GoogleToolsSettings,
+    #[serde(default)]
+    pub voicerss: VoiceRssToolsSettings,
 }
 
 impl Default for ToolsSettings {
@@ -250,16 +267,95 @@ impl Default for ToolsSettings {
             web_provider: "deepseek".to_string(),
             tts_provider: "deepseek".to_string(),
             deepseek: DeepSeekToolsSettings::default(),
+            tavily: KeyedToolsSettings::default(),
+            searxng: SearxngToolsSettings::default(),
+            google: GoogleToolsSettings::default(),
+            voicerss: VoiceRssToolsSettings::default(),
         }
     }
 }
 
-pub fn normalize_tool_provider(raw: &str) -> String {
+pub fn normalize_web_provider(raw: &str) -> String {
     let id = raw.trim().to_ascii_lowercase();
-    if TOOL_PROVIDERS.contains(&id.as_str()) {
+    if WEB_PROVIDERS.contains(&id.as_str()) {
         id
     } else {
         "deepseek".to_string()
+    }
+}
+
+pub fn normalize_tts_provider(raw: &str) -> String {
+    let id = raw.trim().to_ascii_lowercase();
+    if TTS_PROVIDERS.contains(&id.as_str()) {
+        id
+    } else {
+        "deepseek".to_string()
+    }
+}
+
+/// A provider that only needs an API key (Tavily). The key is hydrated only
+/// into runtime snapshots; the public settings carry `apiKeySet`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct KeyedToolsSettings {
+    #[serde(default, skip_serializing)]
+    pub api_key: String,
+    #[serde(default)]
+    pub api_key_set: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SearxngToolsSettings {
+    /// Free metasearch instance; must expose `format=json`.
+    pub instance_url: String,
+}
+
+impl Default for SearxngToolsSettings {
+    fn default() -> Self {
+        Self {
+            instance_url: DEFAULT_SEARXNG_INSTANCE.to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct GoogleToolsSettings {
+    pub tts: TtsToolsSettings,
+}
+
+impl Default for GoogleToolsSettings {
+    fn default() -> Self {
+        Self {
+            tts: TtsToolsSettings {
+                enabled: false,
+                voice_id: "zh-CN".to_string(),
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct VoiceRssToolsSettings {
+    #[serde(default, skip_serializing)]
+    pub api_key: String,
+    #[serde(default)]
+    pub api_key_set: bool,
+    pub tts: TtsToolsSettings,
+}
+
+impl Default for VoiceRssToolsSettings {
+    fn default() -> Self {
+        Self {
+            api_key: String::new(),
+            api_key_set: false,
+            tts: TtsToolsSettings {
+                enabled: false,
+                voice_id: "zh-cn".to_string(),
+            },
+        }
     }
 }
 
@@ -1287,14 +1383,34 @@ impl Settings {
             self.tools.deepseek.api_key_set = true;
         }
         self.tools.deepseek.api_key.clear();
-        self.tools.web_provider = normalize_tool_provider(&self.tools.web_provider);
-        self.tools.tts_provider = normalize_tool_provider(&self.tools.tts_provider);
+        self.tools.web_provider = normalize_web_provider(&self.tools.web_provider);
+        self.tools.tts_provider = normalize_tts_provider(&self.tools.tts_provider);
         self.tools.deepseek.web.count = self.tools.deepseek.web.count.clamp(1, 10);
         let voice = self.tools.deepseek.tts.voice_id.trim().to_ascii_lowercase();
         self.tools.deepseek.tts.voice_id = if TTS_VOICES.contains(&voice.as_str()) {
             voice
         } else {
             "stella".to_string()
+        };
+        let google_voice = GOOGLE_TTS_VOICES
+            .iter()
+            .find(|candidate| candidate.eq_ignore_ascii_case(self.tools.google.tts.voice_id.trim()))
+            .copied()
+            .unwrap_or("zh-CN");
+        self.tools.google.tts.voice_id = google_voice.to_string();
+        let voicerss_voice = self.tools.voicerss.tts.voice_id.trim().to_ascii_lowercase();
+        self.tools.voicerss.tts.voice_id = if VOICERSS_TTS_VOICES.contains(&voicerss_voice.as_str()) {
+            voicerss_voice
+        } else {
+            "zh-cn".to_string()
+        };
+        let searxng_url = self.tools.searxng.instance_url.trim().trim_end_matches('/');
+        self.tools.searxng.instance_url = if searxng_url.starts_with("https://")
+            || searxng_url.starts_with("http://")
+        {
+            truncate(searxng_url, 300)
+        } else {
+            DEFAULT_SEARXNG_INSTANCE.to_string()
         };
         self.version = SETTINGS_VERSION;
         self
@@ -1560,6 +1676,16 @@ fn migrate_legacy_keys(settings: &mut Settings, secrets: &SecretStore) {
         let _ = secrets.set(TOOLS_SECRET_ID, &tools_key);
     }
     settings.tools.deepseek.api_key.clear();
+    let tavily_key = settings.tools.tavily.api_key.trim().to_string();
+    if !tavily_key.is_empty() {
+        let _ = secrets.set(&tools_secret_id("tavily"), &tavily_key);
+    }
+    settings.tools.tavily.api_key.clear();
+    let voicerss_key = settings.tools.voicerss.api_key.trim().to_string();
+    if !voicerss_key.is_empty() {
+        let _ = secrets.set(&tools_secret_id("voicerss"), &voicerss_key);
+    }
+    settings.tools.voicerss.api_key.clear();
 }
 
 /// Public settings only carry booleans describing whether an encrypted key
@@ -1571,6 +1697,8 @@ fn sync_key_flags(settings: &mut Settings, secrets: &SecretStore) {
         profile.api_key_set = secrets.has(&provider_secret_id(id));
     }
     settings.tools.deepseek.api_key_set = secrets.has(TOOLS_SECRET_ID);
+    settings.tools.tavily.api_key_set = secrets.has(&tools_secret_id("tavily"));
+    settings.tools.voicerss.api_key_set = secrets.has(&tools_secret_id("voicerss"));
 }
 
 fn take_secret_value(object: &mut serde_json::Map<String, Value>) -> Option<Option<String>> {
@@ -1613,9 +1741,14 @@ fn extract_patch_secrets(
         }
     }
     if let Some(tools) = root.get_mut("tools").and_then(Value::as_object_mut) {
-        if let Some(deepseek) = tools.get_mut("deepseek").and_then(Value::as_object_mut) {
-            if let Some(value) = take_secret_value(deepseek) {
-                secrets.set(TOOLS_SECRET_ID, value.as_deref().unwrap_or(""))?;
+        for provider in ["deepseek", "tavily", "voicerss"] {
+            if let Some(entry) = tools.get_mut(provider).and_then(Value::as_object_mut) {
+                if let Some(value) = take_secret_value(entry) {
+                    secrets.set(
+                        &tools_secret_id(provider),
+                        value.as_deref().unwrap_or(""),
+                    )?;
+                }
             }
         }
     }
@@ -1681,6 +1814,14 @@ impl SettingsStore {
         }
         settings.tools.deepseek.api_key =
             self.secrets.get(TOOLS_SECRET_ID).unwrap_or_default();
+        settings.tools.tavily.api_key = self
+            .secrets
+            .get(&tools_secret_id("tavily"))
+            .unwrap_or_default();
+        settings.tools.voicerss.api_key = self
+            .secrets
+            .get(&tools_secret_id("voicerss"))
+            .unwrap_or_default();
         settings
     }
 
@@ -2126,7 +2267,7 @@ mod tests {
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 22);
+        assert_eq!(SETTINGS_VERSION, 23);
         let expected = vec![
             "translate",
             "summarize",

@@ -181,6 +181,20 @@ export function ChatMap({
   const planeTransition = reduceMotion
     ? { duration: 0 }
     : PLANE_SPRING;
+  const jumpToRatio = (rawRatio: number) => {
+    const ratio = Math.max(0, Math.min(1, rawRatio));
+    let nearest = 0;
+    for (let index = 1; index < marks.length; index += 1) {
+      if (
+        Math.abs(marks[index].top - ratio) <
+        Math.abs((marks[nearest]?.top ?? 0) - ratio)
+      ) {
+        nearest = index;
+      }
+    }
+    const marker = markers[nearest];
+    if (marker) onJump(marker.index);
+  };
 
   return (
     <nav
@@ -189,28 +203,29 @@ export function ChatMap({
       data-testid="chat-map"
       data-scrollable={scrollable ? "true" : "false"}
       data-active-index={markers[activeMarker]?.index ?? 0}
+      onClick={(event) => {
+        const target = event.target as HTMLElement;
+        if (target.closest('[data-testid="chat-map-mark"]')) return;
+        const track = event.currentTarget.querySelector<HTMLElement>(
+          '[data-testid="chat-map-track"]'
+        );
+        if (!track) return;
+        const rect = track.getBoundingClientRect();
+        if (!rect.height) return;
+        jumpToRatio((event.clientY - rect.top) / rect.height);
+      }}
     >
       <div
         className="cx-chat-map-track"
         data-testid="chat-map-track"
         style={{ height: trackHeight }}
         onClick={(event) => {
+          event.stopPropagation();
           const target = event.target as HTMLElement;
           if (target.closest('[data-testid="chat-map-mark"]')) return;
           const rect = event.currentTarget.getBoundingClientRect();
           if (!rect.height) return;
-          const ratio = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
-          let nearest = 0;
-          for (let index = 1; index < marks.length; index += 1) {
-            if (
-              Math.abs(marks[index].top - ratio) <
-              Math.abs((marks[nearest]?.top ?? 0) - ratio)
-            ) {
-              nearest = index;
-            }
-          }
-          const marker = markers[nearest];
-          if (marker) onJump(marker.index);
+          jumpToRatio((event.clientY - rect.top) / rect.height);
         }}
       >
         <span className="cx-chat-map-rail" aria-hidden="true" />

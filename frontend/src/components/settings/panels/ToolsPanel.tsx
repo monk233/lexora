@@ -1,6 +1,6 @@
-/* Tools settings: one credential card per provider plus one card per
- * capability. Each capability picks its provider explicitly, so adding another
- * search/TTS provider only extends the registry and its provider card. */
+/* Tools settings: one credential card per keyed provider plus one card per
+ * capability. Each capability picks its provider explicitly; free providers
+ * (SearXNG, Wikipedia, Google Translate TTS) need no API key. */
 import { useState } from "react";
 import { Switch } from "@rare-ui/core";
 
@@ -9,76 +9,176 @@ import { Button } from "@/components/ui/button";
 import { Field, InfoBadge, PanelCard, SegmentedControl } from "@/components/settings/ui";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useI18n } from "@/lib/i18n";
-import { apiKeyUrlFor } from "@/lib/settings/presets";
+import { toolApiKeyUrlFor } from "@/lib/settings/presets";
 import { cn } from "@/lib/utils";
 
-const PROVIDERS = [{ id: "deepseek", name: "DeepSeek" }] as const;
-
 type Capability = "web" | "tts";
+type KeyProvider = "deepseek" | "tavily" | "voicerss";
+
+const WEB_PROVIDERS = [
+  { id: "deepseek", name: "DeepSeek" },
+  { id: "searxng", name: "SearXNG", badge: "free" },
+  { id: "wikipedia", name: "Wikipedia", badge: "free" },
+  { id: "tavily", name: "Tavily", badge: "freeTier" },
+] as const;
+
+const TTS_PROVIDERS = [
+  { id: "deepseek", name: "DeepSeek" },
+  { id: "google", name: "Google 翻译", badge: "free" },
+  { id: "voicerss", name: "VoiceRSS", badge: "freeTier" },
+] as const;
+
+const VOICE_OPTIONS: Record<string, readonly string[]> = {
+  deepseek: ["stella", "tide"],
+  google: ["zh-CN", "en-US", "en-GB", "ja-JP", "ko-KR"],
+  voicerss: ["zh-cn", "en-us", "en-gb", "ja-jp", "ko-kr"],
+};
+
+const VOICE_LABEL: Record<string, string> = {
+  stella: "settings.tools.voice.stella",
+  tide: "settings.tools.voice.tide",
+  "zh-CN": "settings.tools.voice.zhCN",
+  "en-US": "settings.tools.voice.enUS",
+  "en-GB": "settings.tools.voice.enGB",
+  "ja-JP": "settings.tools.voice.jaJP",
+  "ko-KR": "settings.tools.voice.koKR",
+  "zh-cn": "settings.tools.voice.zhCN",
+  "en-us": "settings.tools.voice.enUS",
+  "en-gb": "settings.tools.voice.enGB",
+  "ja-jp": "settings.tools.voice.jaJP",
+  "ko-kr": "settings.tools.voice.koKR",
+};
+
+const DEFAULT_TOOLS = {
+  webProvider: "deepseek",
+  ttsProvider: "deepseek",
+  deepseek: {
+    apiKeySet: false,
+    web: { enabled: true, count: 5, fetchPages: true },
+    tts: { enabled: false, voiceId: "stella" },
+  },
+  tavily: { apiKeySet: false },
+  searxng: { instanceUrl: "https://searxng.world" },
+  google: { tts: { enabled: false, voiceId: "zh-CN" } },
+  voicerss: { apiKeySet: false, tts: { enabled: false, voiceId: "zh-cn" } },
+};
 
 export function ToolsPanel({ hidden }: { hidden?: boolean }) {
   const form = useSettingsForm();
   const { t } = useI18n();
-  const [keyDraft, setKeyDraft] = useState("");
+  const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
+  const [searxngDraft, setSearxngDraft] = useState<string | null>(null);
   if (!form.settings) return null;
 
-  const tools = form.settings.tools ?? {
-    webProvider: "deepseek",
-    ttsProvider: "deepseek",
-    deepseek: {
-      apiKeySet: false,
-      web: { enabled: true, count: 5, fetchPages: true },
-      tts: { enabled: false, voiceId: "stella" },
-    },
-  };
-  const deepseek = tools.deepseek;
+  const tools = form.settings.tools ?? DEFAULT_TOOLS;
+  const deepseek = tools.deepseek ?? DEFAULT_TOOLS.deepseek;
   const keySet = deepseek.apiKeySet === true;
-  const web = deepseek.web ?? { enabled: true, count: 5, fetchPages: true };
-  const tts = deepseek.tts ?? { enabled: false, voiceId: "stella" };
+  const web = deepseek.web ?? DEFAULT_TOOLS.deepseek.web;
+  const tts = deepseek.tts ?? DEFAULT_TOOLS.deepseek.tts;
   const webProvider = tools.webProvider ?? "deepseek";
   const ttsProvider = tools.ttsProvider ?? "deepseek";
-  const keyUrl = apiKeyUrlFor("deepseek");
+  const tavily = tools.tavily ?? DEFAULT_TOOLS.tavily;
+  const searxng = tools.searxng ?? DEFAULT_TOOLS.searxng;
+  const google = tools.google ?? DEFAULT_TOOLS.google;
+  const voicerss = tools.voicerss ?? DEFAULT_TOOLS.voicerss;
+  const searxngUrl = searxng.instanceUrl ?? DEFAULT_TOOLS.searxng.instanceUrl;
+  const searxngValue = searxngDraft ?? searxngUrl;
 
-  const save = (deepseek: Record<string, unknown>) =>
+  const saveDeepSeek = (deepseek: Record<string, unknown>) =>
     form.save({ tools: { deepseek } });
-  const saveKey = () => {
-    const value = keyDraft.trim();
+
+  const saveProviderKey = (provider: KeyProvider, value: string) => {
+    if (provider === "deepseek") {
+      saveDeepSeek({ apiKey: value });
+    } else {
+      form.save({ tools: { [provider]: { apiKey: value } } });
+    }
+  };
+
+  const saveKey = (provider: KeyProvider) => {
+    const value = (keyDrafts[provider] ?? "").trim();
     if (!value) return;
-    save({ apiKey: value });
-    setKeyDraft("");
+    saveProviderKey(provider, value);
+    setKeyDrafts((current) => ({ ...current, [provider]: "" }));
     form.notify("success", t("settings.tools.keySaved"));
   };
-  const clearKey = () => {
-    save({ apiKey: "" });
-    setKeyDraft("");
+
+  const clearKey = (provider: KeyProvider) => {
+    saveProviderKey(provider, "");
+    setKeyDrafts((current) => ({ ...current, [provider]: "" }));
     form.notify("success", t("settings.tools.keyCleared"));
   };
 
+  const commitSearxng = () => {
+    if (searxngDraft === null) return;
+    form.save({ tools: { searxng: { instanceUrl: searxngDraft.trim() } } });
+    setSearxngDraft(null);
+  };
+
   const providerOptions = (capability: Capability) =>
-    PROVIDERS.map((provider) => ({
+    (capability === "web" ? WEB_PROVIDERS : TTS_PROVIDERS).map((provider) => ({
       value: provider.id,
       testId: `tools-${capability}-provider-${provider.id}`,
       label: (
         <span className="st-tools-provider-option">
           <ProviderIcon id={provider.id} size={15} />
           <span>{provider.name}</span>
+          {"badge" in provider && provider.badge ? (
+            <span className="st-tools-free-badge">
+              {provider.badge === "free"
+                ? t("settings.tools.free")
+                : t("settings.tools.freeTier")}
+            </span>
+          ) : null}
         </span>
       ),
     }));
 
-  return (
-    <div className="st-panel st-tools-panel" data-panel="tools" aria-labelledby="workspace-title" hidden={hidden}>
+  const voiceIdFor = (provider: string) => {
+    const options = VOICE_OPTIONS[provider] ?? VOICE_OPTIONS.deepseek;
+    if (provider === "google") {
+      const value = google.tts?.voiceId ?? "";
+      return options.find((option) => option.toLowerCase() === value.toLowerCase()) ?? "zh-CN";
+    }
+    if (provider === "voicerss") {
+      const value = (voicerss.tts?.voiceId ?? "").toLowerCase();
+      return options.includes(value) ? value : "zh-cn";
+    }
+    return (tts.voiceId === "tide" ? "tide" : "stella");
+  };
+
+  const saveVoice = (provider: string, voiceId: string) => {
+    if (provider === "deepseek") {
+      saveDeepSeek({ tts: { voiceId } });
+    } else if (provider === "google") {
+      form.save({ tools: { google: { tts: { voiceId } } } });
+    } else if (provider === "voicerss") {
+      form.save({ tools: { voicerss: { tts: { voiceId } } } });
+    }
+  };
+
+  const keyCard = (
+    provider: KeyProvider,
+    name: string,
+    apiKeySet: boolean,
+    hint: string
+  ) => {
+    const prefix = provider === "deepseek" ? "tools" : `tools-${provider}`;
+    const keyUrl = toolApiKeyUrlFor(provider);
+    const draft = keyDrafts[provider] ?? "";
+    return (
       <PanelCard
-        data-testid="tools-provider-deepseek"
+        key={provider}
+        data-testid={`tools-provider-${provider}`}
         title={
           <span className="st-tools-provider-title">
-            <ProviderIcon id="deepseek" size={18} />
-            <span>DeepSeek</span>
+            <ProviderIcon id={provider} size={18} />
+            <span>{name}</span>
           </span>
         }
         action={
-          <InfoBadge tone={keySet ? "ok" : "muted"} data-testid="tools-key-state">
-            {keySet ? t("settings.tools.keySavedBadge") : t("settings.tools.keyUnsavedBadge")}
+          <InfoBadge tone={apiKeySet ? "ok" : "muted"} data-testid={`${prefix}-key-state`}>
+            {apiKeySet ? t("settings.tools.keySavedBadge") : t("settings.tools.keyUnsavedBadge")}
           </InfoBadge>
         }
       >
@@ -89,7 +189,7 @@ export function ToolsPanel({ hidden }: { hidden?: boolean }) {
               {keyUrl ? (
                 <a
                   className="st-key-get"
-                  data-testid="tools-key-link"
+                  data-testid={`${prefix}-key-link`}
                   href={keyUrl}
                   rel="noreferrer"
                   onClick={(event) => {
@@ -103,50 +203,52 @@ export function ToolsPanel({ hidden }: { hidden?: boolean }) {
               ) : null}
             </span>
           }
-          hint={t("settings.tools.apiKeyHint")}
+          hint={hint}
         >
           <div className="st-inline-row st-tools-key-row">
             <input
-              id="tools-api-key"
-              data-testid="tools-api-key"
+              id={`${prefix}-api-key`}
+              data-testid={`${prefix}-api-key`}
               type="password"
               className="st-input st-grow"
               spellCheck={false}
               autoComplete="new-password"
-              value={keyDraft}
+              value={draft}
               placeholder={
-                keySet
+                apiKeySet
                   ? t("settings.tools.keyReplacePlaceholder")
                   : t("settings.tools.keyPlaceholder")
               }
-              aria-label={t("settings.tools.apiKey")}
-              onChange={(event) => setKeyDraft(event.target.value)}
+              aria-label={`${name} ${t("settings.tools.apiKey")}`}
+              onChange={(event) =>
+                setKeyDrafts((current) => ({ ...current, [provider]: event.target.value }))
+              }
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
                   event.preventDefault();
-                  saveKey();
+                  saveKey(provider);
                 }
               }}
             />
             <Button
-              id="tools-save-key"
-              data-testid="tools-save-key"
+              id={`${prefix}-save-key`}
+              data-testid={`${prefix}-save-key`}
               type="button"
               variant="default"
               size="sm"
-              disabled={!keyDraft.trim()}
-              onClick={saveKey}
+              disabled={!draft.trim()}
+              onClick={() => saveKey(provider)}
             >
               {t("settings.tools.saveKey")}
             </Button>
-            {keySet ? (
+            {apiKeySet ? (
               <Button
-                id="tools-clear-key"
-                data-testid="tools-clear-key"
+                id={`${prefix}-clear-key`}
+                data-testid={`${prefix}-clear-key`}
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={clearKey}
+                onClick={() => clearKey(provider)}
               >
                 {t("settings.tools.clearKey")}
               </Button>
@@ -154,6 +256,26 @@ export function ToolsPanel({ hidden }: { hidden?: boolean }) {
           </div>
         </Field>
       </PanelCard>
+    );
+  };
+
+  const voices = VOICE_OPTIONS[ttsProvider] ?? VOICE_OPTIONS.deepseek;
+  const activeVoice = voiceIdFor(ttsProvider);
+
+  return (
+    <div className="st-panel st-tools-panel" data-panel="tools" aria-labelledby="workspace-title" hidden={hidden}>
+      {keyCard("deepseek", "DeepSeek", keySet, t("settings.tools.apiKeyHint"))}
+      {webProvider === "tavily"
+        ? keyCard("tavily", "Tavily", tavily.apiKeySet === true, t("settings.tools.tavilyKeyHint"))
+        : null}
+      {ttsProvider === "voicerss"
+        ? keyCard(
+            "voicerss",
+            "VoiceRSS",
+            voicerss.apiKeySet === true,
+            t("settings.tools.voicerssKeyHint")
+          )
+        : null}
 
       <PanelCard
         data-testid="tools-provider-web"
@@ -165,11 +287,14 @@ export function ToolsPanel({ hidden }: { hidden?: boolean }) {
             size="sm"
             checked={web.enabled !== false}
             aria-label={t("settings.tools.webEnabled")}
-            onCheckedChange={(checked) => save({ web: { enabled: checked === true } })}
+            onCheckedChange={(checked) => saveDeepSeek({ web: { enabled: checked === true } })}
           />
         }
       >
-        <Field label={t("settings.tools.provider")}>
+        <Field
+          label={t("settings.tools.provider")}
+          hint={t(`settings.tools.webProviderHint.${webProvider}`)}
+        >
           <SegmentedControl
             ariaLabel={`${t("settings.tools.webTitle")} · ${t("settings.tools.provider")}`}
             value={webProvider}
@@ -177,6 +302,27 @@ export function ToolsPanel({ hidden }: { hidden?: boolean }) {
             onChange={(next) => form.save({ tools: { webProvider: next } })}
           />
         </Field>
+        {webProvider === "searxng" ? (
+          <Field label={t("settings.tools.searxngInstance")} hint={t("settings.tools.searxngInstanceHint")}>
+            <input
+              id="tools-searxng-instance"
+              data-testid="tools-searxng-instance"
+              type="url"
+              className="st-input"
+              spellCheck={false}
+              value={searxngValue}
+              placeholder="https://searxng.world"
+              onChange={(event) => setSearxngDraft(event.target.value)}
+              onBlur={commitSearxng}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  commitSearxng();
+                }
+              }}
+            />
+          </Field>
+        ) : null}
         <Field label={t("settings.tools.webCount")} hint={t("settings.tools.webCountHint")}>
           <input
             id="tools-web-count"
@@ -188,7 +334,7 @@ export function ToolsPanel({ hidden }: { hidden?: boolean }) {
             value={web.count ?? 5}
             onChange={(event) => {
               const next = Math.max(1, Math.min(10, Number(event.target.value) || 5));
-              save({ web: { count: next } });
+              saveDeepSeek({ web: { count: next } });
             }}
           />
         </Field>
@@ -201,7 +347,7 @@ export function ToolsPanel({ hidden }: { hidden?: boolean }) {
               size="sm"
               checked={web.fetchPages !== false}
               aria-label={t("settings.tools.fetchPages")}
-              onCheckedChange={(checked) => save({ web: { fetchPages: checked === true } })}
+              onCheckedChange={(checked) => saveDeepSeek({ web: { fetchPages: checked === true } })}
             />
           }
         />
@@ -217,11 +363,14 @@ export function ToolsPanel({ hidden }: { hidden?: boolean }) {
             size="sm"
             checked={tts.enabled === true}
             aria-label={t("settings.tools.ttsEnabled")}
-            onCheckedChange={(checked) => save({ tts: { enabled: checked === true } })}
+            onCheckedChange={(checked) => saveDeepSeek({ tts: { enabled: checked === true } })}
           />
         }
       >
-        <Field label={t("settings.tools.provider")}>
+        <Field
+          label={t("settings.tools.provider")}
+          hint={t(`settings.tools.ttsProviderHint.${ttsProvider}`)}
+        >
           <SegmentedControl
             ariaLabel={`${t("settings.tools.ttsTitle")} · ${t("settings.tools.provider")}`}
             value={ttsProvider}
@@ -229,14 +378,17 @@ export function ToolsPanel({ hidden }: { hidden?: boolean }) {
             onChange={(next) => form.save({ tools: { ttsProvider: next } })}
           />
         </Field>
-        <Field label={t("settings.tools.ttsVoice")}>
+        <Field
+          label={t("settings.tools.ttsVoice")}
+          hint={ttsProvider === "deepseek" ? t("settings.tools.ttsVoiceHint") : undefined}
+        >
           <div
             className="st-tools-voices"
             role="radiogroup"
             aria-label={t("settings.tools.ttsVoice")}
           >
-            {(["stella", "tide"] as const).map((voiceId) => {
-              const active = (tts.voiceId === "tide" ? "tide" : "stella") === voiceId;
+            {voices.map((voiceId) => {
+              const active = activeVoice === voiceId;
               return (
                 <button
                   key={voiceId}
@@ -245,9 +397,9 @@ export function ToolsPanel({ hidden }: { hidden?: boolean }) {
                   aria-checked={active}
                   data-testid={`tools-tts-voice-${voiceId}`}
                   className={cn("st-tools-voice", active && "is-active")}
-                  onClick={() => save({ tts: { voiceId } })}
+                  onClick={() => saveVoice(ttsProvider, voiceId)}
                 >
-                  {t(`settings.tools.voice.${voiceId}`)}
+                  {t(VOICE_LABEL[voiceId] ?? "settings.tools.ttsVoice")}
                 </button>
               );
             })}

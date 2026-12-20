@@ -171,6 +171,14 @@ export interface ToolsSettings {
     web: { enabled: boolean; count: number; fetchPages: boolean };
     tts: { enabled: boolean; voiceId: "stella" | "tide" | string };
   };
+  tavily?: { apiKey?: string; apiKeySet?: boolean };
+  searxng?: { instanceUrl?: string };
+  google?: { tts?: { enabled?: boolean; voiceId?: string } };
+  voicerss?: {
+    apiKey?: string;
+    apiKeySet?: boolean;
+    tts?: { enabled?: boolean; voiceId?: string };
+  };
 }
 
 export interface AppInfo {

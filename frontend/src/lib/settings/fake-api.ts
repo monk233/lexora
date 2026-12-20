@@ -292,6 +292,10 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
           web: { enabled: true, count: 5, fetchPages: true },
           tts: { enabled: false, voiceId: "stella" },
         },
+        tavily: { apiKeySet: false },
+        searxng: { instanceUrl: "https://searxng.world" },
+        google: { tts: { enabled: false, voiceId: "zh-CN" } },
+        voicerss: { apiKeySet: false, tts: { enabled: false, voiceId: "zh-cn" } },
       },
     },
     engine: {

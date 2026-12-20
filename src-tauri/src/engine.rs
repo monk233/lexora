@@ -2015,16 +2015,16 @@ impl EngineService {
             }
         };
         if web_access {
-            if crate::tools::effective_api_key(&settings).is_empty() {
-                return Err(EngineError::new(
-                    "联网搜索尚未配置。",
-                    "请先在「设置 → 工具服务」中填写 DeepSeek 工具 API Key 并启用网页搜索。",
-                ));
-            }
             if !crate::tools::web_enabled(&settings) {
                 return Err(EngineError::new(
                     "网页搜索与抓取已关闭。",
                     "请在「设置 → 工具服务」中启用网页搜索与抓取。",
+                ));
+            }
+            if !crate::tools::web_ready(&settings) {
+                return Err(EngineError::new(
+                    "联网搜索尚未配置。",
+                    "请先在「设置 → 工具服务」中选择并配置搜索服务；SearXNG / Wikipedia 免费无需 Key。",
                 ));
             }
             let definitions = crate::tools::chat_tool_definitions();

@@ -682,6 +682,84 @@ async function main() {
       "tide voice selected",
       `document.querySelector('[data-testid="tools-tts-voice-tide"]')?.getAttribute('aria-checked') === 'true'`
     );
+
+    /* 免费工具服务：SearXNG / Wikipedia / Google 翻译 TTS + Tavily / VoiceRSS 免费额度 Key */
+    const freeProviders = JSON.parse(
+      await evalPage(`JSON.stringify({
+        web: ["deepseek","searxng","wikipedia","tavily"].map((id) => !!document.querySelector('[data-testid="tools-web-provider-' + id + '"]')),
+        tts: ["deepseek","google","voicerss"].map((id) => !!document.querySelector('[data-testid="tools-tts-provider-' + id + '"]')),
+        badges: Array.from(document.querySelectorAll('.st-tools-free-badge')).map((el) => el.textContent.trim())
+      })`)
+    );
+    assert(
+      freeProviders.web.every(Boolean) && freeProviders.tts.every(Boolean) && freeProviders.badges.includes("免费") && freeProviders.badges.includes("免费额度"),
+      `免费搜索/语音服务商选项或免费标记缺失: ${JSON.stringify(freeProviders)}`
+    );
+
+    await click('[data-testid="tools-web-provider-wikipedia"]');
+    await waitSetting("web provider wikipedia saved", `r.settings.tools.webProvider === "wikipedia"`);
+    await click('[data-testid="tools-web-provider-searxng"]');
+    await waitSetting("web provider searxng saved", `r.settings.tools.webProvider === "searxng"`);
+    await waitFor(
+      "searxng instance input shown with default",
+      `document.querySelector('[data-testid="tools-searxng-instance"]')?.value === "https://searxng.world"`
+    );
+    await setInput("#tools-searxng-instance", "https://searxng.example");
+    await evalPage(`(() => { const input = document.querySelector('#tools-searxng-instance'); input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return true; })()`);
+    await waitSetting("searxng custom instance saved", `r.settings.tools.searxng.instanceUrl === "https://searxng.example"`);
+    await setInput("#tools-searxng-instance", "https://searxng.world");
+    await evalPage(`(() => { const input = document.querySelector('#tools-searxng-instance'); input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return true; })()`);
+    await waitSetting("searxng default instance restored", `r.settings.tools.searxng.instanceUrl === "https://searxng.world"`);
+
+    await click('[data-testid="tools-web-provider-tavily"]');
+    await waitSetting("web provider tavily saved", `r.settings.tools.webProvider === "tavily"`);
+    await waitFor("tavily key card appears", `!!document.querySelector('[data-testid="tools-provider-tavily"]') && !!document.querySelector('#tools-tavily-api-key')`);
+    const tavilyCard = JSON.parse(await evalPage(`JSON.stringify({ link: document.querySelector('[data-testid="tools-tavily-key-link"]')?.getAttribute('href'), hint: document.querySelector('[data-testid="tools-provider-tavily"]')?.textContent || "" })`));
+    assert(tavilyCard.link === "https://app.tavily.com/home" && tavilyCard.hint.includes("1,000"), `Tavily 凭证卡片信息错误: ${JSON.stringify(tavilyCard)}`);
+    await setInput("#tools-tavily-api-key", "tvly-e2e-key");
+    await click("#tools-tavily-save-key");
+    await waitSetting("tavily key saved encrypted flag", `r.settings.tools.tavily.apiKeySet === true`);
+    const tavilyState = JSON.parse(await evalPage(`JSON.stringify({ value: document.querySelector('#tools-tavily-api-key')?.value, type: document.querySelector('#tools-tavily-api-key')?.type })`));
+    assert(tavilyState.value === "" && tavilyState.type === "password", `Tavily Key 保存后仍可查看: ${JSON.stringify(tavilyState)}`);
+    const rawTavilySettings = readFileSync(path.join(dataDir, "settings.json"), "utf8");
+    const rawTavilySecrets = readFileSync(path.join(dataDir, "secrets.json"), "utf8");
+    assert(!rawTavilySettings.includes("tvly-e2e-key") && !rawTavilySecrets.includes("tvly-e2e-key"), "Tavily API Key 明文写入磁盘");
+    await click("#tools-tavily-clear-key");
+    await waitSetting("tavily key cleared", `r.settings.tools.tavily.apiKeySet === false`);
+    await click('[data-testid="tools-web-provider-deepseek"]');
+    await waitSetting("web provider back to deepseek", `r.settings.tools.webProvider === "deepseek"`);
+    await waitFor("tavily key card hidden after switching away", `!document.querySelector('[data-testid="tools-provider-tavily"]')`);
+
+    await click('[data-testid="tools-tts-provider-google"]');
+    await waitSetting("tts provider google saved", `r.settings.tools.ttsProvider === "google"`);
+    const googleVoices = JSON.parse(await evalPage(`JSON.stringify({
+      voices: ["zh-CN","en-US","en-GB","ja-JP","ko-KR"].map((id) => !!document.querySelector('[data-testid="tools-tts-voice-' + id + '"]')),
+      active: document.querySelector('[data-testid="tools-tts-voice-zh-CN"]')?.getAttribute('aria-checked'),
+      deepseekCard: !!document.querySelector('[data-testid="tools-provider-deepseek"]')
+    })`));
+    assert(googleVoices.voices.every(Boolean) && googleVoices.active === "true" && googleVoices.deepseekCard === true, `Google 免费 TTS 音色选项错误: ${JSON.stringify(googleVoices)}`);
+    await click('[data-testid="tools-tts-voice-en-US"]');
+    await waitSetting("google tts voice saved", `r.settings.tools.google.tts.voiceId === "en-US"`);
+
+    await click('[data-testid="tools-tts-provider-voicerss"]');
+    await waitSetting("tts provider voicerss saved", `r.settings.tools.ttsProvider === "voicerss"`);
+    await waitFor("voicerss key card appears", `!!document.querySelector('[data-testid="tools-provider-voicerss"]') && !!document.querySelector('#tools-voicerss-api-key')`);
+    await setInput("#tools-voicerss-api-key", "vr-e2e-key");
+    await click("#tools-voicerss-save-key");
+    await waitSetting("voicerss key saved encrypted flag", `r.settings.tools.voicerss.apiKeySet === true`);
+    const rawVoiceRssSettings = readFileSync(path.join(dataDir, "settings.json"), "utf8");
+    const rawVoiceRssSecrets = readFileSync(path.join(dataDir, "secrets.json"), "utf8");
+    assert(!rawVoiceRssSettings.includes("vr-e2e-key") && !rawVoiceRssSecrets.includes("vr-e2e-key"), "VoiceRSS API Key 明文写入磁盘");
+    await click("#tools-voicerss-clear-key");
+    await waitSetting("voicerss key cleared", `r.settings.tools.voicerss.apiKeySet === false`);
+    await click('[data-testid="tools-tts-voice-ja-jp"]');
+    await waitSetting("voicerss tts voice saved", `r.settings.tools.voicerss.tts.voiceId === "ja-jp"`);
+    await click('[data-testid="tools-tts-provider-deepseek"]');
+    await waitSetting("tts provider back to deepseek", `r.settings.tools.ttsProvider === "deepseek"`);
+    await waitFor(
+      "deepseek voice tide restored after switching back",
+      `document.querySelector('[data-testid="tools-tts-voice-tide"]')?.getAttribute('aria-checked') === 'true'`
+    );
   });
 
   await check("C1 划词行为：开关/单一提示词/拖拽排序/搜索引擎/黑名单/目标语言真实持久化", async () => {

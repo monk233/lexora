@@ -109,13 +109,17 @@ lexora/
                "contextSize": 4096, "threads": 0, "gpuLayers": 0, "autoStart": true, "keepRunning": false }
   },
   "tools": {                              // schema 20：工具服务（独立计费）；schema 21：Key 只写，密文存于 secrets.json
-    "webProvider": "deepseek",            // schema 22：联网搜索选用的服务商（当前内置 deepseek）
-    "ttsProvider": "deepseek",            // schema 22：语音合成选用的服务商
+    "webProvider": "deepseek",            // schema 23：deepseek | searxng | wikipedia | tavily
+    "ttsProvider": "deepseek",            // schema 23：deepseek | google | voicerss
     "deepseek": {
       "apiKeySet": false,                 // 不再有 apiKey 字段；输入新 apiKey 的 patch 会被后端写入 DPAPI 密钥库后从设置中移除
-      "web": { "enabled": true, "count": 5, "fetchPages": true },
-      "tts": { "enabled": false, "voiceId": "stella" } // stella | tide
-    }
+      "web": { "enabled": true, "count": 5, "fetchPages": true }, // 全局能力开关/参数（schema 23 起跨 provider 共用，沿用旧字段名）
+      "tts": { "enabled": false, "voiceId": "stella" } // 全局 TTS 开关；voiceId 仅 DeepSeek 使用：stella | tide
+    },
+    "tavily": { "apiKeySet": false },     // schema 23：免费额度搜索，密文 tools:tavily
+    "searxng": { "instanceUrl": "https://searxng.world" }, // schema 23：免费无 Key；需允许 format=json
+    "google": { "tts": { "enabled": false, "voiceId": "zh-CN" } }, // schema 23：Google 翻译免费 TTS，zh-CN/en-US/en-GB/ja-JP/ko-KR
+    "voicerss": { "apiKeySet": false, "tts": { "enabled": false, "voiceId": "zh-cn" } } // schema 23：免费额度，密文 tools:voicerss；zh-cn/en-us/en-gb/ja-jp/ko-kr
   },
   "app": { "closeToTray": true, "startAtLogin": true, "theme": "system",
            "language": "system" },        // 界面语言：system | zh | en；system 启动时按 Windows 区域/时区解析
@@ -164,6 +168,8 @@ lexora/
 **反馈五：重命名、对话地图、本地工具**：新增命令 `chat_rename_session(id, title)`，调用 `ChatStore::rename`：空白合并、trim、最多 36 字符、空名返回 `{ok:false,error}`；自定义标题持久化且后续 `save` 不再自动覆盖。前端 `ChatApi.renameSession(id, title)` 对应调用；历史抽屉每项操作顺序为 `chat-history-rename`（Pencil）→ `chat-history-delete`。消息区 `.cx-messages` 隐藏原生滚动条（`scrollbar-width:none`、`::-webkit-scrollbar{display:none}`），右侧 `ChatMap` 组件参考 Rare UI Rail TOC：每条消息 `data-chat-row-index` 对应刻度（最多抽样 24 个），`data-testid="chat-map-mark"` 悬浮/聚焦显示 `.cx-chat-map-preview`，点击平滑滚动到消息，`chat-map` 的 `data-scrollable`/`data-active-index` 暴露状态。`chat_stream` 本地启动参数显式含 `--jinja`；联网 system prompt 末尾追加 `WEB_TOOL_SYSTEM_PROMPT`（明确工具真实可用、不得声称无法联网）；工具 `function.arguments` 兼容字符串或对象。AI Status 的 `[data-slot="ai-status-shimmer"]` 渐变高光使用 `var(--lx-accent)`。
 
 **反馈六**：本地内置 `ModelSpec` 翻倍为 `context_window=32768` / `max_output_tokens=4096`（6 个目录条目，视觉请求同样使用）。时间上下文改为按 `effective_language()` 本地化：中文输出 `当前系统本地时间是 2026年12月20日 星期日 …`，英文输出 `The current system local time is …`；本地模式下再为**最后一条 user 消息**前追加短提示 `[当前系统时间：…]` / `[Current system time: …]`，仅用于本次模型请求、不持久化。`chat-map-track`（`data-testid="chat-map-track"`）整条轨道可点击：点击非刻度区域时按 `clientY` 在轨道内的比例找到最近刻度并调用同一 `onJump(index)`，纸飞机/轨道线也触发跳转。`[data-slot="ai-status-shimmer"]` 去掉 `filter: drop-shadow`，渐变改为 `ink-muted 38% → accent 50% → ink-muted 62%`、背景 250% / 1.6s / 负 delay -0.55s，仅保留主题色文字流光，`background-color: transparent`。
+
+**反馈七（schema 23，免费工具服务）**：`WEB_PROVIDERS = deepseek | searxng | wikipedia | tavily`；`TTS_PROVIDERS = deepseek | google | voicerss`。`deepseek.web` / `deepseek.tts` 继续保存全局能力开关、结果数、`fetchPages` 与 DeepSeek 音色（`stella`/`tide`）；`google.tts.voiceId` 取 `zh-CN/en-US/en-GB/ja-JP/ko-KR`，`voicerss.tts.voiceId` 取 `zh-cn/en-us/en-gb/ja-jp/ko-kr`。`secrets.json` 新增 `tools:tavily`、`tools:voicerss`（`tools_secret_id(provider)`）；`SettingsStore::get_runtime` 解密注入，`update_json` 的 `tools.<provider>.apiKey` patch 自动落密文；公开状态仅 `apiKeySet`。`tools::web_ready` / `tts_ready` 同时识别明文（runtime）与 `apiKeySet`（public snapshot）；免费 provider 无需 Key。搜索适配：SearXNG `GET {instanceUrl}/search?q=…&format=json`（默认 `https://searxng.world`，可配置实例）；Wikipedia `https://{zh|en}.wikipedia.org/w/api.php`（`action=query&list=search`，UA `Lexora/0.4.4 (https://github.com/monk233/lexora)`）；Tavily `POST https://api.tavily.com/search`（Bearer key，`search_depth=basic`，`max_results<=10`）；DeepSeek 保持 `/v1/tools/search`。非 DeepSeek 的 `web_fetch` 走通用 `GET` + HTML 转纯文本。TTS 适配：DeepSeek `/v1/tools/tts`（wav）；Google `translate.google.com/translate_tts?client=tw-ob&ie=UTF-8&tl={voice}&q={chunk}`（MP3，180 字符分段、拼接）；VoiceRSS `api.voicerss.org`（MP3，`hl={voice}`，400 字符分段、拼接，错误体检测）；`tools_tts` 的 `voiceId` 覆盖值按 provider 校验/回退。`tools::client()` 显式读取 `HTTPS_PROXY/https_proxy/HTTP_PROXY/http_proxy/ALL_PROXY/all_proxy` 配置 HTTP 代理并附加 `NO_PROXY` + localhost/127.0.0.1/::1 白名单，强制 HTTP/1.1。地图点击：`.cx-chat-map-track` 与 `<nav class="cx-chat-map">` 均绑定点击（track `stopPropagation`，nav 处理顶部/底部 padding），按 track 比例 clamp 后跳最近刻度。
 
 **API Key 加密存储（schema 21）**：新增 `src-tauri/src/secrets.rs`，`SecretStore` 在数据目录读写 `secrets.json`（`{version:1, items:{id:base64(cipher)}}`）。每条 Key 用 Windows DPAPI `CryptProtectData` 加密，范围 `CurrentUser`，附加应用熵 `"Lexora API credentials v1"`，`CRYPTPROTECT_UI_FORBIDDEN`；模型 Key 的 id 为 `provider:online:<preset>`，工具 Key 为 `tools:deepseek`。`Settings::normalize()` 会清空 `apiKey` 并把非空旧值折算为 `apiKeySet`；`SettingsStore::load` 读取旧设置后调用 `migrate_legacy_keys` 将明文密文化，再 `sync_key_flags` 用密钥库重算所有 `apiKeySet`，`persist_initial_settings` 持久化不含明文的设置。`update_json` 在合并前用 `extract_patch_secrets` 取出 patch 中的 `provider.online.apiKey` / `provider.onlineProfiles.*.apiKey` / `tools.deepseek.apiKey`（空串表示删除）写入密钥库，随后把 patch 中的 key 字段移除；公开 `Settings::get()` 永不包含明文。`get_runtime()` 才把解密后的 Key 注入副本供 engine/tools 使用，绝不序列化给 IPC。在线服务号设置/测试时，若请求未带新 Key 且 `baseUrl` 与已保存的活动服务地址一致，`test_online` / `list_online_models` 才复用密钥库中的 Key；不匹配时不发送已存 Key。`reset_settings` 同时清空密钥库。工具 Key 不再复用模型 Key。
 

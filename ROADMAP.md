@@ -152,6 +152,7 @@
 - **反馈四**：Inline AI Status 渐变与动画改到内层 `[data-slot="ai-status-shimmer"]` 文本 span 上，所有活动状态（含首次思考）统一可见发光；每次聊天请求向 system prompt 注入本机当前日期/星期/时间/时区（不落盘）；模型服务 Key 行移除状态小字与图标、按钮改为纯文字「保存」「清除」；模型服务与工具服务 API Key 标签后新增「获取 Key」外链（按服务商映射官方控制台）；音色按钮去掉固定圆角，跟随 `--taste-radius`；DeepSeek 官方工具 API 只提供 `stella`/`tide` 两个音色（`mira`/`echo` 为网页版灰度音色，不加入工具页）。
 - **反馈五**：Inline AI Status 流光改用主题色 `--lx-accent`、加宽高光带并加主题色微光；对话地图 2.0（Rare UI Rail TOC 动效：纸飞机随滚动弹簧滑行、悬浮预览、点击跳转、隐藏原生滚动条）；历史对话支持重命名（`chat_rename_session`、铅笔图标位于删除左侧、原地输入）；本地模型联网显式 `--jinja` 与更强工具指令，真实 Qwen3.5-2B 冒烟确认调用 `web_search`；内置本地模型参数 16384 上下文 / 2048 最大输出。
 - **反馈六**：本地模型上下文与最大输出翻倍到 **32768 / 4096**（含视觉）；时间上下文中英文本地化，并为本地模型在最新用户消息前追加短时间提示，修复小模型答错年份；对话地图整条轨道可点击，点击任意位置跳到最近消息刻度；Inline AI Status 去掉 drop-shadow 光晕、收窄高光带，只保留主题色文字流光。
+- **反馈七**：工具服务加入免费/免费额度服务商：搜索可选 **SearXNG**（免费无 Key，默认 `searxng.world`，可改公共/自建实例）、**Wikipedia**（免费无 Key，官方 MediaWiki API）、**Tavily**（每月 1,000 免费 credits，需 Key）；TTS 可选 **Google 翻译 TTS**（免费无 Key，5 种语言）、**VoiceRSS**（每天 350 次免费请求，需 Key）；DeepSeek 仍为付费默认，Tavily/VoiceRSS Key 同样 DPAPI 加密，设置 schema **23**。HTTP 客户端兼容 `HTTP(S)_PROXY` / `NO_PROXY`；Wikipedia 使用可识别 UA 避免 429。对话地图修复顶部点击：整条轨道、纸飞机、轨道线及顶部/底部留白均可点击跳转，真实鼠标 E2E 验证。
 
 ### 后续可扩展（不属于本次 R4 验收）
 

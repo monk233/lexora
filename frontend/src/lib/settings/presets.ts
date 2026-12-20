@@ -134,3 +134,17 @@ export function validateBaseUrl(raw: string): BaseUrlValidation {
   if (!/^https?:\/\//i.test(url)) return { ok: false, key: "settings.error.baseUrlScheme" };
   return { ok: true, url };
 }
+
+/** Console page for creating a tool-service key (DeepSeek, Tavily, VoiceRSS). */
+export function toolApiKeyUrlFor(provider: string): string | undefined {
+  switch (provider) {
+    case "deepseek":
+      return apiKeyUrlFor("deepseek");
+    case "tavily":
+      return "https://app.tavily.com/home";
+    case "voicerss":
+      return "https://www.voicerss.org/personel/";
+    default:
+      return undefined;
+  }
+}
