@@ -16,7 +16,9 @@
 - 界面精简与气泡：移除空态文字说明和推荐问题、底部快捷键提示文本；**AI 气泡靠左（头像改用应用 Logo）、用户气泡靠右**；按用户反馈移除结果面板「发送到聊天」、聊天窗「引用划词」与引用上下文链路。
 - **快捷指令**：新增 `chat.instructions`（schema 18），内置翻译/润色/总结/解释/代码 5 个预设指令与自定义指令（新增/命名/编辑/删除），**默认提示词全部使用英文**；设置列表中每行显示指令图标，编辑/开关/删除按钮同排，自定义指令不再显示恢复默认。输入框任意位置键入 `/` 均可调出菜单并过滤；选中后只移除 `/指令` 文本并在输入框显示指令图标，不插入提示词正文；在输入框开头按 Backspace（或正文为空时）可直接删除已选指令；发送时以 `instruction` 元数据持久化并随消息发送，由 engine 将提示词应用到模型请求，用户气泡显示指令标记。占位符改为「发消息，或输入 / 使用指令」。
 - 设置页新增「快速聊天」分区：启用开关、系统提示词编辑器（内置默认提示词、保存防抖、恢复默认；`promptDefaults.chatSystem`）及快捷指令配置；默认聊天系统提示词重写为更温暖、自然、像朋友一样的表达，减少机械模板感；设置导航分组由「翻译 / Translate」更名为「快捷助手 / Assistants」。
-- 设置 schema 升至 **18**：`chat: { enabled, hotkey, systemPrompt, pinned, instructions }`、`provider.onlineProfiles`；中英文文案、快捷键设置与文档同步。R3 的全量任务历史/收藏/检索分页/导出仍独立规划。
+- **回答操作与 Rare 动效**：每条 AI 消息新增重新生成与在新对话中分支图标按钮；思考状态改用 Rare UI `ai-status`（Inline AI Status），流式回答改用 `streaming-response`（Streaming Response，逐字显现、滑动光标、渐入）；移除聊天窗 8px 透明留白、外描边/阴影与卡片圆角。
+- **设置下拉升级**：服务商预设选项前显示官方 Logo；模型下拉支持搜索过滤；成功拉取的模型列表持久化到 `provider.online.models`（schema 19，去重、最多 300 项）并随服务商档案归档/恢复。
+- 设置 schema 升至 **19**：`chat: { enabled, hotkey, systemPrompt, pinned, instructions }`、`provider.onlineProfiles`、在线配置 `models`（持久化拉取结果）；中英文文案、快捷键设置与文档同步。R3 的全量任务历史/收藏/检索分页/导出仍独立规划。
 
 ## [0.4.4-rc1] - 2026-12-20
 
@@ -300,4 +302,3 @@
 - 设置项 `app.firstRunDone`（静默启动后不再需要首次运行标记）。
 - 全局快捷键功能及相关设置项 `picker.shortcut`（Ctrl+Shift+D 不再触发划词工具栏）。
 - 本地模型选择项 `provider.local.modelFile`（改为按功能自动选择模型）。
-

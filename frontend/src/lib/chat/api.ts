@@ -104,6 +104,7 @@ export interface ChatApi {
   saveSession(sessionId: string | null, messages: ChatWireMessage[]): Promise<ChatSessionResult>;
   clearSession(): Promise<ChatCommandResult>;
   newSession(): Promise<ChatSessionResult>;
+  branchSession(messageIndex: number): Promise<ChatSessionResult>;
   selectSession(id: string): Promise<ChatSessionResult>;
   deleteSession(id: string): Promise<ChatSessionResult>;
   openSettings(): Promise<ChatCommandResult>;
@@ -161,6 +162,10 @@ export const chatAPI: ChatApi = {
     }),
   clearSession: () => call("chat_clear_session"),
   newSession: () => call<ChatSessionResult>("chat_new_session"),
+  branchSession: (messageIndex) =>
+    call<ChatSessionResult>("chat_branch_session", {
+      messageIndex: Math.max(0, Math.floor(Number(messageIndex) || 0)),
+    }),
   selectSession: (id) => call<ChatSessionResult>("chat_select_session", { id: String(id ?? "") }),
   deleteSession: (id) => call<ChatSessionResult>("chat_delete_session", { id: String(id ?? "") }),
   openSettings: () => call("chat_open_settings"),

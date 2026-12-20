@@ -14,7 +14,7 @@ html[data-window="chat"] body {
 .cx-window {
   width: 100%;
   height: 100%;
-  padding: 8px;
+  padding: 0;
   color: var(--lx-ink);
   font-family: var(--taste-font-text, var(--lx-font-ui));
 }
@@ -27,9 +27,10 @@ html[data-window="chat"] body {
   min-height: 0;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--lx-border);
+  border: 0;
   background: var(--lx-bg);
-  box-shadow: var(--lx-shadow-float);
+  box-shadow: none;
+  border-radius: 0 !important;
 }
 
 /* ---- Header ------------------------------------------------------------ */
@@ -1670,7 +1671,74 @@ html[data-animations="off"] .cx-spinner {
 }
 
 /* Follow the active Taste theme radius (no hard-coded bubble/card corners). */
+.cx-thinking {
+  display: inline-flex;
+  align-items: center;
+}
+
+.cx-ai-status {
+  width: fit-content;
+  height: 24px !important;
+  gap: 6px !important;
+  color: var(--lx-ink-muted) !important;
+  font-family: var(--taste-font-text, var(--lx-font-ui));
+  font-size: 12.5px !important;
+}
+
+.cx-ai-status [data-slot="ai-status-label"] {
+  font-weight: 550 !important;
+}
+
+.cx-rare-response {
+  gap: 0 !important;
+  color: var(--lx-ink);
+  font-family: var(--taste-font-text, var(--lx-font-ui));
+  font-size: 14px !important;
+  line-height: 1.75 !important;
+  overflow-wrap: anywhere;
+}
+
+.cx-rare-response > div {
+  gap: 9px !important;
+}
+
+.cx-rare-response p {
+  margin: 0;
+}
+
+.cx-rare-response h1,
+.cx-rare-response h2,
+.cx-rare-response h3 {
+  color: var(--lx-ink);
+  font-family: var(--taste-font-display, var(--lx-font-display));
+  letter-spacing: -0.015em;
+}
+
+.cx-rare-response a {
+  color: var(--lx-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cx-rare-response pre {
+  overflow-x: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--lx-border);
+  background: var(--lx-bg);
+  color: var(--lx-ink);
+  font-family: var(--lx-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 html body .cx-window .cx-shell,
 html body .cx-window .cx-shell * {
   border-radius: var(--taste-radius, var(--lx-radius)) !important;
+}
+
+/* Flush window surface: no transparent gutter / outer card frame. */
+html[data-window="chat"] .cx-window,
+html[data-window="chat"] .cx-window .cx-shell,
+html body .cx-window .cx-shell {
+  border-radius: 0 !important;
 }

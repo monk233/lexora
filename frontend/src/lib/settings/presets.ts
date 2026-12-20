@@ -84,6 +84,7 @@ export function presetPatch(id: string): SettingsPatch {
         modelsBaseUrl: known ? known.modelsBaseUrl : "",
         apiKey: "",
         model: "",
+        models: [],
       },
     },
   };

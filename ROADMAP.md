@@ -134,6 +134,7 @@
 - 对话气泡与输入框采用 **Rare UI** Chat 风格：受控输入框（自适应高度、聚焦描边、发送/停止按钮弹性动效、本地化无障碍标签）、`LoadingIndicator` 思考动画、悬浮复制/朗读图标动作；**左右式气泡**：AI 靠左、用户靠右，Lexora 头像使用应用 Logo。空态只保留 Logo 与标题，已移除底部快捷键提示；自制对话地图因反馈太丑已移除，改用 Rare UI `ChatContainer` 的 **`scrollbar-themed`** 主题滚动条，并在上滚时提供回到底部按钮。
 - **快捷指令**：`chat.instructions` 保存 5 个预设指令（翻译/润色/总结/解释/代码）和自定义指令；设置界面每行显示指令图标，编辑/开关/删除按钮同一行，提示词默认全部为英文，自定义指令无恢复默认按钮。输入框任意位置可键入 `/` 过滤并选择指令；选中后仅移除 token 并在输入框显示指令图标，不插入提示词正文；**在输入框开头按 Backspace（或正文为空时）可直接删除已选指令**；发送时随消息保存 `instruction` 元数据，由 engine 将提示词应用到模型请求，气泡显示指令标记。占位符为「发消息，或输入 / 使用指令」。设置分组改名「快捷助手 / Assistants」。
 - 默认系统提示词改为温暖、自然、像朋友一样的表达，避免机械模板化回答，仍要求回答语言跟随界面语言。
+- **回答操作与动效**：每条 AI 消息下方增加重新生成与在新对话中分支按钮；思考中使用 Rare UI 官方 `ai-status`（Inline AI Status）组件、流式回答使用 `streaming-response`（Streaming Response）组件；聊天窗去除外层透明留白与边框。服务商预设下拉带官方 Logo，模型下拉支持搜索，拉取结果持久化到 `provider.online.models`（schema 19）。
 - **图片对话**：输入区「图片」按钮、剪贴板粘贴和拖放支持最多 4 张 PNG/JPEG/WebP，前端缩放到最长边 1280 并重编码 JPEG；支持仅图片发送、附件预览/移除与消息内缩略图显示；图片随会话持久化，在线以 `image_url` 发送，本地多模态自动使用 Vision 角色加载 mmproj，纯图片回合自动补充提示词。
 - 全局快捷键：快速聊天默认 **`Alt+Space`**，快捷翻译默认 **`Alt+X`**，可在「设置 → 快捷键」中录制与恢复默认；独立热键线程支持运行时重注册，失败保持原快捷键并返回冲突提示；设置 `chat.enabled=false` 时注销热键并隐藏窗口。schema 16 迁移会把旧默认 `Alt+Space` 的快捷翻译改为 `Alt+X`，避免冲突，已自定义组合保持不变。
 - 模型服务支持：**DeepSeek**、**ChatGPT（OpenAI）** 及其他预设/自定义接口均可配置；**移除 Gemini 预设**（旧配置自动迁移为自定义接口并清理默认 Gemini 地址，若本地已选模型则回退到本地模式）；本地使用已配置的 Qwen3.5（CPU 或 GPU/Vulkan，按性能模式与闲置卸载策略管理）。
@@ -141,7 +142,7 @@
 - **多会话历史**：聊天窗顶栏新增对话历史抽屉，可一键切换、自动按首条提问命名、显示时间/消息数/预览、删除单条、新建对话；会话持久化到 `<data>/chat-sessions.json`，旧 `<data>/chat-session.json` 单会话首次启动自动导入并清理。
 - **按反馈移除**：结果面板「发送到聊天」按钮、聊天窗「引用划词」按钮与引用上下文链路均已删除，恢复简洁输入区与结果面板。
 - 设置页新增「快速聊天」分区：启用开关、系统提示词编辑器（带内置默认提示词展示、保存防抖与恢复默认），`promptDefaults.chatSystem` 暴露默认值；快捷键仍在「快捷键」分区。
-- 设置 schema 升至 **18**：`chat: { enabled, hotkey, systemPrompt, pinned, instructions }`、`provider.onlineProfiles`；中英文界面文案与文档同步。
+- 设置 schema 升至 **19**：`chat: { enabled, hotkey, systemPrompt, pinned, instructions }`、`provider.onlineProfiles`、在线配置 `models`（持久化拉取结果）；中英文界面文案与文档同步。
 
 ### 后续可扩展（不属于本次 R4 验收）
 

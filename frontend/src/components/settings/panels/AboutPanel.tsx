@@ -486,6 +486,21 @@ export function AboutPanel({ hidden }: { hidden?: boolean }) {
           <span aria-hidden="true" className="st-about-sep">
             ·
           </span>
+          <Button
+            id="open-rare-ui"
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              void openExternal("https://rareui.com");
+            }}
+          >
+            {t("settings.action.rareUi")}
+          </Button>
+          <span className="st-about-url">rareui.com</span>
+          <span aria-hidden="true" className="st-about-sep">
+            ·
+          </span>
           <span className="st-about-url">MIT License</span>
         </div>
       </PanelCard>

@@ -12,8 +12,10 @@ import { useEffect, useRef, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Input } from "@rare-ui/core";
 
-import { Field, InfoBadge, SelectControl, noticeText, type Tone } from "@/components/settings/ui";
+import { ProviderIcon } from "@/components/chat/ProviderIcon";
+import { Field, InfoBadge, noticeText, type Tone } from "@/components/settings/ui";
 import { Button } from "@/components/ui/button";
+import { SettingsSelect } from "./SettingsSelect";
 import { useSettingsForm, useSettingsTextField } from "@/hooks/useSettingsForm";
 import { useI18n } from "@/lib/i18n";
 import { formatMs } from "@/lib/settings/format";
@@ -93,7 +95,12 @@ export function OnlinePanel() {
 
   if (!online) return null;
 
-  const models = modelCache[modelCacheKey(baseUrlField.value.trim(), apiKeyField.value)] ?? [];
+  const draftCacheKey = modelCacheKey(baseUrlField.value.trim(), apiKeyField.value);
+  const persistedModels =
+    draftCacheKey === modelCacheKey(baseUrlValue, apiKeyValue)
+      ? cleanModels(online.models ?? [])
+      : [];
+  const models = modelCache[draftCacheKey] ?? persistedModels;
   const options = buildModelOptions({
     models,
     savedModel,
@@ -177,6 +184,7 @@ export function OnlinePanel() {
     if (result.ok) {
       const cleaned = cleanModels(result.models);
       setModelCache((previous) => ({ ...previous, [key]: cleaned }));
+      form.save({ provider: { online: { models: cleaned } } });
       setModelError(null);
       setModelHint(
         cleaned.length
@@ -240,6 +248,7 @@ export function OnlinePanel() {
           ...previous,
           [modelCacheKey(validation.url, apiKey)]: returned,
         }));
+        form.save({ provider: { online: { models: returned } } });
         setModelError(null);
         setModelHint({
           key: "settings.hint.modelsLoaded",
@@ -273,12 +282,13 @@ export function OnlinePanel() {
         htmlFor="online-preset"
         hint={presetHint}
       >
-        <SelectControl
+        <SettingsSelect
           id="online-preset"
           value={selectedPreset}
           options={PRESETS.map((preset) => ({
             value: preset.id,
             label: t(presetLabelKey(preset.id)),
+            icon: <ProviderIcon id={preset.id} size={16} />,
           }))}
           onChange={handlePresetChange}
           ariaLabel={t("settings.field.providerPreset")}
@@ -352,13 +362,15 @@ export function OnlinePanel() {
         hint={t("settings.hint.modelName")}
       >
         <div className="st-inline-row">
-          <SelectControl
+          <SettingsSelect
             id="online-model"
             className="st-grow"
             value={selectedModelValue}
             options={options.map((option) => ({ value: option.value, label: option.label }))}
             onChange={handleModelChange}
             ariaLabel={t("settings.field.modelName")}
+            searchable
+            searchPlaceholder={t("settings.action.searchModels")}
             data-testid="online-model"
           />
           <Button

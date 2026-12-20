@@ -121,6 +121,24 @@ function makeChatApi() {
       activeId = id;
       return view();
     }),
+    branchSession: vi.fn(async (messageIndex: number) => {
+      const copied = (stored.get(activeId) ?? [])
+        .slice(0, messageIndex + 1)
+        .map((message) => ({
+          ...message,
+          ...(message.images ? { images: message.images.map((image) => ({ ...image })) } : {}),
+          ...(message.instruction ? { instruction: { ...message.instruction } } : {}),
+        }));
+      const id = `session-${seq++}`;
+      stored.set(id, copied);
+      sessions = [
+        ...sessions,
+        { id, title: "", preview: "", updatedAt: seq, messageCount: copied.length },
+      ];
+      activeId = id;
+      refreshSummary(id, copied);
+      return view();
+    }),
     selectSession: vi.fn(async (id: string) => {
       if (!stored.has(id)) return { ok: false, error: "对话不存在。" };
       activeId = id;
@@ -316,6 +334,74 @@ describe("ChatWindow", () => {
     fireEvent.click(screen.getByTestId("chat-new"));
     await waitFor(() => expect(api.newSession).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByTestId("chat-empty")).toBeInTheDocument());
+  });
+
+  it("regenerates an assistant reply in place and forks the conversation at that reply", async () => {
+    const { api, emit } = makeChatApi();
+    render(<ChatWindow api={api} initialLocale="zh" />);
+    await waitFor(() => expect(screen.getByTestId("chat-empty")).toBeInTheDocument());
+
+    let sendCount = 0;
+    const startTurn = async (text: string, answer: string) => {
+      sendCount += 1;
+      fireEvent.change(textarea(), { target: { value: text } });
+      fireEvent.click(sendButton());
+      await waitFor(() => expect(api.send).toHaveBeenCalledTimes(sendCount));
+      const calls = (api.send as ReturnType<typeof vi.fn>).mock.calls;
+      const [requestId] = calls[calls.length - 1] as [string, ChatWireMessage[]];
+      emit({ requestId, type: "chunk", text: answer });
+      emit({ requestId, type: "done", elapsedMs: 120 });
+      await waitFor(() => expect(sendButton()).toHaveAttribute("data-state", "send"));
+    };
+
+    await startTurn("第一问", "旧回答一");
+    await waitFor(() => expect(screen.getByTestId("chat-regenerate")).toBeInTheDocument());
+    await startTurn("第二问", "旧回答二");
+    await waitFor(() => expect(screen.getAllByTestId("chat-regenerate")).toHaveLength(2));
+    await waitFor(() =>
+      expect(
+        (api.saveSession as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[1]
+      ).toHaveLength(4)
+    );
+
+    const regenerateButtons = screen.getAllByTestId("chat-regenerate");
+    fireEvent.click(regenerateButtons[regenerateButtons.length - 1]);
+    await waitFor(() => expect(api.send).toHaveBeenCalledTimes(3));
+    const [thirdId, thirdHistory] = (api.send as ReturnType<typeof vi.fn>).mock.calls[2] as [
+      string,
+      ChatWireMessage[],
+    ];
+    expect(thirdHistory).toEqual([
+      { role: "user", content: "第一问" },
+      { role: "assistant", content: "旧回答一" },
+      { role: "user", content: "第二问" },
+    ]);
+    emit({ requestId: thirdId, type: "chunk", text: "新的第二回答" });
+    await waitFor(() =>
+      expect(screen.getAllByTestId("chat-assistant-text").at(-1)).toHaveTextContent("新的第二回答")
+    );
+    emit({ requestId: thirdId, type: "done", elapsedMs: 90 });
+    await waitFor(() => expect(sendButton()).toHaveAttribute("data-state", "send"));
+    expect(screen.getAllByTestId("chat-assistant-message")).toHaveLength(2);
+    expect(screen.getAllByTestId("chat-assistant-message")[1]).not.toHaveTextContent("旧回答二");
+    await waitFor(() =>
+      expect(
+        (api.saveSession as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[1]
+      ).toEqual([
+        { role: "user", content: "第一问" },
+        { role: "assistant", content: "旧回答一" },
+        { role: "user", content: "第二问" },
+        { role: "assistant", content: "新的第二回答" },
+      ])
+    );
+
+    const branchButtons = screen.getAllByTestId("chat-branch");
+    fireEvent.click(branchButtons[branchButtons.length - 1]);
+    await waitFor(() => expect(api.branchSession).toHaveBeenCalledWith(3));
+    expect(screen.queryByTestId("chat-empty")).not.toBeInTheDocument();
+    expect(screen.getAllByTestId("chat-user-message")).toHaveLength(2);
+    expect(screen.getAllByTestId("chat-assistant-message")).toHaveLength(2);
+    expect(screen.getAllByTestId("chat-assistant-message")[1]).toHaveTextContent("新的第二回答");
   });
 
   it("supports image attachments, image-only turns and removing a pending image", async () => {

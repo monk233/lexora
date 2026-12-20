@@ -233,6 +233,7 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
           modelsBaseUrl: "",
           apiKey: "",
           model: "deepseek-chat",
+          models: [],
           timeoutMs: 60000,
           temperature: 0.2,
           maxTokens: 1024,

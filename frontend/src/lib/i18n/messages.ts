@@ -390,6 +390,9 @@ export const zh: MessageCatalog = {
   "settings.field.modelName": "模型名",
   "settings.hint.modelName": "从服务端拉取，或手动填写",
   "settings.action.fetchModels": "拉取模型",
+  "settings.action.searchModels": "搜索模型…",
+  "settings.action.noMatchingOptions": "没有匹配的选项",
+  "settings.action.rareUi": "Rare UI 组件",
   "settings.field.customModelName": "自定义模型名",
   "settings.field.connection": "连接状态",
   "settings.hint.connection": "验证地址、Key 与模型名",
@@ -1007,6 +1010,9 @@ export const zh: MessageCatalog = {
   "chat.instruction.code.prompt": "Review and explain the following code:\n",
   "chat.clearInstruction": "取消使用该指令",
   "chat.scrollToBottom": "回到底部最新消息",
+  "chat.regenerate": "重新生成这条回答",
+  "chat.branch": "在新对话中分支",
+  "chat.branchError": "无法在新对话中分支。",
 };
 
 export const en: MessageCatalog = {
@@ -1395,6 +1401,9 @@ export const en: MessageCatalog = {
   "settings.field.modelName": "Model name",
   "settings.hint.modelName": "Fetch from the server or enter it manually",
   "settings.action.fetchModels": "Fetch models",
+  "settings.action.searchModels": "Search models…",
+  "settings.action.noMatchingOptions": "No matching options",
+  "settings.action.rareUi": "Rare UI components",
   "settings.field.customModelName": "Custom model name",
   "settings.field.connection": "Connection status",
   "settings.hint.connection": "Verify the URL, key and model name",
@@ -2012,6 +2021,9 @@ export const en: MessageCatalog = {
   "chat.instruction.code.prompt": "Review and explain the following code:\n",
   "chat.clearInstruction": "Clear this command",
   "chat.scrollToBottom": "Scroll to latest message",
+  "chat.regenerate": "Regenerate this reply",
+  "chat.branch": "Branch into a new chat",
+  "chat.branchError": "Could not branch into a new chat.",
 };
 
 export const MESSAGES: Record<MessageLocale, MessageCatalog> = { zh, en };

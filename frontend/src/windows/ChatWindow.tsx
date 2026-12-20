@@ -8,19 +8,20 @@ import {
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { LoadingIndicator } from "@rare-ui/core";
 import {
   ArrowDown,
   ArrowUp,
   Check,
   ChevronDown,
   Copy,
+  GitBranch,
   History,
   ImagePlus,
   LoaderCircle,
   MessageSquarePlus,
   Pin,
   Plus,
+  RotateCcw,
   Settings2,
   Square,
   Trash2,
@@ -29,7 +30,8 @@ import {
   X,
 } from "lucide-react";
 
-import { StreamingMarkdown } from "@/components/ui/StreamingMarkdown";
+import { AiStatus } from "@/components/ui/ai-status";
+import { StreamingResponse } from "@/components/ui/streaming-response";
 import { ProviderIcon } from "@/components/chat/ProviderIcon";
 import { InstructionIcon } from "@/components/chat/InstructionIcon";
 import { useQuickDrag } from "@/hooks/useQuickDrag";
@@ -274,6 +276,7 @@ function ChatBody({
   const [caretPos, setCaretPos] = useState(0);
   const pendingCaretRef = useRef<number | null>(null);
   const [atBottom, setAtBottom] = useState(true);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const focusComposer = () => {
     const input = document.querySelector<HTMLTextAreaElement>(
@@ -579,6 +582,64 @@ function ChatBody({
     setActive,
     setMessagesBoth,
   ]);
+
+  const regenerateMessage = useCallback(
+    async (messageIndex: number) => {
+      if (activeRef.current || imageBusy) return;
+      const current = messagesRef.current;
+      const target = current[messageIndex];
+      if (!target || target.role !== "assistant") return;
+      const history = current.slice(0, messageIndex);
+      if (history.length === 0 || history[history.length - 1].role !== "user") return;
+      setActionError(null);
+      stickRef.current = true;
+      setAtBottom(true);
+      const assistantId = makeId("assistant");
+      const wire = wireOf(history);
+      setMessagesBoth(() => [
+        ...history,
+        { id: assistantId, role: "assistant", content: "", streaming: true },
+      ]);
+      const active: ActiveRequest = { requestId: makeId("chat"), assistantId };
+      setActive(active);
+      persistNow(history);
+      try {
+        const result = await api.send(active.requestId, wire);
+        if (!result || result.ok === false) {
+          finishError(active, result?.error || "", result?.hint);
+        }
+      } catch (error) {
+        finishError(active, String(error));
+      }
+    },
+    [api, finishError, imageBusy, persistNow, setActive, setMessagesBoth]
+  );
+
+  const branchFromMessage = useCallback(
+    async (messageIndex: number) => {
+      if (activeRef.current) return;
+      setActionError(null);
+      try {
+        const result = await api.branchSession(messageIndex);
+        if (result && result.ok) {
+          applySessionMeta(result);
+          const parsed = fromWire(result.messages);
+          messagesRef.current = parsed;
+          setMessages(parsed);
+          stickRef.current = true;
+          setAtBottom(true);
+          setSelectedInstruction(null);
+          setHistoryOpen(false);
+          window.setTimeout(focusComposer, 30);
+        } else {
+          setActionError(result?.error || t("chat.branchError"));
+        }
+      } catch (error) {
+        setActionError(String(error));
+      }
+    },
+    [api, applySessionMeta, setMessages, t]
+  );
 
   const stop = useCallback(async () => {
     const active = activeRef.current;
@@ -1121,6 +1182,11 @@ function ChatBody({
             {providerError}
           </div>
         ) : null}
+        {actionError ? (
+          <div className="cx-notice cx-inline-notice" role="alert" data-testid="chat-action-error">
+            {actionError}
+          </div>
+        ) : null}
 
         <div className="cx-conversation">
           <main
@@ -1142,7 +1208,7 @@ function ChatBody({
             </div>
           ) : (
             <div className="cx-thread">
-              {messages.map((message) => {
+              {messages.map((message, messageIndex) => {
                 const isUser = message.role === "user";
                 const canCopy =
                   !isUser && !message.streaming && message.content.trim().length > 0;
@@ -1192,16 +1258,22 @@ function ChatBody({
                             <p className="cx-user-text">{message.content}</p>
                           ) : null
                         ) : message.content ? (
-                          <StreamingMarkdown
+                          <StreamingResponse
                             text={message.content}
-                            streaming={message.streaming === true}
-                            className="cx-markdown"
+                            status={message.streaming ? "streaming" : "done"}
+                            speed={60}
+                            actions={false}
+                            className="cx-rare-response"
                             data-testid="chat-assistant-text"
                           />
                         ) : message.streaming ? (
-                          <span className="cx-thinking" data-testid="chat-thinking" role="status" aria-label={t("chat.thinking")}>
-                            <LoadingIndicator variant="orbit" size="sm" label="" />
-                            <span>{t("chat.thinking")}</span>
+                          <span className="cx-thinking" data-testid="chat-thinking" aria-label={t("chat.thinking")}>
+                            <AiStatus
+                              state="thinking"
+                              label={t("chat.thinking")}
+                              timer={false}
+                              className="cx-ai-status"
+                            />
                           </span>
                         ) : null}
                         {message.error ? (
@@ -1214,7 +1286,7 @@ function ChatBody({
                           <span className="cx-msg-meta">{t("chat.stopped")}</span>
                         ) : null}
                       </div>
-                      {!isUser && (canCopy || speakingId === message.id) ? (
+                      {!isUser && !message.streaming ? (
                         <div className="cx-msg-actions">
                           {canCopy ? (
                             <button
@@ -1243,6 +1315,26 @@ function ChatBody({
                               <Volume2 size={14} aria-hidden="true" />
                             </button>
                           ) : null}
+                          <button
+                            type="button"
+                            className="cx-action-btn"
+                            data-testid="chat-regenerate"
+                            aria-label={t("chat.regenerate")}
+                            title={t("chat.regenerate")}
+                            onClick={() => void regenerateMessage(messageIndex)}
+                          >
+                            <RotateCcw size={14} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="cx-action-btn"
+                            data-testid="chat-branch"
+                            aria-label={t("chat.branch")}
+                            title={t("chat.branch")}
+                            onClick={() => void branchFromMessage(messageIndex)}
+                          >
+                            <GitBranch size={14} aria-hidden="true" />
+                          </button>
                         </div>
                       ) : null}
                     </div>

@@ -365,6 +365,7 @@ fn main() {
             commands::chat_save_session,
             commands::chat_clear_session,
             commands::chat_new_session,
+            commands::chat_branch_session,
             commands::chat_select_session,
             commands::chat_delete_session,
             commands::chat_select_provider,

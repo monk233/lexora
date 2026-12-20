@@ -79,6 +79,7 @@ export interface OnlineSettings {
   modelsBaseUrl: string;
   apiKey: string;
   model: string;
+  models: string[];
   timeoutMs: number;
   temperature: number;
   maxTokens: number;

@@ -615,6 +615,34 @@ impl ChatStore {
 
     }
 
+    /// Forks the active conversation into a new session, copying messages up
+    /// to and including `message_index` and switching to the new branch.
+    pub fn branch_active(&self, message_index: usize) -> Result<ChatStoreView, String> {
+        let mut state = lock(&self.state);
+        let active_id = state.active_id.clone();
+        let Some(source) = state
+            .sessions
+            .iter()
+            .find(|session| session.id == active_id)
+            .cloned()
+        else {
+            return Err("对话不存在。".to_string());
+        };
+        if message_index >= source.messages.len() {
+            return Err("无法分支：消息不存在。".to_string());
+        }
+        let messages = source.messages[..=message_index].to_vec();
+        let title = title_from_messages(&messages);
+        let id = new_session_id();
+        let mut session = ChatSession::new(id.clone());
+        session.title = title;
+        session.messages = messages;
+        state.sessions.push(session);
+        state.active_id = id;
+        self.persist_locked(&state)?;
+        Ok(state_view(&state))
+    }
+
     pub fn select(&self, id: &str) -> Result<ChatStoreView, String> {
         let mut state = lock(&self.state);
         let id = id.trim();
@@ -1355,5 +1383,36 @@ mod tests {
         assert_eq!(fresh.sessions.len(), 2);
         assert!(fresh.messages.is_empty());
         assert_ne!(fresh.active_id, view.active_id);
+    }
+
+    #[test]
+    fn branch_forks_prefix_into_new_active_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = session_path(dir.path());
+        let legacy = legacy_session_path(dir.path());
+        let store = ChatStore::load(path.clone(), legacy);
+        let initial_id = store.view().active_id;
+        let saved = store
+            .save(
+                Some(&initial_id),
+                &[
+                    message("user", "First question"),
+                    message("assistant", "First answer"),
+                    message("user", "Second question"),
+                    message("assistant", "Second answer"),
+                ],
+            )
+            .unwrap();
+        let branched = store.branch_active(1).unwrap();
+        assert_eq!(branched.sessions.len(), 2);
+        assert_ne!(branched.active_id, saved.active_id);
+        assert_eq!(branched.messages.len(), 2);
+        assert_eq!(branched.messages[1].content, "First answer");
+        assert_eq!(branched.sessions[1].title, "First question");
+        assert!(store.branch_active(99).is_err());
+
+        let reloaded = ChatStore::load(path, legacy_session_path(dir.path()));
+        assert_eq!(reloaded.view().active_id, branched.active_id);
+        assert_eq!(reloaded.view().messages.len(), 2);
     }
 }

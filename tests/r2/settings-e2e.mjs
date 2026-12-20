@@ -163,6 +163,16 @@ async function setSelect(selector, value) {
   await delay(80);
 }
 
+async function pickDropdown(id, value) {
+  await click(`#${id}`);
+  await waitFor(
+    `dropdown ${id} shows ${value}`,
+    `!!document.querySelector('[data-testid="${id}-option"][data-value="${value}"]')`
+  );
+  await click(`[data-testid="${id}-option"][data-value="${value}"]`);
+  await delay(80);
+}
+
 async function pressKey(init) {
   await evalPage(`window.dispatchEvent(new KeyboardEvent("keydown", ${JSON.stringify({
     bubbles: true,
@@ -484,25 +494,43 @@ assert(info.nav.join(",") === "overview,quick,chat,picker,provider,hotkey,app,ab
       "models fetched with hint",
       `(() => { const h = document.querySelector('#online-model-hint'); return h && !h.hidden && h.textContent.trim().length > 0; })()`
     );
+    await waitSetting(
+      "fetched models persisted",
+      `Array.isArray(r.settings.provider.online.models) && r.settings.provider.online.models.includes("mock-qwen")`
+    );
+    await click("#online-model");
     await waitFor(
-      "models fetched into select",
-      `Array.from(document.querySelector('#online-model').options).some(o => o.value === 'mock-qwen')`
+      "models fetched into dropdown",
+      `!!document.querySelector('[data-testid="online-model-option"][data-value="mock-qwen"]')`
     );
     const fetched = JSON.parse(
-      await evalPage(`JSON.stringify({ hint: document.querySelector('#online-model-hint').textContent.trim(), hidden: document.querySelector('#online-model-hint').hidden, opts: Array.from(document.querySelector('#online-model').options).map(o => o.value) })`)
+      await evalPage(`JSON.stringify({ hint: document.querySelector('#online-model-hint').textContent.trim(), hidden: document.querySelector('#online-model-hint').hidden, opts: Array.from(document.querySelectorAll('[data-testid="online-model-option"]')).map(o => o.getAttribute('data-value')) })`)
     );
     assert(fetched.hidden === false && fetched.hint.length > 0, `拉取模型后缺少提示: ${JSON.stringify(fetched)}`);
     assert(fetched.opts.includes("__custom__"), "模型下拉缺少自定义入口");
+    /* 模型下拉支持搜索过滤 */
+    await setInput("#online-model-search", "not-a-model");
+    await waitFor(
+      "model search empty state",
+      `document.querySelectorAll('[data-testid="online-model-option"]').length === 0 && !!document.querySelector('.st-dropdown-empty')`
+    );
+    await setInput("#online-model-search", "mock");
+    await waitFor(
+      "model search filters to mock-qwen",
+      `document.querySelectorAll('[data-testid="online-model-option"]').length === 1 && !!document.querySelector('[data-testid="online-model-option"][data-value="mock-qwen"]')`
+    );
+    await click('[data-testid="online-model-option"][data-value="mock-qwen"]');
+    await waitSetting("existing model persisted", `r.settings.provider.online.model === "mock-qwen"`);
 
     /* 选择自定义模型并 blur 保存 */
-    await setSelect("#online-model", "__custom__");
+    await pickDropdown("online-model", "__custom__");
     await waitFor("custom model input focused", `!!document.querySelector('#online-model-custom') && document.activeElement === document.querySelector('#online-model-custom')`);
     await setInput("#online-model-custom", "  custom-e2e-model  ");
     await blur("#online-model-custom");
     await waitSetting("custom model persisted", `r.settings.provider.online.model === "custom-e2e-model"`);
 
     /* 切换回已有模型清空自定义模式与草稿 */
-    await setSelect("#online-model", "mock-qwen");
+    await pickDropdown("online-model", "mock-qwen");
     await waitFor("custom input closed", `!document.querySelector('#online-model-custom')`);
     await waitSetting("existing model persisted", `r.settings.provider.online.model === "mock-qwen"`);
 
@@ -532,7 +560,13 @@ assert(info.nav.join(",") === "overview,quick,chat,picker,provider,hotkey,app,ab
     await waitSetting("baseUrl restored after debounce", `r.settings.provider.online.baseUrl === ${JSON.stringify(mockBaseUrl)}`);
 
     /* 切换预设 openai：清空 key/model 并写入预设 URL */
-    await setSelect("#online-preset", "openai");
+    await click("#online-preset");
+    await waitFor(
+      "preset options show provider logos",
+      `(() => { const opts = Array.from(document.querySelectorAll('[data-testid="online-preset-option"]')); return opts.length >= 8 && opts.every((opt) => !!opt.querySelector('svg')); })()`
+    );
+    await click("#online-preset");
+    await pickDropdown("online-preset", "openai");
     await waitSetting(
       "preset switch persisted",
       `r.settings.provider.online.preset === "openai" && r.settings.provider.online.baseUrl === "https://api.openai.com/v1" && r.settings.provider.online.apiKey === "" && r.settings.provider.online.model === ""`
@@ -541,7 +575,7 @@ assert(info.nav.join(",") === "overview,quick,chat,picker,provider,hotkey,app,ab
     assert(afterPreset.base === "https://api.openai.com/v1" && afterPreset.key === "", `预设切换后输入框未同步: ${JSON.stringify(afterPreset)}`);
 
     /* 恢复自定义 + mock 服务配置 */
-    await setSelect("#online-preset", "custom");
+    await pickDropdown("online-preset", "custom");
     await waitSetting("custom preset persisted", `r.settings.provider.online.preset === "custom" && r.settings.provider.online.baseUrl === ""`);
     await setInput("#online-base-url", mockBaseUrl);
     await blur("#online-base-url");
@@ -549,7 +583,7 @@ assert(info.nav.join(",") === "overview,quick,chat,picker,provider,hotkey,app,ab
     await setInput("#online-api-key", "test-key");
     await blur("#online-api-key");
     await waitSetting("apiKey restored", `r.settings.provider.online.apiKey === "test-key"`);
-    await setSelect("#online-model", "__custom__");
+    await pickDropdown("online-model", "__custom__");
     await waitFor("custom model input present", `!!document.querySelector('#online-model-custom')`);
     await setInput("#online-model-custom", "mock-qwen");
     await blur("#online-model-custom");

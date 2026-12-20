@@ -2078,6 +2078,15 @@ pub fn chat_new_session(state: State<'_, Arc<AppState>>) -> Value {
 }
 
 #[tauri::command]
+pub fn chat_branch_session(state: State<'_, Arc<AppState>>, message_index: usize) -> Value {
+    state.abort_chat();
+    match state.chat_store.branch_active(message_index) {
+        Ok(view) => chat_store_view_json(view),
+        Err(error) => json!({ "ok": false, "error": error }),
+    }
+}
+
+#[tauri::command]
 pub fn chat_select_session(state: State<'_, Arc<AppState>>, id: String) -> Value {
     state.abort_chat();
     match state.chat_store.select(&id) {

@@ -12,7 +12,7 @@ use std::sync::{Arc, RwLock};
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 18;
+pub const SETTINGS_VERSION: u32 = 19;
 /// Default global shortcut that toggles the quick-chat window.
 pub const DEFAULT_CHAT_SHORTCUT: &str = "Alt+Space";
 /// Explicit local inference devices. `gpu` maps to the Vulkan llama.cpp build.
@@ -542,6 +542,10 @@ pub struct OnlineSettings {
     pub models_base_url: String,
     pub api_key: String,
     pub model: String,
+    /// Last successfully fetched model ids for this provider profile. Kept
+    /// across restarts so the model dropdown is useful before a refresh.
+    #[serde(default)]
+    pub models: Vec<String>,
     pub timeout_ms: u64,
     pub temperature: f64,
     pub max_tokens: u32,
@@ -654,6 +658,7 @@ impl Default for OnlineSettings {
             models_base_url: String::new(),
             api_key: String::new(),
             model: "deepseek-chat".to_string(),
+            models: Vec::new(),
             timeout_ms: 60_000,
             temperature: 0.2,
             max_tokens: 1024,
@@ -708,9 +713,25 @@ fn normalize_online_profile(profile: &mut OnlineSettings, preset: &str) {
     profile.models_base_url = truncate(&profile.models_base_url, 500);
     profile.api_key = truncate(&profile.api_key, 1000);
     profile.model = truncate(&profile.model, 200);
+    profile.models = normalize_model_list(std::mem::take(&mut profile.models));
     profile.timeout_ms = profile.timeout_ms.clamp(5_000, 300_000);
     profile.temperature = profile.temperature.clamp(0.0, 1.0);
     profile.max_tokens = profile.max_tokens.clamp(64, 8192);
+}
+
+fn normalize_model_list(raw: Vec<String>) -> Vec<String> {
+    let mut models = Vec::new();
+    for value in raw {
+        let value = truncate(value.trim(), 200);
+        if value.is_empty() || models.contains(&value) {
+            continue;
+        }
+        models.push(value);
+        if models.len() >= 300 {
+            break;
+        }
+    }
+    models
 }
 
 impl Default for LocalSettings {
@@ -1015,6 +1036,8 @@ impl Settings {
         self.provider.online.timeout_ms = self.provider.online.timeout_ms.clamp(5_000, 300_000);
         self.provider.online.temperature = self.provider.online.temperature.clamp(0.0, 1.0);
         self.provider.online.max_tokens = self.provider.online.max_tokens.clamp(64, 8192);
+        self.provider.online.models =
+            normalize_model_list(std::mem::take(&mut self.provider.online.models));
         let raw_profiles = std::mem::take(&mut self.provider.online_profiles);
         let mut profiles = std::collections::BTreeMap::new();
         for (id, mut profile) in raw_profiles.into_iter().take(16) {
@@ -1810,7 +1833,7 @@ mod tests {
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 18);
+        assert_eq!(SETTINGS_VERSION, 19);
         let expected = vec![
             "translate",
             "summarize",

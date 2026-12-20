@@ -203,7 +203,7 @@ async function main() {
     path.join(dataDir, "settings.json"),
     JSON.stringify(
       {
-        version: 18,
+        version: 19,
         provider: {
           mode: "online",
           online: {
@@ -446,6 +446,39 @@ async function main() {
       (await evalPage(`(() => { const main = document.querySelector('[data-testid="chat-messages"]'); return main?.classList.contains('scrollbar-themed') && !document.querySelector('.cx-chat-map') && getComputedStyle(main).scrollbarWidth !== 'none'; })()`)) === true,
       "聊天消息区未切换为 Rare 主题滚动条或仍残留旧地图导航"
     );
+  });
+
+  await check("C3 AI 消息重新生成与在新对话中分支", async () => {
+    const before = await invoke("chat_ready");
+    assert(before.messages.length >= 2 && before.messages.at(-1).role === "assistant", `缺少可重新生成的回答: ${JSON.stringify(before.messages.at(-1))}`);
+    assert(
+      (await evalPage(`Array.from(document.querySelectorAll('[data-testid="chat-regenerate"]')).length === document.querySelectorAll('[data-testid="chat-assistant-message"]').length`)) === true,
+      "AI 消息下方未全部渲染重新生成按钮"
+    );
+    await evalPage(`Array.from(document.querySelectorAll('[data-testid="chat-regenerate"]')).at(-1)?.click(); true`);
+    await waitFor("regenerated reply completes", `document.querySelector('[data-testid="chat-send"]')?.getAttribute('data-state') === 'send' && document.querySelectorAll('[data-testid="chat-assistant-message"]').length === ${before.messages.filter((message) => message.role === "assistant").length}`, 15000);
+    await waitFor("regenerated reply persisted", `window.__TAURI__.core.invoke('chat_ready').then((r) => r.messages.length === ${before.messages.length} && r.messages.at(-1).role === 'assistant' && r.messages.at(-1).content.includes('[MOCK]'))`, 10000);
+    const regenerated = await invoke("chat_ready");
+    assert(regenerated.messages.at(-1).role === "assistant" && regenerated.messages.at(-1).content.includes("[MOCK]"), "重新生成后回答未持久化");
+
+    assert(
+      (await evalPage(`Array.from(document.querySelectorAll('[data-testid="chat-branch"]')).length === ${before.messages.filter((message) => message.role === "assistant").length}`)) === true,
+      "AI 消息下方未全部渲染分支按钮"
+    );
+    await evalPage(`Array.from(document.querySelectorAll('[data-testid="chat-branch"]')).at(-1)?.click(); true`);
+    await waitFor(
+      "branched active session",
+      `window.__TAURI__.core.invoke('chat_ready').then((r) => r.activeId !== ${JSON.stringify(before.activeId)} && r.sessions.length === ${before.sessions.length + 1} && r.messages.length === ${regenerated.messages.length})`,
+      10000
+    );
+    const branched = await invoke("chat_ready");
+    assert(
+      branched.activeId !== before.activeId &&
+        branched.sessions.length === before.sessions.length + 1 &&
+        JSON.stringify(branched.messages) === JSON.stringify(regenerated.messages),
+      "新对话分支未完整复制原消息"
+    );
+    await waitFor("branch view rendered", `document.querySelectorAll('[data-testid="chat-assistant-message"]').length === ${before.messages.filter((message) => message.role === "assistant").length}`);
   });
 
   await check("D 模型下拉仅列已配置服务与本地模型、档案归档与设置入口", async () => {

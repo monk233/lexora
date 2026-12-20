@@ -17,6 +17,22 @@ import type { ApiResult, EngineStatus } from "@/lib/settings/types";
 const zh = (key: string, params?: Record<string, string | number>) =>
   translate("zh", key, params);
 
+function pickOption(id: string, value: string) {
+  fireEvent.click(byId(id));
+  const option = document.querySelector<HTMLElement>(
+    `[data-testid="${id}-option"][data-value="${value}"]`
+  );
+  if (!option) throw new Error(`option ${value} not found in ${id}`);
+  fireEvent.click(option);
+}
+
+function openOptions(id: string): string[] {
+  fireEvent.click(byId(id));
+  return Array.from(
+    document.querySelectorAll<HTMLElement>(`[data-testid="${id}-option"]`)
+  ).map((element) => element.getAttribute("data-value") ?? "");
+}
+
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -135,9 +151,7 @@ describe("online provider panel", () => {
     fireEvent.focus(apiKey);
     fireEvent.change(apiKey, { target: { value: "sk-typed" } });
 
-    fireEvent.change(byId<HTMLSelectElement>("online-preset"), {
-      target: { value: "opencode-go" },
-    });
+    pickOption("online-preset", "opencode-go");
     await waitFor(() =>
       expect(api.state.settings.provider.online).toMatchObject({
         preset: "opencode-go",
@@ -155,6 +169,7 @@ describe("online provider panel", () => {
           modelsBaseUrl: "https://opencode.ai/inference/go/v1",
           apiKey: "",
           model: "",
+          models: [],
         },
       },
     });
@@ -193,16 +208,25 @@ describe("online provider panel", () => {
         zh("settings.hint.modelsLoaded", { count: 2 })
       )
     );
-    const modelSelect = byId<HTMLSelectElement>("online-model");
-    const optionValues = Array.from(modelSelect.options).map((option) => option.value);
+    const optionValues = openOptions("online-model");
     expect(optionValues).toEqual([
       "deepseek-chat",
       "deepseek-reasoner",
       "__custom__",
     ]);
+    fireEvent.change(byId("online-model-search"), { target: { value: "reasoner" } });
+    expect(
+      Array.from(
+        document.querySelectorAll<HTMLElement>('[data-testid="online-model-option"]')
+      ).map((element) => element.getAttribute("data-value"))
+    ).toEqual(["deepseek-reasoner"]);
+    fireEvent.click(
+      document.querySelector<HTMLElement>(
+        '[data-testid="online-model-option"][data-value="deepseek-reasoner"]'
+      )!
+    );
     expect(byId("fetch-online-models")).toHaveTextContent(zh("settings.action.fetchModels"));
 
-    fireEvent.change(modelSelect, { target: { value: "deepseek-reasoner" } });
     await waitFor(() => expect(api.state.settings.provider.online.model).toBe("deepseek-reasoner"));
     expect(lastUpdate(api)).toEqual({
       provider: { online: { model: "deepseek-reasoner" } },
@@ -210,7 +234,7 @@ describe("online provider panel", () => {
 
     /* Choosing "__custom__" reveals the custom input, focuses/selects it, and
      * does not write a sentinel to the backend. */
-    fireEvent.change(modelSelect, { target: { value: "__custom__" } });
+    pickOption("online-model", "__custom__");
     const custom = await screen.findByDisplayValue("deepseek-reasoner");
     expect(custom.id).toBe("online-model-custom");
     expect(document.activeElement).toBe(custom);
@@ -223,14 +247,12 @@ describe("online provider panel", () => {
     expect(byId("online-model-custom")).toBeInTheDocument();
 
     /* Switching back to a listed model leaves custom mode and drops the draft. */
-    fireEvent.change(byId<HTMLSelectElement>("online-model"), {
-      target: { value: "deepseek-reasoner" },
-    });
+    pickOption("online-model", "deepseek-reasoner");
     await waitFor(() =>
       expect(document.getElementById("online-model-custom")).not.toBeInTheDocument()
     );
     await waitFor(() => expect(api.state.settings.provider.online.model).toBe("deepseek-reasoner"));
-    fireEvent.change(byId<HTMLSelectElement>("online-model"), { target: { value: "__custom__" } });
+    pickOption("online-model", "__custom__");
     await waitFor(() => expect(byId<HTMLInputElement>("online-model-custom").value).toBe("deepseek-reasoner"));
 
     /* Leaving custom mode with an empty name restores the previous select value. */
@@ -240,7 +262,7 @@ describe("online provider panel", () => {
     await waitFor(() =>
       expect(document.getElementById("online-model-custom")).not.toBeInTheDocument()
     );
-    expect(byId<HTMLSelectElement>("online-model").value).toBe("deepseek-reasoner");
+    expect(byId("online-model")).toHaveAttribute("data-value", "deepseek-reasoner");
   });
 
   it("validates the base URL for fetch and surfaces backend errors/hints", async () => {
@@ -326,8 +348,9 @@ describe("online provider panel", () => {
       zh("settings.hint.modelsLoaded", { count: 2 })
     );
     /* Returned models refresh the select cache under the typed credentials. */
-    const options = Array.from(byId<HTMLSelectElement>("online-model").options).map((o) => o.value);
+    const options = openOptions("online-model");
     expect(options).toContain("other");
+    fireEvent.keyDown(byId("online-model-search"), { key: "Escape" });
     expect(byId("test-error")).toHaveAttribute("hidden");
 
     /* Saved model missing from the returned list → inline model-missing error. */
@@ -336,7 +359,6 @@ describe("online provider panel", () => {
       latencyMs: 10,
       models: ["other"],
     }));
-    fireEvent.change(byId("online-model"), { target: { value: "deepseek-chat" } });
     fireEvent.click(byId("test-connection"));
     await waitFor(() =>
       expect(byId("test-error")).toHaveTextContent(
@@ -376,7 +398,7 @@ describe("online provider panel", () => {
 
     /* Custom model draft is sent when custom mode is active. */
     fireEvent.change(byId("online-base-url"), { target: { value: "https://ok.example/v1" } });
-    fireEvent.change(byId<HTMLSelectElement>("online-model"), { target: { value: "__custom__" } });
+    pickOption("online-model", "__custom__");
     fireEvent.change(byId("online-model-custom"), { target: { value: "  custom-model  " } });
     fireEvent.click(byId("test-connection"));
     await waitFor(() => expect(api.testOnline).toHaveBeenCalled());
