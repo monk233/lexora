@@ -162,6 +162,8 @@ describe("usePickerSpeech", () => {
     await act(async () => {
       result.current.speak("hello");
     });
+    // The equalizer must start on click, not after the system voice list loads.
+    expect(result.current.speaking).toBe(true);
     expect(synth.speak).not.toHaveBeenCalled();
     voices = [{ lang: "en-US" }];
     await act(async () => {

@@ -104,12 +104,10 @@ fn effective_max_tokens(user_max_tokens: u32, mode: &str, prompt_source: &str) -
     user_max_tokens.min(budget)
 }
 
-/// Character budget for chat history. When the provider (or a built-in local
-/// model) publishes a context window, keep the history inside it while
-/// reserving roughly a quarter for the reply. Unknown online windows fall back
-/// to the conservative legacy budget.
-fn chat_context_char_budget(settings: &Settings) -> usize {
-    let context_tokens = if settings.is_local_mode() {
+/// Active chat model context window (tokens) when known: local models use
+/// their built-in catalog value, online models use `/models` metadata.
+fn chat_context_window(settings: &Settings) -> Option<u32> {
+    if settings.is_local_mode() {
         let selected = settings.provider.local.selected_model.trim();
         crate::engine::models::spec_by_id(selected).map(|spec| spec.context_window)
     } else {
@@ -118,12 +116,50 @@ fn chat_context_char_budget(settings: &Settings) -> usize {
             .model_limits
             .get(online.model.trim())
             .and_then(|limits| limits.context_window)
-    };
-    let Some(context_tokens) = context_tokens else {
+    }
+}
+
+/// Character budget for chat history. When the provider (or a built-in local
+/// model) publishes a context window, keep the history inside it. Normal chat
+/// reserves a quarter for the reply; tool-enabled turns reserve more room for
+/// system prompt, tool schemas and tool results. Unknown online windows fall
+/// back to the conservative legacy budget.
+fn chat_context_char_budget(settings: &Settings, tool_mode: bool) -> usize {
+    let Some(context_tokens) = chat_context_window(settings) else {
         return crate::chat::MAX_CHAT_CHARS;
     };
-    let usable = context_tokens.saturating_sub(context_tokens / 4);
+    let usable = if tool_mode {
+        context_tokens.saturating_mul(5) / 16
+    } else {
+        context_tokens.saturating_sub(context_tokens / 4)
+    };
     (usable.max(1_000) as usize).min(200_000)
+}
+
+/// Total character budget for tool results in one turn. Kept conservative
+/// because CJK text is close to one token per character and tool schemas,
+/// the system prompt and the reply also share the same context window.
+fn tool_result_char_budget(settings: &Settings) -> usize {
+    let Some(context_tokens) = chat_context_window(settings) else {
+        return 24_000;
+    };
+    (context_tokens / 2)
+        .saturating_sub(4_000)
+        .clamp(1_000, 24_000) as usize
+}
+
+fn bounded_tool_result(raw: String, remaining: usize) -> String {
+    if raw.chars().count() <= remaining {
+        return raw;
+    }
+    if remaining > 32 {
+        format!(
+            "{}\n[tool output truncated]",
+            raw.chars().take(remaining - 24).collect::<String>()
+        )
+    } else {
+        "[omitted]".to_string()
+    }
 }
 
 fn request_config(
@@ -1741,7 +1777,8 @@ impl EngineService {
         on_status: Option<Arc<dyn Fn(&str, &str) + Send + Sync>>,
     ) -> Result<BoxStream<'static, Result<String, EngineError>>, EngineError> {
         let settings = self.settings.get_runtime();
-        let context_budget = chat_context_char_budget(&settings);
+        let tool_mode = history.last().map(|message| message.web_access).unwrap_or(false);
+        let context_budget = chat_context_char_budget(&settings, tool_mode);
         let cleaned = crate::chat::sanitize_messages_with_budget(history, context_budget);
         if cleaned.is_empty() {
             return Err(EngineError::new(
@@ -1834,6 +1871,8 @@ impl EngineService {
             let definitions = crate::tools::chat_tool_definitions();
             let mut work = messages.clone();
             let mut final_text: Option<String> = None;
+            let result_budget = tool_result_char_budget(&settings);
+            let mut tool_chars_used = 0usize;
             for round in 0..4 {
                 notify("thinking", "");
                 let completion = openai::chat_completion_tools(
@@ -1891,10 +1930,16 @@ impl EngineService {
                         ),
                         _ => notify("thinking", ""),
                     }
-                    let result = match crate::tools::run_chat_tool(&name, &args, &settings).await {
+                    let raw_result = match crate::tools::run_chat_tool(&name, &args, &settings).await {
                         Ok(text) => text,
                         Err(error) => format!("Tool error: {error}"),
                     };
+                    // Tool results share the context window with the system
+                    // prompt, tool schemas, history and the reply. Without this
+                    // cap a single fetched page overflowed local 8K models.
+                    let remaining = result_budget.saturating_sub(tool_chars_used);
+                    let result = bounded_tool_result(raw_result, remaining);
+                    tool_chars_used += result.chars().count();
                     tool_snippets.push(format!("{name} -> {}", result.chars().take(80).collect::<String>().replace('\n', " ")));
                     work.push(json!({
                         "role": "tool",
@@ -3431,7 +3476,9 @@ mod tests {
     fn chat_context_budget_uses_model_window_or_conservative_fallback() {
         let mut settings = Settings::default();
         // Online without `/models` metadata keeps the conservative legacy budget.
-        assert_eq!(chat_context_char_budget(&settings), crate::chat::MAX_CHAT_CHARS);
+        assert_eq!(chat_context_char_budget(&settings, false), crate::chat::MAX_CHAT_CHARS);
+        assert_eq!(chat_context_char_budget(&settings, true), crate::chat::MAX_CHAT_CHARS);
+        assert_eq!(tool_result_char_budget(&settings), 24_000);
         settings
             .provider
             .online
@@ -3443,15 +3490,42 @@ mod tests {
                     max_output_tokens: None,
                 },
             );
-        assert_eq!(chat_context_char_budget(&settings), 24_576);
+        assert_eq!(chat_context_char_budget(&settings, false), 24_576);
+        assert_eq!(chat_context_char_budget(&settings, true), 10_240);
+        assert_eq!(tool_result_char_budget(&settings), 12_384);
 
         // Built-in local Qwen3.5 models use their fixed catalog context window.
         settings.provider.mode = "local".into();
         settings.provider.local.selected_model = "qwen3.5-2b-q4-k-m".into();
-        assert_eq!(chat_context_char_budget(&settings), 6_144);
+        assert_eq!(chat_context_char_budget(&settings, false), 12_288);
+        assert_eq!(chat_context_char_budget(&settings, true), 5_120);
+        assert_eq!(tool_result_char_budget(&settings), 4_192);
         for spec in crate::engine::models::CATALOG {
-            assert!(spec.context_window >= 4096);
-            assert!(spec.max_output_tokens >= 1024);
+            assert_eq!(spec.context_window, 16_384);
+            assert_eq!(spec.max_output_tokens, 2048);
+        }
+        let capped = bounded_tool_result("搜".repeat(10_000), 4_192);
+        assert_eq!(capped.chars().count(), 4_192);
+        assert!(capped.ends_with("[tool output truncated]"));
+        assert_eq!(bounded_tool_result("short".into(), 10), "short");
+        assert_eq!(bounded_tool_result("x".repeat(50), 10), "[omitted]");
+
+        // Worst-case local tool request: system prompt + web instruction +
+        // tool schemas + tool-mode history + capped tool results + reply
+        // budget must stay inside the 16K catalog context window.
+        let schemas = serde_json::to_string(&crate::tools::chat_tool_definitions()).unwrap();
+        for language in ["zh", "en"] {
+            let system = prompts::chat_system_prompt("", language);
+            let worst_case = system.chars().count()
+                + 400
+                + schemas.chars().count()
+                + 5_120
+                + 4_192
+                + 2_048;
+            assert!(
+                worst_case < 16_384,
+                "worst_case_chars({language})={worst_case}"
+            );
         }
     }
 

@@ -327,6 +327,10 @@ async function main() {
           if (!iconStyle.animationName.includes("cx-ai-status")) return "";
           if (!labelStyle.animationName.includes("cx-ai-status-shimmer")) return "";
           if (!labelStyle.backgroundImage.includes("linear-gradient")) return "";
+          // A second gradient layer on the inner span used to cover the
+          // animated outer sweep on first mount; only one layer may paint.
+          const innerStyle = label.firstElementChild ? getComputedStyle(label.firstElementChild) : null;
+          if (innerStyle && innerStyle.backgroundImage !== "none") return "";
           return JSON.stringify({
             state: root.getAttribute("data-state"),
             icon: iconStyle.animationName,

@@ -127,18 +127,24 @@ export function usePickerSpeech(controller: PickerController): PickerSpeech {
         return;
       }
       if (loadingRef.current) return;
+      // Switch the icon to its live equalizer immediately; TTS synthesis and
+      // system-voice enumeration can take hundreds of milliseconds.
+      cancelRequestedRef.current = false;
+      setSpeakingBoth(true);
 
       const startSystem = () => {
         const synthNow = window.speechSynthesis;
         if (!synthNow || typeof window.SpeechSynthesisUtterance !== "function") {
+          setSpeakingBoth(false);
           controller.showToast(t("picker.toast.noVoice"));
           return;
         }
         loadingRef.current = true;
         void waitForVoices(synthNow).then((voices) => {
         loadingRef.current = false;
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || cancelRequestedRef.current) return;
         if (!voices || !voices.length) {
+          setSpeakingBoth(false);
           controller.showToast(controller.tKey("picker.toast.noVoice"));
           return;
         }
@@ -226,7 +232,7 @@ export function usePickerSpeech(controller: PickerController): PickerSpeech {
             /* fall back to the system voice */
           }
           loadingRef.current = false;
-          if (mountedRef.current) startSystem();
+          if (mountedRef.current && !cancelRequestedRef.current) startSystem();
         })();
         return;
       }

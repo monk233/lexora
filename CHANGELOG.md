@@ -32,9 +32,15 @@
 - **朗读动效重做**：新增 `SpeechIcon` 组件，朗读加载/播放期间把扬声器图标替换为**四段错峰伸缩的均衡器柱**（`lx-speak-bar`，每段不同延迟），替代原先整颗图标放大缩小；聊天消息朗读、快捷翻译结果与状态提示、划词结果面板底部、划词工具栏「朗读」全部改用该组件，停止后恢复扬声器图标；关闭界面动画时显示静态柱。
 - **悬浮 tips 精简**：聊天输入框图片/联网按钮的 `data-tip` 文案改为「添加图片」「联网搜索」（英文 `Add images` / `Web search`）。
 - **在线模型默认输出与上下文元数据**：`chat_payload` 在 `max_tokens` 为 0 时省略该字段，在线配置固定为 0，让服务商按当前模型使用默认最大输出（不再用全局 1024 饿死推理模型）；`openai::list_models` 解析可选 `context_length` / `context_window` / `max_input_tokens`（含 OpenRouter `top_provider`）与 `max_completion_tokens` / `max_output_tokens`，存为 `provider.online.modelLimits`（schema 22，规范化范围并限制 300 项），`chat_context_char_budget` 按模型上下文窗口裁剪聊天历史（保留约 1/4 给回复）；无元数据时回退既有保守预算。`list_online_models` 与设置面板保存该 limits 映射。
-- **本地模型内置参数**：`ModelSpec` 新增 `context_window: 8192` / `max_output_tokens: 2048`（6 个 Qwen3.5 内置条目统一固定值）；`llama-server` 启动上下文改用内置值（视觉模型仍按原规则提升到下限 8192），本地 `OnlineConfig.max_tokens` 改用内置输出预算，不再借用在线 `maxTokens`。
+- **本地模型内置参数**：`ModelSpec` 新增 `context_window`（下条反馈三提升至 16384） / `max_output_tokens: 2048`（6 个 Qwen3.5 内置条目统一固定值）；`llama-server` 启动上下文改用内置值（视觉模型仍按原规则提升到下限 8192），本地 `OnlineConfig.max_tokens` 改用内置输出预算，不再借用在线 `maxTokens`。
 - **失败消息持久化**：`ChatMessage` 新增可选 `error: {message, hint}`；`sanitize_stored_messages` 保留失败 assistant 轮次，`sanitize_messages` 在发给模型前剔除所有 `error` 轮次；前端 `wireOf` / `fromWire` / `ChatWireMessage` 同步携带错误字段。失败后气泡与错误提示保留，重新打开聊天/切换会话仍显示「生成失败」，且不会污染后续模型上下文。
 - 设置 schema 升至 **22**：新增 `provider.online.modelLimits`、`tools.webProvider`、`tools.ttsProvider`、`ChatMessage.error`；本机迁移后旧配置自动补齐默认值。
+
+### R4 反馈三：本地联网上下文、首次思考流光与朗读即时反馈
+
+- **本地模型联网上下文溢出修复**：将内置本地 Qwen3.5 上下文由 8192 提升到 **16384**（输出仍 2048）。`chat_context_char_budget(settings, tool_mode)` 在联网工具回合只给历史分配 `context_window * 5/16` 字符（本地 5120），并新增 `tool_result_char_budget`（本地约 4192 字符、上限 24000）与 `bounded_tool_result`：同一轮所有 `web_search`/`web_fetch` 工具输出按剩余预算截断并带 `[tool output truncated]` / `[omitted]` 标记，避免工具定义、历史与 14k 工具结果合计超过 llama-server 上下文；“request exceeds available context size”不再出现。正常无工具本地聊天历史预算为 12288 字符；有 `/models` 元数据的在线模型同样按工具回合比例裁剪。
+- **首次“正在思考”无流光修复**：根因是 Rare UI `AiStatus` 内层 `Shimmer` 的 Framer Motion `backgroundPosition` 动画未运行而静态渐变覆盖了外层 CSS 流光；现在 `Shimmer` 只渲染普通文本包装层，唯一动画渐变由 `.cx-ai-status[data-active] [data-slot="ai-status-label"]` 驱动（并带 `-webkit-text-fill-color: transparent`），从第一个状态挂载即开始扫光。
+- **划词/截图 AI 面板朗读无即时反馈修复**：`usePickerSpeech` / `useQuickSpeech` 点击朗读后立刻 `setSpeaking(true)`，不等 DeepSeek TTS 合成返回或 `waitForVoices`；随后若回退系统语音仍保持均衡器动画，取消/无语音/错误时正确恢复。`usePickerSpeech.test.ts` 新增系统语音延迟期间 speaking 立即为 true 的断言。
 
 ## [0.4.4-rc1] - 2026-12-20
 

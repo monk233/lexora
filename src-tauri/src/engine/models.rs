@@ -50,7 +50,7 @@ pub struct ModelSpec {
 pub const CATALOG: [ModelSpec; 6] = [
     ModelSpec {
         id: "qwen3.5-0.8b-q4-k-m",
-        context_window: 8192,
+        context_window: 16384,
         max_output_tokens: 2048,
         name: "Qwen3.5 0.8B Q4_K_M",
         description: "通用文本与视觉理解；需同时安装模型和视觉投影器，使用前请手动选择",
@@ -63,7 +63,7 @@ pub const CATALOG: [ModelSpec; 6] = [
     },
     ModelSpec {
         id: "qwen3.5-0.8b-q3-k-m",
-        context_window: 8192,
+        context_window: 16384,
         max_output_tokens: 2048,
         name: "Qwen3.5 0.8B Q3_K_M",
         description: "通用文本与视觉理解；需同时安装模型和视觉投影器，使用前请手动选择",
@@ -76,7 +76,7 @@ pub const CATALOG: [ModelSpec; 6] = [
     },
     ModelSpec {
         id: "qwen3.5-2b-q4-k-m",
-        context_window: 8192,
+        context_window: 16384,
         max_output_tokens: 2048,
         name: "Qwen3.5 2B Q4_K_M",
         description: "通用文本与视觉理解；需同时安装模型和视觉投影器，使用前请手动选择",
@@ -89,7 +89,7 @@ pub const CATALOG: [ModelSpec; 6] = [
     },
     ModelSpec {
         id: "qwen3.5-2b-q3-k-m",
-        context_window: 8192,
+        context_window: 16384,
         max_output_tokens: 2048,
         name: "Qwen3.5 2B Q3_K_M",
         description: "通用文本与视觉理解；需同时安装模型和视觉投影器，使用前请手动选择",
@@ -102,7 +102,7 @@ pub const CATALOG: [ModelSpec; 6] = [
     },
     ModelSpec {
         id: "qwen3.5-4b-q4-k-m",
-        context_window: 8192,
+        context_window: 16384,
         max_output_tokens: 2048,
         name: "Qwen3.5 4B Q4_K_M",
         description: "通用文本与视觉理解；需同时安装模型和视觉投影器，使用前请手动选择",
@@ -115,7 +115,7 @@ pub const CATALOG: [ModelSpec; 6] = [
     },
     ModelSpec {
         id: "qwen3.5-4b-q3-k-m",
-        context_window: 8192,
+        context_window: 16384,
         max_output_tokens: 2048,
         name: "Qwen3.5 4B Q3_K_M",
         description: "通用文本与视觉理解；需同时安装模型和视觉投影器，使用前请手动选择",

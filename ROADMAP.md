@@ -146,7 +146,8 @@
 - **API Key 加密**：模型与工具 Key 经 Windows DPAPI 加密存入 `secrets.json`；设置与渲染进程只看到 `apiKeySet`，保存后不可查看，仅可替换或清除；旧明文 Key 启动迁移后从 `settings.json` 清除。
 - **原生 tool calling 联网**：移除发送前同步预检索，开启联网图标后由模型通过 `web_search` / `web_fetch` 原生工具自主多轮搜索与抓取并引用来源；工具状态（检索词、抓取 URL）实时推送到 Inline AI Status。
 - **全局朗读修复**：TTS 音频统一以 `blob:` URL 播放并释放，CSP 放行 `media-src 'self' blob: data:`；快捷翻译补齐 TTS 接入，聊天/快捷翻译/划词面板与工具栏朗读统一优先 DeepSeek TTS、失败回退系统语音；朗读 icon（`SpeechIcon`）在加载/播放中切换为四段错峰伸缩的均衡器柱，替代整颗图标缩放。
-- **模型限额与失败消息**：在线请求省略 `max_tokens` 使用服务商默认最大输出；`/models` 返回的上下文/最大输出元数据保存到 `provider.online.modelLimits` 并按上下文窗口裁剪聊天历史；本地 Qwen3.5 内置固定 8K 上下文 / 2048 输出（视觉提升到 8K）。AI 失败消息带 `error` 持久化，重开聊天仍显示「生成失败」，但不进入模型上下文。
+- **模型限额与失败消息**：在线请求省略 `max_tokens` 使用服务商默认最大输出；`/models` 返回的上下文/最大输出元数据保存到 `provider.online.modelLimits` 并按上下文窗口裁剪聊天历史；本地 Qwen3.5 内置固定 16K 上下文 / 2048 输出（视觉至少 8K）；联网工具回合历史预算收紧到 5/16，并按上下文窗口截断累计工具结果（本地约 4.2K 字符），修复本地模型 `request exceeds available context size`。AI 失败消息带 `error` 持久化，重开聊天仍显示「生成失败」，但不进入模型上下文。
+- 首次状态流光只保留单层动画渐变并即时播放；`usePickerSpeech` / `useQuickSpeech` 在点击朗读时立刻进入 speaking 状态，等待 TTS/系统语音期间均衡器动画即时可见。
 - 设置 schema 升至 **22**：在 schema 21（加密 `secrets.json`、只写 `apiKeySet`）基础上新增 `provider.online.modelLimits`、`tools.webProvider` / `tools.ttsProvider`、`ChatMessage.error`；中英文界面文案与文档同步。
 
 ### 后续可扩展（不属于本次 R4 验收）

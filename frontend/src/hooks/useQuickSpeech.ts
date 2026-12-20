@@ -122,10 +122,13 @@ export function useQuickSpeech(toast: ToastFn, getT: () => Translate) {
       }
       if (loadingRef.current) return;
       cancelRequestedRef.current = false;
+      // Show the live equalizer immediately; synthesis/voice lookup is async.
+      setSpeakingBoth(true);
       const startSystem = () => {
         const synthNow = window.speechSynthesis;
         if (!synthNow || typeof window.SpeechSynthesisUtterance !== "function") {
           loadingRef.current = false;
+          setSpeakingBoth(false);
           toastRef.current(tRef.current()("quick.toast.noVoice"), "error");
           return;
         }
@@ -135,6 +138,7 @@ export function useQuickSpeech(toast: ToastFn, getT: () => Translate) {
           if (!mountedRef.current || cancelRequestedRef.current) return;
           const currentT = tRef.current();
           if (!voices.length) {
+            setSpeakingBoth(false);
             toastRef.current(currentT("quick.toast.noVoice"), "error");
             return;
           }
