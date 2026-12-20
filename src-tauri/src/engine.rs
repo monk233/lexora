@@ -644,6 +644,13 @@ pub struct EngineService {
     suggestions: SuggestionTasks,
     /// Serialize shared projector installation so Q3/Q4 never overwrite it concurrently.
     projector_download: tokio::sync::Mutex<()>,
+    /// Transient local-engine phase shown to the UI while work is happening:
+    /// `Some("restarting")` / `Some("stopping")`. Plain `starting` comes from
+    /// the local server snapshot itself.
+    local_transition: Mutex<Option<&'static str>>,
+    /// App-shell hook that refreshes settings/tray after an engine transition
+    /// starts or ends (including automatic wake, restart and idle unload).
+    state_notifier: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
 /// Request intent; every role uses the manually selected Qwen3.5 and projector.
@@ -769,7 +776,48 @@ impl EngineService {
             download: Mutex::new(DownloadState::default()),
             suggestions: SuggestionTasks::default(),
             projector_download: tokio::sync::Mutex::new(()),
+            local_transition: Mutex::new(None),
+            state_notifier: Mutex::new(None),
         }
+    }
+
+    /// Installs the app-shell refresh hook used for engine transition events.
+    pub fn set_state_notifier(&self, notifier: Arc<dyn Fn() + Send + Sync>) {
+        *self
+            .state_notifier
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(notifier);
+    }
+
+    /// Pushes a fresh state snapshot after an engine phase change.
+    pub fn notify_state_changed(&self) {
+        let notifier = self
+            .state_notifier
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if let Some(notify) = notifier {
+            notify();
+        }
+    }
+
+    /// Marks a transient local-engine phase (`restarting` or `stopping`) and
+    /// notifies the UI immediately so automatic transitions show loading.
+    pub fn begin_local_transition(&self, transition: &'static str) {
+        *self
+            .local_transition
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(transition);
+        self.notify_state_changed();
+    }
+
+    /// Clears the transient phase and pushes the resulting real state.
+    pub fn finish_local_transition(&self) {
+        *self
+            .local_transition
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = None;
+        self.notify_state_changed();
     }
 
     async fn logged_stream(
@@ -833,12 +881,27 @@ impl EngineService {
         let engine_outdated = engine_available && self.engine_outdated_for(device);
         let online_configured = settings.online_configured();
         let has_models = self.default_local_model().is_some();
+        let transition = *self
+            .local_transition
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let reported_local_state = transition
+            .map(str::to_string)
+            .unwrap_or_else(|| local.state.as_str().to_string());
 
         let local_model_file = local.model_file.clone();
         let local_model_name = local.model_name.clone();
 
         let (ready, hint) = if settings.is_local_mode() {
-            match local.state {
+            if let Some(kind) = transition {
+                let hint = match kind {
+                    "restarting" => "正在重启本地引擎并加载模型…",
+                    "stopping" => "正在停止本地引擎并释放资源…",
+                    _ => "本地引擎处理中…",
+                };
+                (false, hint.to_string())
+            } else {
+                match local.state {
                 LocalState::Ready => (true, String::new()),
                 LocalState::Starting => (
                     false,
@@ -871,6 +934,7 @@ impl EngineService {
                     }
                 }
             }
+            }
         } else if online_configured {
             (true, String::new())
         } else {
@@ -899,7 +963,7 @@ impl EngineService {
             hint,
             provider_label,
             online_configured,
-            local_state: local.state.as_str().to_string(),
+            local_state: reported_local_state,
             local_model_file,
             local_model_name,
             local_error: local.error,
@@ -1738,7 +1802,9 @@ impl EngineService {
                 None
             };
             self.note_activity();
-            self.local
+            let notify = || self.notify_state_changed();
+            let ensure_result = self
+                .local
                 .ensure_model(
                     &self.paths,
                     settings,
@@ -1747,8 +1813,11 @@ impl EngineService {
                     need_vision,
                     &self.http,
                     &self.logger,
+                    Some(&notify),
                 )
-                .await?;
+                .await;
+            self.notify_state_changed();
+            ensure_result?;
             self.note_activity();
             if !self.local_desired.load(Ordering::Acquire) {
                 self.local.stop(Some(&self.logger));
@@ -2518,6 +2587,7 @@ impl EngineService {
             Some(settings.provider.local.selected_model.clone());
         self.local_desired.store(true, Ordering::Release);
         self.note_activity();
+        let notify = || self.notify_state_changed();
         let result = self
             .local
             .ensure_model(
@@ -2528,8 +2598,10 @@ impl EngineService {
                 false,
                 &self.http,
                 &self.logger,
+                Some(&notify),
             )
             .await;
+        self.notify_state_changed();
         if !self.local_desired.load(Ordering::Acquire) {
             self.local.stop(Some(&self.logger));
             self.clear_local_selection();
@@ -2588,28 +2660,38 @@ impl EngineService {
         if self.local.snapshot().state == LocalState::Stopped {
             return false;
         }
+        // Show a brief "stopping" state on the settings UI even though the
+        // idle watchdog is not tied to a button click.
+        self.begin_local_transition("stopping");
         self.local.stop(Some(&self.logger));
         self.logger.info(&format!(
             "llama-server stopped after {idle_minutes} min without requests (idle timeout)"
         ));
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        self.finish_local_transition();
         true
     }
 
     pub async fn stop_local(&self) -> Result<(), EngineError> {
         let _lifecycle = self.local_lifecycle.lock().await;
+        self.begin_local_transition("stopping");
         self.clear_local_selection();
         self.local.stop(Some(&self.logger));
         self.set_keep_running(false);
+        self.finish_local_transition();
         Ok(())
     }
 
     /// Restart atomically using the latest explicit selection.
     pub async fn restart_local(&self) -> Result<(), EngineError> {
         let _lifecycle = self.local_lifecycle.lock().await;
+        self.begin_local_transition("restarting");
         self.clear_local_selection();
         self.local.stop(Some(&self.logger));
         self.set_keep_running(false);
-        self.start_local_locked().await
+        let result = self.start_local_locked().await;
+        self.finish_local_transition();
+        result
     }
 
     /// `true` when the remembered start state is active (server loading or
@@ -2666,6 +2748,9 @@ impl EngineService {
             return false;
         }
         let active = self.local_engine_active();
+        if active {
+            self.begin_local_transition("restarting");
+        }
         self.clear_local_selection();
         self.local.stop(Some(&self.logger));
         if !active {
@@ -2676,6 +2761,7 @@ impl EngineService {
             self.logger.warn(&format!(
                 "local engine stopped after device switch: {next_device} engine is not installed"
             ));
+            self.finish_local_transition();
             return false;
         }
         self.logger
@@ -4986,6 +5072,39 @@ mod tests {
         assert!(!block_on(env.service.on_local_runtime_changed("cpu")));
         assert_eq!(env.service.local.snapshot().state, LocalState::Stopped);
         assert!(!env.store.get().provider.local.keep_running);
+    }
+
+    #[test]
+    fn local_transitions_are_visible_and_notify_the_shell() {
+        let env = test_env();
+        env.store
+            .update_json(json!({"provider": {"mode": "local"}}))
+            .unwrap();
+        let calls = Arc::new(Mutex::new(0usize));
+        let counter = calls.clone();
+        env.service.set_state_notifier(Arc::new(move || {
+            *counter.lock().unwrap() += 1;
+        }));
+
+        env.service.begin_local_transition("restarting");
+        let status = env.service.status();
+        assert_eq!(status.local_state, "restarting");
+        assert!(!status.ready);
+        assert!(status.hint.contains("重启"), "hint: {}", status.hint);
+        assert_eq!(*calls.lock().unwrap(), 1);
+
+        env.service.begin_local_transition("stopping");
+        let status = env.service.status();
+        assert_eq!(status.local_state, "stopping");
+        assert!(!status.ready);
+        assert!(status.hint.contains("停止"), "hint: {}", status.hint);
+        assert_eq!(*calls.lock().unwrap(), 2);
+
+        env.service.finish_local_transition();
+        let status = env.service.status();
+        assert_eq!(status.local_state, "stopped");
+        assert!(!status.ready);
+        assert_eq!(*calls.lock().unwrap(), 3);
     }
 
     #[test]

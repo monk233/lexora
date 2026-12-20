@@ -236,6 +236,7 @@ impl LocalServer {
         need_vision: bool,
         http: &reqwest::Client,
         logger: &Logger,
+        on_starting: Option<&(dyn Fn() + Send + Sync)>,
     ) -> Result<String, EngineError> {
         let _guard = self.start_lock.lock().await;
         let model_file = model_file.trim().to_string();
@@ -382,6 +383,9 @@ impl LocalServer {
             } else {
                 runtime.pid_file = Some(pid_file);
             }
+        }
+        if let Some(on_starting) = on_starting {
+            on_starting();
         }
 
         let health_url = format!("http://127.0.0.1:{port}/health");

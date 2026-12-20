@@ -125,6 +125,18 @@ fn main() {
             crate::win32::apply_brand_icons(app.handle());
 
             sync_autostart(&state);
+            // Engine transitions (automatic wake, restart, idle unload) push
+            // fresh state to the settings window so loading is visible even
+            // when no button initiated the work.
+            {
+                let notifier_app = app.handle().clone();
+                state.engine.set_state_notifier(Arc::new(move || {
+                    if let Some(app_state) = notifier_app.try_state::<Arc<AppState>>() {
+                        crate::tray::refresh(&notifier_app);
+                        crate::commands::broadcast_state(&notifier_app, &app_state);
+                    }
+                }));
+            }
             // Kill a llama-server orphaned by an earlier crash before restoring.
             state.engine.cleanup_stale_local();
             restore_local_engine(app.handle(), &state);

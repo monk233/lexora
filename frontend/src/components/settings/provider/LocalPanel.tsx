@@ -296,6 +296,12 @@ export function LocalPanel() {
   if (starting) {
     stateTone = "warn";
     stateKey = "settings.status.starting";
+  } else if (localState === "restarting") {
+    stateTone = "warn";
+    stateKey = "settings.status.restarting";
+  } else if (localState === "stopping") {
+    stateTone = "warn";
+    stateKey = "settings.local.stopping";
   } else if (running) {
     stateTone = "ok";
     stateKey = "settings.status.running";
@@ -307,6 +313,8 @@ export function LocalPanel() {
   let stateHintKey = "settings.hint.notStartedAuto";
   if (running) stateHintKey = "settings.hint.modelReady";
   else if (starting) stateHintKey = "settings.hint.modelLoading";
+  else if (localState === "restarting") stateHintKey = "settings.hint.engineRestarting";
+  else if (localState === "stopping") stateHintKey = "settings.hint.engineStopping";
   else if (keepRunning) stateHintKey = "settings.hint.idleStopped";
 
   const hardwareParts: string[] = [];
@@ -339,10 +347,15 @@ export function LocalPanel() {
   const shownError: InlineMessage | null =
     localError ?? (engine.localError ? { text: engine.localError } : null);
   const engineBusy = localBusy || pending.engine === true;
-  const stopping = localAction === "stop";
-  const restarting = localAction === "restart";
+  const backendStopping = localState === "stopping";
+  const backendRestarting = localState === "restarting";
+  const stopping = localAction === "stop" || backendStopping;
+  const restarting = localAction === "restart" || backendRestarting;
   const startingPending =
-    !running && (localAction === "start" || (starting && !stopping && !restarting));
+    !running &&
+    !stopping &&
+    !restarting &&
+    (localAction === "start" || starting);
   const restartingPending = restarting;
   const hideStart = running || stopping || restarting;
   const showRestart = (running || restarting) && !stopping;
@@ -376,7 +389,13 @@ export function LocalPanel() {
           ]}
           onChange={(value) => handleDeviceChange(value)}
           ariaLabel={t("settings.local.device")}
-          disabled={localBusy || starting || engineDownload !== undefined}
+          disabled={
+            localBusy ||
+            starting ||
+            backendStopping ||
+            backendRestarting ||
+            engineDownload !== undefined
+          }
         />
       </Field>
 
@@ -541,7 +560,7 @@ export function LocalPanel() {
               id="restart-local"
               type="button"
               variant="outline"
-              disabled={localBusy || starting}
+              disabled={localBusy || starting || backendRestarting}
               data-loading={restartingPending ? "true" : undefined}
               aria-busy={restartingPending || undefined}
               onClick={() => {
@@ -563,7 +582,7 @@ export function LocalPanel() {
               id="stop-local"
               type="button"
               variant="outline"
-              disabled={localBusy}
+              disabled={localBusy || backendStopping}
               data-loading={stopping ? "true" : undefined}
               aria-busy={stopping || undefined}
               onClick={() => {

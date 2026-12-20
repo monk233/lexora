@@ -822,4 +822,49 @@ describe("local model provider panel", () => {
     resolveStop({ ok: true });
     await waitFor(() => expect(byId("start-local")).toBeInTheDocument());
   });
+
+  it("shows loading on automatic restart, idle unload and on-demand start states", async () => {
+    const { api } = await setupLocal();
+    mutateState(api, (state) => {
+      state.engine.localState = "restarting";
+    });
+    const restart = byId<HTMLButtonElement>("restart-local");
+    expect(restart).toBeDisabled();
+    expect(restart).toHaveAttribute("data-loading", "true");
+    expect(restart).toHaveTextContent(zh("settings.status.restarting"));
+    expect(restart.querySelector(".st-btn-spinner")).toBeInTheDocument();
+    expect(byId("local-state-badge")).toHaveTextContent(zh("settings.status.restarting"));
+    expect(screen.getByTestId("local-state-hint")).toHaveTextContent(zh("settings.hint.engineRestarting"));
+    expect(document.getElementById("start-local")).not.toBeInTheDocument();
+    expect(document.getElementById("stop-local")).not.toBeInTheDocument();
+
+    mutateState(api, (state) => {
+      state.engine.localState = "stopping";
+    });
+    const stop = byId<HTMLButtonElement>("stop-local");
+    expect(stop).toBeDisabled();
+    expect(stop).toHaveAttribute("data-loading", "true");
+    expect(stop).toHaveTextContent(zh("settings.local.stopping"));
+    expect(stop.querySelector(".st-btn-spinner")).toBeInTheDocument();
+    expect(byId("local-state-badge")).toHaveTextContent(zh("settings.local.stopping"));
+    expect(screen.getByTestId("local-state-hint")).toHaveTextContent(zh("settings.hint.engineStopping"));
+    expect(document.getElementById("restart-local")).not.toBeInTheDocument();
+
+    mutateState(api, (state) => {
+      state.engine.localState = "starting";
+    });
+    const start = byId<HTMLButtonElement>("start-local");
+    expect(start).toBeDisabled();
+    expect(start).toHaveAttribute("data-loading", "true");
+    expect(start).toHaveTextContent(zh("settings.status.starting"));
+    expect(start.querySelector(".st-btn-spinner")).toBeInTheDocument();
+    expect(byId("local-state-badge")).toHaveTextContent(zh("settings.status.starting"));
+    expect(screen.getByTestId("local-state-hint")).toHaveTextContent(zh("settings.hint.modelLoading"));
+
+    mutateState(api, (state) => {
+      state.engine.localState = "stopped";
+    });
+    expect(start).not.toHaveAttribute("data-loading");
+    expect(byId("local-state-badge")).toHaveTextContent(zh("settings.engine.notStarted"));
+  });
 });
