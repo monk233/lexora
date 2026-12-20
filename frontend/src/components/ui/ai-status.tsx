@@ -8,7 +8,7 @@
 import {
     AnimatePresence,
     motion,
-    useReducedMotion,
+
     type Transition,
     type Variants,
 } from 'motion/react'
@@ -111,7 +111,7 @@ function AiStatus({
     className,
     ...props
 }: AiStatusProps) {
-    const reduced = !!useReducedMotion()
+    const reduced = false
     const config: AiStatusStateConfig = { ...(isBuiltIn(state) ? DEFAULT_STATES[state] : undefined), ...states?.[state] }
     const active = config.active ?? true
     const [counted, setCounted] = useState(0)
@@ -241,7 +241,7 @@ export type AiStatusIconProps = {
 }
 
 function AiStatusIcon({ state }: AiStatusIconProps) {
-    const reduced = !!useReducedMotion()
+    const reduced = false
     const loop = (transition: Transition) => (reduced ? INSTANT : transition)
 
     switch (state) {
@@ -376,4 +376,5 @@ function Shimmer({ reduced, children }: { reduced: boolean; children: React.Reac
 
 export { AiStatus, AiStatusIcon }
 export default AiStatus
+
 

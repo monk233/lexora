@@ -281,6 +281,13 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
           enabled: true,
         })),
       },
+      tools: {
+        deepseek: {
+          apiKey: "",
+          web: { enabled: true, count: 5, fetchPages: true },
+          tts: { enabled: false, voiceId: "stella" },
+        },
+      },
     },
     engine: {
       mode: "online",

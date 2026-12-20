@@ -71,6 +71,10 @@ pub struct ChatMessage {
     /// to the model request without being shown in the message text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instruction: Option<ChatInstructionUse>,
+    /// Ephemeral web-search context attached to the outgoing user turn by the
+    /// composer. It is applied to the model request but is not persisted.
+    #[serde(default, rename = "webContext", skip_serializing_if = "Option::is_none")]
+    pub web_context: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -221,6 +225,16 @@ fn normalize_messages(
         } else {
             None
         };
+        let web_context = if role == "user" {
+            message
+                .web_context
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(|value| value.chars().take(24_000).collect::<String>())
+        } else {
+            None
+        };
         if content.is_empty() && images.is_empty() {
             continue;
         }
@@ -229,6 +243,7 @@ fn normalize_messages(
             content,
             images,
             instruction,
+            web_context,
         });
     }
     // Keep the newest messages within both limits. Always retain at least the
@@ -326,11 +341,24 @@ fn title_from_messages(messages: &[ChatMessage]) -> String {
     let Some(first) = messages.iter().find(|message| message.role == "user") else {
         return String::new();
     };
-    let single_line = first
+    let mut single_line = first
         .content
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
+    if single_line.is_empty() {
+        let instruction = first
+            .instruction
+            .as_ref()
+            .map(|instruction| instruction.name.trim())
+            .filter(|name| !name.is_empty());
+        single_line = match (instruction, !first.images.is_empty()) {
+            (Some(name), true) => format!("{name} · 图片"),
+            (Some(name), false) => name.to_string(),
+            (None, true) => "图片消息".to_string(),
+            (None, false) => String::new(),
+        };
+    }
     clean_text(&single_line, MAX_TITLE_CHARS)
 }
 
@@ -1172,6 +1200,7 @@ mod tests {
             content: content.into(),
             images: Vec::new(),
             instruction: None,
+            web_context: None,
         }
     }
 
@@ -1219,6 +1248,7 @@ mod tests {
                     name: "翻译".into(),
                     prompt: "Translate naturally:\n".into(),
                 }),
+                web_context: None,
             },
             ChatMessage {
                 role: "assistant".into(),
@@ -1229,6 +1259,7 @@ mod tests {
                     name: "翻译".into(),
                     prompt: "ignored on assistant".into(),
                 }),
+                web_context: None,
             },
         ]);
         assert_eq!(
@@ -1244,6 +1275,7 @@ mod tests {
             content: String::new(),
             images: vec![image("image/png", "AA==")],
             instruction: None,
+            web_context: None,
         }]);
         assert_eq!(image_only.len(), 1);
         assert_eq!(image_only[0].images.len(), 1);
@@ -1254,6 +1286,7 @@ mod tests {
                 content: format!("turn {index}"),
                 images: vec![image("image/png", "AA==")],
                 instruction: None,
+                web_context: None,
             })
             .collect();
         image_turns.push(message("assistant", "ok"));
@@ -1285,6 +1318,7 @@ mod tests {
                     content: format!("image {index}"),
                     images: vec![image("image/png", "AA==")],
                     instruction: None,
+                    web_context: None,
                 })
                 .collect::<Vec<_>>(),
         );
@@ -1414,5 +1448,19 @@ mod tests {
         let reloaded = ChatStore::load(path, legacy_session_path(dir.path()));
         assert_eq!(reloaded.view().active_id, branched.active_id);
         assert_eq!(reloaded.view().messages.len(), 2);
+    }
+
+    #[test]
+    fn title_falls_back_to_instruction_and_images_when_content_is_empty() {
+        let mut first = message("user", "");
+        first.images = vec![image("image/png", "AA==")];
+        first.instruction = Some(ChatInstructionUse {
+            id: "explain".into(),
+            name: "解释".into(),
+            prompt: "Explain:".into(),
+        });
+        assert_eq!(title_from_messages(&[first.clone()]), "解释 · 图片");
+        first.instruction = None;
+        assert_eq!(title_from_messages(&[first]), "图片消息");
     }
 }

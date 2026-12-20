@@ -15,6 +15,7 @@ import {
   ChevronDown,
   Copy,
   GitBranch,
+  Globe2,
   History,
   ImagePlus,
   LoaderCircle,
@@ -43,6 +44,7 @@ import {
   type ChatInstructionUse,
   type ChatProviderInfo,
   type ChatProviderOption,
+  type ChatToolsInfo,
   type ChatSessionResult,
   type ChatSessionSummary,
   type ChatWireMessage,
@@ -252,6 +254,7 @@ function ChatBody({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const speechAudioRef = useRef<HTMLAudioElement | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const stickRef = useRef(true);
@@ -277,6 +280,9 @@ function ChatBody({
   const pendingCaretRef = useRef<number | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [webSearchActive, setWebSearchActive] = useState(false);
+  const [webBusy, setWebBusy] = useState(false);
+  const [toolsInfo, setToolsInfo] = useState<ChatToolsInfo | null>(null);
 
   const focusComposer = () => {
     const input = document.querySelector<HTMLTextAreaElement>(
@@ -357,6 +363,7 @@ function ChatBody({
         if (result.provider) setProvider(result.provider);
         if (Array.isArray(result.providers)) setProviderOptions(result.providers);
         if (Array.isArray(result.instructions)) setInstructions(result.instructions);
+        if (result.tools) setToolsInfo(result.tools);
         if (result.locale) onLocale(normalizeLocale(result.locale));
         applySessionMeta(result);
         if (reloadMessages && !activeRef.current && Array.isArray(result.messages)) {
@@ -499,6 +506,11 @@ function ChatBody({
       } catch {
         /* ignore */
       }
+      if (speechAudioRef.current) {
+        speechAudioRef.current.pause();
+        speechAudioRef.current.src = "";
+        speechAudioRef.current = null;
+      }
     };
   }, [api, historyOpen, providerMenuOpen]);
 
@@ -535,8 +547,40 @@ function ChatBody({
     [persistNow, setActive, setMessagesBoth]
   );
 
+  const prepareWire = useCallback(
+    async (
+      history: ChatUiMessage[]
+    ): Promise<{ wire?: ChatWireMessage[]; error?: string }> => {
+      const wire = wireOf(history);
+      if (!webSearchActive) return { wire };
+      let lastUserIndex = -1;
+      for (let index = history.length - 1; index >= 0; index -= 1) {
+        if (history[index].role === "user") {
+          lastUserIndex = index;
+          break;
+        }
+      }
+      const query = lastUserIndex >= 0 ? history[lastUserIndex].content.trim() : "";
+      if (!query) return { wire };
+      setWebBusy(true);
+      try {
+        const result = await api.webSearch(query);
+        if (!result || result.ok === false || !result.context) {
+          return { error: result?.error || t("chat.webSearchError") };
+        }
+        wire[lastUserIndex] = { ...wire[lastUserIndex], webContext: result.context };
+        return { wire };
+      } catch (error) {
+        return { error: String(error) || t("chat.webSearchError") };
+      } finally {
+        setWebBusy(false);
+      }
+    },
+    [api, t, webSearchActive]
+  );
+
   const sendCurrent = useCallback(async () => {
-    if (activeRef.current || imageBusy) return;
+    if (activeRef.current || imageBusy || webBusy) return;
     const text = input.trim();
     const attached = imagesRef.current;
     if (!text && attached.length === 0) return;
@@ -551,7 +595,13 @@ function ChatBody({
     };
     const assistantId = makeId("assistant");
     const history: ChatUiMessage[] = [...messagesRef.current, userMessage];
-    const wire = wireOf(history);
+    setActionError(null);
+    const prepared = await prepareWire(history);
+    if (!prepared.wire) {
+      if (prepared.error) setActionError(prepared.error);
+      return;
+    }
+    const wire = prepared.wire;
     setMessagesBoth(() => [
       ...history,
       { id: assistantId, role: "assistant", content: "", streaming: true },
@@ -577,15 +627,17 @@ function ChatBody({
     finishError,
     imageBusy,
     input,
+    prepareWire,
     persistNow,
     selectedInstruction,
     setActive,
     setMessagesBoth,
+    webBusy,
   ]);
 
   const regenerateMessage = useCallback(
     async (messageIndex: number) => {
-      if (activeRef.current || imageBusy) return;
+      if (activeRef.current || imageBusy || webBusy) return;
       const current = messagesRef.current;
       const target = current[messageIndex];
       if (!target || target.role !== "assistant") return;
@@ -595,7 +647,12 @@ function ChatBody({
       stickRef.current = true;
       setAtBottom(true);
       const assistantId = makeId("assistant");
-      const wire = wireOf(history);
+      const prepared = await prepareWire(history);
+      if (!prepared.wire) {
+        if (prepared.error) setActionError(prepared.error);
+        return;
+      }
+      const wire = prepared.wire;
       setMessagesBoth(() => [
         ...history,
         { id: assistantId, role: "assistant", content: "", streaming: true },
@@ -612,7 +669,7 @@ function ChatBody({
         finishError(active, String(error));
       }
     },
-    [api, finishError, imageBusy, persistNow, setActive, setMessagesBoth]
+    [api, finishError, imageBusy, persistNow, prepareWire, setActive, setMessagesBoth, webBusy]
   );
 
   const branchFromMessage = useCallback(
@@ -876,16 +933,56 @@ function ChatBody({
 
   const toggleSpeak = (message: ChatUiMessage) => {
     const synth = window.speechSynthesis;
-    if (!synth) return;
+    const stopAudio = () => {
+      const audio = speechAudioRef.current;
+      if (!audio) return;
+      audio.pause();
+      audio.src = "";
+      speechAudioRef.current = null;
+    };
     if (speakingId === message.id) {
-      synth.cancel();
+      synth?.cancel();
+      stopAudio();
       setSpeakingId(null);
       return;
     }
-    synth.cancel();
-    const utterance = new SpeechSynthesisUtterance(
-      message.content.replace(/[#*`_>\[\]\(\)]/g, " ")
-    );
+    synth?.cancel();
+    stopAudio();
+    const plain = message.content.replace(/[#*`_>\[\]\(\)]/g, " ");
+    const tts = toolsInfo?.tts;
+    const canUseTts =
+      typeof window.__TAURI__?.core?.invoke === "function" &&
+      tts?.enabled === true &&
+      tts?.ready === true;
+    if (canUseTts) {
+      setSpeakingId(message.id);
+      void api
+        .tts(plain, tts?.voiceId)
+        .then((result) => {
+          if (!result?.ok || !result.audioBase64) {
+            setSpeakingId((current) => (current === message.id ? null : current));
+            if (result?.error) setActionError(result.error);
+            return;
+          }
+          const audio = new Audio(
+            `data:${result.mime || "audio/wav"};base64,${result.audioBase64}`
+          );
+          speechAudioRef.current = audio;
+          const finish = () => {
+            if (speechAudioRef.current === audio) speechAudioRef.current = null;
+            setSpeakingId((current) => (current === message.id ? null : current));
+          };
+          audio.onended = finish;
+          audio.onerror = finish;
+          void audio.play().catch(finish);
+        })
+        .catch(() => {
+          setSpeakingId((current) => (current === message.id ? null : current));
+        });
+      return;
+    }
+    if (!synth) return;
+    const utterance = new SpeechSynthesisUtterance(plain);
     utterance.lang = locale === "zh" ? "zh-CN" : "en-US";
     utteranceRef.current = utterance;
     utterance.onend = () => setSpeakingId((current) => (current === message.id ? null : current));
@@ -1033,7 +1130,7 @@ function ChatBody({
 
   const providerLabel = provider?.label || t("chat.providerLoading");
   const providerHint = provider?.hint || "";
-  const canSend = !imageBusy && (input.trim().length > 0 || images.length > 0);
+  const canSend = !imageBusy && !webBusy && (input.trim().length > 0 || images.length > 0);
   const localOptions = providerOptions.filter((option) => option.kind === "local");
   const onlineOptions = providerOptions.filter((option) => option.kind === "online");
 
@@ -1320,7 +1417,6 @@ function ChatBody({
                             className="cx-action-btn"
                             data-testid="chat-regenerate"
                             aria-label={t("chat.regenerate")}
-                            title={t("chat.regenerate")}
                             onClick={() => void regenerateMessage(messageIndex)}
                           >
                             <RotateCcw size={14} aria-hidden="true" />
@@ -1330,7 +1426,6 @@ function ChatBody({
                             className="cx-action-btn"
                             data-testid="chat-branch"
                             aria-label={t("chat.branch")}
-                            title={t("chat.branch")}
                             onClick={() => void branchFromMessage(messageIndex)}
                           >
                             <GitBranch size={14} aria-hidden="true" />
@@ -1499,7 +1594,20 @@ function ChatBody({
                   onClick={() => fileInputRef.current?.click()}
                 >
                   <ImagePlus size={15} aria-hidden="true" />
-                  <span>{t("chat.imageShort")}</span>
+                </button>
+                <button
+                  type="button"
+                  className={cn("cx-tool-btn", webSearchActive && "is-active")}
+                  data-testid="chat-web-search"
+                  aria-label={t("chat.webSearch")}
+                  aria-pressed={webSearchActive}
+                  disabled={streaming || loadError || webBusy}
+                  onClick={() => {
+                    setActionError(null);
+                    setWebSearchActive((active) => !active);
+                  }}
+                >
+                  <Globe2 size={15} aria-hidden="true" />
                 </button>
               </div>
               {streaming ? (

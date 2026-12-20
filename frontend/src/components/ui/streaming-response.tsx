@@ -6,7 +6,7 @@
 'use client'
 
 import { Check, Copy, RotateCcw, ThumbsDown, ThumbsUp } from 'lucide-react'
-import { AnimatePresence, motion, useReducedMotion, type Transition, type Variants } from 'motion/react'
+import { AnimatePresence, motion, type Transition, type Variants } from 'motion/react'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { cn } from '@/lib/utils'
@@ -426,7 +426,7 @@ function IconButton({
 }
 
 function SwapIcon({ on, off, onIcon }: { on: boolean; off: React.ReactNode; onIcon: React.ReactNode }) {
-    const reduced = useReducedMotion()
+    const reduced = false
     return (
         <span className="grid">
             <AnimatePresence initial={false}>
@@ -470,7 +470,7 @@ function StreamingResponse({
     className,
     ...props
 }: StreamingResponseProps) {
-    const reduced = !!useReducedMotion()
+    const reduced = false
     const streaming = status === 'streaming'
 
     // text that is already there on mount, like history, shows at once without animating
@@ -702,3 +702,4 @@ function renderBlock(block: Block, ctx: Ctx, caret: boolean, final = true): Reac
 
 export { StreamingResponse }
 export default StreamingResponse
+

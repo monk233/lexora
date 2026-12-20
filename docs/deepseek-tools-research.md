@@ -4,7 +4,7 @@
 - 网页搜索与抓取：https://api-docs.deepseek.com/zh-cn/guides/search/
 - 语音合成：https://api-docs.deepseek.com/zh-cn/guides/tts/
 
-> 本文是架构与产品决策调研；工具能力尚未在 Lexora 中启用。未配置、未明确触发前不会产生任何工具费用。
+> 本文是架构与产品决策调研。后续已按此方向落地「工具服务 / Tools」分类：DeepSeek Search/Fetch（聊天联网图标，显式触发）与 TTS（聊天/划词朗读，支持 stella/tide 音色，失败回退系统语音）。未配置、未明确触发前不会产生任何工具费用。
 
 ## 1. 网页搜索 Search API
 

@@ -14,6 +14,36 @@ export interface ChatWireMessage {
   content: string;
   images?: ChatImage[];
   instruction?: ChatInstructionUse;
+  webContext?: string;
+}
+
+export interface ChatToolsInfo {
+  webEnabled: boolean;
+  webReady: boolean;
+  keyReady: boolean;
+  tts: { enabled: boolean; ready: boolean; voiceId: string };
+}
+
+export interface ChatWebSource {
+  title: string;
+  url: string;
+  snippet: string;
+  summary?: string;
+  content?: string;
+  origin?: string;
+  error?: string;
+}
+
+export interface ToolSearchResult extends ChatCommandResult {
+  context?: string;
+  sources?: ChatWebSource[];
+  query?: string;
+}
+
+export interface ToolTtsResult extends ChatCommandResult {
+  audioBase64?: string;
+  mime?: string;
+  voiceId?: string;
 }
 
 export interface ChatInstructionUse {
@@ -58,6 +88,7 @@ export interface ChatReadyResult {
   sessions?: ChatSessionSummary[];
   providers?: ChatProviderOption[];
   instructions?: ChatInstruction[];
+  tools?: ChatToolsInfo;
   provider?: ChatProviderInfo;
 }
 
@@ -109,6 +140,8 @@ export interface ChatApi {
   deleteSession(id: string): Promise<ChatSessionResult>;
   openSettings(): Promise<ChatCommandResult>;
   copy(text: string): Promise<ChatCommandResult>;
+  webSearch(query: string): Promise<ToolSearchResult>;
+  tts(text: string, voiceId?: string): Promise<ToolTtsResult>;
   onStreamEvent(callback: (payload: ChatStreamEvent) => void): () => void;
   onShow(callback: () => void): () => void;
   onLocale(callback: (locale: string) => void): () => void;
@@ -137,6 +170,7 @@ function wire(messages: ChatWireMessage[]): ChatWireMessage[] {
           },
         }
       : {}),
+    ...(message.webContext ? { webContext: message.webContext } : {}),
   }));
 }
 
@@ -170,6 +204,12 @@ export const chatAPI: ChatApi = {
   deleteSession: (id) => call<ChatSessionResult>("chat_delete_session", { id: String(id ?? "") }),
   openSettings: () => call("chat_open_settings"),
   copy: (text) => call("chat_copy", { text: String(text ?? "") }),
+  webSearch: (query) => call<ToolSearchResult>("tools_web_search", { query: String(query ?? "") }),
+  tts: (text, voiceId) =>
+    call<ToolTtsResult>("tools_tts", {
+      text: String(text ?? ""),
+      ...(voiceId ? { voiceId } : {}),
+    }),
   onStreamEvent: (callback) =>
     subscribeQuickEvent<ChatStreamEvent>(
       "chat-event",

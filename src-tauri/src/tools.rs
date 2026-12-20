@@ -1,0 +1,320 @@
+//! DeepSeek tool APIs (Search / Fetch / TTS), called directly by the app.
+//! Docs: https://api-docs.deepseek.com/zh-cn/guides/search/ and /guides/tts/
+use std::time::Duration;
+
+use base64::Engine as _;
+use serde_json::{json, Value};
+
+use crate::settings::Settings;
+
+fn api_base() -> String { std::env::var("LEXORA_TOOLS_API_BASE").ok().map(|v| v.trim().trim_end_matches('/').to_string()).filter(|v| !v.is_empty()).unwrap_or_else(|| "https://api.deepseek.com".to_string()) }
+const MAX_CONTEXT_CHARS: usize = 16_000;
+const MAX_PAGE_CHARS: usize = 5_000;
+const MAX_TTS_CHARS: usize = 4_500;
+
+/// Tools use their own key first; if empty, reuse a configured DeepSeek model
+/// profile key so existing users do not have to paste it twice.
+pub fn effective_api_key(settings: &Settings) -> String {
+    let own = settings.tools.deepseek.api_key.trim();
+    if !own.is_empty() {
+        return own.to_string();
+    }
+    if let Some(profile) = settings.provider.online_profiles.get("deepseek") {
+        let key = profile.api_key.trim();
+        if !key.is_empty() {
+            return key.to_string();
+        }
+    }
+    if settings.provider.online.preset.trim() == "deepseek" {
+        let key = settings.provider.online.api_key.trim();
+        if !key.is_empty() {
+            return key.to_string();
+        }
+    }
+    String::new()
+}
+
+pub fn status(settings: &Settings) -> Value {
+    let key_ready = !effective_api_key(settings).is_empty();
+    let tools = &settings.tools.deepseek;
+    json!({
+        "webEnabled": tools.web.enabled,
+        "webReady": key_ready && tools.web.enabled,
+        "keyReady": key_ready,
+        "tts": {
+            "enabled": tools.tts.enabled,
+            "ready": key_ready && tools.tts.enabled,
+            "voiceId": tools.tts.voice_id,
+        }
+    })
+}
+
+fn truncate_chars(value: &str, limit: usize) -> String {
+    value.chars().take(limit).collect()
+}
+
+fn error_from_body(status: reqwest::StatusCode, body: &str) -> String {
+    let message = serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("error")
+                .and_then(|error| error.get("message").or(Some(error)))
+                .and_then(|value| value.as_str())
+                .map(|value| value.to_string())
+        })
+        .filter(|value| !value.trim().is_empty());
+    match status.as_u16() {
+        401 => "DeepSeek 工具 API Key 无效。".to_string(),
+        402 => "DeepSeek 账号余额不足，请充值后重试。".to_string(),
+        403 => "Fetch 请求被 DeepSeek 安全策略拒绝。".to_string(),
+        404 => "该网页无法抓取或没有可用正文。".to_string(),
+        429 => "DeepSeek 工具 API 请求过于频繁，请稍后重试。".to_string(),
+        _ => message
+            .map(|value| format!("DeepSeek 工具 API 错误：{value}"))
+            .unwrap_or_else(|| format!("DeepSeek 工具 API 请求失败（HTTP {}）。", status.as_u16())),
+    }
+}
+
+fn client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(45))
+        .build()
+        .map_err(|error| format!("无法初始化网络客户端：{error}"))
+}
+
+async fn fetch_page(client: &reqwest::Client, key: &str, url: &str) -> Result<(String, String), String> {
+    let response = client
+        .post(format!("{}/v1/tools/fetch", api_base()))
+        .header("Authorization", format!("Bearer {key}"))
+        .json(&json!({ "url": url }))
+        .send()
+        .await
+        .map_err(|error| format!("抓取网页失败：{error}"))?;
+    let status = response.status();
+    let body = response.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(error_from_body(status, &body));
+    }
+    let value: Value = serde_json::from_str(&body).map_err(|error| format!("Fetch 响应解析失败：{error}"))?;
+    let title = value.get("title").and_then(Value::as_str).unwrap_or("").to_string();
+    let content = value.get("content").and_then(Value::as_str).unwrap_or("").to_string();
+    if content.trim().is_empty() {
+        return Err("网页没有可提取的正文。".to_string());
+    }
+    Ok((title, content))
+}
+
+fn extract_urls(text: &str) -> Vec<String> {
+    let mut urls = Vec::new();
+    for part in text.split_whitespace() {
+        let trimmed = part.trim_matches(|c: char| "()[]{}<>,，。；;\"'".contains(c));
+        if (trimmed.starts_with("http://") || trimmed.starts_with("https://"))
+            && trimmed.len() <= 8192
+            && !urls.iter().any(|existing| existing == trimmed)
+        {
+            urls.push(trimmed.to_string());
+        }
+    }
+    urls.truncate(3);
+    urls
+}
+
+fn build_context(sources: &[Value]) -> String {
+    let mut context = String::new();
+    for (index, source) in sources.iter().enumerate() {
+        let title = source.get("title").and_then(Value::as_str).unwrap_or("");
+        let url = source.get("url").and_then(Value::as_str).unwrap_or("");
+        let summary = source.get("summary").and_then(Value::as_str).unwrap_or("");
+        let content = source.get("content").and_then(Value::as_str).unwrap_or("");
+        let date = source.get("date").and_then(Value::as_str).unwrap_or("");
+        let chunk = format!(
+            "[{}] {}\nURL: {}\n{}\n{}\n{}\n\n",
+            index + 1,
+            title,
+            url,
+            if date.is_empty() { String::new() } else { format!("Published: {date}\n") },
+            if summary.trim().is_empty() { String::new() } else { format!("Summary: {}\n", summary.trim()) },
+            if content.trim().is_empty() { String::new() } else { format!("Content: {}", truncate_chars(content.trim(), MAX_PAGE_CHARS)) }
+        );
+        if context.chars().count() + chunk.chars().count() > MAX_CONTEXT_CHARS {
+            break;
+        }
+        context.push_str(&chunk);
+    }
+    context.trim().to_string()
+}
+
+pub async fn web_search(settings: &Settings, raw_query: &str) -> Result<Value, String> {
+    let tools = &settings.tools.deepseek;
+    if !tools.web.enabled {
+        return Err("网页搜索与抓取已在「设置 → 工具服务」中关闭。".to_string());
+    }
+    let key = effective_api_key(settings);
+    if key.is_empty() {
+        return Err("请先在「设置 → 工具服务」中填写 DeepSeek API Key。".to_string());
+    }
+    let query = raw_query.trim();
+    if query.is_empty() {
+        return Err("没有可搜索的内容。".to_string());
+    }
+    let http = client()?;
+    let mut sources: Vec<Value> = Vec::new();
+    let mut fetched_urls: Vec<String> = Vec::new();
+
+    // Explicit URLs in the user's message are fetched first (Fetch API).
+    for url in extract_urls(query) {
+        match fetch_page(&http, &key, &url).await {
+            Ok((title, content)) => {
+                fetched_urls.push(url.clone());
+                sources.push(json!({
+                    "title": if title.is_empty() { url.clone() } else { title },
+                    "url": url,
+                    "snippet": truncate_chars(&content, 240),
+                    "summary": "",
+                    "content": content,
+                    "siteName": Value::Null,
+                    "date": Value::Null,
+                    "origin": "fetch"
+                }));
+            }
+            Err(error) => {
+                // Keep the failure visible in the context, but still run search.
+                sources.push(json!({
+                    "title": url.clone(),
+                    "url": url,
+                    "snippet": error.clone(),
+                    "summary": "",
+                    "content": "",
+                    "siteName": Value::Null,
+                    "date": Value::Null,
+                    "origin": "fetch-error",
+                    "error": error
+                }));
+            }
+        }
+    }
+
+    let count = tools.web.count.clamp(1, 10);
+    let response = http
+        .post(format!("{}/v1/tools/search", api_base()))
+        .header("Authorization", format!("Bearer {key}"))
+        .json(&json!({
+            "query": truncate_chars(query, 4_000),
+            "count": count,
+            "need_content": false,
+            "ori_question": truncate_chars(query, 4_000)
+        }))
+        .send()
+        .await
+        .map_err(|error| format!("联网搜索失败：{error}"))?;
+    let status = response.status();
+    let body = response.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(error_from_body(status, &body));
+    }
+    let payload: Value = serde_json::from_str(&body).map_err(|error| format!("搜索响应解析失败：{error}"))?;
+    let results = payload.get("results").and_then(Value::as_array).cloned().unwrap_or_default();
+    let mut search_urls: Vec<String> = Vec::new();
+    for result in results.iter().take(count as usize) {
+        let url = result.get("url").and_then(Value::as_str).unwrap_or("").to_string();
+        if url.is_empty() || fetched_urls.iter().any(|existing| existing == &url) {
+            continue;
+        }
+        search_urls.push(url.clone());
+        sources.push(json!({
+            "title": result.get("title").and_then(Value::as_str).unwrap_or(""),
+            "url": url,
+            "snippet": result.get("snippet").and_then(Value::as_str).unwrap_or(""),
+            "summary": result.get("summary").and_then(Value::as_str).unwrap_or(""),
+            "content": "",
+            "siteName": result.get("site_name").cloned().unwrap_or(Value::Null),
+            "date": result.get("date").cloned().unwrap_or(Value::Null),
+            "origin": "search"
+        }));
+    }
+
+    if tools.web.fetch_pages {
+        for url in search_urls.iter().take(2) {
+            if let Ok((page_title, content)) = fetch_page(&http, &key, url).await {
+                if let Some(target) = sources
+                    .iter_mut()
+                    .find(|source| source.get("url").and_then(Value::as_str) == Some(url.as_str()))
+                {
+                    if let Some(object) = target.as_object_mut() {
+                        object.insert("content".to_string(), json!(content));
+                        let existing_empty = object
+                            .get("title")
+                            .and_then(Value::as_str)
+                            .map(|title| title.trim().is_empty())
+                            .unwrap_or(true);
+                        if existing_empty && !page_title.trim().is_empty() {
+                            object.insert("title".to_string(), json!(page_title));
+                        }
+                        object.insert("origin".to_string(), json!("search+fetch"));
+                    }
+                }
+            }
+        }
+    }
+
+    if sources.is_empty() {
+        return Err("没有找到相关网页，请尝试换一个关键词。".to_string());
+    }
+    let context = build_context(&sources);
+    Ok(json!({ "ok": true, "query": query, "context": context, "sources": sources }))
+}
+
+pub async fn tts(settings: &Settings, raw_text: &str, voice_override: Option<&str>) -> Result<Value, String> {
+    let tools = &settings.tools.deepseek;
+    if !tools.tts.enabled {
+        return Err("DeepSeek 语音合成未启用，请在「设置 → 工具服务」中开启。".to_string());
+    }
+    let key = effective_api_key(settings);
+    if key.is_empty() {
+        return Err("请先在「设置 → 工具服务」中填写 DeepSeek API Key。".to_string());
+    }
+    let clean = raw_text.trim();
+    if clean.is_empty() {
+        return Err("没有可朗读的文本。".to_string());
+    }
+    let text = truncate_chars(clean, MAX_TTS_CHARS);
+    let voice = voice_override
+        .unwrap_or(&tools.tts.voice_id)
+        .trim()
+        .to_ascii_lowercase();
+    let voice = if crate::settings::TTS_VOICES.contains(&voice.as_str()) {
+        voice
+    } else {
+        "stella".to_string()
+    };
+    let http = client()?;
+    let response = http
+        .post(format!("{}/v1/tools/tts", api_base()))
+        .header("Authorization", format!("Bearer {key}"))
+        .json(&json!({
+            "text": text,
+            "voice_id": voice,
+            "format": "wav",
+            "filter_markdown": true
+        }))
+        .send()
+        .await
+        .map_err(|error| format!("语音合成失败：{error}"))?;
+    let status = response.status();
+    if !status.is_success() {
+        let body = response.text().await.unwrap_or_default();
+        return Err(error_from_body(status, &body));
+    }
+    let bytes = response.bytes().await.map_err(|error| format!("读取合成音频失败：{error}"))?;
+    if bytes.is_empty() {
+        return Err("语音合成返回了空音频。".to_string());
+    }
+    Ok(json!({
+        "ok": true,
+        "audioBase64": base64::engine::general_purpose::STANDARD.encode(&bytes),
+        "mime": "audio/wav",
+        "voiceId": voice
+    }))
+}
+

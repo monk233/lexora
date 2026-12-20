@@ -18,7 +18,8 @@
 - 设置页新增「快速聊天」分区：启用开关、系统提示词编辑器（内置默认提示词、保存防抖、恢复默认；`promptDefaults.chatSystem`）及快捷指令配置；默认聊天系统提示词重写为更温暖、自然、像朋友一样的表达，减少机械模板感；设置导航分组由「翻译 / Translate」更名为「快捷助手 / Assistants」。
 - **回答操作与 Rare 动效**：每条 AI 消息新增重新生成与在新对话中分支图标按钮；思考状态改用 Rare UI `ai-status`（Inline AI Status），流式回答改用 `streaming-response`（Streaming Response，逐字显现、滑动光标、渐入）；移除聊天窗 8px 透明留白、外描边/阴影与卡片圆角。
 - **设置下拉升级**：服务商预设选项前显示官方 Logo；模型下拉支持搜索过滤；成功拉取的模型列表持久化到 `provider.online.models`（schema 19，去重、最多 300 项）并随服务商档案归档/恢复。
-- 设置 schema 升至 **19**：`chat: { enabled, hotkey, systemPrompt, pinned, instructions }`、`provider.onlineProfiles`、在线配置 `models`（持久化拉取结果）；中英文文案、快捷键设置与文档同步。R3 的全量任务历史/收藏/检索分页/导出仍独立规划。
+- **工具服务 / Tools**：新增独立设置分类与 `tools.deepseek` 配置（`apiKey`、`web: {enabled, count, fetchPages}`、`tts: {enabled, voiceId}`）；快捷聊天输入框图片旁新增联网搜索图标（仅图标，点击高亮），发送时调用 DeepSeek Search/Fetch，抓取显式 URL 与搜索结果正文并把来源上下文注入模型请求（不污染用户消息与持久化）；朗读统一支持 DeepSeek TTS（`stella` 海星女声 / `tide` 暗潮男声），聊天与划词结果朗读优先走 TTS，失败回退系统语音。Web 搜索仅成功请求计费、TTS 按字符计费，均默认关闭/显式触发。
+- 设置 schema 升至 **20**：`chat: { enabled, hotkey, systemPrompt, pinned, instructions }`、`provider.onlineProfiles`、在线配置 `models`、`tools.deepseek`；中英文文案、快捷键设置与文档同步。R3 的全量任务历史/收藏/检索分页/导出仍独立规划。
 
 ## [0.4.4-rc1] - 2026-12-20
 
@@ -302,3 +303,4 @@
 - 设置项 `app.firstRunDone`（静默启动后不再需要首次运行标记）。
 - 全局快捷键功能及相关设置项 `picker.shortcut`（Ctrl+Shift+D 不再触发划词工具栏）。
 - 本地模型选择项 `provider.local.modelFile`（改为按功能自动选择模型）。
+

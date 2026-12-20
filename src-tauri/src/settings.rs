@@ -12,7 +12,8 @@ use std::sync::{Arc, RwLock};
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 19;
+pub const SETTINGS_VERSION: u32 = 20;
+pub const TTS_VOICES: [&str; 2] = ["stella", "tide"];
 /// Default global shortcut that toggles the quick-chat window.
 pub const DEFAULT_CHAT_SHORTCUT: &str = "Alt+Space";
 /// Explicit local inference devices. `gpu` maps to the Vulkan llama.cpp build.
@@ -222,6 +223,77 @@ pub struct Settings {
     /// Quick-chat mini window preferences (`v15`).
     #[serde(default)]
     pub chat: ChatSettings,
+    /// Optional DeepSeek tool services (web search/fetch + TTS, schema `v20`).
+    #[serde(default)]
+    pub tools: ToolsSettings,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ToolsSettings {
+    pub deepseek: DeepSeekToolsSettings,
+}
+
+impl Default for ToolsSettings {
+    fn default() -> Self {
+        Self {
+            deepseek: DeepSeekToolsSettings::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DeepSeekToolsSettings {
+    pub api_key: String,
+    pub web: WebToolsSettings,
+    pub tts: TtsToolsSettings,
+}
+
+impl Default for DeepSeekToolsSettings {
+    fn default() -> Self {
+        Self {
+            api_key: String::new(),
+            web: WebToolsSettings::default(),
+            tts: TtsToolsSettings::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WebToolsSettings {
+    pub enabled: bool,
+    pub count: u32,
+    /// Fetch the top search result pages through the Fetch API in addition to
+    /// fetching explicit URLs in the user's message.
+    pub fetch_pages: bool,
+}
+
+impl Default for WebToolsSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            count: 5,
+            fetch_pages: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TtsToolsSettings {
+    pub enabled: bool,
+    pub voice_id: String,
+}
+
+impl Default for TtsToolsSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            voice_id: "stella".to_string(),
+        }
+    }
 }
 
 /// Screenshot settings. `region_shortcut` is stored in canonical form (see
@@ -602,6 +674,7 @@ impl Default for Settings {
             capture: CaptureSettings::default(),
             quick: QuickSettings::default(),
             chat: ChatSettings::default(),
+            tools: ToolsSettings::default(),
         }
     }
 }
@@ -1135,6 +1208,14 @@ impl Settings {
         self.chat.system_prompt = truncate(&self.chat.system_prompt, PROMPT_MAX_CHARS);
         let raw_instructions = std::mem::take(&mut self.chat.instructions);
         self.chat.instructions = normalize_chat_instructions(raw_instructions);
+        self.tools.deepseek.api_key = truncate(&self.tools.deepseek.api_key, 1000);
+        self.tools.deepseek.web.count = self.tools.deepseek.web.count.clamp(1, 10);
+        let voice = self.tools.deepseek.tts.voice_id.trim().to_ascii_lowercase();
+        self.tools.deepseek.tts.voice_id = if TTS_VOICES.contains(&voice.as_str()) {
+            voice
+        } else {
+            "stella".to_string()
+        };
         self.version = SETTINGS_VERSION;
         self
     }
@@ -1833,7 +1914,7 @@ mod tests {
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 19);
+        assert_eq!(SETTINGS_VERSION, 20);
         let expected = vec![
             "translate",
             "summarize",

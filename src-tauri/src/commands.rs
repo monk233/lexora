@@ -1971,6 +1971,7 @@ pub fn chat_ready(state: State<'_, Arc<AppState>>) -> Value {
         "sessions": view.sessions,
         "providers": chat_provider_options(&settings),
         "instructions": settings.chat.instructions,
+        "tools": crate::tools::status(&settings),
         "provider": {
             "mode": status.mode,
             "label": status.provider_label,
@@ -2192,6 +2193,28 @@ fn chat_provider_options(settings: &crate::settings::Settings) -> Vec<Value> {
         }));
     }
     options
+}
+
+#[tauri::command]
+pub async fn tools_web_search(state: State<'_, Arc<AppState>>, query: String) -> Result<Value, String> {
+    let settings = state.settings.get();
+    Ok(match crate::tools::web_search(&settings, &query).await {
+        Ok(result) => result,
+        Err(error) => json!({ "ok": false, "error": error, "context": "", "sources": [] }),
+    })
+}
+
+#[tauri::command]
+pub async fn tools_tts(
+    state: State<'_, Arc<AppState>>,
+    text: String,
+    voice_id: Option<String>,
+) -> Result<Value, String> {
+    let settings = state.settings.get();
+    Ok(match crate::tools::tts(&settings, &text, voice_id.as_deref()).await {
+        Ok(result) => result,
+        Err(error) => json!({ "ok": false, "error": error }),
+    })
 }
 
 /// Switches the active chat model service directly from the chat dropdown:

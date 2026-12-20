@@ -1742,3 +1742,9 @@ html[data-window="chat"] .cx-window .cx-shell,
 html body .cx-window .cx-shell {
   border-radius: 0 !important;
 }
+
+html body .cx-tool-btn.is-active {
+  border-color: color-mix(in srgb, var(--lx-accent) 38%, var(--lx-border)) !important;
+  background: var(--lx-accent-soft) !important;
+  color: var(--lx-accent) !important;
+}

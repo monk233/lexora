@@ -123,6 +123,60 @@ const server = http.createServer((request, response) => {
     return;
   }
 
+  if (
+    request.method === "POST" &&
+    ["/v1/tools/search", "/v1/tools/fetch", "/v1/tools/tts"].includes(url.pathname)
+  ) {
+    let raw = "";
+    request.on("data", (chunk) => {
+      raw += chunk;
+    });
+    request.on("end", () => {
+      let payload = {};
+      try {
+        payload = JSON.parse(raw || "{}");
+      } catch {
+        payload = {};
+      }
+      if (url.pathname === "/v1/tools/search") {
+        sendJson(response, 200, {
+          results: [
+            {
+              rerank_score: 2.4,
+              title: "Mars water evidence",
+              url: "https://example.com/mars-water",
+              snippet: "Scientists report new evidence of water on Mars.",
+              summary: "A mock search summary about water evidence on Mars for tool E2E.",
+              content: "",
+              site_name: "Example Science",
+              site_icon: null,
+              date: "2026-12-01T00:00:00+00:00",
+              authority: 3,
+            },
+          ],
+        });
+        return;
+      }
+      if (url.pathname === "/v1/tools/fetch") {
+        sendJson(response, 200, {
+          title: "Mars water evidence",
+          content: "# Mars water evidence\n\nA mock fetched page with details about ancient water on Mars.",
+        });
+        return;
+      }
+      const audio = Buffer.alloc(256, 0);
+      audio.write("RIFF", 0, "ascii");
+      audio.writeUInt32LE(248, 4);
+      audio.write("WAVEfmt ", 8, "ascii");
+      response.writeHead(200, {
+        "content-type": "audio/wav",
+        "content-length": audio.length,
+      });
+      response.end(audio);
+    });
+    return;
+  }
+
   sendJson(response, 404, { error: { message: "not found" } });
 });
 

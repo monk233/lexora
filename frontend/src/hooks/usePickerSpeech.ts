@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { PickerController } from "@/lib/picker/controller";
+import { getToolsTtsConfig, synthesizeSpeech } from "@/lib/speech/tts";
 
 type CancellableUtterance = SpeechSynthesisUtterance & { __lxCancelled?: boolean };
 
@@ -62,6 +63,7 @@ export interface PickerSpeech {
 export function usePickerSpeech(controller: PickerController): PickerSpeech {
   const [speaking, setSpeaking] = useState(false);
   const utteranceRef = useRef<CancellableUtterance | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const speakingRef = useRef(false);
   const loadingRef = useRef(false);
   const cancelRequestedRef = useRef(false);
@@ -95,6 +97,11 @@ export function usePickerSpeech(controller: PickerController): PickerSpeech {
         /* ignore */
       }
     }
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.src = "";
+      audioRef.current = null;
+    }
     if (speakingRef.current) setSpeakingBoth(false);
   }, [setSpeakingBoth]);
 
@@ -110,14 +117,16 @@ export function usePickerSpeech(controller: PickerController): PickerSpeech {
         stop();
         return;
       }
-      const synth = window.speechSynthesis;
-      if (!synth || typeof window.SpeechSynthesisUtterance !== "function") {
-        controller.showToast(t("picker.toast.noVoice"));
-        return;
-      }
       if (loadingRef.current) return;
-      loadingRef.current = true;
-      void waitForVoices(synth).then((voices) => {
+
+      const startSystem = () => {
+        const synthNow = window.speechSynthesis;
+        if (!synthNow || typeof window.SpeechSynthesisUtterance !== "function") {
+          controller.showToast(t("picker.toast.noVoice"));
+          return;
+        }
+        loadingRef.current = true;
+        void waitForVoices(synthNow).then((voices) => {
         loadingRef.current = false;
         if (!mountedRef.current) return;
         if (!voices || !voices.length) {
@@ -152,13 +161,56 @@ export function usePickerSpeech(controller: PickerController): PickerSpeech {
         utteranceRef.current = utterance;
         setSpeakingBoth(true);
         try {
-          synth.cancel();
-          synth.speak(utterance);
+          synthNow.cancel();
+          synthNow.speak(utterance);
         } catch {
           clearSpeechState(utterance);
           controller.showToast(controller.tKey("picker.toast.speechFailed"));
         }
       });
+      };
+
+      const hasTauri = typeof window.__TAURI__?.core?.invoke === "function";
+      if (hasTauri) {
+        loadingRef.current = true;
+        cancelRequestedRef.current = false;
+        void (async () => {
+          try {
+            const cfg = await getToolsTtsConfig();
+            if (cfg?.enabled) {
+              const audioUrl = await synthesizeSpeech(value, cfg.voiceId);
+              if (!mountedRef.current || cancelRequestedRef.current) {
+                loadingRef.current = false;
+                return;
+              }
+              if (audioUrl) {
+                loadingRef.current = false;
+                const audio = new Audio(audioUrl);
+                audioRef.current = audio;
+                const finish = () => {
+                  if (audioRef.current === audio) audioRef.current = null;
+                  setSpeakingBoth(false);
+                };
+                audio.onended = finish;
+                audio.onerror = finish;
+                setSpeakingBoth(true);
+                try {
+                  await audio.play();
+                } catch {
+                  finish();
+                }
+                return;
+              }
+            }
+          } catch {
+            /* fall back to the system voice */
+          }
+          loadingRef.current = false;
+          if (mountedRef.current) startSystem();
+        })();
+        return;
+      }
+      startSystem();
     },
     [clearSpeechState, controller, setSpeakingBoth, stop]
   );
@@ -171,6 +223,11 @@ export function usePickerSpeech(controller: PickerController): PickerSpeech {
       if (utterance) utterance.__lxCancelled = true;
       utteranceRef.current = null;
       cancelRequestedRef.current = true;
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.src = "";
+        audioRef.current = null;
+      }
       try {
         window.speechSynthesis?.cancel();
       } catch {

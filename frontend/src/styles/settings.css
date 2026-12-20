@@ -2827,3 +2827,53 @@ html body .st-dropdown-option.is-selected {
   font-size: 12px;
   text-align: center;
 }
+
+/* Model search focus is owned by the search box only; keep the trigger and
+ * native input outline quiet while the menu is open (no double red frames). */
+.st-dropdown.is-open .st-dropdown-trigger,
+.st-dropdown.is-open .st-dropdown-trigger:focus-visible {
+  border-color: var(--lx-border) !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.st-dropdown-search,
+.st-dropdown-search:focus-within {
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.st-dropdown-search:focus-within {
+  border-color: var(--lx-accent) !important;
+}
+
+.st-dropdown-search input,
+.st-dropdown-search input:focus,
+.st-dropdown-search input:focus-visible {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Tool services */
+.st-tools-section-head {
+  margin-bottom: 10px;
+  color: var(--lx-ink);
+  font-family: var(--lx-font-display);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.st-tools-billing {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-left: 2px solid var(--lx-accent);
+  background: var(--lx-accent-soft);
+  color: var(--lx-ink-secondary);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.st-tools-count {
+  width: 110px;
+}

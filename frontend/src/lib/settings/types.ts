@@ -151,6 +151,15 @@ export interface Settings {
   capture: { regionShortcut: string };
   quick: QuickSettings;
   chat: ChatSettings;
+  tools?: ToolsSettings;
+}
+
+export interface ToolsSettings {
+  deepseek: {
+    apiKey: string;
+    web: { enabled: boolean; count: number; fetchPages: boolean };
+    tts: { enabled: boolean; voiceId: "stella" | "tide" | string };
+  };
 }
 
 export interface AppInfo {

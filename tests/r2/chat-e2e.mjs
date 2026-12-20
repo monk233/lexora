@@ -203,7 +203,7 @@ async function main() {
     path.join(dataDir, "settings.json"),
     JSON.stringify(
       {
-        version: 19,
+        version: 20,
         provider: {
           mode: "online",
           online: {
@@ -233,6 +233,13 @@ async function main() {
             },
           ],
         },
+        tools: {
+          deepseek: {
+            apiKey: "tools-e2e-key",
+            web: { enabled: true, count: 3, fetchPages: true },
+            tts: { enabled: true, voiceId: "tide" },
+          },
+        },
       },
       null,
       2
@@ -254,6 +261,7 @@ async function main() {
   env.LEXORA_MODEL_DIR = path.join(dataDir, "models");
   env.LEXORA_LLAMA_DIR = path.join(dataDir, "engine");
   env.LEXORA_LLAMA_GPU_DIR = path.join(dataDir, "engine-vulkan");
+  env.LEXORA_TOOLS_API_BASE = `http://127.0.0.1:${mockPort}`;
   env.PORTABLE_EXECUTABLE_DIR = dataDir;
   env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = `--remote-debugging-port=${portToUse}`;
   app = spawn(exe, ["--show"], { cwd: root, env, stdio: "ignore", windowsHide: true });
@@ -479,6 +487,54 @@ async function main() {
       "新对话分支未完整复制原消息"
     );
     await waitFor("branch view rendered", `document.querySelectorAll('[data-testid="chat-assistant-message"]').length === ${before.messages.filter((message) => message.role === "assistant").length}`);
+  });
+
+  await check("C4 联网搜索图标仅保留图标、点击高亮并在发送时注入 DeepSeek 搜索结果", async () => {
+    const buttons = JSON.parse(
+      await evalPage(`(() => {
+        const image = document.querySelector('[data-testid="chat-attach-image"]');
+        const web = document.querySelector('[data-testid="chat-web-search"]');
+        return JSON.stringify({
+          imageText: image?.textContent.trim() || "",
+          imageIcon: !!image?.querySelector('svg'),
+          webText: web?.textContent.trim() || "",
+          webIcon: !!web?.querySelector('svg'),
+          pressed: web?.getAttribute('aria-pressed'),
+        });
+      })()`)
+    );
+    assert(
+      buttons.imageText === "" && buttons.imageIcon && buttons.webText === "" && buttons.webIcon && buttons.pressed === "false",
+      `输入框工具按钮应仅保留图标: ${JSON.stringify(buttons)}`
+    );
+    await clickSelector('[data-testid="chat-web-search"]');
+    await waitFor(
+      "web search button highlighted",
+      `(() => { const b = document.querySelector('[data-testid="chat-web-search"]'); return b?.getAttribute('aria-pressed') === 'true' && b.classList.contains('is-active'); })()`
+    );
+    await delay(140);
+    await screenshot("r4-chat-web-search.png");
+    const assistantBefore = await evalPage(`document.querySelectorAll('[data-testid="chat-assistant-message"]').length`);
+    await setComposer("火星上有水吗");
+    await clickSelector(SEND_BUTTON);
+    await waitFor(
+      "web search reply completes",
+      `document.querySelector('[data-testid="chat-send"]')?.getAttribute('data-state') === 'send' && document.querySelectorAll('[data-testid="chat-assistant-message"]').length === ${assistantBefore + 1}`,
+      15000
+    );
+    const after = await invoke("chat_ready");
+    const lastUser = [...after.messages].reverse().find((message) => message.role === "user");
+    const lastAssistant = [...after.messages].reverse().find((message) => message.role === "assistant");
+    assert(lastUser?.content === "火星上有水吗" && !lastUser?.webContext, `联网上下文不应污染用户消息: ${JSON.stringify(lastUser)}`);
+    assert(
+      typeof lastAssistant?.content === "string" && lastAssistant.content.includes("DeepSeek web search"),
+      `搜索结果未注入模型请求: ${JSON.stringify(lastAssistant)}`
+    );
+    await clickSelector('[data-testid="chat-web-search"]');
+    await waitFor(
+      "web search button toggled off",
+      `document.querySelector('[data-testid="chat-web-search"]')?.getAttribute('aria-pressed') === 'false'`
+    );
   });
 
   await check("D 模型下拉仅列已配置服务与本地模型、档案归档与设置入口", async () => {

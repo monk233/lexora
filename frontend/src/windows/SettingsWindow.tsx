@@ -19,6 +19,7 @@ import {
   MousePointer2,
   Server,
   SlidersHorizontal,
+  Wrench,
   Zap,
   type LucideIcon,
 } from "lucide-react";
@@ -28,6 +29,7 @@ import { ThemeGallery } from "@/components/settings/ThemeGallery";
 import { AboutPanel } from "@/components/settings/panels/AboutPanel";
 import { AppPanel } from "@/components/settings/panels/AppPanel";
 import { ChatPanel } from "@/components/settings/panels/ChatPanel";
+import { ToolsPanel } from "@/components/settings/panels/ToolsPanel";
 import { HotkeyPanel } from "@/components/settings/panels/HotkeyPanel";
 import { OverviewPanel } from "@/components/settings/panels/OverviewPanel";
 import { PickerPanel } from "@/components/settings/panels/PickerPanel";
@@ -74,6 +76,7 @@ const NAV_GROUPS: NavGroup[] = [
     labelKey: "settings.nav.groupApp",
     items: [
       { id: "provider", labelKey: "settings.card.services.title", icon: Server },
+      { id: "tools", labelKey: "settings.tools.title", icon: Wrench },
       { id: "hotkey", labelKey: "settings.card.shortcuts.title", icon: Keyboard },
       { id: "app", labelKey: "settings.card.app.title", icon: SlidersHorizontal },
       { id: "about", labelKey: "settings.card.about.title", icon: Info },
@@ -260,6 +263,7 @@ useEffect(() => {
                 onNavigate={(next) => setSection(next)}
               />
               <ProviderPanel hidden={section !== "provider"} />
+              <ToolsPanel hidden={section !== "tools"} />
               <PickerPanel hidden={section !== "picker"} />
               <QuickPanel hidden={section !== "quick"} />
               <ChatPanel hidden={section !== "chat"} />

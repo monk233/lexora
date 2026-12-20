@@ -73,6 +73,12 @@ function makeChatApi() {
       ...view(),
       settings: { enabled: true, hotkey: "Alt+Space", systemPrompt: "", pinned: true },
       locale: "zh",
+      tools: {
+        webEnabled: true,
+        webReady: true,
+        keyReady: true,
+        tts: { enabled: false, ready: false, voiceId: "stella" },
+      },
       providers: providers.map((option) => ({ ...option })),
       instructions: [
         { id: "translate", name: "", prompt: "", builtin: true, enabled: true },
@@ -154,6 +160,12 @@ function makeChatApi() {
     }),
     openSettings: vi.fn(async () => ({ ok: true })),
     copy: vi.fn(async () => ({ ok: true })),
+    webSearch: vi.fn(async () => ({
+      ok: true,
+      context: "[1] Mars water evidence\nURL: https://example.com/mars-water\nSummary: water evidence",
+      sources: [],
+    })),
+    tts: vi.fn(async () => ({ ok: false, error: "tts not configured" })),
     onStreamEvent: (callback) => {
       streamListener = callback;
       return () => {
@@ -358,6 +370,8 @@ describe("ChatWindow", () => {
     await waitFor(() => expect(screen.getByTestId("chat-regenerate")).toBeInTheDocument());
     await startTurn("第二问", "旧回答二");
     await waitFor(() => expect(screen.getAllByTestId("chat-regenerate")).toHaveLength(2));
+    expect(screen.getAllByTestId("chat-regenerate")[0]).not.toHaveAttribute("title");
+    expect(screen.getAllByTestId("chat-branch")[0]).not.toHaveAttribute("title");
     await waitFor(() =>
       expect(
         (api.saveSession as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[1]
@@ -577,6 +591,34 @@ describe("ChatWindow", () => {
     await waitFor(() => expect(api.deleteSession).toHaveBeenCalled());
     await waitFor(() => expect(screen.getAllByTestId("chat-history-item")).toHaveLength(1));
     expect(screen.getByTestId("chat-user-message")).toHaveTextContent("第一段对话");
+  });
+
+  it("keeps composer tool buttons icon-only and injects web search context without changing the user message", async () => {
+    const { api, emit } = makeChatApi();
+    render(<ChatWindow api={api} initialLocale="zh" />);
+    await waitFor(() => expect(screen.getByTestId("chat-empty")).toBeInTheDocument());
+    expect(screen.getByTestId("chat-attach-image")).toHaveTextContent("");
+    expect(screen.getByTestId("chat-web-search")).toHaveTextContent("");
+    expect(screen.getByTestId("chat-web-search")).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(screen.getByTestId("chat-web-search"));
+    expect(screen.getByTestId("chat-web-search")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("chat-web-search")).toHaveClass("is-active");
+    fireEvent.change(textarea(), { target: { value: "火星上有水吗" } });
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(api.webSearch).toHaveBeenCalledWith("火星上有水吗"));
+    await waitFor(() => expect(api.send).toHaveBeenCalledTimes(1));
+    const [requestId, wire] = (api.send as ReturnType<typeof vi.fn>).mock.calls[0] as [
+      string,
+      ChatWireMessage[],
+    ];
+    expect(wire[0].content).toBe("火星上有水吗");
+    expect(wire[0].webContext).toContain("Mars water evidence");
+    emit({ requestId, type: "chunk", text: "有证据支持。" });
+    emit({ requestId, type: "done", elapsedMs: 80 });
+    await waitFor(() => expect(sendButton()).toHaveAttribute("data-state", "send"));
+    fireEvent.click(screen.getByTestId("chat-web-search"));
+    expect(screen.getByTestId("chat-web-search")).toHaveAttribute("aria-pressed", "false");
   });
 
   it("opens slash instructions anywhere, shows the chosen command icon and sends its prompt separately", async () => {

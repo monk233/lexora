@@ -435,7 +435,7 @@ async function main() {
     assert(info.title.length > 0 && info.lang.startsWith("zh"), `标题或语言异常: ${info.title}/${info.lang}`);
     assert(info.shell === true, "settings shell 未填满窗口");
     assert(info.side >= 180 && info.main > info.side, `左右布局尺寸异常: ${JSON.stringify(info)}`);
-assert(info.nav.join(",") === "overview,quick,chat,picker,provider,hotkey,app,about", `导航项不完整: ${info.nav.join(",")}`);
+    assert(info.nav.join(",") === "overview,quick,chat,picker,provider,tools,hotkey,app,about", `导航项不完整: ${info.nav.join(",")}`);
     assert(info.groups.length >= 2, `分组导航缺少可见分组标签: ${info.groups.join(" / ")}`);
     assert(info.visiblePanels.join(",") === "overview", `初始应只显示 overview: ${info.visiblePanels.join(",")}`);
     assert(info.bodyBg !== "rgba(0, 0, 0, 0)" && info.bodyBg !== "transparent", `普通窗口背景透明异常: ${info.bodyBg}`);
@@ -596,6 +596,33 @@ assert(info.nav.join(",") === "overview,quick,chat,picker,provider,hotkey,app,ab
     await setInput("#online-base-url", mockBaseUrl);
     await blur("#online-base-url");
     await waitSetting("baseUrl final restore", `r.settings.provider.online.baseUrl === ${JSON.stringify(mockBaseUrl)}`);
+  });
+
+  await check("B3 工具服务：DeepSeek Key、网页搜索开关/条数/抓取与 TTS 音色持久化", async () => {
+    await click('[data-testid="nav-tools"]');
+    await waitFor(
+      "tools panel visible",
+      `!!document.querySelector('[data-panel="tools"]') && document.querySelector('[data-panel="tools"]').hidden === false && !!document.querySelector('#tools-api-key')`
+    );
+    await setInput("#tools-api-key", "tools-e2e-key");
+    await blur("#tools-api-key");
+    await waitSetting("tools api key saved", `r.settings.tools.deepseek.apiKey === "tools-e2e-key"`);
+    await setInput("#tools-web-count", "3");
+    await waitSetting("web result count saved", `r.settings.tools.deepseek.web.count === 3`);
+    await click("#tools-web-fetch-pages");
+    await waitSetting("fetch pages toggled off", `r.settings.tools.deepseek.web.fetchPages === false`);
+    await click("#tools-web-fetch-pages");
+    await waitSetting("fetch pages toggled on", `r.settings.tools.deepseek.web.fetchPages === true`);
+    await click("#tools-tts-enabled");
+    await waitSetting("tts enabled", `r.settings.tools.deepseek.tts.enabled === true`);
+    await pickDropdown("tools-tts-voice", "tide");
+    await waitSetting("tts voice tide saved", `r.settings.tools.deepseek.tts.voiceId === "tide"`);
+    await click("#tools-tts-voice");
+    await waitFor(
+      "both DeepSeek voices listed",
+      `(() => { const values = Array.from(document.querySelectorAll('[data-testid="tools-tts-voice-option"]')).map((el) => el.getAttribute('data-value')); return values.length === 2 && values.includes('stella') && values.includes('tide'); })()`
+    );
+    await click("#tools-tts-voice");
   });
 
   await check("C1 划词行为：开关/单一提示词/拖拽排序/搜索引擎/黑名单/目标语言真实持久化", async () => {

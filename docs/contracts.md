@@ -107,6 +107,13 @@ lexora/
     "local": { "selectedModel": "", "device": "cpu", "lowResource": true, "idleTimeoutMinutes": 5,
                "contextSize": 4096, "threads": 0, "gpuLayers": 0, "autoStart": true, "keepRunning": false }
   },
+  "tools": {                              // schema 20：DeepSeek 工具服务（独立计费；网页工具仅在显式开启联网后调用）
+    "deepseek": {
+      "apiKey": "",                       // 留空时复用 DeepSeek 模型档案 API Key
+      "web": { "enabled": true, "count": 5, "fetchPages": true },
+      "tts": { "enabled": false, "voiceId": "stella" } // stella | tide
+    }
+  },
   "app": { "closeToTray": true, "startAtLogin": true, "theme": "system",
            "language": "system" },        // 界面语言：system | zh | en；system 启动时按 Windows 区域/时区解析
   "capture": {

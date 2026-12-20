@@ -142,7 +142,7 @@
 - **多会话历史**：聊天窗顶栏新增对话历史抽屉，可一键切换、自动按首条提问命名、显示时间/消息数/预览、删除单条、新建对话；会话持久化到 `<data>/chat-sessions.json`，旧 `<data>/chat-session.json` 单会话首次启动自动导入并清理。
 - **按反馈移除**：结果面板「发送到聊天」按钮、聊天窗「引用划词」按钮与引用上下文链路均已删除，恢复简洁输入区与结果面板。
 - 设置页新增「快速聊天」分区：启用开关、系统提示词编辑器（带内置默认提示词展示、保存防抖与恢复默认），`promptDefaults.chatSystem` 暴露默认值；快捷键仍在「快捷键」分区。
-- 设置 schema 升至 **19**：`chat: { enabled, hotkey, systemPrompt, pinned, instructions }`、`provider.onlineProfiles`、在线配置 `models`（持久化拉取结果）；中英文界面文案与文档同步。
+- 设置 schema 升至 **20**：`chat: { enabled, hotkey, systemPrompt, pinned, instructions }`、`provider.onlineProfiles`、在线配置 `models`（持久化拉取结果）；中英文界面文案与文档同步。
 
 ### 后续可扩展（不属于本次 R4 验收）
 
@@ -232,3 +232,4 @@
 ## 参与
 
 对某一项有想法或想认领，欢迎在 issue 中讨论；新方向会先补充到本文档再实施。
+

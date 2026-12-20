@@ -27,6 +27,7 @@ mod selection;
 mod settings;
 mod state;
 mod tray;
+mod tools;
 mod updater;
 mod win32;
 mod windows;
@@ -369,6 +370,8 @@ fn main() {
             commands::chat_select_session,
             commands::chat_delete_session,
             commands::chat_select_provider,
+            commands::tools_web_search,
+            commands::tools_tts,
             commands::chat_send,
             commands::chat_abort,
             commands::quick_history_list,
