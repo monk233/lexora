@@ -94,8 +94,8 @@ html body .lx-infotip-trigger:focus-visible {
 }
 
 html body .lx-infotip-bubble {
-  position: absolute;
-  z-index: 90;
+  position: fixed;
+  z-index: 1000;
   display: block;
   width: max-content;
   max-width: 286px;
@@ -118,30 +118,6 @@ html body .lx-infotip-bubble {
 
 html body .lx-infotip-bubble[hidden] {
   display: none !important;
-}
-
-html body .lx-infotip-bubble[data-placement="top"] {
-  left: 50%;
-  bottom: calc(100% + 9px);
-  transform: translateX(-50%);
-}
-
-html body .lx-infotip-bubble[data-placement="bottom"] {
-  left: 50%;
-  top: calc(100% + 9px);
-  transform: translateX(-50%);
-}
-
-html body .lx-infotip-bubble[data-placement="right"] {
-  left: calc(100% + 9px);
-  top: 50%;
-  transform: translateY(-50%);
-}
-
-html body .lx-infotip-bubble[data-placement="left"] {
-  right: calc(100% + 9px);
-  top: 50%;
-  transform: translateY(-50%);
 }
 
 @keyframes lx-infotip-in {

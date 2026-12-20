@@ -19,6 +19,7 @@ describe("InfoTip", () => {
     const bubble = screen.getByTestId("demo-tip-bubble");
     expect(trigger).toHaveAttribute("aria-label", "查看演示说明");
     expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(bubble.parentElement).toBe(document.body);
     expect(bubble).toHaveAttribute("role", "tooltip");
     expect(bubble).toHaveAttribute("data-placement", "right");
     expect(bubble).toHaveAttribute("hidden");

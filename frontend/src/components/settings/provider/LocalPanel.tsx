@@ -348,10 +348,6 @@ export function LocalPanel() {
   const showRestart = (running || restarting) && !stopping;
   const showStop = running || stopping;
   const showStart = !hideStart;
-  const booting = startingPending || restartingPending;
-  const bootLabel = startingPending
-    ? t("settings.local.bootStart")
-    : t("settings.local.bootRestart");
 
   return (
     <div data-testid="provider-local" className="st-panel-stack">
@@ -585,24 +581,6 @@ export function LocalPanel() {
             </Button>
           ) : null}
         </div>
-
-        {booting ? (
-          <div
-            className="st-boot-stage"
-            data-mode={startingPending ? "start" : "restart"}
-            data-testid="local-boot-stage"
-            role="status"
-            aria-live="polite"
-          >
-            <span className="st-boot-orbit" aria-hidden="true" />
-            <span className="st-boot-label">{bootLabel}</span>
-            <span className="st-boot-dots" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-            </span>
-          </div>
-        ) : null}
 
         <p id="local-state-hint" data-testid="local-state-hint" className="st-hint">
           {t(stateHintKey)}

@@ -792,14 +792,12 @@ describe("local model provider panel", () => {
     expect(start).toHaveAttribute("aria-busy", "true");
     expect(start).toHaveTextContent(zh("settings.status.starting"));
     expect(start.querySelector(".st-btn-spinner")).toBeInTheDocument();
-    expect(screen.getByTestId("local-boot-stage")).toHaveTextContent(zh("settings.local.bootStart"));
 
     mutateState(api, (state) => {
       state.engine.localState = "ready";
     });
     resolveStart({ ok: true });
     await waitFor(() => expect(byId("local-state-badge")).toHaveTextContent(zh("settings.status.running")));
-    expect(screen.queryByTestId("local-boot-stage")).not.toBeInTheDocument();
     expect(byId("stop-local")).toBeInTheDocument();
 
     let resolveStop: (value: ApiResult) => void = () => {};
