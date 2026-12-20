@@ -11,7 +11,9 @@ rust-version = "1.85"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+# `protocol-asset` exposes `asset_protocol_scope()` so recordings in a
+# user-chosen output directory can be played/previewed via `asset://localhost`.
+tauri = { version = "2", features = ["tray-icon", "protocol-asset"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-clipboard-manager = "2"
@@ -37,6 +39,11 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 screenshot-stitch = "0.1"
 base64 = "0.22"
 native-ocr = "0.2"
+# Screen-recorder audio: cpal 0.18's WASAPI backend transparently enables
+# loopback when an output device is opened as an input stream, so system sound
+# and microphones share one capture path. No GPL binary is bundled; video is
+# encoded by the user's FFmpeg (libx264/AAC).
+cpal = "0.18.2"
 windows = { version = "0.62", features = [
   "Win32_Foundation",
   "Win32_Storage_FileSystem",

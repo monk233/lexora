@@ -16,7 +16,7 @@ use crate::secrets::{
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 23;
+pub const SETTINGS_VERSION: u32 = 24;
 /// Tool provider ids currently implemented. The per-capability selection is
 /// stored separately so more providers can be added without reshaping the
 /// capability blocks.
@@ -41,6 +41,8 @@ pub const DEFAULT_LOCAL_IDLE_TIMEOUT_MINUTES: u32 = 5;
 pub const DEFAULT_REGION_SHORTCUT: &str = "Win+Shift+X";
 /// Default global shortcut that opens the quick-translate panel.
 pub const DEFAULT_QUICK_SHORTCUT: &str = "Alt+X";
+/// Default global shortcut that toggles screen recording.
+pub const DEFAULT_RECORD_SHORTCUT: &str = "Alt+Shift+R";
 /// Target language used by the quick panel when the stored value is missing,
 /// unknown or `auto` (the panel always translates into one concrete language).
 pub const DEFAULT_QUICK_TARGET_LANG: &str = "auto";
@@ -238,6 +240,9 @@ pub struct Settings {
     /// Quick-chat mini window preferences (`v15`).
     #[serde(default)]
     pub chat: ChatSettings,
+    /// Screen-recording preferences (`v24`).
+    #[serde(default)]
+    pub record: RecordSettings,
     /// Optional DeepSeek tool services (web search/fetch + TTS, schema `v20`).
     #[serde(default)]
     pub tools: ToolsSettings,
@@ -495,6 +500,65 @@ impl Default for ChatSettings {
             system_prompt: String::new(),
             pinned: true,
             instructions: default_chat_instructions(),
+        }
+    }
+}
+
+/// Screen-recording preferences (schema `v24`). All values are normalized so
+/// the recorder can consume the persisted snapshot without re-validating it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct RecordSettings {
+    /// Canonical global recording shortcut, e.g. `Alt+Shift+R`.
+    pub hotkey: String,
+    /// `monitor`, `window` or `region`.
+    pub source_kind: String,
+    /// `monitor-<index>`, a decimal HWND, or `x,y,w,h` for a region.
+    pub source_id: String,
+    /// Human-readable label of the last chosen source.
+    pub source_label: String,
+    /// Frames per second: 24, 30 or 60.
+    pub fps: u32,
+    /// `source`, `1080p`, `720p` or `480p` (never upscale).
+    pub resolution: String,
+    /// `high`, `balanced` or `compact`.
+    pub quality: String,
+    /// `system` (WASAPI output loopback), `microphone` or `mute`.
+    pub audio_mode: String,
+    /// Stable cpal/WASAPI device id; empty selects the default microphone.
+    pub microphone_id: String,
+    /// Draw the mouse cursor into captured frames.
+    pub show_cursor: bool,
+    /// Re-encode with a smoothed zoom following the mouse after recording.
+    pub auto_focus: bool,
+    /// `subtle`, `standard` or `strong`.
+    pub focus_strength: String,
+    /// Countdown before capture, clamped to 0..=5 seconds.
+    pub countdown_secs: u32,
+    /// Empty means `<data>/recordings`. Normalized trim, at most 1000 chars.
+    pub output_dir: String,
+    /// Optional FFmpeg executable path; empty uses LEXORA_FFMPEG or PATH.
+    pub ffmpeg_path: String,
+}
+
+impl Default for RecordSettings {
+    fn default() -> Self {
+        Self {
+            hotkey: DEFAULT_RECORD_SHORTCUT.to_string(),
+            source_kind: "monitor".to_string(),
+            source_id: String::new(),
+            source_label: String::new(),
+            fps: 30,
+            resolution: "source".to_string(),
+            quality: "balanced".to_string(),
+            audio_mode: "system".to_string(),
+            microphone_id: String::new(),
+            show_cursor: true,
+            auto_focus: true,
+            focus_strength: "standard".to_string(),
+            countdown_secs: 3,
+            output_dir: String::new(),
+            ffmpeg_path: String::new(),
         }
     }
 }
@@ -811,6 +875,7 @@ impl Default for Settings {
             capture: CaptureSettings::default(),
             quick: QuickSettings::default(),
             chat: ChatSettings::default(),
+            record: RecordSettings::default(),
             tools: ToolsSettings::default(),
         }
     }
@@ -1379,6 +1444,45 @@ impl Settings {
         self.chat.system_prompt = truncate(&self.chat.system_prompt, PROMPT_MAX_CHARS);
         let raw_instructions = std::mem::take(&mut self.chat.instructions);
         self.chat.instructions = normalize_chat_instructions(raw_instructions);
+        // Screen recording (v24): keep the persisted snapshot canonical so
+        // every backend consumer can map enums directly.
+        self.record.hotkey = normalize_record_shortcut(&self.record.hotkey);
+        self.record.source_kind = match self.record.source_kind.trim().to_ascii_lowercase().as_str() {
+            "window" => "window".to_string(),
+            "region" => "region".to_string(),
+            _ => "monitor".to_string(),
+        };
+        self.record.source_id = truncate(&self.record.source_id, 200);
+        self.record.source_label = truncate(&self.record.source_label, 200);
+        if !matches!(self.record.fps, 24 | 30 | 60) {
+            self.record.fps = 30;
+        }
+        self.record.resolution = match self.record.resolution.trim().to_ascii_lowercase().as_str() {
+            "1080p" => "1080p".to_string(),
+            "720p" => "720p".to_string(),
+            "480p" => "480p".to_string(),
+            _ => "source".to_string(),
+        };
+        self.record.quality = match self.record.quality.trim().to_ascii_lowercase().as_str() {
+            "high" => "high".to_string(),
+            "compact" => "compact".to_string(),
+            _ => "balanced".to_string(),
+        };
+        self.record.audio_mode = match self.record.audio_mode.trim().to_ascii_lowercase().as_str() {
+            "microphone" => "microphone".to_string(),
+            "mute" => "mute".to_string(),
+            _ => "system".to_string(),
+        };
+        self.record.microphone_id = truncate(&self.record.microphone_id, 500);
+        self.record.focus_strength =
+            match self.record.focus_strength.trim().to_ascii_lowercase().as_str() {
+                "subtle" => "subtle".to_string(),
+                "strong" => "strong".to_string(),
+                _ => "standard".to_string(),
+            };
+        self.record.countdown_secs = self.record.countdown_secs.min(5);
+        self.record.output_dir = truncate(&self.record.output_dir, 1000);
+        self.record.ffmpeg_path = truncate(&self.record.ffmpeg_path, 500);
         if !self.tools.deepseek.api_key.trim().is_empty() {
             self.tools.deepseek.api_key_set = true;
         }
@@ -1643,6 +1747,14 @@ pub fn normalize_chat_shortcut(raw: &str) -> String {
     parse_shortcut(raw)
         .map(|shortcut| shortcut.label())
         .unwrap_or_else(|| DEFAULT_CHAT_SHORTCUT.to_string())
+}
+
+/// Normalizes the screen-recording hotkey; invalid values fall back to
+/// `Alt+Shift+R` rather than another feature's default.
+pub fn normalize_record_shortcut(raw: &str) -> String {
+    parse_shortcut(raw)
+        .map(|shortcut| shortcut.label())
+        .unwrap_or_else(|| DEFAULT_RECORD_SHORTCUT.to_string())
 }
 
 /// Thread-safe settings holder with atomic persistence.
@@ -2267,7 +2379,7 @@ mod tests {
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 23);
+        assert_eq!(SETTINGS_VERSION, 24);
         let expected = vec![
             "translate",
             "summarize",
@@ -3861,5 +3973,129 @@ mod tests {
         assert_eq!(json["provider"]["online"]["modelLimits"]["deepseek-chat"]["maxOutputTokens"], 8192);
         let reloaded = SettingsStore::load(dir.path().join("settings.json"));
         assert_eq!(reloaded.get().provider.online.model_limits, updated.provider.online.model_limits);
+    }
+
+    #[test]
+    fn schema_24_record_settings_defaults_migrate_and_serialize_camel_case() {
+        let defaults = Settings::default().normalize();
+        assert_eq!(SETTINGS_VERSION, 24);
+        assert_eq!(defaults.record, RecordSettings::default());
+        assert_eq!(defaults.record.hotkey, "Alt+Shift+R");
+        assert_eq!(defaults.record.source_kind, "monitor");
+        assert_eq!(defaults.record.source_id, "");
+        assert_eq!(defaults.record.source_label, "");
+        assert_eq!(defaults.record.fps, 30);
+        assert_eq!(defaults.record.resolution, "source");
+        assert_eq!(defaults.record.quality, "balanced");
+        assert_eq!(defaults.record.audio_mode, "system");
+        assert_eq!(defaults.record.microphone_id, "");
+        assert!(defaults.record.show_cursor);
+        assert!(defaults.record.auto_focus);
+        assert_eq!(defaults.record.focus_strength, "standard");
+        assert_eq!(defaults.record.countdown_secs, 3);
+        assert_eq!(defaults.record.output_dir, "");
+        assert_eq!(defaults.record.ffmpeg_path, "");
+
+        // A schema-23 file has no `record` block: serde defaults provide it and
+        // normalization bumps the version without disturbing other fields.
+        let legacy: Settings = serde_json::from_value(json!({
+            "version": 23,
+            "capture": { "regionShortcut": "Ctrl+Alt+P" },
+            "app": { "theme": "dark" }
+        }))
+        .unwrap();
+        let migrated = legacy.normalize();
+        assert_eq!(migrated.version, 24);
+        assert_eq!(migrated.record, RecordSettings::default());
+        assert_eq!(migrated.capture.region_shortcut, "Ctrl+Alt+P");
+        assert_eq!(migrated.app.theme, "dark");
+        assert_eq!(migrated.clone().normalize(), migrated);
+
+        let value = serde_json::to_value(&migrated).unwrap();
+        assert_eq!(value["record"]["hotkey"], "Alt+Shift+R");
+        assert_eq!(value["record"]["sourceKind"], "monitor");
+        assert_eq!(value["record"]["audioMode"], "system");
+        assert_eq!(value["record"]["countdownSecs"], 3);
+        assert_eq!(value["record"]["ffmpegPath"], "");
+    }
+
+    #[test]
+    fn record_settings_normalize_invalid_values_and_patch_roundtrips() {
+        let mut settings = Settings::default();
+        settings.record = RecordSettings {
+            hotkey: "not-a-shortcut".to_string(),
+            source_kind: " WINDOW ".to_string(),
+            source_id: " 12345 ".to_string(),
+            source_label: "  Demo window  ".to_string(),
+            fps: 45,
+            resolution: "720P".to_string(),
+            quality: "COMPACT".to_string(),
+            audio_mode: "Microphone".to_string(),
+            microphone_id: "  mic-id  ".to_string(),
+            show_cursor: false,
+            auto_focus: false,
+            focus_strength: "STRONG".to_string(),
+            countdown_secs: 99,
+            output_dir: format!("  {}  ", "a".repeat(1100)),
+            ffmpeg_path: format!("  {}  ", "b".repeat(600)),
+        };
+        let normalized = settings.normalize();
+        assert_eq!(normalized.record.hotkey, "Alt+Shift+R");
+        assert_eq!(normalized.record.source_kind, "window");
+        assert_eq!(normalized.record.source_id, "12345");
+        assert_eq!(normalized.record.source_label, "Demo window");
+        assert_eq!(normalized.record.fps, 30);
+        assert_eq!(normalized.record.resolution, "720p");
+        assert_eq!(normalized.record.quality, "compact");
+        assert_eq!(normalized.record.audio_mode, "microphone");
+        assert_eq!(normalized.record.microphone_id, "mic-id");
+        assert!(!normalized.record.show_cursor);
+        assert!(!normalized.record.auto_focus);
+        assert_eq!(normalized.record.focus_strength, "strong");
+        assert_eq!(normalized.record.countdown_secs, 5);
+        assert_eq!(normalized.record.output_dir.chars().count(), 1000);
+        assert!(normalized.record.output_dir.starts_with('a'));
+        assert_eq!(normalized.record.ffmpeg_path.chars().count(), 500);
+        assert!(normalized.record.ffmpeg_path.starts_with('b'));
+        assert_eq!(normalized.clone().normalize(), normalized);
+
+        assert_eq!(normalize_record_shortcut("ctrl+alt+shift+r"), "Ctrl+Alt+Shift+R");
+        assert_eq!(normalize_record_shortcut(""), DEFAULT_RECORD_SHORTCUT);
+        assert_eq!(normalize_record_shortcut("R"), DEFAULT_RECORD_SHORTCUT);
+
+        let (store, dir) = store();
+        let updated = store
+            .update_json(json!({
+                "record": {
+                    "hotkey": "ctrl + shift + f10",
+                    "sourceKind": "REGION",
+                    "sourceId": "10,20,640,480",
+                    "sourceLabel": "框选区域 640×480",
+                    "fps": 60,
+                    "resolution": "480P",
+                    "quality": "HIGH",
+                    "audioMode": "MUTE",
+                    "showCursor": false,
+                    "autoFocus": false,
+                    "focusStrength": "SUBTLE",
+                    "countdownSecs": 0,
+                    "outputDir": " D:\\Recordings ",
+                    "ffmpegPath": " C:\\Tools\\ffmpeg.exe "
+                }
+            }))
+            .unwrap();
+        assert_eq!(updated.record.hotkey, "Ctrl+Shift+F10");
+        assert_eq!(updated.record.source_kind, "region");
+        assert_eq!(updated.record.fps, 60);
+        assert_eq!(updated.record.resolution, "480p");
+        assert_eq!(updated.record.quality, "high");
+        assert_eq!(updated.record.audio_mode, "mute");
+        assert_eq!(updated.record.focus_strength, "subtle");
+        assert_eq!(updated.record.countdown_secs, 0);
+        assert_eq!(updated.record.output_dir, "D:\\Recordings");
+        assert_eq!(updated.record.ffmpeg_path, "C:\\Tools\\ffmpeg.exe");
+        let reloaded = SettingsStore::load(dir.path().join("settings.json"));
+        assert_eq!(reloaded.get().record, updated.record);
+        assert_eq!(store.reset().record, RecordSettings::default());
     }
 }

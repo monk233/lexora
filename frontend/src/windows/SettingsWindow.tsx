@@ -19,6 +19,7 @@ import {
   MousePointer2,
   Server,
   SlidersHorizontal,
+  Video,
   Wrench,
   Zap,
   type LucideIcon,
@@ -35,6 +36,7 @@ import { OverviewPanel } from "@/components/settings/panels/OverviewPanel";
 import { PickerPanel } from "@/components/settings/panels/PickerPanel";
 import { ProviderPanel } from "@/components/settings/panels/ProviderPanel";
 import { QuickPanel } from "@/components/settings/panels/QuickPanel";
+import { RecordPanel } from "@/components/settings/panels/RecordPanel";
 import { SettingsFormProvider, useSettingsForm } from "@/hooks/useSettingsForm";
 import { I18nProvider, useI18n, type Locale } from "@/lib/i18n";
 import { settingsApi, type SettingsApi } from "@/lib/settings/api";
@@ -77,6 +79,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: "provider", labelKey: "settings.card.services.title", icon: Server },
       { id: "tools", labelKey: "settings.tools.title", icon: Wrench },
+      { id: "record", labelKey: "settings.record.nav", icon: Video },
       { id: "hotkey", labelKey: "settings.card.shortcuts.title", icon: Keyboard },
       { id: "app", labelKey: "settings.card.app.title", icon: SlidersHorizontal },
       { id: "about", labelKey: "settings.card.about.title", icon: Info },
@@ -264,6 +267,7 @@ useEffect(() => {
               />
               <ProviderPanel hidden={section !== "provider"} />
               <ToolsPanel hidden={section !== "tools"} />
+              <RecordPanel hidden={section !== "record"} />
               <PickerPanel hidden={section !== "picker"} />
               <QuickPanel hidden={section !== "quick"} />
               <ChatPanel hidden={section !== "chat"} />

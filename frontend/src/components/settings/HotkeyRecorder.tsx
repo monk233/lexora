@@ -24,7 +24,7 @@ import {
 } from "@/lib/settings/hotkeys";
 import { cn } from "@/lib/utils";
 
-export type HotkeyTarget = "capture" | "quick" | "chat";
+export type HotkeyTarget = "capture" | "quick" | "chat" | "record";
 
 export interface HotkeySaveResult {
   ok: boolean;
@@ -46,6 +46,11 @@ export interface HotkeyRecorderProps {
   onSave: (shortcut: string) => Promise<HotkeySaveResult>;
   /** Successful sanitized value, so the caller can keep any other view in sync. */
   onSaved: (shortcut: string) => void;
+  /** Optional DOM-id prefix for a second recorder mounted in another panel
+   * (the settings panels all stay mounted at once, so ids must stay unique).
+   * With `idPrefix="record-panel"` the ids become `record-panel-hotkey`,
+   * `record-panel-hotkey-restore` and `record-panel-hotkey-error`. */
+  idPrefix?: string;
 }
 
 interface Failure {
@@ -84,6 +89,11 @@ export const HOTKEY_DOM_IDS: Record<
     restore: "chat-hotkey-restore",
     error: "chat-hotkey-error",
   },
+  record: {
+    button: "record-hotkey",
+    restore: "record-hotkey-restore",
+    error: "record-hotkey-error",
+  },
 };
 
 export function HotkeyRecorder({
@@ -95,10 +105,17 @@ export function HotkeyRecorder({
   onRecordingChange,
   onSave,
   onSaved,
+  idPrefix,
 }: HotkeyRecorderProps) {
   const { t } = useI18n();
   const { notify } = useSettingsForm();
-  const dom = HOTKEY_DOM_IDS[target];
+  const dom = idPrefix
+    ? {
+        button: `${idPrefix}-hotkey`,
+        restore: `${idPrefix}-hotkey-restore`,
+        error: `${idPrefix}-hotkey-error`,
+      }
+    : HOTKEY_DOM_IDS[target];
 
   const [recording, setRecording] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -155,7 +172,9 @@ export function HotkeyRecorder({
             ? "settings.toast.quickHotkeySaved"
             : current.current.target === "chat"
               ? "settings.toast.chatHotkeySaved"
-              : "settings.toast.hotkeySaved"
+              : current.current.target === "record"
+                ? "settings.toast.recordHotkeySaved"
+                : "settings.toast.hotkeySaved"
         )
       );
       return;

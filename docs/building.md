@@ -144,3 +144,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release-notes.ps1 -V
 - `npm run typecheck:web`；`npm run test:web`（Vitest）。其他常用命令：`npm run build:debug`（普通 debug）、`npm run build:e2e`（临时 identifier `io.github.monk233.lexora.r2e2e`，用于不干扰常驻实例的真实测试）。
 - 真实 Tauri 回归：先 `npm run build:e2e`，再按需运行 `node tests/r2/quicktranslate-e2e.mjs`、`pin-e2e.mjs`、`picker-e2e.mjs`、`settings-e2e.mjs`、`capture-e2e.mjs`、`longshot-e2e.mjs`；各脚本使用独立临时数据目录/端口，只清理自己启动的进程。CI（`.github/workflows/ci.yml`）在 release tag/manual dispatch 时运行 `typecheck:web`、`test:web`、Cargo check/test 和 Tauri build。
 - 下面「旧构建说明」章节中有关 `web/` 的路径与 `node --check web/...` 仅保留为历史参考，已不再适用。
+
+
+## 录屏与 FFmpeg
+
+R5 录屏功能不把 GPL FFmpeg 内置到单文件便携 exe；运行时通过 PATH、`LEXORA_FFMPEG` 或设置页 `record.ffmpegPath` 定位 `ffmpeg`/`ffprobe`（需要 libx264、aac）。系统声音/麦克风由应用内 cpal/WASAPI 采集为 WAV，再由 FFmpeg 混流。若后续发布需开箱即用，可另行按需下载固定版本、SHA-256 校验的独立 FFmpeg sidecar，并完成许可证合规评审。

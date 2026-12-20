@@ -4,7 +4,19 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
-const entries = ["index", "picker", "quicktranslate", "chat", "capture", "longshot", "longshot-bar", "pin"];
+const entries = [
+  "index",
+  "picker",
+  "quicktranslate",
+  "chat",
+  "capture",
+  "longshot",
+  "longshot-bar",
+  "pin",
+  "record-bar",
+  "record-preview",
+  "record-select",
+];
 
 export default defineConfig(({ command }) => {
   const input: Record<string, string> = {};

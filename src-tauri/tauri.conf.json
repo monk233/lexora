@@ -107,10 +107,72 @@
         "skipTaskbar": true,
         "dragDropEnabled": false,
         "backgroundColor": "#00000000"
+      },
+      {
+        "label": "record-bar",
+        "title": "Lexora 录制控制",
+        "url": "record-bar.html",
+        "width": 420,
+        "height": 76,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "shadow": false,
+        "visible": false,
+        "focus": true,
+        "center": false,
+        "maximizable": false,
+        "minimizable": false,
+        "closable": false,
+        "dragDropEnabled": false,
+        "backgroundColor": "#00000000"
+      },
+      {
+        "label": "record-preview",
+        "title": "Lexora 录屏预览",
+        "url": "record-preview.html",
+        "width": 1180,
+        "height": 800,
+        "minWidth": 900,
+        "minHeight": 640,
+        "resizable": true,
+        "decorations": true,
+        "visible": false,
+        "center": true,
+        "focus": true,
+        "skipTaskbar": false,
+        "dragDropEnabled": false
+      },
+      {
+        "label": "record-select",
+        "title": "Lexora 框选录屏区域",
+        "url": "record-select.html",
+        "width": 800,
+        "height": 600,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "shadow": false,
+        "visible": false,
+        "focus": true,
+        "center": false,
+        "maximizable": false,
+        "minimizable": false,
+        "closable": false,
+        "dragDropEnabled": false,
+        "backgroundColor": "#00000000"
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self' blob: data:; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'self'"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset: http://asset.localhost; font-src 'self' data:; media-src 'self' blob: data: asset: http://asset.localhost; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'self'",
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["$DATA/**", "$APPDATA/**", "$RESOURCE/**"]
+      }
     }
   },
   "bundle": {

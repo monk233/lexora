@@ -36,6 +36,9 @@ pub struct AppState {
     pub quick_history: HistoryStore,
     /// Quick-chat persisted conversations (`<data>/chat-sessions.json`).
     pub chat_store: crate::chat::ChatStore,
+    /// Screen-recording runtime: single-flight state, preview/last session,
+    /// region-selection context and FFmpeg child ownership.
+    pub record: crate::record::RecordService,
     pub translate_task: Mutex<Option<TranslateTask>>,
     pub chat_task: Mutex<Option<TranslateTask>>,
     pub started_at: std::time::Instant,
@@ -82,6 +85,7 @@ impl AppState {
             capture: CaptureService::new(),
             quick_history,
             chat_store,
+            record: crate::record::RecordService::new(),
             translate_task: Mutex::new(None),
             chat_task: Mutex::new(None),
             started_at: std::time::Instant::now(),

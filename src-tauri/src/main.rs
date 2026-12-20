@@ -23,6 +23,8 @@ mod notification;
 mod paths;
 mod pin;
 mod quicktranslate;
+mod record;
+mod record_audio;
 mod selection;
 mod secrets;
 mod settings;
@@ -105,6 +107,7 @@ fn main() {
             crate::capture::start_hotkey_listener(app.handle().clone());
             crate::quicktranslate::start_hotkey_listener(app.handle().clone());
             crate::chat::start_hotkey_listener(app.handle().clone());
+            crate::record::start_hotkey_listener(app.handle().clone());
             crate::updater::start_automatic_update_checker(app.handle().clone());
 
             // The picker/settings windows are shown and hidden all the time; a
@@ -124,6 +127,7 @@ fn main() {
                     }
                 }
             }
+            crate::record::on_setup(app.handle());
 
             // Tauri only sets the small title-bar icon; also set ICON_BIG so
             // the Windows taskbar stops showing the cached old purple icon.
@@ -239,6 +243,12 @@ fn main() {
                         state.capture.close(app);
                         windows::hide_capture_windows(app);
                     }
+                }
+                label if crate::record::is_record_window(label) => {
+                    // Reusable recording windows are hidden, never destroyed;
+                    // Alt+F4 on the selection overlay counts as cancel.
+                    api.prevent_close();
+                    crate::record::on_window_close(window.app_handle(), label);
                 }
                 _ => {}
             },
@@ -380,7 +390,22 @@ fn main() {
             commands::quick_history_delete,
             commands::quick_history_clear,
             commands::quick_copy,
-            commands::quick_open_settings
+            commands::quick_open_settings,
+            record::record_status,
+            record::record_sources,
+            record::record_choose_dir,
+            record::record_begin_region_select,
+            record::record_region_context,
+            record::record_region_result,
+            record::record_region_cancel,
+            record::record_start,
+            record::record_stop,
+            record::record_state,
+            record::record_last_session,
+            record::record_edit,
+            record::record_open_folder,
+            record::record_preview_close,
+            record::record_set_hotkey
         ])
         .build(tauri::generate_context!())
         .expect("error while building Lexora");
@@ -526,6 +551,7 @@ fn cleanup(app: &AppHandle) {
     state.set_quitting();
     state.abort_translate();
     state.abort_chat();
+    crate::record::shutdown(app);
     state.selection.set_picker_visible(false);
     let pinned = crate::pin::pin_count();
     if pinned > 0 {

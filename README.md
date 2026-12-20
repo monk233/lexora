@@ -26,6 +26,8 @@
 
 当前正式版：**0.4.4**（2026-12-20） · [更新日志](CHANGELOG.md) · [发布页面](https://github.com/monk233/lexora/releases/tag/v0.4.4)
 
+**R5 录屏（开发中，未发布）**：设置 → 应用新增「录屏」分区；支持显示器/窗口与浏览器标签页/自由框选、分辨率/帧率/画质/倒计时、系统声音 loopback / 麦克风 / 静音、输出目录与 FFmpeg 路径检测、鼠标轨迹自动聚焦（zoompan）、独立录屏快捷键（默认 Alt+Shift+R，可在快捷键或录屏面板录制）、录制控制条与录制后预览/裁剪/静音导出；设置 schema **24**。录屏编码使用本机 FFmpeg（PATH 自动检测、LEXORA_FFMPEG 或设置中路径覆盖；不随便携 exe 内置 GPL 二进制）。
+
 Lexora 是一款面向 Windows 的桌面 AI 翻译与理解工具。在浏览器、Word、PDF、IDE 等任意应用中选中文字即可唤起非激活浮动工具栏，完成翻译、总结、解释、润色、朗读、复制、搜索；也可以框选屏幕区域，直接把截图交给 OCR、翻译、解释或自定义图片技能。
 
 **0.4.4 / 快速聊天与免费工具服务亮点**
@@ -163,7 +165,7 @@ Lexora 是一款面向 Windows 的桌面 AI 翻译与理解工具。在浏览器
 
 - 界面语言：跟随系统 / 简体中文 / English；首次启动按 Windows 区域与时区判断，切换立即生效无需重启。快捷翻译、Picker、截图、Pin、长截图、设置与提示文案均已覆盖；极少数 Rust 后端诊断文案仍为中文。
 - **单个便携 exe**：当前版本约 13 MB，免安装、无依赖安装器；启动后静默驻留系统托盘、单实例运行，可选开机自启；可在设置里退出程序。
-- 数据默认保存在程序旁的 `data/` 目录（受限目录会自动回退到应用数据目录）；引擎、模型、日志、设置、聊天会话、截图历史和加密后的 `secrets.json` 都在本地。设置 schema 当前为 **23**（`modelLimits` 模型元数据、`tools.webProvider` / `tools.ttsProvider` 能力级服务商选择、持久化的失败消息错误字段、免费搜索/TTS 服务商与 Tavily/VoiceRSS 加密 Key 标记），旧版本配置会自动规范化迁移并保留自定义技能；旧 `settings.json` 中的明文 Key 在启动时迁移进 DPAPI 密钥库并从设置文件清除。
+- 数据默认保存在程序旁的 `data/` 目录（受限目录会自动回退到应用数据目录）；引擎、模型、日志、设置、聊天会话、截图历史和加密后的 `secrets.json` 都在本地。设置 schema 当前为 **24**（`modelLimits` 模型元数据、`tools.webProvider` / `tools.ttsProvider` 能力级服务商选择、持久化的失败消息错误字段、免费搜索/TTS 服务商与 Tavily/VoiceRSS 加密 Key 标记、`record` 录屏配置），旧版本配置会自动规范化迁移并保留自定义技能；旧 `settings.json` 中的明文 Key 在启动时迁移进 DPAPI 密钥库并从设置文件清除。
 
 ### 自动更新与发布渠道
 
@@ -257,7 +259,7 @@ docs/              架构、契约、构建与使用文档；docs/images 为 REA
 
 ## 设置与数据
 
-- 设置文件：`<数据目录>/settings.json`，schema 版本 **23**；启动和每次保存时自动规范化、截断并迁移旧字段，字段非法时回退默认值。API Key 不写入设置文件，而是经 Windows DPAPI 加密后存入 `<数据目录>/secrets.json`，渲染进程与命令返回值只看到 `apiKeySet`。`provider.online.modelLimits` 保存 `/models` 返回的模型上下文窗口与最大输出上限；`tools.webProvider` / `tools.ttsProvider` 保存每项能力当前选用的服务商。旧版本迁移会把仍为旧默认值的快捷翻译 `Alt+Space` 改为 `Alt+X`，避免与新的聊天快捷键冲突；已自定义的快捷键保持不变。
+- 设置文件：`<数据目录>/settings.json`，schema 版本 **24**；启动和每次保存时自动规范化、截断并迁移旧字段，字段非法时回退默认值。API Key 不写入设置文件，而是经 Windows DPAPI 加密后存入 `<数据目录>/secrets.json`，渲染进程与命令返回值只看到 `apiKeySet`。`provider.online.modelLimits` 保存 `/models` 返回的模型上下文窗口与最大输出上限；`tools.webProvider` / `tools.ttsProvider` 保存每项能力当前选用的服务商。旧版本迁移会把仍为旧默认值的快捷翻译 `Alt+Space` 改为 `Alt+X`，避免与新的聊天快捷键冲突；已自定义的快捷键保持不变。
 - 关键开关：`app.animations`（界面动画，默认 `true`）、`app.updateChannel`（`stable` 默认 / `preview`）、`app.language`（`system` / `zh` / `en`）、`picker.panelMode`（`auto` 默认；兼容旧 `scroll` 手动模式）。
 - 本地推理：`provider.local.device`（`cpu` 默认 / `gpu` Vulkan）、`provider.local.lowResource`（默认 `true`，启动不预加载、首次请求按需唤醒）、`provider.local.idleTimeoutMinutes`（`0` 不自动卸载，或 `1/5/10/30/60`，默认 `5`）。
 - 快速聊天：`chat.enabled`（默认 `true`）、`chat.hotkey`（默认 `Alt+Space`）、`chat.systemPrompt`（可选系统提示词覆盖，空使用内置默认）、`chat.pinned`（默认 `true`，钉在桌面置顶）。

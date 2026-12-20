@@ -1,0 +1,5567 @@
+//! Screen recording backend (Windows).
+//!
+//! Video is encoded by an external FFmpeg process (the user's PATH, the
+//! `LEXORA_FFMPEG` environment variable or `record.ffmpegPath`); Lexora does
+//! not bundle a GPL FFmpeg binary. Audio is captured through cpal 0.18's WASAPI
+//! backend (output loopback for system sound, input device for a microphone)
+//! and written to a 48 kHz stereo s16 WAV, then muxed to AAC by FFmpeg. Mouse
+//! telemetry drives an optional post-recording zoompan auto-focus pass.
+//!
+//! Runtime ownership: a single `RecordService` slot guards start/stop
+//! single-flight, countdown cancellation, the preview state, the last session
+//! and the pending region-selection context. Background work is one pipeline
+//! task per recording; every spawned FFmpeg process is registered in a Windows
+//! Job Object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, so a crashed Lexora
+//! cannot leave an orphan FFmpeg encoder behind. Temporary files live in
+//! `<outputDir>/.lexora-tmp-<sessionId>/` and are removed on success, error,
+//! reset and normal exit. Completed files are never deleted by cleanup.
+
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, File};
+use std::io::Write;
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
+
+use crate::logger::Logger;
+use crate::record_audio::AudioRecorder;
+use crate::settings::{
+    normalize_record_shortcut, parse_shortcut, RecordSettings, Settings, Shortcut,
+    DEFAULT_RECORD_SHORTCUT,
+};
+use crate::state::{lock, AppState};
+
+pub const RECORD_BAR_LABEL: &str = "record-bar";
+pub const RECORD_PREVIEW_LABEL: &str = "record-preview";
+pub const RECORD_SELECT_LABEL: &str = "record-select";
+/// Runtime state is pushed to the settings page, the floating bar and the
+/// preview window. The preview also receives `record-session-ready`.
+pub const EVENT_RECORD_STATE: &str = "record-state";
+pub const EVENT_RECORD_SESSION_READY: &str = "record-session-ready";
+pub const EVENT_RECORD_REGION_SELECTED: &str = "record-region-selected";
+
+/// `CREATE_NO_WINDOW` for every console child (FFmpeg invocation).
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// `GetMessageW` returns 0 for `WM_QUIT`; the hotkey thread exits and
+/// unregisters its shortcut.
+const HOTKEY_RELOAD_MESSAGE: u32 = 0x8003;
+const RECORD_HOTKEY_ID: i32 = 0x5252; // 'RR'
+static HOTKEY_THREAD_ID: AtomicU32 = AtomicU32::new(0);
+static CURRENT_HOTKEY: Mutex<Option<Shortcut>> = Mutex::new(None);
+static PENDING_HOTKEY: Mutex<Option<HotkeyRequest>> = Mutex::new(None);
+
+static SESSION_COUNTER: AtomicU64 = AtomicU64::new(0);
+static KILL_JOB: OnceLock<usize> = OnceLock::new();
+
+const MIN_REGION_SIDE: f64 = 64.0;
+const MAX_KEYFRAMES: usize = 300;
+const KEYFRAME_INTERVAL_MS: u64 = 200;
+
+// ---------------------------------------------------------------------------
+// IPC payloads
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordRuntimeState {
+    /// idle | countdown | recording | processing | finished | error
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    pub elapsed_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remaining_ms: Option<u64>,
+    #[serde(default)]
+    pub source_label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_path: Option<String>,
+}
+
+impl RecordRuntimeState {
+    pub fn idle() -> Self {
+        Self {
+            status: "idle".to_string(),
+            session_id: None,
+            elapsed_ms: 0,
+            remaining_ms: None,
+            source_label: String::new(),
+            error: None,
+            hint: None,
+            output_path: None,
+        }
+    }
+
+    /// True for the three busy phases that reject a new `record_start`.
+    pub fn is_active(&self) -> bool {
+        matches!(
+            self.status.as_str(),
+            "countdown" | "recording" | "processing"
+        )
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordSession {
+    pub id: String,
+    /// Absolute path of the finished (or edited) MP4.
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_path: Option<String>,
+    /// File name including `.mp4`.
+    pub name: String,
+    /// Creation time in Unix epoch milliseconds.
+    pub created_at: u64,
+    pub duration_ms: u64,
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    pub size_bytes: u64,
+    pub source_kind: String,
+    pub source_label: String,
+    pub audio_mode: String,
+    pub auto_focused: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edited_from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonitorInfo {
+    pub id: String,
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub scale_factor: f64,
+    pub primary: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowInfo {
+    /// Decimal HWND string.
+    pub id: String,
+    pub title: String,
+    /// Process image name, e.g. `chrome.exe`.
+    pub app: String,
+    /// `window` or `browser`.
+    pub kind: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioDeviceInfo {
+    pub id: String,
+    pub name: String,
+    pub is_default: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DefaultOutputInfo {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RegionContext {
+    pub origin_x: i32,
+    pub origin_y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub scale_factor: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SourceBounds {
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+}
+
+impl SourceBounds {
+    fn right(&self) -> i32 {
+        self.x.saturating_add(self.width as i32)
+    }
+
+    fn bottom(&self) -> i32 {
+        self.y.saturating_add(self.height as i32)
+    }
+}
+
+#[derive(Debug, Clone)]
+struct ResolvedSource {
+    kind: String,
+    id: String,
+    label: String,
+    bounds: SourceBounds,
+}
+
+#[derive(Debug, Clone)]
+pub struct RecordError {
+    pub error: String,
+    pub hint: Option<String>,
+}
+
+impl RecordError {
+    fn new(error: impl Into<String>, hint: impl Into<String>) -> Self {
+        Self {
+            error: error.into(),
+            hint: Some(hint.into()),
+        }
+    }
+
+    fn plain(error: impl Into<String>) -> Self {
+        Self {
+            error: error.into(),
+            hint: None,
+        }
+    }
+}
+
+fn failure(error: &RecordError) -> Value {
+    let mut value = json!({ "ok": false, "error": error.error });
+    if let Some(hint) = &error.hint {
+        value["hint"] = json!(hint);
+    }
+    value
+}
+
+// ---------------------------------------------------------------------------
+// Runtime slot + process ownership
+// ---------------------------------------------------------------------------
+
+struct RuntimeSlot {
+    state: RecordRuntimeState,
+    /// Bumped when a countdown/recording is cancelled or a new session starts.
+    /// A pipeline whose generation no longer matches must not touch UI state.
+    generation: u64,
+    starting: bool,
+    stop_requested: bool,
+    force_abort: bool,
+    shutting_down: bool,
+    active_child: Option<Arc<Mutex<Option<Child>>>>,
+    /// FFmpeg processes for edits/other post-processing; reset/exit kills them.
+    aux_children: Vec<Arc<Mutex<Option<Child>>>>,
+    last_session: Option<RecordSession>,
+    sessions: HashMap<String, RecordSession>,
+    pending_region: Option<RegionContext>,
+    active_pipelines: usize,
+}
+
+impl RuntimeSlot {
+    fn new() -> Self {
+        Self {
+            state: RecordRuntimeState::idle(),
+            generation: 0,
+            starting: false,
+            stop_requested: false,
+            force_abort: false,
+            shutting_down: false,
+            active_child: None,
+            aux_children: Vec::new(),
+            last_session: None,
+            sessions: HashMap::new(),
+            pending_region: None,
+            active_pipelines: 0,
+        }
+    }
+}
+
+pub struct RecordService {
+    slot: Mutex<RuntimeSlot>,
+}
+
+impl RecordService {
+    pub fn new() -> Self {
+        Self {
+            slot: Mutex::new(RuntimeSlot::new()),
+        }
+    }
+
+    pub fn state(&self) -> RecordRuntimeState {
+        lock(&self.slot).state.clone()
+    }
+}
+
+impl Default for RecordService {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Drop for RecordService {
+    fn drop(&mut self) {
+        let mut slot = lock(&self.slot);
+        slot.stop_requested = true;
+        slot.force_abort = true;
+        let mut handles = Vec::new();
+        if let Some(handle) = slot.active_child.take() {
+            handles.push(handle);
+        }
+        handles.append(&mut slot.aux_children);
+        drop(slot);
+        for handle in handles {
+            let mut guard = lock(&handle);
+            if let Some(mut child) = guard.take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+    }
+}
+
+/// Decrements the pipeline count even if the async task is cancelled/panics.
+struct PipelineGuard {
+    state: Arc<AppState>,
+    generation: u64,
+}
+
+impl PipelineGuard {
+    fn new(state: &Arc<AppState>, generation: u64) -> Self {
+        lock(&state.record.slot).active_pipelines += 1;
+        Self {
+            state: state.clone(),
+            generation,
+        }
+    }
+}
+
+impl Drop for PipelineGuard {
+    fn drop(&mut self) {
+        let mut slot = lock(&self.state.record.slot);
+        slot.active_pipelines = slot.active_pipelines.saturating_sub(1);
+        // Defensive panic guard: a pipeline that unwound while it still owned
+        // the active generation must not leave the UI stuck in recording.
+        if slot.generation == self.generation && slot.state.is_active() {
+            slot.state = RecordRuntimeState::idle();
+            self.state.selection.set_record_active(false);
+        }
+    }
+}
+
+/// Associates a spawned FFmpeg process with one process-wide Job Object that
+/// kills all members when Lexora exits or crashes. The job handle is kept for
+/// the lifetime of the process by design.
+fn bind_child_to_kill_job(child: &Child) {
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+        SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE};
+    let job = *KILL_JOB.get_or_init(|| unsafe {
+        let Ok(job) = CreateJobObjectW(None, None) else {
+            return 0;
+        };
+        let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let ok = SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            &info as *const _ as *const core::ffi::c_void,
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        )
+        .is_ok();
+        if !ok {
+            let _ = CloseHandle(job);
+            0
+        } else {
+            job.0 as usize
+        }
+    });
+    if job == 0 {
+        return;
+    }
+    unsafe {
+        if let Ok(process) = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, child.id()) {
+            let _ = AssignProcessToJobObject(HANDLE(job as *mut core::ffi::c_void), process);
+            let _ = CloseHandle(process);
+        }
+    }
+}
+
+fn kill_child_slot(slot: &Arc<Mutex<Option<Child>>>) {
+    let mut guard = lock(slot);
+    if let Some(mut child) = guard.take() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+fn show_record_bar(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(RECORD_BAR_LABEL) else {
+        return;
+    };
+    // The control bar must never appear in its own recording.
+    let _ = crate::win32::set_capture_excluded(&window, true);
+    let _ = crate::win32::set_no_activate(&window);
+    let (cursor_x, cursor_y) = crate::win32::cursor_physical();
+    let work = crate::win32::work_area_physical(cursor_x, cursor_y);
+    let size = window.outer_size().unwrap_or(PhysicalSize::new(420, 76));
+    let width = size.width as i32;
+    let height = size.height as i32;
+    let x = work.left + ((work.width() - width).max(0) / 2);
+    let y = work.bottom - height - 20;
+    let _ = window.set_position(PhysicalPosition::new(x, y));
+    let _ = window.set_always_on_top(true);
+    let _ = window.show();
+    // Re-assert WS_EX_NOACTIVATE after showing so clicking the bar never takes
+    // keyboard focus from the application being recorded.
+    let _ = crate::win32::set_no_activate(&window);
+}
+
+fn hide_record_bar(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(RECORD_BAR_LABEL) {
+        let _ = window.hide();
+    }
+}
+
+fn hide_record_select(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(RECORD_SELECT_LABEL) {
+        let _ = window.hide();
+    }
+}
+
+fn show_record_preview(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(RECORD_PREVIEW_LABEL) {
+        let _ = window.center();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+fn hide_record_preview(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(RECORD_PREVIEW_LABEL) {
+        let _ = window.hide();
+    }
+}
+
+fn emit_record_state(app: &AppHandle, state: &RecordRuntimeState) {
+    for label in [
+        crate::windows::SETTINGS_LABEL,
+        RECORD_BAR_LABEL,
+        RECORD_PREVIEW_LABEL,
+    ] {
+        let _ = app.emit_to(label, EVENT_RECORD_STATE, state.clone());
+    }
+}
+
+fn emit_record_session_ready(app: &AppHandle, session: &RecordSession) {
+    for label in [RECORD_PREVIEW_LABEL, RECORD_BAR_LABEL] {
+        let _ = app.emit_to(label, EVENT_RECORD_SESSION_READY, session.clone());
+    }
+}
+
+/// Called from `main`'s setup: install capture exclusion/no-activate styles,
+/// clean stale temp directories from an earlier crash and allow the configured
+/// output directory in the asset protocol scope.
+pub fn on_setup(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(RECORD_BAR_LABEL) {
+        let _ = crate::win32::set_capture_excluded(&window, true);
+        let _ = crate::win32::set_no_activate(&window);
+    }
+    if let Some(window) = app.get_webview_window(RECORD_SELECT_LABEL) {
+        let _ = crate::win32::set_capture_excluded(&window, true);
+    }
+    for label in [RECORD_BAR_LABEL, RECORD_SELECT_LABEL, RECORD_PREVIEW_LABEL] {
+        if let Some(window) = app.get_webview_window(label) {
+            let _ = crate::win32::disable_transitions(&window);
+        }
+    }
+    if let Some(state) = app.try_state::<Arc<AppState>>() {
+        let record = state.settings.get().record;
+        let dir = record_output_dir(&state.paths, &record);
+        let _ = fs::create_dir_all(&dir);
+        let cleaned = cleanup_stale_temp_dirs(&dir, None);
+        if cleaned > 0 {
+            state.log.info(&format!(
+                "record: removed {cleaned} stale temporary director{} from {}",
+                if cleaned == 1 { "y" } else { "ies" },
+                dir.display()
+            ));
+        }
+        allow_asset_dir(app, &dir);
+        state
+            .log
+            .info(&format!("record: output directory {}", dir.display()));
+    }
+}
+
+/// `main` forwards `CloseRequested` for our three static recording windows.
+pub fn is_record_window(label: &str) -> bool {
+    matches!(
+        label,
+        RECORD_BAR_LABEL | RECORD_PREVIEW_LABEL | RECORD_SELECT_LABEL
+    )
+}
+
+/// Hide instead of destroying the reusable recording windows. Alt+F4 on the
+/// selection overlay behaves like `record_region_cancel`.
+pub fn on_window_close(app: &AppHandle, label: &str) {
+    match label {
+        RECORD_PREVIEW_LABEL => hide_record_preview(app),
+        RECORD_SELECT_LABEL => {
+            hide_record_select(app);
+            if let Some(state) = app.try_state::<Arc<AppState>>() {
+                lock(&state.record.slot).pending_region = None;
+            }
+        }
+        RECORD_BAR_LABEL => hide_record_bar(app),
+        _ => {}
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Tauri commands (IPC contract)
+// ---------------------------------------------------------------------------
+
+/// `record_status {}`
+#[tauri::command]
+pub fn record_status(state: State<'_, Arc<AppState>>) -> Value {
+    let settings = state.settings.get_runtime();
+    let record = settings.record.clone();
+    let output_dir = record_output_dir(&state.paths, &record)
+        .to_string_lossy()
+        .to_string();
+    let snapshot = state.record.state();
+    let (program, _source) = configured_ffmpeg(&record);
+    match probe_ffmpeg(&record) {
+        Ok(tool) => {
+            let mut value = json!({
+                "ok": true,
+                "ffmpegAvailable": true,
+                "available": true,
+                "ffmpegPath": tool.display_path,
+                "path": tool.display_path,
+                "state": snapshot,
+                "outputDir": output_dir,
+            });
+            if let Some(version) = tool.version {
+                value["ffmpegVersion"] = json!(version);
+                value["version"] = value["ffmpegVersion"].clone();
+            }
+            value
+        }
+        Err(error) => {
+            let mut value = json!({
+                "ok": true,
+                "ffmpegAvailable": false,
+                "available": false,
+                "ffmpegPath": program,
+                "path": program,
+                "state": snapshot,
+                "outputDir": output_dir,
+                "error": error.error,
+            });
+            if let Some(hint) = error.hint {
+                value["hint"] = json!(hint);
+            }
+            value
+        }
+    }
+}
+
+/// `record_sources {}`
+#[tauri::command]
+pub fn record_sources(state: State<'_, Arc<AppState>>) -> Value {
+    let monitors = enumerate_monitors().unwrap_or_default();
+    let windows = enumerate_windows();
+    let (microphones, outputs, default_output) = enumerate_audio_sources();
+    let output_dir = record_output_dir(&state.paths, &state.settings.get().record)
+        .to_string_lossy()
+        .to_string();
+    json!({
+        "ok": true,
+        "monitors": monitors,
+        "windows": windows,
+        "microphones": microphones,
+        "outputs": outputs,
+        "defaultOutput": default_output,
+        "outputDir": output_dir,
+    })
+}
+
+/// `record_choose_dir {current?}`
+#[tauri::command]
+pub async fn record_choose_dir(app: AppHandle, current: Option<String>) -> Value {
+    let dialog_app = app.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        let mut builder = dialog_app.dialog().file().set_title("选择录屏保存文件夹");
+        if let Some(current) = current
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            let path = PathBuf::from(current);
+            if path.is_dir() {
+                builder = builder.set_directory(path);
+            }
+        }
+        builder.blocking_pick_folder()
+    })
+    .await;
+    let picked = match picked {
+        Ok(picked) => picked,
+        Err(error) => {
+            return failure(&RecordError::new(
+                "打开文件夹选择对话框失败。",
+                format!("请重试或重启程序（{error}）。"),
+            ));
+        }
+    };
+    let Some(folder) = picked else {
+        return json!({ "ok": true, "canceled": true });
+    };
+    match folder.into_path() {
+        Ok(path) => json!({ "ok": true, "path": path.to_string_lossy().to_string() }),
+        Err(error) => failure(&RecordError::new(
+            "无法读取所选文件夹路径。",
+            format!("请重新选择（{error}）。"),
+        )),
+    }
+}
+
+/// `record_begin_region_select {}` — show the transparent selection overlay on
+/// the monitor currently containing the mouse pointer.
+#[tauri::command]
+pub fn record_begin_region_select(app: AppHandle, state: State<'_, Arc<AppState>>) -> Value {
+    {
+        let slot = lock(&state.record.slot);
+        if slot.starting || slot.state.is_active() {
+            return failure(&RecordError::new(
+                "当前有录制任务正在进行。",
+                "请先结束当前录制，再框选新的区域。",
+            ));
+        }
+        if slot.pending_region.is_some() {
+            return failure(&RecordError::new(
+                "区域选择已在进行中。",
+                "请在屏幕上拖动框选，或按 Esc 取消。",
+            ));
+        }
+    }
+    if state.capture.is_active() || state.selection.is_capture_active() {
+        return failure(&RecordError::new(
+            "当前正在截图，无法同时框选录屏区域。",
+            "请先完成或取消截图，然后重试。",
+        ));
+    }
+    let monitors = match enumerate_monitors() {
+        Ok(monitors) if !monitors.is_empty() => monitors,
+        Ok(_) => {
+            return failure(&RecordError::new(
+                "未检测到显示器。",
+                "请确认显示器连接正常后重试。",
+            ));
+        }
+        Err(error) => return failure(&error),
+    };
+    let (cursor_x, cursor_y) = crate::win32::cursor_physical();
+    let Some(monitor) = monitor_for_point(&monitors, cursor_x, cursor_y) else {
+        return failure(&RecordError::new(
+            "无法确定鼠标所在的显示器。",
+            "请将鼠标移到要录制的显示器上后重试。",
+        ));
+    };
+    let context = RegionContext {
+        origin_x: monitor.x,
+        origin_y: monitor.y,
+        width: monitor.width,
+        height: monitor.height,
+        scale_factor: monitor.scale_factor,
+    };
+    crate::windows::hide_picker(&app);
+    crate::windows::hide_toolbar(&app);
+    let Some(window) = app.get_webview_window(RECORD_SELECT_LABEL) else {
+        return failure(&RecordError::new(
+            "找不到录屏区域选择窗口。",
+            "请重启程序后重试。",
+        ));
+    };
+    if let Err(error) =
+        window.set_position(PhysicalPosition::new(context.origin_x, context.origin_y))
+    {
+        return failure(&RecordError::new(
+            "无法定位录屏区域选择窗口。",
+            format!("请重试或重启程序（{error}）。"),
+        ));
+    }
+    if let Err(error) = window.set_size(PhysicalSize::new(
+        context.width.max(1),
+        context.height.max(1),
+    )) {
+        return failure(&RecordError::new(
+            "无法调整录屏区域选择窗口大小。",
+            format!("请重试或重启程序（{error}）。"),
+        ));
+    }
+    lock(&state.record.slot).pending_region = Some(context);
+    let _ = crate::win32::set_capture_excluded(&window, true);
+    let _ = window.set_always_on_top(true);
+    let _ = window.show();
+    let _ = window.set_focus();
+    state.log.info(&format!(
+        "record: region selection opened on monitor at ({}, {}) {}x{} scale {:.3}",
+        context.origin_x, context.origin_y, context.width, context.height, context.scale_factor
+    ));
+    json!({ "ok": true })
+}
+
+/// `record_region_context {}` — overlay page queries the monitor rectangle.
+#[tauri::command]
+pub fn record_region_context(state: State<'_, Arc<AppState>>) -> Value {
+    let context = lock(&state.record.slot).pending_region;
+    match context {
+        Some(context) => json!({
+            "ok": true,
+            "originX": context.origin_x,
+            "originY": context.origin_y,
+            "width": context.width,
+            "height": context.height,
+            "scaleFactor": context.scale_factor,
+        }),
+        None => failure(&RecordError::new(
+            "当前没有进行中的区域选择。",
+            "请从设置页重新点击框选区域。",
+        )),
+    }
+}
+
+/// `record_region_result {x,y,width,height}` — coordinates are global physical
+/// pixels. The rectangle is clamped to the pending monitor, requires at least
+/// 64×64 physical pixels, and is persisted as a `region` source.
+#[tauri::command]
+pub fn record_region_result(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) -> Value {
+    let Some(context) = lock(&state.record.slot).pending_region else {
+        return failure(&RecordError::new(
+            "区域选择已结束或尚未开始。",
+            "请重新打开区域选择后重试。",
+        ));
+    };
+    let rect = match validate_region_selection(
+        x,
+        y,
+        width,
+        height,
+        context.origin_x,
+        context.origin_y,
+        context.width,
+        context.height,
+    ) {
+        Ok(rect) => rect,
+        Err(error) => return failure(&error),
+    };
+    let source_id = format!("{},{},{},{}", rect.x, rect.y, rect.width, rect.height);
+    let source_label = format!("框选区域 {}×{}", rect.width, rect.height);
+    if let Err(error) = state.settings.update_json(json!({
+        "record": {
+            "sourceKind": "region",
+            "sourceId": source_id,
+            "sourceLabel": source_label,
+        }
+    })) {
+        return failure(&RecordError::new(
+            "保存框选区域失败。",
+            format!("请重试（{error}）。"),
+        ));
+    }
+    hide_record_select(&app);
+    lock(&state.record.slot).pending_region = None;
+    let _ = app.emit_to(
+        crate::windows::SETTINGS_LABEL,
+        EVENT_RECORD_REGION_SELECTED,
+        json!({
+            "x": rect.x,
+            "y": rect.y,
+            "width": rect.width,
+            "height": rect.height,
+            "sourceId": source_id,
+            "sourceLabel": source_label,
+        }),
+    );
+    crate::commands::broadcast_state(&app, &state);
+    state.log.info(&format!(
+        "record: region selected x={} y={} w={} h={}",
+        rect.x, rect.y, rect.width, rect.height
+    ));
+    json!({
+        "ok": true,
+        "sourceId": source_id,
+        "sourceLabel": source_label,
+    })
+}
+
+/// `record_region_cancel {}`
+#[tauri::command]
+pub fn record_region_cancel(app: AppHandle, state: State<'_, Arc<AppState>>) -> Value {
+    hide_record_select(&app);
+    lock(&state.record.slot).pending_region = None;
+    json!({ "ok": true })
+}
+
+/// `record_start {sourceKind?, sourceId?, sourceLabel?}`
+#[tauri::command]
+pub fn record_start(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    source_kind: Option<String>,
+    source_id: Option<String>,
+    source_label: Option<String>,
+) -> Value {
+    let app_state = (*state).clone();
+    let overrides = SourceOverride {
+        source_kind,
+        source_id,
+        source_label,
+    };
+    match start_recording(&app, &app_state, overrides) {
+        Ok(session_id) => json!({ "ok": true, "sessionId": session_id }),
+        Err(error) => failure(&error),
+    }
+}
+
+/// `record_stop {}`
+#[tauri::command]
+pub async fn record_stop(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result<Value, String> {
+    let app_state = (*state).clone();
+    match stop_and_wait(&app, &app_state).await {
+        Ok(Some(session)) => Ok(json!({ "ok": true, "session": session })),
+        Ok(None) => Ok(json!({ "ok": true, "session": null })),
+        Err(error) => Ok(failure(&error)),
+    }
+}
+
+/// `record_state {}`
+#[tauri::command]
+pub fn record_state(state: State<'_, Arc<AppState>>) -> Value {
+    json!({ "ok": true, "state": state.record.state() })
+}
+
+/// `record_last_session {}`
+#[tauri::command]
+pub fn record_last_session(state: State<'_, Arc<AppState>>) -> Value {
+    let session = lock(&state.record.slot).last_session.clone();
+    json!({ "ok": true, "session": session })
+}
+
+/// `record_edit {sessionId?, path?, startMs, endMs, mute}`
+#[tauri::command]
+pub async fn record_edit(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    session_id: Option<String>,
+    path: Option<String>,
+    start_ms: f64,
+    end_ms: f64,
+    mute: bool,
+) -> Result<Value, String> {
+    let app_state = (*state).clone();
+    match edit_recording(&app, &app_state, session_id, path, start_ms, end_ms, mute).await {
+        Ok(session) => Ok(json!({ "ok": true, "session": session })),
+        Err(error) => Ok(failure(&error)),
+    }
+}
+
+/// `record_open_folder {path?}`
+#[tauri::command]
+pub fn record_open_folder(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    path: Option<String>,
+) -> Value {
+    let requested = path
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let target = if let Some(requested) = requested {
+        let candidate = PathBuf::from(requested);
+        if candidate.is_dir() {
+            candidate
+        } else {
+            candidate
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_else(|| candidate.clone())
+        }
+    } else {
+        record_output_dir(&state.paths, &state.settings.get().record)
+    };
+    if !target.exists() {
+        if let Err(error) = fs::create_dir_all(&target) {
+            return failure(&RecordError::new(
+                "无法创建录屏输出文件夹。",
+                format!("请检查路径权限或重新选择文件夹（{error}）。"),
+            ));
+        }
+    }
+    if let Err(error) = app
+        .opener()
+        .open_path(target.to_string_lossy().to_string(), None::<&str>)
+    {
+        return failure(&RecordError::new(
+            "无法在资源管理器中打开文件夹。",
+            format!("文件夹：{}（{error}）", target.display()),
+        ));
+    }
+    json!({ "ok": true })
+}
+
+/// `record_preview_close {}`
+#[tauri::command]
+pub fn record_preview_close(app: AppHandle, state: State<'_, Arc<AppState>>) -> Value {
+    let _ = state;
+    hide_record_preview(&app);
+    json!({ "ok": true })
+}
+
+/// `record_set_hotkey {shortcut}`
+#[tauri::command]
+pub fn record_set_hotkey(
+    app: AppHandle,
+    _state: State<'_, Arc<AppState>>,
+    shortcut: String,
+) -> Value {
+    match set_hotkey(&app, &shortcut) {
+        HotkeyOutcome::Applied { shortcut, warning } => {
+            if let Some(warning) = warning {
+                json!({ "ok": true, "shortcut": shortcut, "hint": warning })
+            } else {
+                json!({ "ok": true, "shortcut": shortcut })
+            }
+        }
+        HotkeyOutcome::Failed {
+            shortcut,
+            error,
+            hint,
+        } => json!({
+            "ok": false,
+            "shortcut": shortcut,
+            "error": error,
+            "hint": hint,
+        }),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Start/stop orchestration + recording pipeline
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Default)]
+struct SourceOverride {
+    source_kind: Option<String>,
+    source_id: Option<String>,
+    source_label: Option<String>,
+}
+
+impl SourceOverride {
+    fn is_empty(&self) -> bool {
+        self.source_kind
+            .as_deref()
+            .map(|value| value.trim().is_empty())
+            .unwrap_or(true)
+            && self
+                .source_id
+                .as_deref()
+                .map(|value| value.trim().is_empty())
+                .unwrap_or(true)
+            && self
+                .source_label
+                .as_deref()
+                .map(|value| value.trim().is_empty())
+                .unwrap_or(true)
+    }
+}
+
+#[derive(Debug, Clone)]
+struct FfmpegTool {
+    program: String,
+    display_path: String,
+    version: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+struct StartPlan {
+    session_id: String,
+    settings: RecordSettings,
+    tool: FfmpegTool,
+    source: ResolvedSource,
+    label: String,
+    output_dir: PathBuf,
+    width: u32,
+    height: u32,
+}
+
+fn start_recording(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    overrides: SourceOverride,
+) -> Result<String, RecordError> {
+    {
+        let mut slot = lock(&state.record.slot);
+        if slot.shutting_down {
+            return Err(RecordError::new(
+                "应用正在退出，无法开始录制。",
+                "请重新启动 Lexora 后重试。",
+            ));
+        }
+        if slot.starting || slot.state.is_active() {
+            return Err(RecordError::new(
+                "已有录制任务正在进行。",
+                "请先停止当前录制或等待处理完成。",
+            ));
+        }
+        if state.capture.is_active() || state.selection.is_capture_active() {
+            return Err(RecordError::new(
+                "当前正在截图，无法同时开始录屏。",
+                "请先完成或取消截图后重试。",
+            ));
+        }
+        slot.starting = true;
+        slot.force_abort = false;
+        slot.stop_requested = false;
+    }
+    // A new recording owns the screen: close any pending region overlay so it
+    // cannot float above the countdown or be captured.
+    hide_record_select(app);
+    lock(&state.record.slot).pending_region = None;
+
+    let snapshot = state.settings.get_runtime();
+    let mut effective = snapshot.record.clone();
+    let has_override = !overrides.is_empty();
+    if let Some(kind) = overrides
+        .source_kind
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        effective.source_kind = kind.to_ascii_lowercase();
+    }
+    if let Some(id) = &overrides.source_id {
+        effective.source_id = id.trim().to_string();
+    }
+    if let Some(label) = &overrides.source_label {
+        effective.source_label = label.trim().to_string();
+    }
+
+    let prepare = || -> Result<StartPlan, RecordError> {
+        let kind = effective.source_kind.trim().to_ascii_lowercase();
+        let tool = probe_ffmpeg(&effective)?;
+        // A source override without an explicit label must not inherit the
+        // previous source's label (e.g. switching from window to monitor).
+        let mut source_settings = effective.clone();
+        source_settings.source_kind = kind.clone();
+        if has_override && overrides.source_label.is_none() {
+            source_settings.source_label.clear();
+        }
+        let source = resolve_capture_source(&source_settings)?;
+        let label = overrides
+            .source_label
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| source.label.clone());
+        let (width, height) = compute_output_size(
+            source.bounds.width,
+            source.bounds.height,
+            &effective.resolution,
+        );
+        let raw_output_dir = record_output_dir(&state.paths, &effective);
+        fs::create_dir_all(&raw_output_dir).map_err(|error| {
+            RecordError::new(
+                "无法创建录屏输出文件夹。",
+                format!(
+                    "请检查文件夹 {} 的权限或在设置中重新选择（{error}）。",
+                    raw_output_dir.display()
+                ),
+            )
+        })?;
+        let output_dir = fs::canonicalize(&raw_output_dir).unwrap_or(raw_output_dir);
+        Ok(StartPlan {
+            session_id: new_session_id(),
+            settings: RecordSettings {
+                source_kind: kind,
+                source_id: effective.source_id.clone(),
+                source_label: label.clone(),
+                ..effective.clone()
+            },
+            tool,
+            source,
+            label,
+            output_dir,
+            width,
+            height,
+        })
+    };
+
+    let plan = match prepare() {
+        Ok(plan) => plan,
+        Err(error) => {
+            let mut slot = lock(&state.record.slot);
+            slot.starting = false;
+            if slot.shutting_down || slot.force_abort {
+                slot.force_abort = false;
+                return Err(error);
+            }
+            slot.state = RecordRuntimeState {
+                status: "error".to_string(),
+                session_id: None,
+                elapsed_ms: 0,
+                remaining_ms: None,
+                source_label: effective.source_label.clone(),
+                error: Some(error.error.clone()),
+                hint: error.hint.clone(),
+                output_path: None,
+            };
+            let snapshot = slot.state.clone();
+            drop(slot);
+            hide_record_bar(app);
+            emit_record_state(app, &snapshot);
+            state.log.warn(&format!(
+                "record: start rejected: {} ({})",
+                error.error,
+                error.hint.as_deref().unwrap_or("")
+            ));
+            return Err(error);
+        }
+    };
+
+    let countdown_ms = u64::from(plan.settings.countdown_secs) * 1000;
+    let (generation, child_slot, snapshot) = {
+        let mut slot = lock(&state.record.slot);
+        if slot.shutting_down || slot.force_abort {
+            slot.starting = false;
+            slot.force_abort = false;
+            return Err(RecordError::plain("录制已取消。"));
+        }
+        // Keep `starting` true while the bar/preview UI is armed below. This
+        // prevents a stop/hotkey from cancelling the countdown in the tiny
+        // window before the countdown event and pipeline task exist.
+        slot.generation = slot.generation.wrapping_add(1);
+        let generation = slot.generation;
+        slot.stop_requested = false;
+        slot.force_abort = false;
+        let child_slot: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
+        slot.active_child = Some(child_slot.clone());
+        slot.pending_region = None;
+        slot.state = RecordRuntimeState {
+            status: "countdown".to_string(),
+            session_id: Some(plan.session_id.clone()),
+            elapsed_ms: 0,
+            remaining_ms: Some(countdown_ms),
+            source_label: plan.label.clone(),
+            error: None,
+            hint: None,
+            output_path: None,
+        };
+        let snapshot = slot.state.clone();
+        (generation, child_slot, snapshot)
+    };
+    // Acquire the counter guard only after dropping the slot lock above (the
+    // guard takes the same mutex; calling it while still locked would deadlock).
+    // It is moved into the spawned future and drops when the pipeline ends.
+    let pipeline_guard = PipelineGuard::new(state, generation);
+
+    hide_record_select(app);
+    hide_record_preview(app);
+    crate::windows::hide_picker(app);
+    crate::windows::hide_toolbar(app);
+    state.selection.set_record_active(true);
+    allow_asset_dir(app, &plan.output_dir);
+    show_record_bar(app);
+    emit_record_state(app, &snapshot);
+    let session_id = plan.session_id.clone();
+    state.log.info(&format!(
+        "record: starting session {session_id} source={} id={} ({}) at ({}, {}) {}x{} -> {}x{}@{}",
+        plan.source.kind,
+        plan.source.id,
+        plan.label,
+        plan.source.bounds.x,
+        plan.source.bounds.y,
+        plan.source.bounds.width,
+        plan.source.bounds.height,
+        plan.width,
+        plan.height,
+        plan.settings.fps
+    ));
+    // Finish arming: from here on stop/hotkey may cancel the countdown. If a
+    // settings reset/exit raced with the UI work above, abort cleanly instead
+    // of spawning a pipeline that would emit a stale countdown.
+    let armed = {
+        let mut slot = lock(&state.record.slot);
+        let still_owned = slot.generation == generation
+            && slot.state.status == "countdown"
+            && !slot.force_abort
+            && !slot.shutting_down
+            && !slot.stop_requested;
+        slot.starting = false;
+        still_owned
+    };
+    if !armed {
+        hide_record_bar(app);
+        state.selection.set_record_active(false);
+        drop(pipeline_guard);
+        return Err(RecordError::new("录制启动已取消。", "请重新开始录制。"));
+    }
+    let pipeline_app = app.clone();
+    let pipeline_state = state.clone();
+    let pipeline_plan = plan.clone();
+    tauri::async_runtime::spawn(async move {
+        let _guard = pipeline_guard;
+        run_pipeline(
+            pipeline_app,
+            pipeline_state,
+            pipeline_plan,
+            generation,
+            child_slot,
+        )
+        .await;
+    });
+    Ok(session_id)
+}
+
+struct StartedCapture {
+    raw_path: PathBuf,
+    audio_path: PathBuf,
+    raw_log: PathBuf,
+    temp_dir: PathBuf,
+    recording_started: Instant,
+    created_at: u64,
+    tracker: MouseTracker,
+}
+
+#[derive(Debug)]
+enum LoopExit {
+    Stop,
+    Abort,
+    EarlyExit(String),
+}
+
+fn abandon_requested(state: &Arc<AppState>, generation: u64) -> bool {
+    let slot = lock(&state.record.slot);
+    slot.generation != generation || slot.force_abort || slot.shutting_down
+}
+
+fn cleanup_temp_dir(temp_dir: &Path) {
+    let _ = fs::remove_dir_all(temp_dir);
+}
+
+/// Marks the current generation idle after an abort. A stale pipeline (whose
+/// generation was already replaced by `record_stop`/`record_start`) leaves the
+/// new owner's state, bar and preview alone.
+fn finish_abort_idle(app: &AppHandle, state: &Arc<AppState>, generation: u64) {
+    let snapshot = {
+        let mut slot = lock(&state.record.slot);
+        if slot.generation != generation {
+            return;
+        }
+        slot.active_child = None;
+        slot.state = RecordRuntimeState::idle();
+        let snapshot = slot.state.clone();
+        state.selection.set_record_active(false);
+        (snapshot, slot.shutting_down)
+    };
+    if !snapshot.1 {
+        hide_record_bar(app);
+        emit_record_state(app, &snapshot.0);
+    }
+}
+
+fn finish_record_error(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    generation: u64,
+    error: RecordError,
+    elapsed_ms: u64,
+) {
+    let snapshot = {
+        let mut slot = lock(&state.record.slot);
+        if slot.generation != generation {
+            return;
+        }
+        slot.active_child = None;
+        let previous = slot.state.clone();
+        slot.state = RecordRuntimeState {
+            status: "error".to_string(),
+            session_id: previous.session_id,
+            elapsed_ms,
+            remaining_ms: None,
+            source_label: previous.source_label,
+            error: Some(error.error.clone()),
+            hint: error.hint.clone(),
+            output_path: None,
+        };
+        state.selection.set_record_active(false);
+        (slot.state.clone(), slot.shutting_down)
+    };
+    hide_record_bar(app);
+    if !snapshot.1 {
+        emit_record_state(app, &snapshot.0);
+    }
+    state.log.warn(&format!(
+        "record: session failed: {} ({})",
+        error.error,
+        error.hint.as_deref().unwrap_or("")
+    ));
+}
+
+fn start_capture_resources(
+    plan: &StartPlan,
+    child_slot: &Arc<Mutex<Option<Child>>>,
+    log: &Logger,
+) -> Result<StartedCapture, RecordError> {
+    let own_temp_name = format!(".lexora-tmp-{}", plan.session_id);
+    let _ = cleanup_stale_temp_dirs(&plan.output_dir, Some(&own_temp_name));
+    let temp_dir = plan.output_dir.join(&own_temp_name);
+    let _ = fs::remove_dir_all(&temp_dir);
+    fs::create_dir_all(&temp_dir).map_err(|error| {
+        RecordError::new(
+            "无法创建录屏临时文件夹。",
+            format!("请检查输出文件夹权限（{error}）。"),
+        )
+    })?;
+    let raw_path = temp_dir.join("raw.mp4");
+    let audio_path = temp_dir.join("audio.wav");
+    let raw_log = temp_dir.join("ffmpeg.log");
+    let args = raw_capture_args(
+        &plan.source.bounds,
+        plan.width,
+        plan.height,
+        &plan.settings,
+        &raw_path,
+    );
+    let child = match spawn_ffmpeg(&plan.tool, &args, true, &raw_log) {
+        Ok(child) => child,
+        Err(error) => {
+            cleanup_temp_dir(&temp_dir);
+            return Err(error);
+        }
+    };
+    *lock(child_slot) = Some(child);
+    let recording_started = Instant::now();
+    let created_at = now_epoch_ms();
+    let tracker = start_mouse_tracker(plan.source.bounds);
+    log.info(&format!(
+        "record: gdigrab started for session {} in {}",
+        plan.session_id,
+        temp_dir.display()
+    ));
+    Ok(StartedCapture {
+        raw_path,
+        audio_path,
+        raw_log,
+        temp_dir,
+        recording_started,
+        created_at,
+        tracker,
+    })
+}
+
+async fn run_ffmpeg_async(
+    tool: FfmpegTool,
+    args: Vec<String>,
+    log_path: PathBuf,
+    child_slot: Arc<Mutex<Option<Child>>>,
+) -> Result<(), RecordError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        run_ffmpeg_tracked(&tool, &args, &log_path, &child_slot)
+    })
+    .await
+    .map_err(|error| {
+        RecordError::new(
+            "FFmpeg 后处理线程异常退出。",
+            format!("请重试或重启程序（{error}）。"),
+        )
+    })?
+}
+
+/// One recording's complete lifecycle: countdown → gdigrab + audio capture →
+/// graceful stop → mux → optional auto-focus → preview/session events. Every
+/// early exit removes the temp directory and never touches completed files.
+async fn run_pipeline(
+    app: AppHandle,
+    state: Arc<AppState>,
+    plan: StartPlan,
+    generation: u64,
+    child_slot: Arc<Mutex<Option<Child>>>,
+) {
+    // ---------------------------------------------------------- countdown
+    let total_ms = u64::from(plan.settings.countdown_secs) * 1000;
+    if total_ms > 0 {
+        let countdown_started = Instant::now();
+        loop {
+            let update = {
+                let mut slot = lock(&state.record.slot);
+                if slot.generation != generation
+                    || slot.state.status != "countdown"
+                    || slot.stop_requested
+                    || slot.force_abort
+                {
+                    None
+                } else {
+                    let elapsed = countdown_started.elapsed().as_millis() as u64;
+                    let remaining = total_ms.saturating_sub(elapsed);
+                    let changed = slot.state.remaining_ms != Some(remaining) || remaining == 0;
+                    if changed {
+                        slot.state.remaining_ms = Some(remaining);
+                    }
+                    let snapshot = if changed {
+                        Some(slot.state.clone())
+                    } else {
+                        None
+                    };
+                    Some((remaining, snapshot))
+                }
+            };
+            let Some((remaining, snapshot)) = update else {
+                finish_abort_idle(&app, &state, generation);
+                return;
+            };
+            if let Some(snapshot) = snapshot {
+                // Only emit when the slot actually changed (or hit zero).
+                emit_record_state(&app, &snapshot);
+            }
+            if remaining == 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+    if abandon_requested(&state, generation) {
+        finish_abort_idle(&app, &state, generation);
+        return;
+    }
+
+    // ------------------------------------------------- start gdigrab/mouse
+    let started = {
+        let plan_for_block = plan.clone();
+        let child_for_block = child_slot.clone();
+        let log = state.log.clone();
+        match tauri::async_runtime::spawn_blocking(move || {
+            start_capture_resources(&plan_for_block, &child_for_block, &log)
+        })
+        .await
+        {
+            Ok(Ok(started)) => started,
+            Ok(Err(error)) => {
+                finish_record_error(&app, &state, generation, error, 0);
+                return;
+            }
+            Err(error) => {
+                cleanup_temp_dir(
+                    &plan
+                        .output_dir
+                        .join(format!(".lexora-tmp-{}", plan.session_id)),
+                );
+                finish_record_error(
+                    &app,
+                    &state,
+                    generation,
+                    RecordError::new(
+                        "启动录制线程失败。",
+                        format!("请重试或重启程序（{error}）。"),
+                    ),
+                    0,
+                );
+                return;
+            }
+        }
+    };
+
+    // A stop while gdigrab was starting may have cancelled the countdown
+    // generation. Clean the just-started resources without touching the new
+    // owner state.
+    if abandon_requested(&state, generation) {
+        kill_child_slot(&child_slot);
+        let _ = started.tracker.stop();
+        cleanup_temp_dir(&started.temp_dir);
+        finish_abort_idle(&app, &state, generation);
+        return;
+    }
+
+    let recording_snapshot = {
+        let mut slot = lock(&state.record.slot);
+        if slot.generation != generation || slot.stop_requested || slot.force_abort {
+            None
+        } else {
+            slot.state.status = "recording".to_string();
+            slot.state.elapsed_ms = 0;
+            slot.state.remaining_ms = None;
+            slot.state.error = None;
+            slot.state.hint = None;
+            Some(slot.state.clone())
+        }
+    };
+    let Some(recording_snapshot) = recording_snapshot else {
+        kill_child_slot(&child_slot);
+        let _ = started.tracker.stop();
+        cleanup_temp_dir(&started.temp_dir);
+        finish_abort_idle(&app, &state, generation);
+        return;
+    };
+    emit_record_state(&app, &recording_snapshot);
+    state
+        .log
+        .info(&format!("record: session {} is recording", plan.session_id));
+
+    // Start audio on a helper thread so UI ticks and stop requests stay
+    // responsive even if a device endpoint takes a moment to initialize.
+    let audio_mode = plan.settings.audio_mode.clone();
+    let mut audio_rx: Option<mpsc::Receiver<Result<AudioRecorder, String>>> = None;
+    let mut audio_starter: Option<JoinHandle<()>> = None;
+    let mut audio_finished = true;
+    let mut audio_warning: Option<String> = None;
+    if audio_mode != "mute" {
+        let (sender, receiver) = mpsc::channel::<Result<AudioRecorder, String>>();
+        let audio_path = started.audio_path.clone();
+        let mode = audio_mode.clone();
+        let microphone = plan.settings.microphone_id.clone();
+        let log = state.log.clone();
+        match std::thread::Builder::new()
+            .name("lexora-record-audio-start".to_string())
+            .spawn(move || {
+                let result = AudioRecorder::start(audio_path, &mode, &microphone, log);
+                let _ = sender.send(result);
+            }) {
+            Ok(handle) => {
+                audio_rx = Some(receiver);
+                audio_starter = Some(handle);
+                audio_finished = false;
+            }
+            Err(error) => {
+                audio_warning = Some(format!("音频采集未启动，已录制无声音视频：{error}"));
+            }
+        }
+    }
+
+    let StartedCapture {
+        raw_path,
+        audio_path,
+        raw_log,
+        temp_dir,
+        recording_started,
+        created_at,
+        tracker,
+    } = started;
+    let mut tracker = Some(tracker);
+    let mut audio: Option<AudioRecorder> = None;
+    let mut audio_delay_ms: u64 = 0;
+    let mut last_emit = Instant::now();
+    let mut exit = LoopExit::Stop;
+
+    // ---------------------------------------------------- recording loop
+    loop {
+        if !audio_finished {
+            if let Some(receiver) = &audio_rx {
+                match receiver.try_recv() {
+                    Ok(Ok(recorder)) => {
+                        audio = Some(recorder);
+                        audio_delay_ms = recording_started.elapsed().as_millis() as u64;
+                        audio_finished = true;
+                    }
+                    Ok(Err(error)) => {
+                        state.log.warn(&format!(
+                            "record: audio unavailable; continuing with silent video: {error}"
+                        ));
+                        audio_warning = Some(format!("音频采集未启动，已录制无声音视频：{error}"));
+                        audio_finished = true;
+                    }
+                    Err(mpsc::TryRecvError::Empty) => {}
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        audio_warning =
+                            Some("音频采集线程提前结束，已录制无声音视频。".to_string());
+                        audio_finished = true;
+                    }
+                }
+            }
+        }
+
+        let flags = {
+            let slot = lock(&state.record.slot);
+            (
+                slot.generation,
+                slot.stop_requested,
+                slot.force_abort,
+                slot.shutting_down,
+                slot.state.status.clone(),
+            )
+        };
+        if flags.0 != generation || flags.3 || flags.4 != "recording" {
+            exit = LoopExit::Abort;
+            break;
+        }
+        if flags.1 {
+            exit = if flags.2 {
+                LoopExit::Abort
+            } else {
+                LoopExit::Stop
+            };
+            break;
+        }
+
+        let child_state = {
+            let mut guard = lock(&child_slot);
+            match guard.as_mut() {
+                Some(child) => match child.try_wait() {
+                    Ok(Some(status)) => Some(Ok(status)),
+                    Ok(None) => None,
+                    Err(error) => Some(Err(error.to_string())),
+                },
+                None => Some(Err("FFmpeg 进程句柄已丢失。".to_string())),
+            }
+        };
+        if let Some(child_state) = child_state {
+            let flags = {
+                let slot = lock(&state.record.slot);
+                (slot.stop_requested, slot.force_abort, slot.shutting_down)
+            };
+            if flags.0 || flags.1 || flags.2 {
+                exit = if flags.1 || flags.2 {
+                    LoopExit::Abort
+                } else {
+                    LoopExit::Stop
+                };
+            } else {
+                match child_state {
+                    Ok(status) => {
+                        exit = LoopExit::EarlyExit(format!(
+                            "FFmpeg 编码进程提前退出（{}）。",
+                            exit_status_text(status)
+                        ));
+                    }
+                    Err(error) => {
+                        exit = LoopExit::EarlyExit(format!("读取 FFmpeg 进程状态失败：{error}"));
+                    }
+                }
+            }
+            break;
+        }
+
+        let elapsed_ms = recording_started.elapsed().as_millis() as u64;
+        if last_emit.elapsed() >= Duration::from_millis(250) {
+            last_emit = Instant::now();
+            let snapshot = {
+                let mut slot = lock(&state.record.slot);
+                if slot.generation == generation && slot.state.status == "recording" {
+                    slot.state.elapsed_ms = elapsed_ms;
+                    Some(slot.state.clone())
+                } else {
+                    None
+                }
+            };
+            if let Some(snapshot) = snapshot {
+                emit_record_state(&app, &snapshot);
+            } else {
+                exit = LoopExit::Abort;
+                break;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(40)).await;
+    }
+
+    // --------------------------------------- stop FFmpeg process cleanly
+    let mut ffmpeg_graceful: Option<bool> = None;
+    if matches!(exit, LoopExit::Stop) {
+        // Enter processing before waiting for the encoder so the UI reacts
+        // immediately when the user clicks stop / presses the hotkey.
+        let elapsed = recording_started.elapsed().as_millis() as u64;
+        let snapshot = {
+            let mut slot = lock(&state.record.slot);
+            if slot.generation == generation {
+                slot.state.status = "processing".to_string();
+                slot.state.elapsed_ms = elapsed;
+                slot.state.remaining_ms = None;
+                slot.state.error = None;
+                slot.state.hint = None;
+                Some(slot.state.clone())
+            } else {
+                None
+            }
+        };
+        if let Some(snapshot) = snapshot {
+            emit_record_state(&app, &snapshot);
+        }
+        let wrote = {
+            let mut guard = lock(&child_slot);
+            if let Some(child) = guard.as_mut() {
+                if let Some(mut stdin) = child.stdin.take() {
+                    stdin.write_all(b"q\n").and_then(|_| stdin.flush()).is_ok()
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+        };
+        if !wrote {
+            state
+                .log
+                .warn("record: FFmpeg stdin was not writable; falling back to kill on stop");
+        }
+        let deadline = Instant::now() + Duration::from_secs(8);
+        let mut exited_early = false;
+        while Instant::now() < deadline {
+            let finished = {
+                let mut guard = lock(&child_slot);
+                match guard.as_mut() {
+                    Some(child) => match child.try_wait() {
+                        Ok(Some(_)) => Some(true),
+                        Ok(None) => Some(false),
+                        Err(_) => Some(true),
+                    },
+                    None => None,
+                }
+            };
+            match finished {
+                Some(true) => {
+                    exited_early = true;
+                    break;
+                }
+                None => break,
+                Some(false) => tokio::time::sleep(Duration::from_millis(40)).await,
+            }
+        }
+        let mut guard = lock(&child_slot);
+        if let Some(mut child) = guard.take() {
+            if !exited_early {
+                state
+                    .log
+                    .warn("record: FFmpeg did not stop within 8s; killing encoder");
+                let _ = child.kill();
+            }
+            let status = child.wait();
+            ffmpeg_graceful = Some(status.map(|status| status.success()).unwrap_or(false));
+        } else {
+            // Another owner (exit/reset) killed and took the process.
+            ffmpeg_graceful = Some(false);
+        }
+    } else {
+        // Early exit already reaped; abort paths may or may not have. Ensure no
+        // encoder survives this session.
+        kill_child_slot(&child_slot);
+    }
+    let video_elapsed_ms = recording_started.elapsed().as_millis() as u64;
+
+    // --------------------------- finish audio init (if still pending) + stop
+    if !audio_finished {
+        if let (Some(receiver), Some(starter)) = (audio_rx.take(), audio_starter.take()) {
+            let waited = tauri::async_runtime::spawn_blocking(move || {
+                let result = receiver.recv_timeout(Duration::from_secs(7));
+                let _ = starter.join();
+                result
+            })
+            .await;
+            match waited {
+                Ok(Ok(Ok(recorder))) => {
+                    audio = Some(recorder);
+                    audio_delay_ms = recording_started.elapsed().as_millis() as u64;
+                }
+                Ok(Ok(Err(error))) => {
+                    audio_warning = Some(format!("音频采集未启动，已录制无声音视频：{error}"));
+                }
+                _ => {
+                    audio_warning = Some("等待音频采集启动超时，已录制无声音视频。".to_string());
+                }
+            }
+        }
+    } else if let Some(starter) = audio_starter.take() {
+        let _ = starter.join();
+    }
+
+    let audio_result = if let Some(recorder) = audio.take() {
+        match tauri::async_runtime::spawn_blocking(move || recorder.stop()).await {
+            Ok(result) => Some(result),
+            Err(error) => {
+                audio_warning = Some(format!("停止音频线程失败，已保留无声音视频：{error}"));
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let mut audio_ok = false;
+    match &audio_result {
+        Some(Ok(frames)) => {
+            if *frames > 0 {
+                audio_ok = true;
+            } else {
+                audio_warning = Some("未采集到有效音频数据，已保留无声视频。".to_string());
+            }
+        }
+        Some(Err(error)) => {
+            audio_warning = Some(format!("音频采集失败，已保留无声音视频：{error}"));
+        }
+        None => {}
+    }
+    if let Some(warning) = &audio_warning {
+        state.log.warn(&format!("record: {warning}"));
+    }
+    let telemetry = if let Some(tracker) = tracker.take() {
+        match tauri::async_runtime::spawn_blocking(move || tracker.stop()).await {
+            Ok(points) => points,
+            Err(error) => {
+                state
+                    .log
+                    .warn(&format!("record: mouse telemetry join failed: {error}"));
+                Vec::new()
+            }
+        }
+    } else {
+        Vec::new()
+    };
+
+    // Abort/exit overrides error reporting: clean temp, never publish a
+    // partially finished file and never emit state over a newer session.
+    let aborted = {
+        let slot = lock(&state.record.slot);
+        matches!(exit, LoopExit::Abort)
+            || slot.generation != generation
+            || slot.force_abort
+            || slot.shutting_down
+            || slot.state.status != "processing" && matches!(exit, LoopExit::Stop)
+    };
+    if aborted {
+        cleanup_temp_dir(&temp_dir);
+        finish_abort_idle(&app, &state, generation);
+        state.log.info(&format!(
+            "record: session {} aborted; temp removed",
+            plan.session_id
+        ));
+        return;
+    }
+
+    let log_tail = read_log_tail(&raw_log, 360);
+    if let LoopExit::EarlyExit(reason) = &exit {
+        cleanup_temp_dir(&temp_dir);
+        let hint = if log_tail.is_empty() {
+            "请确认录制来源仍可见、FFmpeg 可用，并查看应用日志后重试。".to_string()
+        } else {
+            format!("FFmpeg 输出：{log_tail}")
+        };
+        finish_record_error(
+            &app,
+            &state,
+            generation,
+            RecordError::new(reason.clone(), hint),
+            video_elapsed_ms,
+        );
+        return;
+    }
+    if !ffmpeg_graceful.unwrap_or(false) || !file_has_content(&raw_path) {
+        cleanup_temp_dir(&temp_dir);
+        let reason = if ffmpeg_graceful == Some(false) {
+            "FFmpeg 录制进程异常退出或未生成有效视频。"
+        } else {
+            "录制结束但未生成有效的视频文件。"
+        };
+        let hint = if log_tail.is_empty() {
+            "请确认录制来源仍可见、FFmpeg 可用，并查看应用日志后重试。".to_string()
+        } else {
+            format!("FFmpeg 输出：{log_tail}")
+        };
+        finish_record_error(
+            &app,
+            &state,
+            generation,
+            RecordError::new(reason, hint),
+            video_elapsed_ms,
+        );
+        return;
+    }
+
+    // ------------------------------------------------------------ mux audio
+    let mut warnings: Vec<String> = Vec::new();
+    if let Some(warning) = audio_warning {
+        warnings.push(warning);
+    }
+    let wav_usable = audio_ok && file_has_content(&audio_path);
+    let mut candidate_path = raw_path.clone();
+    let muxed_path = temp_dir.join("muxed.mp4");
+    if wav_usable {
+        let args = mux_args(&raw_path, &audio_path, &muxed_path, audio_delay_ms);
+        match run_ffmpeg_async(
+            plan.tool.clone(),
+            args,
+            temp_dir.join("mux.log"),
+            child_slot.clone(),
+        )
+        .await
+        {
+            Ok(()) if file_has_content(&muxed_path) => candidate_path = muxed_path,
+            Ok(()) => {
+                warnings.push("音频混流未生成有效文件，已保留无声音视频。".to_string());
+            }
+            Err(error) => {
+                if abandon_requested(&state, generation) {
+                    cleanup_temp_dir(&temp_dir);
+                    finish_abort_idle(&app, &state, generation);
+                    return;
+                }
+                warnings.push(format!("音频混流失败，已保留无声音视频：{}", error.error));
+            }
+        }
+    }
+    if abandon_requested(&state, generation) {
+        cleanup_temp_dir(&temp_dir);
+        finish_abort_idle(&app, &state, generation);
+        return;
+    }
+
+    // --------------------------------------------------------- auto-focus
+    let mut final_candidate = candidate_path.clone();
+    let mut auto_focused = false;
+    if plan.settings.auto_focus && !telemetry.is_empty() {
+        let zoom = focus_zoom(&plan.settings.focus_strength);
+        let smoothed = smooth_telemetry(&telemetry, 6);
+        if let Some(filter) = build_focus_filter(
+            &smoothed,
+            video_elapsed_ms.max(1),
+            zoom,
+            plan.width,
+            plan.height,
+            plan.settings.fps,
+        ) {
+            let focused_path = temp_dir.join("focused.mp4");
+            let args = focus_args(&candidate_path, &focused_path, &filter);
+            match run_ffmpeg_async(
+                plan.tool.clone(),
+                args,
+                temp_dir.join("focus.log"),
+                child_slot.clone(),
+            )
+            .await
+            {
+                Ok(()) if file_has_content(&focused_path) => {
+                    final_candidate = focused_path;
+                    auto_focused = true;
+                }
+                Ok(()) => {
+                    warnings.push("自动聚焦未生成有效文件，已保留未聚焦成片。".to_string());
+                }
+                Err(error) => {
+                    if abandon_requested(&state, generation) {
+                        cleanup_temp_dir(&temp_dir);
+                        finish_abort_idle(&app, &state, generation);
+                        return;
+                    }
+                    warnings.push(format!("自动聚焦失败，已保留未聚焦成片：{}", error.error));
+                }
+            }
+        }
+    }
+    if abandon_requested(&state, generation) {
+        cleanup_temp_dir(&temp_dir);
+        finish_abort_idle(&app, &state, generation);
+        return;
+    }
+
+    // ------------------------------------------------------ publish final file
+    let stamp = timestamp_now_compact();
+    let base_name = format!("Lexora-record-{stamp}");
+    let final_path = unique_output_path(&plan.output_dir, &base_name, "mp4");
+    if let Err(error) = move_into_place(&final_candidate, &final_path) {
+        cleanup_temp_dir(&temp_dir);
+        let hint = if log_tail.is_empty() {
+            format!("请检查输出文件夹权限后重试（{error}）。")
+        } else {
+            format!("FFmpeg 输出：{log_tail}")
+        };
+        finish_record_error(
+            &app,
+            &state,
+            generation,
+            RecordError::new("保存录制视频失败。", hint),
+            video_elapsed_ms,
+        );
+        return;
+    }
+    cleanup_temp_dir(&temp_dir);
+
+    let tool_for_probe = plan.tool.clone();
+    let path_for_probe = final_path.clone();
+    let probe =
+        tauri::async_runtime::spawn_blocking(move || probe_media(&tool_for_probe, &path_for_probe))
+            .await
+            .unwrap_or(None);
+    let duration_ms = probe
+        .as_ref()
+        .map(|media| media.duration_ms)
+        .filter(|value| *value > 0)
+        .unwrap_or(video_elapsed_ms.max(1));
+    let (width, height, fps) = match probe {
+        Some(media) => (
+            media.width.max(2),
+            media.height.max(2),
+            if media.fps >= 1 {
+                media.fps
+            } else {
+                plan.settings.fps
+            },
+        ),
+        None => (plan.width, plan.height, plan.settings.fps),
+    };
+    let size_bytes = fs::metadata(&final_path)
+        .map(|meta| meta.len())
+        .unwrap_or(0);
+    let name = final_path
+        .file_name()
+        .map(|value| value.to_string_lossy().to_string())
+        .unwrap_or_else(|| format!("{base_name}.mp4"));
+    let session = RecordSession {
+        id: plan.session_id.clone(),
+        path: plain_path(&final_path),
+        raw_path: None,
+        name,
+        created_at,
+        duration_ms,
+        width,
+        height,
+        fps,
+        size_bytes,
+        source_kind: plan.settings.source_kind.clone(),
+        source_label: plan.label.clone(),
+        audio_mode: plan.settings.audio_mode.clone(),
+        auto_focused,
+        edited_from: None,
+        error: if warnings.is_empty() {
+            None
+        } else {
+            Some(warnings.join("；"))
+        },
+    };
+
+    // Publish last/session maps and the finished state atomically. A stop
+    // request waiting in `stop_and_wait` polls these fields.
+    let finished_snapshot = {
+        let mut slot = lock(&state.record.slot);
+        if slot.generation != generation {
+            drop(slot);
+            let _ = fs::remove_file(&final_path);
+            return;
+        }
+        slot.active_child = None;
+        slot.last_session = Some(session.clone());
+        slot.sessions.insert(session.id.clone(), session.clone());
+        slot.state = RecordRuntimeState {
+            status: "finished".to_string(),
+            session_id: Some(session.id.clone()),
+            elapsed_ms: session.duration_ms,
+            remaining_ms: None,
+            source_label: session.source_label.clone(),
+            error: None,
+            hint: None,
+            output_path: Some(session.path.clone()),
+        };
+        slot.stop_requested = false;
+        slot.force_abort = false;
+        slot.state.clone()
+    };
+    state.selection.set_record_active(false);
+    show_record_preview(&app);
+    hide_record_bar(&app);
+    emit_record_session_ready(&app, &session);
+    emit_record_state(&app, &finished_snapshot);
+    crate::tray::refresh(&app);
+    state.log.info(&format!(
+        "record: session {} finished {} ({} bytes, {} ms, {}x{}@{}fps, auto_focused={}, warning={})",
+        session.id,
+        session.path,
+        session.size_bytes,
+        session.duration_ms,
+        session.width,
+        session.height,
+        session.fps,
+        session.auto_focused,
+        session.error.as_deref().unwrap_or("")
+    ));
+}
+
+/// Stops gracefully (writes `q\n` to FFmpeg's stdin, waits up to 8s, then
+/// kills) and waits for the pipeline to publish the finished session. During
+/// countdown it cancels immediately and returns `Ok(None)`.
+async fn stop_and_wait(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+) -> Result<Option<RecordSession>, RecordError> {
+    enum StopAction {
+        Noop,
+        Cancel(RecordRuntimeState),
+        Wait(String),
+    }
+    // Decide and mutate under one lock: a stop racing with the pipeline's
+    // countdown→recording transition can never be misclassified as "already
+    // idle" while a recording continues in the background.
+    let action = {
+        let mut slot = lock(&state.record.slot);
+        if slot.starting {
+            return Err(RecordError::new(
+                "录制正在启动，请稍候。",
+                "请等待倒计时开始后再停止录制。",
+            ));
+        }
+        match slot.state.status.as_str() {
+            "countdown" => {
+                slot.generation = slot.generation.wrapping_add(1);
+                slot.stop_requested = true;
+                slot.active_child = None;
+                slot.state = RecordRuntimeState::idle();
+                StopAction::Cancel(slot.state.clone())
+            }
+            "recording" | "processing" => {
+                slot.stop_requested = true;
+                StopAction::Wait(slot.state.session_id.clone().unwrap_or_default())
+            }
+            _ => StopAction::Noop,
+        }
+    };
+    match action {
+        StopAction::Noop => Err(RecordError::new(
+            "当前没有正在进行的录制。",
+            "请先开始录制，再点击停止。",
+        )),
+        StopAction::Cancel(snapshot) => {
+            state.selection.set_record_active(false);
+            hide_record_bar(app);
+            emit_record_state(app, &snapshot);
+            Ok(None)
+        }
+        StopAction::Wait(session_id) => {
+            let deadline = Instant::now() + Duration::from_secs(180);
+            loop {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                let snapshot = {
+                    let slot = lock(&state.record.slot);
+                    (slot.state.clone(), slot.sessions.get(&session_id).cloned())
+                };
+                if !matches!(snapshot.0.status.as_str(), "recording" | "processing") {
+                    if snapshot.0.status == "finished" {
+                        if let Some(session) = snapshot.1 {
+                            if session.id == session_id {
+                                return Ok(Some(session));
+                            }
+                        }
+                    }
+                    if snapshot.0.status == "error"
+                        && snapshot.0.session_id.as_deref() == Some(session_id.as_str())
+                    {
+                        return Err(RecordError {
+                            error: snapshot.0.error.unwrap_or_else(|| "录制失败。".to_string()),
+                            hint: snapshot.0.hint,
+                        });
+                    }
+                    return Ok(None);
+                }
+                if Instant::now() >= deadline {
+                    return Err(RecordError::new(
+                        "等待录制完成超时。",
+                        "请稍后查看输出文件夹；若仍无成片请重新录制。",
+                    ));
+                }
+            }
+        }
+    }
+}
+
+/// Cancels any active countdown/recording/processing and kills all FFmpeg
+/// children. Called by `reset_settings`; finished recordings stay on disk and
+/// the last-session pointer is preserved unless a new recording has finished.
+pub fn abort_active(app: &AppHandle) {
+    let Some(state) = app.try_state::<Arc<AppState>>() else {
+        return;
+    };
+    let (children, snapshot, was_active) = {
+        let mut slot = lock(&state.record.slot);
+        slot.pending_region = None;
+        let phase = slot.state.status.clone();
+        let was_active =
+            slot.starting || matches!(phase.as_str(), "countdown" | "recording" | "processing");
+        let mut children = Vec::new();
+        if let Some(handle) = slot.active_child.take() {
+            children.push(handle);
+        }
+        children.append(&mut slot.aux_children);
+        let mut snapshot = None;
+        if was_active {
+            slot.generation = slot.generation.wrapping_add(1);
+            slot.stop_requested = true;
+            slot.force_abort = true;
+            if phase != "idle" {
+                slot.state = RecordRuntimeState::idle();
+                snapshot = Some(slot.state.clone());
+            }
+        }
+        (children, snapshot, was_active)
+    };
+    for handle in children {
+        kill_child_slot(&handle);
+    }
+    state.selection.set_record_active(false);
+    hide_record_bar(app);
+    hide_record_select(app);
+    hide_record_preview(app);
+    if let Some(snapshot) = snapshot {
+        emit_record_state(app, &snapshot);
+    }
+    if was_active {
+        state
+            .log
+            .info("record: active session aborted (settings reset)");
+    }
+}
+
+/// Normal exit path: exits the hotkey message loop, kills every FFmpeg child
+/// (also covered by the Job Object if the process crashes) and waits briefly
+/// for pipelines to remove their temporary directories.
+pub fn shutdown(app: &AppHandle) {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_QUIT};
+    let thread_id = HOTKEY_THREAD_ID.swap(0, Ordering::SeqCst);
+    if thread_id != 0 {
+        unsafe {
+            let _ = PostThreadMessageW(thread_id, WM_QUIT, WPARAM(0), LPARAM(0));
+        }
+    }
+    let Some(state) = app.try_state::<Arc<AppState>>() else {
+        return;
+    };
+    let mut children = Vec::new();
+    {
+        let mut slot = lock(&state.record.slot);
+        slot.shutting_down = true;
+        slot.stop_requested = true;
+        slot.force_abort = true;
+        if matches!(
+            slot.state.status.as_str(),
+            "countdown" | "recording" | "processing"
+        ) {
+            slot.generation = slot.generation.wrapping_add(1);
+        }
+        if let Some(handle) = slot.active_child.take() {
+            children.push(handle);
+        }
+        children.append(&mut slot.aux_children);
+    }
+    for handle in children {
+        kill_child_slot(&handle);
+    }
+    state.selection.set_record_active(false);
+    let deadline = Instant::now() + Duration::from_millis(1_600);
+    while Instant::now() < deadline {
+        if lock(&state.record.slot).active_pipelines == 0 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    hide_record_bar(app);
+    hide_record_select(app);
+    hide_record_preview(app);
+    state.log.info("record: shutdown cleanup finished");
+}
+
+/// `record_edit`: re-encodes `[startMs, endMs)` with libx264 veryfast/crf20
+/// and either AAC 160k or no audio. The original file is never overwritten or
+/// removed; output is `<source stem>-edited-YYYYMMDD-HHMMSS.mp4` in the same
+/// directory. `last_session` / the session map point at the edited result.
+async fn edit_recording(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    session_id: Option<String>,
+    path: Option<String>,
+    start_ms: f64,
+    end_ms: f64,
+    mute: bool,
+) -> Result<RecordSession, RecordError> {
+    if !start_ms.is_finite() || !end_ms.is_finite() || start_ms < 0.0 || end_ms <= start_ms {
+        return Err(RecordError::new(
+            "裁剪时间范围无效。",
+            "开始时间必须小于结束时间，且不能为负数。",
+        ));
+    }
+    let requested_id = session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    let requested_path = path
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    let record_settings = state.settings.get().record.clone();
+    let (known_session, source_path) = {
+        let slot = lock(&state.record.slot);
+        let mut known = requested_id
+            .as_ref()
+            .and_then(|id| slot.sessions.get(id).cloned());
+        if known.is_none() {
+            if let Some(path) = &requested_path {
+                let wanted = normalize_path_for_compare(path);
+                known = slot
+                    .sessions
+                    .values()
+                    .find(|session| normalize_path_for_compare(&session.path) == wanted)
+                    .cloned();
+            }
+        }
+        let source_path = requested_path
+            .clone()
+            .map(PathBuf::from)
+            .or_else(|| known.as_ref().map(|session| PathBuf::from(&session.path)));
+        (known, source_path)
+    };
+    if requested_id.is_some() && known_session.is_none() && requested_path.is_none() {
+        return Err(RecordError::new(
+            "找不到指定的录制会话。",
+            "请从最近一次录制的预览窗口重试，或传入视频文件路径。",
+        ));
+    }
+    let Some(source_path) = source_path else {
+        return Err(RecordError::new(
+            "未指定要编辑的录制文件。",
+            "请先录制视频或传入 path。",
+        ));
+    };
+    let tool = probe_ffmpeg(&record_settings)?;
+    if !source_path.is_file() {
+        return Err(RecordError::new(
+            "要编辑的视频文件不存在。",
+            format!("文件：{}", source_path.display()),
+        ));
+    }
+    // Edited output stays next to the source; make sure previews can read it
+    // even when the file lives in a user-chosen directory outside $DATA.
+    if let Some(parent) = source_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            allow_asset_dir(app, parent);
+        }
+    }
+
+    let state_for_block = state.clone();
+    let known_for_block = known_session.clone();
+    let source_for_block = source_path.clone();
+    let settings_for_block = record_settings.clone();
+    let edited = tauri::async_runtime::spawn_blocking(move || {
+        edit_recording_blocking(
+            &state_for_block,
+            &tool,
+            &source_for_block,
+            known_for_block.as_ref(),
+            &settings_for_block,
+            start_ms,
+            end_ms,
+            mute,
+        )
+    })
+    .await
+    .map_err(|error| {
+        RecordError::new(
+            "视频编辑任务异常退出。",
+            format!("请重试或重启程序（{error}）。"),
+        )
+    })??;
+
+    let snapshot = {
+        let mut slot = lock(&state.record.slot);
+        slot.sessions.insert(edited.id.clone(), edited.clone());
+        slot.last_session = Some(edited.clone());
+        if !slot.state.is_active() && !slot.starting {
+            slot.state = RecordRuntimeState {
+                status: "finished".to_string(),
+                session_id: Some(edited.id.clone()),
+                elapsed_ms: edited.duration_ms,
+                remaining_ms: None,
+                source_label: edited.source_label.clone(),
+                error: None,
+                hint: None,
+                output_path: Some(edited.path.clone()),
+            };
+            Some(slot.state.clone())
+        } else {
+            None
+        }
+    };
+    if let Some(snapshot) = snapshot {
+        emit_record_session_ready(app, &edited);
+        emit_record_state(app, &snapshot);
+    }
+    state.log.info(&format!(
+        "record: edited session {} -> {} ({} ms, {} bytes, mute={})",
+        known_session
+            .as_ref()
+            .map(|session| session.id.as_str())
+            .unwrap_or("external"),
+        edited.path,
+        edited.duration_ms,
+        edited.size_bytes,
+        mute
+    ));
+    Ok(edited)
+}
+
+fn edit_recording_blocking(
+    state: &Arc<AppState>,
+    tool: &FfmpegTool,
+    source_path: &Path,
+    known: Option<&RecordSession>,
+    settings: &RecordSettings,
+    start_ms: f64,
+    end_ms: f64,
+    mute: bool,
+) -> Result<RecordSession, RecordError> {
+    let canonical_source =
+        fs::canonicalize(source_path).unwrap_or_else(|_| source_path.to_path_buf());
+    let source_probe = probe_media(tool, &canonical_source);
+    let duration_ms = source_probe
+        .as_ref()
+        .map(|media| media.duration_ms)
+        .filter(|value| *value > 0)
+        .or_else(|| {
+            known
+                .map(|session| session.duration_ms)
+                .filter(|value| *value > 0)
+        })
+        .ok_or_else(|| {
+            RecordError::new(
+                "无法读取源视频信息。",
+                "请确认文件是有效的 MP4，并确保 ffprobe 可从 PATH 或 FFmpeg 同目录运行。",
+            )
+        })?;
+    let (trim_start_ms, trim_end_ms) = validate_edit_range(start_ms, end_ms, duration_ms)?;
+    let trim_duration_ms = trim_end_ms.saturating_sub(trim_start_ms).max(1);
+    let output_dir = canonical_source
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| state.paths.data_dir.join("recordings"));
+    let source_stem = canonical_source
+        .file_stem()
+        .map(|value| value.to_string_lossy().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "Lexora-record".to_string());
+    let stamp = timestamp_now_compact();
+    let base_name = format!("{source_stem}-edited-{stamp}");
+    let output_path = unique_output_path(&output_dir, &base_name, "mp4");
+    let log_path =
+        std::env::temp_dir().join(format!("lexora-record-edit-{}.log", new_session_id()));
+    let child_slot: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
+    {
+        let mut slot = lock(&state.record.slot);
+        slot.aux_children.push(child_slot.clone());
+    }
+    let args = edit_args(
+        &canonical_source,
+        &output_path,
+        trim_start_ms as f64 / 1000.0,
+        trim_duration_ms as f64 / 1000.0,
+        mute,
+    );
+    let run_result = run_ffmpeg_tracked(tool, &args, &log_path, &child_slot);
+    {
+        let mut slot = lock(&state.record.slot);
+        slot.aux_children
+            .retain(|handle| !Arc::ptr_eq(handle, &child_slot));
+    }
+    let _ = fs::remove_file(&log_path);
+    if let Err(error) = run_result {
+        let _ = fs::remove_file(&output_path);
+        return Err(error);
+    }
+    if !file_has_content(&output_path) {
+        let _ = fs::remove_file(&output_path);
+        return Err(RecordError::new(
+            "视频编辑未生成有效文件。",
+            "请确认裁剪范围有效后重试，原文件未被修改。",
+        ));
+    }
+    let output_probe = probe_media(tool, &output_path);
+    let source_meta = source_probe.as_ref();
+    let width = output_probe
+        .as_ref()
+        .map(|media| media.width)
+        .filter(|value| *value > 0)
+        .or_else(|| {
+            source_meta
+                .map(|media| media.width)
+                .filter(|value| *value > 0)
+        })
+        .or_else(|| known.map(|session| session.width))
+        .unwrap_or(0);
+    let height = output_probe
+        .as_ref()
+        .map(|media| media.height)
+        .filter(|value| *value > 0)
+        .or_else(|| {
+            source_meta
+                .map(|media| media.height)
+                .filter(|value| *value > 0)
+        })
+        .or_else(|| known.map(|session| session.height))
+        .unwrap_or(0);
+    let fps = output_probe
+        .as_ref()
+        .map(|media| media.fps)
+        .filter(|value| *value > 0)
+        .or_else(|| {
+            source_meta
+                .map(|media| media.fps)
+                .filter(|value| *value > 0)
+        })
+        .or_else(|| known.map(|session| session.fps))
+        .unwrap_or(settings.fps);
+    let duration_ms = output_probe
+        .as_ref()
+        .map(|media| media.duration_ms)
+        .filter(|value| *value > 0)
+        .unwrap_or(trim_duration_ms);
+    let size_bytes = fs::metadata(&output_path)
+        .map(|meta| meta.len())
+        .unwrap_or(0);
+    let name = output_path
+        .file_name()
+        .map(|value| value.to_string_lossy().to_string())
+        .unwrap_or_else(|| format!("{base_name}.mp4"));
+    Ok(RecordSession {
+        id: new_session_id(),
+        path: plain_path(&output_path),
+        raw_path: None,
+        name,
+        created_at: now_epoch_ms(),
+        duration_ms,
+        width,
+        height,
+        fps,
+        size_bytes,
+        source_kind: known
+            .map(|session| session.source_kind.clone())
+            .unwrap_or_else(|| "file".to_string()),
+        source_label: known
+            .map(|session| session.source_label.clone())
+            .unwrap_or_else(|| {
+                canonical_source
+                    .file_name()
+                    .map(|value| value.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "视频文件".to_string())
+            }),
+        audio_mode: if mute {
+            "mute".to_string()
+        } else {
+            known
+                .map(|session| {
+                    if session.audio_mode == "mute" {
+                        "system".to_string()
+                    } else {
+                        session.audio_mode.clone()
+                    }
+                })
+                .unwrap_or_else(|| "system".to_string())
+        },
+        auto_focused: known.map(|session| session.auto_focused).unwrap_or(false),
+        edited_from: known.map(|session| session.id.clone()),
+        error: None,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Output paths, temporary directories, asset scope
+// ---------------------------------------------------------------------------
+
+fn record_output_dir(paths: &crate::paths::AppPaths, settings: &RecordSettings) -> PathBuf {
+    let trimmed = settings.output_dir.trim();
+    if trimmed.is_empty() {
+        paths.data_dir.join("recordings")
+    } else {
+        let configured = PathBuf::from(trimmed);
+        if configured.is_absolute() {
+            configured
+        } else {
+            paths.data_dir.join(configured)
+        }
+    }
+}
+
+fn allow_asset_dir(app: &AppHandle, dir: &Path) {
+    let scope_dir = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    if let Err(error) = app.asset_protocol_scope().allow_directory(&scope_dir, true) {
+        if let Some(state) = app.try_state::<Arc<AppState>>() {
+            state.log.warn(&format!(
+                "record: could not allow asset directory {}: {error}",
+                scope_dir.display()
+            ));
+        }
+    }
+}
+
+/// Removes only our own `.lexora-tmp-*` directories. `keep_name` protects the
+/// current session when called just before starting another one. Completed
+/// MP4 files in `dir` are never touched.
+fn cleanup_stale_temp_dirs(dir: &Path, keep_name: Option<&str>) -> usize {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if !name.starts_with(".lexora-tmp-") {
+            continue;
+        }
+        if keep_name == Some(name.as_str()) {
+            continue;
+        }
+        let path = entry.path();
+        if path.is_dir() && fs::remove_dir_all(&path).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
+fn file_has_content(path: &Path) -> bool {
+    fs::metadata(path)
+        .map(|meta| meta.is_file() && meta.len() > 0)
+        .unwrap_or(false)
+}
+
+fn move_into_place(from: &Path, to: &Path) -> std::io::Result<()> {
+    match fs::rename(from, to) {
+        Ok(()) => Ok(()),
+        Err(rename_error) => {
+            fs::copy(from, to)?;
+            fs::remove_file(from).map_err(|_| rename_error)?;
+            Ok(())
+        }
+    }
+}
+
+fn now_epoch_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn new_session_id() -> String {
+    let counter = SESSION_COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!("rec-{}-{counter}", now_epoch_ms())
+}
+
+/// Local-time filename component `YYYYMMDD-HHMMSS`.
+fn timestamp_now_compact() -> String {
+    use windows::Win32::Foundation::SYSTEMTIME;
+    use windows::Win32::System::SystemInformation::GetLocalTime;
+    let time: SYSTEMTIME = unsafe { GetLocalTime() };
+    format_compact_timestamp(&time)
+}
+
+fn format_compact_timestamp(time: &windows::Win32::Foundation::SYSTEMTIME) -> String {
+    format!(
+        "{:04}{:02}{:02}-{:02}{:02}{:02}",
+        time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond
+    )
+}
+
+/// Picks a non-existing `<stem>.<ext>`, then `<stem>-2.<ext>`, `-3`…
+/// (`same_directory` is always the provided directory). Unit-tested with a
+/// temporary directory; filenames never overwrite an earlier recording/edit.
+fn unique_output_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
+    let ext = ext.trim_start_matches('.');
+    let first = dir.join(format!("{stem}.{ext}"));
+    if !first.exists() {
+        return first;
+    }
+    for suffix in 2u32..10_000 {
+        let candidate = dir.join(format!("{stem}-{suffix}.{ext}"));
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    // Astronomically unlikely; still avoid overwriting by adding epoch ms.
+    dir.join(format!("{stem}-{}-{ext}", now_epoch_ms(), ext = ext))
+}
+
+/// Strip the Win32 extended-length prefix from paths returned to the UI and
+/// asset protocol. The underlying files are still accessed through the
+/// canonical path internally.
+fn plain_path(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    text.strip_prefix(r"\\?\").unwrap_or(&text).to_string()
+}
+
+fn normalize_path_for_compare(path: &str) -> String {
+    let candidate = PathBuf::from(path);
+    let resolved = fs::canonicalize(&candidate).unwrap_or(candidate);
+    let text = resolved.to_string_lossy().replace('/', "\\");
+    if cfg!(windows) {
+        text.to_ascii_lowercase()
+    } else {
+        text
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Monitor enumeration / region geometry (pure helpers tested)
+// ---------------------------------------------------------------------------
+
+fn enumerate_monitors() -> Result<Vec<MonitorInfo>, RecordError> {
+    let monitors = xcap::Monitor::all().map_err(|error| {
+        RecordError::new(
+            "无法枚举显示器。",
+            format!("请确认系统允许屏幕捕获后重试（{error}）。"),
+        )
+    })?;
+    let mut result = Vec::new();
+    for (index, monitor) in monitors.iter().enumerate() {
+        let width = monitor.width().unwrap_or(0);
+        let height = monitor.height().unwrap_or(0);
+        if width == 0 || height == 0 {
+            continue;
+        }
+        let name = monitor
+            .name()
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .or_else(|| monitor.friendly_name().ok())
+            .unwrap_or_else(|| format!("显示器 {}", index + 1));
+        let scale = monitor
+            .scale_factor()
+            .ok()
+            .map(|value| value as f64)
+            .filter(|value| value.is_finite() && *value > 0.1)
+            .unwrap_or(1.0);
+        result.push(MonitorInfo {
+            id: format!("monitor-{index}"),
+            name,
+            x: monitor.x().unwrap_or(0),
+            y: monitor.y().unwrap_or(0),
+            width,
+            height,
+            scale_factor: scale,
+            primary: monitor.is_primary().unwrap_or(false),
+        });
+    }
+    if result.is_empty() {
+        return Err(RecordError::new(
+            "未检测到可用显示器。",
+            "请确认显示器连接正常后重试。",
+        ));
+    }
+    if !result.iter().any(|monitor| monitor.primary) {
+        let index = result
+            .iter()
+            .position(|monitor| monitor.x == 0 && monitor.y == 0)
+            .unwrap_or(0);
+        result[index].primary = true;
+    }
+    Ok(result)
+}
+
+fn monitor_for_point(monitors: &[MonitorInfo], x: i32, y: i32) -> Option<MonitorInfo> {
+    if let Some(monitor) = monitors.iter().find(|monitor| {
+        i64::from(x) >= i64::from(monitor.x)
+            && i64::from(x) < i64::from(monitor.x) + i64::from(monitor.width)
+            && i64::from(y) >= i64::from(monitor.y)
+            && i64::from(y) < i64::from(monitor.y) + i64::from(monitor.height)
+    }) {
+        return Some(monitor.clone());
+    }
+    // Cursor on a gap between monitors or off-screen: choose the nearest
+    // rectangle by squared distance to its edge.
+    monitors
+        .iter()
+        .min_by_key(|monitor| {
+            let left = i64::from(monitor.x);
+            let top = i64::from(monitor.y);
+            let right = left + i64::from(monitor.width);
+            let bottom = top + i64::from(monitor.height);
+            let dx = if i64::from(x) < left {
+                left - i64::from(x)
+            } else if i64::from(x) > right {
+                i64::from(x) - right
+            } else {
+                0
+            };
+            let dy = if i64::from(y) < top {
+                top - i64::from(y)
+            } else if i64::from(y) > bottom {
+                i64::from(y) - bottom
+            } else {
+                0
+            };
+            dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy))
+        })
+        .cloned()
+}
+
+fn monitors_union(monitors: &[MonitorInfo]) -> Option<SourceBounds> {
+    let first = monitors.first()?;
+    let mut left = i64::from(first.x);
+    let mut top = i64::from(first.y);
+    let mut right = left + i64::from(first.width);
+    let mut bottom = top + i64::from(first.height);
+    for monitor in &monitors[1..] {
+        left = left.min(i64::from(monitor.x));
+        top = top.min(i64::from(monitor.y));
+        right = right.max(i64::from(monitor.x) + i64::from(monitor.width));
+        bottom = bottom.max(i64::from(monitor.y) + i64::from(monitor.height));
+    }
+    let width = (right - left).clamp(0, i64::from(u32::MAX)) as u32;
+    let height = (bottom - top).clamp(0, i64::from(u32::MAX)) as u32;
+    Some(SourceBounds {
+        x: left.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+        y: top.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+        width,
+        height,
+    })
+}
+
+fn intersect_bounds(a: SourceBounds, b: SourceBounds) -> Option<SourceBounds> {
+    let left = i64::from(a.x).max(i64::from(b.x));
+    let top = i64::from(a.y).max(i64::from(b.y));
+    let right = i64::from(a.right()).min(i64::from(b.right()));
+    let bottom = i64::from(a.bottom()).min(i64::from(b.bottom()));
+    if right <= left || bottom <= top {
+        return None;
+    }
+    Some(SourceBounds {
+        x: left.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+        y: top.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+        width: (right - left).clamp(0, i64::from(u32::MAX)) as u32,
+        height: (bottom - top).clamp(0, i64::from(u32::MAX)) as u32,
+    })
+}
+
+/// Parses `monitor-<index>` (also tolerates a bare numeric index for
+/// hand-edited settings). An empty id selects the primary monitor elsewhere.
+fn parse_monitor_index(raw: &str) -> Option<usize> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let rest = trimmed
+        .strip_prefix("monitor-")
+        .or_else(|| trimmed.strip_prefix("monitor_"))
+        .or_else(|| trimmed.strip_prefix("monitor"))
+        .unwrap_or(trimmed);
+    if rest.is_empty() || !rest.chars().all(|character| character.is_ascii_digit()) {
+        return None;
+    }
+    rest.parse::<usize>().ok()
+}
+
+/// Parses a `x,y,w,h` region id. Negative coordinates are allowed (secondary
+/// monitors can sit left of / above the primary); size must be positive.
+fn parse_region_id(raw: &str) -> Option<SourceBounds> {
+    let parts: Vec<&str> = raw.trim().split(',').map(str::trim).collect();
+    if parts.len() != 4 {
+        return None;
+    }
+    let x = parts[0].parse::<i64>().ok()?;
+    let y = parts[1].parse::<i64>().ok()?;
+    let width = parts[2].parse::<i64>().ok()?;
+    let height = parts[3].parse::<i64>().ok()?;
+    if !(0..=i64::from(i32::MAX)).contains(&width) || !(0..=i64::from(i32::MAX)).contains(&height) {
+        return None;
+    }
+    if x < i64::from(i32::MIN)
+        || x > i64::from(i32::MAX)
+        || y < i64::from(i32::MIN)
+        || y > i64::from(i32::MAX)
+    {
+        return None;
+    }
+    Some(SourceBounds {
+        x: x as i32,
+        y: y as i32,
+        width: width as u32,
+        height: height as u32,
+    })
+}
+
+/// Validates the overlay's global physical-pixel rectangle: it must intersect
+/// the pending monitor and both requested and clamped rectangles must be at
+/// least 64×64.
+fn validate_region_selection(
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    origin_x: i32,
+    origin_y: i32,
+    monitor_width: u32,
+    monitor_height: u32,
+) -> Result<SourceBounds, RecordError> {
+    if !x.is_finite() || !y.is_finite() || !width.is_finite() || !height.is_finite() {
+        return Err(RecordError::plain("框选区域坐标无效。"));
+    }
+    let left = x.round() as i64;
+    let top = y.round() as i64;
+    let requested_width = width.round() as i64;
+    let requested_height = height.round() as i64;
+    if requested_width < MIN_REGION_SIDE as i64 || requested_height < MIN_REGION_SIDE as i64 {
+        return Err(RecordError::new(
+            "框选区域太小。",
+            "请至少框选 64×64 像素的区域。",
+        ));
+    }
+    let right = left.saturating_add(requested_width);
+    let bottom = top.saturating_add(requested_height);
+    let monitor = SourceBounds {
+        x: origin_x,
+        y: origin_y,
+        width: monitor_width,
+        height: monitor_height,
+    };
+    let requested = SourceBounds {
+        x: left.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+        y: top.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+        width: (right - left).clamp(0, i64::from(u32::MAX)) as u32,
+        height: (bottom - top).clamp(0, i64::from(u32::MAX)) as u32,
+    };
+    let clipped = intersect_bounds(requested, monitor).ok_or_else(|| {
+        RecordError::new("框选区域不在当前显示器内。", "请在该显示器内重新框选。")
+    })?;
+    if clipped.width < MIN_REGION_SIDE as u32 || clipped.height < MIN_REGION_SIDE as u32 {
+        return Err(RecordError::new(
+            "框选区域太小。",
+            "请至少框选 64×64 像素的有效区域。",
+        ));
+    }
+    Ok(clipped)
+}
+
+fn resolve_capture_source(settings: &RecordSettings) -> Result<ResolvedSource, RecordError> {
+    let monitors = enumerate_monitors()?;
+    let union = monitors_union(&monitors)
+        .ok_or_else(|| RecordError::new("未检测到可用显示器。", "请确认显示器连接正常后重试。"))?;
+    let kind = settings.source_kind.trim().to_ascii_lowercase();
+    match kind.as_str() {
+        "monitor" => {
+            let raw_id = settings.source_id.trim();
+            let index = if raw_id.is_empty() {
+                monitors
+                    .iter()
+                    .position(|monitor| monitor.primary)
+                    .unwrap_or(0)
+            } else {
+                parse_monitor_index(raw_id)
+                    .filter(|index| *index < monitors.len())
+                    .ok_or_else(|| {
+                        RecordError::new(
+                            "找不到所选显示器。",
+                            "请重新选择录制显示器；显示器可能已断开。",
+                        )
+                    })?
+            };
+            let monitor = &monitors[index];
+            let label = if monitor.name.trim().is_empty() {
+                format!("显示器 {}", index + 1)
+            } else {
+                monitor.name.clone()
+            };
+            Ok(ResolvedSource {
+                kind: "monitor".to_string(),
+                id: monitor.id.clone(),
+                label,
+                bounds: SourceBounds {
+                    x: monitor.x,
+                    y: monitor.y,
+                    width: monitor.width,
+                    height: monitor.height,
+                },
+            })
+        }
+        "window" => {
+            let raw_id = settings.source_id.trim();
+            if raw_id.is_empty() {
+                return Err(RecordError::new(
+                    "尚未选择要录制的窗口。",
+                    "请在设置页选择一个窗口或浏览器标签页窗口后重试。",
+                ));
+            }
+            let windows = enumerate_windows();
+            let window = windows
+                .into_iter()
+                .find(|window| window.id == raw_id)
+                .ok_or_else(|| {
+                    RecordError::new(
+                        "找不到所选窗口，它可能已关闭、最小化或暂时不可见。",
+                        "请重新选择录制窗口后重试。",
+                    )
+                })?;
+            let raw_bounds = SourceBounds {
+                x: window.x,
+                y: window.y,
+                width: window.width.max(0) as u32,
+                height: window.height.max(0) as u32,
+            };
+            let bounds = intersect_bounds(raw_bounds, union)
+                .filter(|bounds| bounds.width >= 64 && bounds.height >= 64)
+                .ok_or_else(|| {
+                    RecordError::new(
+                        "所选窗口不在可见屏幕范围内。",
+                        "请将窗口移回屏幕内并保持可见后重试。",
+                    )
+                })?;
+            Ok(ResolvedSource {
+                kind: "window".to_string(),
+                id: window.id,
+                label: window.title,
+                bounds,
+            })
+        }
+        "region" => {
+            let raw = parse_region_id(settings.source_id.trim()).ok_or_else(|| {
+                RecordError::new("框选区域无效。", "请在设置页重新框选录制区域。")
+            })?;
+            if raw.width < MIN_REGION_SIDE as u32 || raw.height < MIN_REGION_SIDE as u32 {
+                return Err(RecordError::new(
+                    "框选区域太小。",
+                    "请至少框选 64×64 像素的区域。",
+                ));
+            }
+            let bounds = intersect_bounds(raw, union)
+                .filter(|bounds| bounds.width >= 64 && bounds.height >= 64)
+                .ok_or_else(|| {
+                    RecordError::new("框选区域不在可见屏幕范围内。", "请重新框选录制区域。")
+                })?;
+            let label = if settings.source_label.trim().is_empty() {
+                format!("框选区域 {}×{}", raw.width, raw.height)
+            } else {
+                settings.source_label.trim().to_string()
+            };
+            Ok(ResolvedSource {
+                kind: "region".to_string(),
+                id: format!(
+                    "{},{},{},{}",
+                    bounds.x, bounds.y, bounds.width, bounds.height
+                ),
+                label,
+                bounds,
+            })
+        }
+        _ => Err(RecordError::new(
+            "不支持的录制来源类型。",
+            "请选择显示器、窗口或框选区域。",
+        )),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Window + audio source enumeration
+// ---------------------------------------------------------------------------
+
+struct WindowEnumState {
+    own_pid: u32,
+    virtual_bounds: SourceBounds,
+    windows: Vec<WindowInfo>,
+}
+
+unsafe extern "system" fn enum_window_proc(
+    hwnd: windows::Win32::Foundation::HWND,
+    lparam: windows::Win32::Foundation::LPARAM,
+) -> windows::core::BOOL {
+    use windows::core::BOOL;
+    let state = &mut *(lparam.0 as *mut WindowEnumState);
+    if state.windows.len() >= 600 {
+        return BOOL(1);
+    }
+    if let Some(info) = inspect_candidate_window(hwnd, state.own_pid, state.virtual_bounds) {
+        state.windows.push(info);
+    }
+    BOOL(1)
+}
+
+fn enumerate_windows() -> Vec<WindowInfo> {
+    use windows::Win32::Foundation::LPARAM;
+    use windows::Win32::System::Threading::GetCurrentProcessId;
+    use windows::Win32::UI::WindowsAndMessaging::EnumWindows;
+
+    let monitors = enumerate_monitors().unwrap_or_default();
+    let Some(virtual_bounds) = monitors_union(&monitors) else {
+        return Vec::new();
+    };
+    let mut state = WindowEnumState {
+        own_pid: unsafe { GetCurrentProcessId() },
+        virtual_bounds,
+        windows: Vec::new(),
+    };
+    unsafe {
+        let _ = EnumWindows(
+            Some(enum_window_proc),
+            LPARAM(&mut state as *mut WindowEnumState as isize),
+        );
+    }
+    state.windows
+}
+
+fn inspect_candidate_window(
+    hwnd: windows::Win32::Foundation::HWND,
+    own_pid: u32,
+    virtual_bounds: SourceBounds,
+) -> Option<WindowInfo> {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Dwm::{
+        DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetClassNameW, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
+        GetWindowThreadProcessId, IsIconic, IsWindowVisible, GWL_EXSTYLE, WS_EX_TOOLWINDOW,
+    };
+    if hwnd.0.is_null() {
+        return None;
+    }
+    if unsafe { !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() } {
+        return None;
+    }
+    let ex_style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
+    if ex_style & WS_EX_TOOLWINDOW.0 != 0 {
+        return None;
+    }
+    let mut cloaked = 0u32;
+    let cloaked_result = unsafe {
+        DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_CLOAKED,
+            &mut cloaked as *mut u32 as *mut core::ffi::c_void,
+            std::mem::size_of::<u32>() as u32,
+        )
+    };
+    if cloaked_result.is_ok() && cloaked != 0 {
+        return None;
+    }
+    let title_length = unsafe { GetWindowTextLengthW(hwnd) };
+    if title_length <= 0 {
+        return None;
+    }
+    let mut title_buffer = vec![0u16; (title_length as usize + 1).min(2049)];
+    let title_copied = unsafe { GetWindowTextW(hwnd, &mut title_buffer) };
+    if title_copied <= 0 {
+        return None;
+    }
+    let title = String::from_utf16_lossy(&title_buffer[..title_copied as usize])
+        .trim()
+        .to_string();
+    if title.is_empty() {
+        return None;
+    }
+    let mut class_buffer = [0u16; 256];
+    let class_length = unsafe { GetClassNameW(hwnd, &mut class_buffer) };
+    let class_name = if class_length > 0 {
+        String::from_utf16_lossy(&class_buffer[..class_length as usize])
+    } else {
+        String::new()
+    };
+    if is_excluded_shell_class(&class_name) {
+        return None;
+    }
+    let mut pid = 0u32;
+    unsafe {
+        GetWindowThreadProcessId(hwnd, Some(&mut pid as *mut u32));
+    }
+    if pid == 0 || pid == own_pid {
+        return None;
+    }
+    let app = window_process_name(pid);
+    if app.is_empty() || is_excluded_system_app(&app) {
+        return None;
+    }
+    let mut outer = RECT::default();
+    if unsafe { GetWindowRect(hwnd, &mut outer) }.is_err() {
+        return None;
+    }
+    let mut frame = RECT::default();
+    let frame_result = unsafe {
+        DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            &mut frame as *mut RECT as *mut core::ffi::c_void,
+            std::mem::size_of::<RECT>() as u32,
+        )
+    };
+    let rect = if frame_result.is_ok() && frame.right > frame.left && frame.bottom > frame.top {
+        frame
+    } else {
+        outer
+    };
+    let raw = SourceBounds {
+        x: rect.left,
+        y: rect.top,
+        width: (i64::from(rect.right) - i64::from(rect.left)).clamp(0, i64::from(u32::MAX)) as u32,
+        height: (i64::from(rect.bottom) - i64::from(rect.top)).clamp(0, i64::from(u32::MAX)) as u32,
+    };
+    if raw.width < 64 || raw.height < 64 || raw.width > 32_768 || raw.height > 32_768 {
+        return None;
+    }
+    let clipped = intersect_bounds(raw, virtual_bounds)?;
+    if clipped.width < 64 || clipped.height < 64 {
+        return None;
+    }
+    Some(WindowInfo {
+        id: format!("{}", hwnd.0 as usize),
+        title,
+        app: app.clone(),
+        kind: window_kind_for_app(&app).to_string(),
+        x: clipped.x,
+        y: clipped.y,
+        width: clipped.width as i32,
+        height: clipped.height as i32,
+    })
+}
+
+fn window_process_name(pid: u32) -> String {
+    use windows::core::PWSTR;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+        PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    if pid == 0 {
+        return String::new();
+    }
+    unsafe {
+        let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+            return String::new();
+        };
+        let mut buffer = [0u16; 1024];
+        let mut size = buffer.len() as u32;
+        let ok = QueryFullProcessImageNameW(
+            handle,
+            PROCESS_NAME_WIN32,
+            PWSTR(buffer.as_mut_ptr()),
+            &mut size,
+        )
+        .is_ok();
+        let _ = CloseHandle(handle);
+        if !ok || size == 0 {
+            return String::new();
+        }
+        let path = String::from_utf16_lossy(&buffer[..size as usize]);
+        Path::new(&path)
+            .file_name()
+            .map(|name| name.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default()
+    }
+}
+
+fn is_excluded_shell_class(class_name: &str) -> bool {
+    matches!(
+        class_name,
+        "Progman"
+            | "WorkerW"
+            | "Shell_TrayWnd"
+            | "Shell_SecondaryTrayWnd"
+            | "Windows.UI.Core.CoreWindow"
+            | "MultitaskingViewFrame"
+            | "ForegroundStaging"
+            | "SysShadow"
+            | "tooltips_class32"
+    )
+}
+
+fn is_excluded_system_app(app: &str) -> bool {
+    let lower = app.to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "shellexperiencehost.exe"
+            | "startmenuexperiencehost.exe"
+            | "searchhost.exe"
+            | "searchapp.exe"
+            | "textinputhost.exe"
+            | "lockapp.exe"
+            | "dwm.exe"
+            | "csrss.exe"
+            | "winlogon.exe"
+            | "logonui.exe"
+            | "lexora.exe"
+    )
+}
+
+/// Browser classification is based on the process image name; the window title
+/// is the current tab / page title exposed by that browser window.
+fn window_kind_for_app(app: &str) -> &'static str {
+    let lower = app.to_ascii_lowercase();
+    let base = lower
+        .rsplit(['\\', '/'])
+        .next()
+        .unwrap_or(lower.as_str())
+        .trim_end_matches(".exe");
+    if matches!(
+        base,
+        "chrome"
+            | "msedge"
+            | "firefox"
+            | "brave"
+            | "opera"
+            | "vivaldi"
+            | "chromium"
+            | "arc"
+            | "floorp"
+            | "librewolf"
+            | "waterfox"
+            | "zen"
+    ) {
+        "browser"
+    } else {
+        "window"
+    }
+}
+
+fn enumerate_audio_sources() -> (
+    Vec<AudioDeviceInfo>,
+    Vec<AudioDeviceInfo>,
+    Option<DefaultOutputInfo>,
+) {
+    use cpal::traits::{DeviceTrait, HostTrait};
+    let host = cpal::default_host();
+    let default_output_id = host
+        .default_output_device()
+        .and_then(|device| device.id().ok())
+        .map(|id| id.to_string());
+    let default_input_id = host
+        .default_input_device()
+        .and_then(|device| device.id().ok())
+        .map(|id| id.to_string());
+    let outputs = collect_audio_devices(host.output_devices().ok(), default_output_id.as_deref());
+    let microphones = collect_audio_devices(host.input_devices().ok(), default_input_id.as_deref());
+    let default_output = outputs
+        .iter()
+        .find(|device| device.is_default)
+        .map(|device| DefaultOutputInfo {
+            id: device.id.clone(),
+            name: device.name.clone(),
+        });
+    (microphones, outputs, default_output)
+}
+
+fn collect_audio_devices<I: Iterator<Item = cpal::Device>>(
+    devices: Option<I>,
+    default_id: Option<&str>,
+) -> Vec<AudioDeviceInfo> {
+    use cpal::traits::DeviceTrait;
+    let mut result = Vec::new();
+    let mut seen = HashSet::new();
+    let Some(devices) = devices else {
+        return result;
+    };
+    for device in devices {
+        let Ok(id) = device.id() else {
+            continue;
+        };
+        let id = id.to_string();
+        if id.is_empty() || !seen.insert(id.clone()) {
+            continue;
+        }
+        let name = device
+            .description()
+            .map(|description| description.name().to_string())
+            .unwrap_or_else(|_| device.to_string());
+        result.push(AudioDeviceInfo {
+            is_default: default_id == Some(id.as_str()),
+            id,
+            name,
+        });
+    }
+    result
+}
+
+// ---------------------------------------------------------------------------
+// FFmpeg discovery, media probing, argument builders and process helpers
+// ---------------------------------------------------------------------------
+
+/// Priority: explicit `record.ffmpegPath`, `LEXORA_FFMPEG`, then `ffmpeg` on
+/// PATH. Surrounding double quotes are stripped so a pasted Explorer path with
+/// spaces works.
+fn configured_ffmpeg(settings: &RecordSettings) -> (String, &'static str) {
+    let configured = settings.ffmpeg_path.trim().trim_matches('"');
+    if !configured.trim().is_empty() {
+        return (configured.trim().to_string(), "setting");
+    }
+    if let Ok(from_env) = std::env::var("LEXORA_FFMPEG") {
+        let from_env = from_env.trim().trim_matches('"').trim().to_string();
+        if !from_env.is_empty() {
+            return (from_env, "environment");
+        }
+    }
+    ("ffmpeg".to_string(), "path")
+}
+
+fn hidden_command(program: &str) -> Command {
+    let mut command = Command::new(program);
+    command.creation_flags(CREATE_NO_WINDOW);
+    command
+}
+
+fn sanitize_tool_error(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    let line = text
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("");
+    line.chars()
+        .map(|character| {
+            if character.is_control() {
+                ' '
+            } else {
+                character
+            }
+        })
+        .take(240)
+        .collect::<String>()
+}
+
+fn parse_ffmpeg_version(stdout: &str) -> Option<String> {
+    let line = stdout.lines().next()?.trim();
+    if line.is_empty() {
+        return None;
+    }
+    let rest = line.strip_prefix("ffmpeg version ").unwrap_or(line);
+    let token = rest.split_whitespace().next().unwrap_or(rest).trim();
+    (!token.is_empty()).then(|| token.chars().take(120).collect())
+}
+
+fn probe_ffmpeg(settings: &RecordSettings) -> Result<FfmpegTool, RecordError> {
+    let (program, _source) = configured_ffmpeg(settings);
+    let missing_hint = "请安装 FFmpeg 并加入 PATH，或在设置中填写 ffmpeg.exe 的完整路径（也可设置环境变量 LEXORA_FFMPEG）。";
+    let output = hidden_command(&program)
+        .arg("-version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output();
+    let output = match output {
+        Ok(output) => output,
+        Err(error) => {
+            return Err(RecordError::new(
+                format!("未找到可用的 FFmpeg（{program}）：{error}"),
+                missing_hint,
+            ));
+        }
+    };
+    if !output.status.success() {
+        let detail = if output.stderr.iter().any(|byte| !byte.is_ascii_whitespace()) {
+            sanitize_tool_error(&output.stderr)
+        } else {
+            sanitize_tool_error(&output.stdout)
+        };
+        let error = if detail.is_empty() {
+            format!("FFmpeg 无法运行（{program}）。")
+        } else {
+            format!("FFmpeg 无法运行（{program}）：{detail}")
+        };
+        return Err(RecordError::new(error, missing_hint));
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let version = parse_ffmpeg_version(&stdout);
+    Ok(FfmpegTool {
+        program: program.clone(),
+        display_path: program,
+        version,
+    })
+}
+
+fn quality_crf(quality: &str) -> u8 {
+    match quality.trim().to_ascii_lowercase().as_str() {
+        "high" => 18,
+        "compact" => 26,
+        _ => 22,
+    }
+}
+
+fn focus_zoom(strength: &str) -> f64 {
+    match strength.trim().to_ascii_lowercase().as_str() {
+        "subtle" => 1.18,
+        "strong" => 1.48,
+        _ => 1.32,
+    }
+}
+
+/// Computes the encoded video size. Resolution presets cap height at
+/// 1080/720/480, preserve the source aspect ratio, never upscale and round both
+/// axes down to even numbers (required by yuv420p / libx264).
+fn compute_output_size(source_width: u32, source_height: u32, resolution: &str) -> (u32, u32) {
+    let source_width = source_width.max(2);
+    let source_height = source_height.max(2);
+    let target_height = match resolution.trim().to_ascii_lowercase().as_str() {
+        "1080p" => Some(1080u32),
+        "720p" => Some(720u32),
+        "480p" => Some(480u32),
+        _ => None,
+    };
+    let (mut width, mut height) = (source_width, source_height);
+    if let Some(target) = target_height {
+        if source_height > target {
+            height = target;
+            width = ((source_width as f64 * target as f64) / source_height as f64)
+                .round()
+                .max(2.0) as u32;
+        }
+    }
+    width &= !1;
+    height &= !1;
+    (width.max(2), height.max(2))
+}
+
+fn push_args(args: &mut Vec<String>, values: &[&str]) {
+    args.extend(values.iter().map(|value| (*value).to_string()));
+}
+
+/// gdigrab captures a rectangle of the virtual desktop in physical pixels.
+/// `raw.mp4` is video-only H.264 (yuv420p) with `+faststart`; audio is muxed
+/// later so a failed audio device never blocks video recording.
+fn raw_capture_args(
+    bounds: &SourceBounds,
+    output_width: u32,
+    output_height: u32,
+    settings: &RecordSettings,
+    raw_path: &Path,
+) -> Vec<String> {
+    let fps = settings.fps.to_string();
+    let crf = quality_crf(&settings.quality).to_string();
+    let video_size = format!("{}x{}", bounds.width, bounds.height);
+    let filter = format!(
+        "scale={}:{}:flags=lanczos",
+        output_width.max(2) & !1,
+        output_height.max(2) & !1
+    );
+    let mut args = Vec::new();
+    push_args(
+        &mut args,
+        &[
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-nostats",
+            "-y",
+            "-f",
+            "gdigrab",
+            "-framerate",
+            &fps,
+            "-draw_mouse",
+            if settings.show_cursor { "1" } else { "0" },
+            "-offset_x",
+            &bounds.x.to_string(),
+            "-offset_y",
+            &bounds.y.to_string(),
+            "-video_size",
+            &video_size,
+            "-i",
+            "desktop",
+            "-an",
+            "-vf",
+            &filter,
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            &crf,
+            "-pix_fmt",
+            "yuv420p",
+            "-r",
+            &fps,
+            "-movflags",
+            "+faststart",
+            &raw_path.to_string_lossy(),
+        ],
+    );
+    args
+}
+
+/// Muxes the video-only raw MP4 with the WAV (AAC 160k). `audio_delay_ms` is
+/// the measured delay between gdigrab start and audio capture start; a positive
+/// value offsets the audio input so system/microphone sound stays in sync.
+fn mux_args(
+    raw_path: &Path,
+    wav_path: &Path,
+    output_path: &Path,
+    audio_delay_ms: u64,
+) -> Vec<String> {
+    let mut args = Vec::new();
+    push_args(
+        &mut args,
+        &[
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-nostats",
+            "-y",
+            "-i",
+            &raw_path.to_string_lossy(),
+        ],
+    );
+    if audio_delay_ms > 0 {
+        let delay = format!("{:.3}", audio_delay_ms as f64 / 1000.0);
+        push_args(&mut args, &["-itsoffset", &delay]);
+    }
+    push_args(
+        &mut args,
+        &[
+            "-i",
+            &wav_path.to_string_lossy(),
+            "-map",
+            "0:v:0",
+            "-map",
+            "1:a:0",
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "160k",
+            "-movflags",
+            "+faststart",
+            &output_path.to_string_lossy(),
+        ],
+    );
+    args
+}
+
+/// Auto-focus re-encodes the muxed candidate with the zoompan filter. Audio
+/// (if present) is copied without another lossy generation.
+fn focus_args(input_path: &Path, output_path: &Path, filter: &str) -> Vec<String> {
+    let mut args = Vec::new();
+    push_args(
+        &mut args,
+        &[
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-nostats",
+            "-y",
+            "-i",
+            &input_path.to_string_lossy(),
+            "-vf",
+            filter,
+            "-map",
+            "0:v:0",
+            "-map",
+            "0:a:0?",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "20",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "copy",
+            "-movflags",
+            "+faststart",
+            &output_path.to_string_lossy(),
+        ],
+    );
+    args
+}
+
+/// Accurate trim + re-encode: `-ss`/`-t` around the input, libx264
+/// veryfast/crf20/yuv420p, `+faststart`, AAC 160k when not muted, `-an` when
+/// muted. Source resolution and frame rate are preserved (no scale/rate).
+fn edit_args(
+    input_path: &Path,
+    output_path: &Path,
+    start_seconds: f64,
+    duration_seconds: f64,
+    mute: bool,
+) -> Vec<String> {
+    let mut args = Vec::new();
+    let start = format!("{:.3}", start_seconds.max(0.0));
+    let duration = format!("{:.3}", duration_seconds.max(0.001));
+    push_args(
+        &mut args,
+        &[
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-nostats",
+            "-y",
+            "-ss",
+            &start,
+            "-i",
+            &input_path.to_string_lossy(),
+            "-t",
+            &duration,
+            "-map",
+            "0:v:0",
+        ],
+    );
+    if mute {
+        push_args(&mut args, &["-an"]);
+    } else {
+        push_args(
+            &mut args,
+            &["-map", "0:a:0?", "-c:a", "aac", "-b:a", "160k"],
+        );
+    }
+    push_args(
+        &mut args,
+        &[
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "20",
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+            &output_path.to_string_lossy(),
+        ],
+    );
+    args
+}
+
+/// Validates an edit range against the probed source duration. A sub-250ms
+/// container tail is clamped to the known duration; larger overruns and
+/// reversed ranges are rejected so the output duration is predictable.
+fn validate_edit_range(
+    start_ms: f64,
+    end_ms: f64,
+    duration_ms: u64,
+) -> Result<(u64, u64), RecordError> {
+    if !start_ms.is_finite() || !end_ms.is_finite() || start_ms < 0.0 || end_ms <= start_ms {
+        return Err(RecordError::new(
+            "裁剪时间范围无效。",
+            "开始时间必须小于结束时间，且不能为负数。",
+        ));
+    }
+    let total = duration_ms as f64;
+    if start_ms >= total {
+        return Err(RecordError::new(
+            "裁剪开始时间超出录制时长。",
+            format!("录制时长为 {duration_ms} ms，请重新选择范围。"),
+        ));
+    }
+    if end_ms > total + 250.0 {
+        return Err(RecordError::new(
+            "裁剪结束时间超出录制时长。",
+            format!("录制时长为 {duration_ms} ms，请重新选择范围。"),
+        ));
+    }
+    let clamped_end = end_ms.min(total);
+    if clamped_end - start_ms < 10.0 {
+        return Err(RecordError::new(
+            "裁剪片段过短。",
+            "请至少保留 10 ms 的视频。",
+        ));
+    }
+    let start = start_ms.round() as u64;
+    let end = clamped_end.round() as u64;
+    if end <= start {
+        return Err(RecordError::new(
+            "裁剪片段过短。",
+            "请至少保留 10 ms 的视频。",
+        ));
+    }
+    Ok((start, end))
+}
+
+fn spawn_ffmpeg(
+    tool: &FfmpegTool,
+    args: &[String],
+    stdin_piped: bool,
+    log_path: &Path,
+) -> Result<Child, RecordError> {
+    let log = File::create(log_path).map_err(|error| {
+        RecordError::new(
+            "无法创建 FFmpeg 日志文件。",
+            format!("请检查临时目录权限（{error}）。"),
+        )
+    })?;
+    let mut command = hidden_command(&tool.program);
+    command
+        .args(args)
+        .stdin(if stdin_piped {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::null())
+        .stderr(Stdio::from(log));
+    let child = command.spawn().map_err(|error| {
+        RecordError::new(
+            format!("无法启动 FFmpeg（{}）。", tool.display_path),
+            format!("请确认 FFmpeg 路径有效且可执行：{error}"),
+        )
+    })?;
+    bind_child_to_kill_job(&child);
+    Ok(child)
+}
+
+fn read_log_tail(path: &Path, max_chars: usize) -> String {
+    let Ok(bytes) = fs::read(path) else {
+        return String::new();
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    let cleaned: String = text
+        .chars()
+        .map(|character| {
+            if character.is_control() && character != '\n' && character != '\t' {
+                ' '
+            } else {
+                character
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    // Keep the tail (the actual error) and normalise whitespace/newlines.
+    let chars: Vec<char> = trimmed.chars().collect();
+    let start = chars.len().saturating_sub(max_chars);
+    chars[start..]
+        .iter()
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn exit_status_text(status: std::process::ExitStatus) -> String {
+    match status.code() {
+        Some(code) => format!("退出码 {code}"),
+        None => "被系统终止".to_string(),
+    }
+}
+
+/// Spawns a post-processing FFmpeg command, stores its Child in `child_slot`
+/// (so reset/exit can kill it) and waits without holding the slot lock.
+fn run_ffmpeg_tracked(
+    tool: &FfmpegTool,
+    args: &[String],
+    log_path: &Path,
+    child_slot: &Arc<Mutex<Option<Child>>>,
+) -> Result<(), RecordError> {
+    let child = spawn_ffmpeg(tool, args, false, log_path)?;
+    *lock(child_slot) = Some(child);
+    let mut poll_error = None;
+    let mut status = None;
+    loop {
+        let poll = {
+            let mut guard = lock(child_slot);
+            match guard.as_mut() {
+                Some(child) => child.try_wait(),
+                None => {
+                    poll_error = None;
+                    break;
+                }
+            }
+        };
+        match poll {
+            Ok(Some(exit)) => {
+                status = Some(exit);
+                break;
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(25)),
+            Err(error) => {
+                poll_error = Some(error.to_string());
+                break;
+            }
+        }
+    }
+    {
+        let mut guard = lock(child_slot);
+        if let Some(mut child) = guard.take() {
+            if status.is_none() && poll_error.is_some() {
+                let _ = child.kill();
+            }
+            if let Ok(waited) = child.wait() {
+                status = Some(waited);
+            }
+        }
+    }
+    let tail = read_log_tail(log_path, 360);
+    if status.map(|exit| exit.success()).unwrap_or(false) {
+        return Ok(());
+    }
+    let hint = if let Some(error) = poll_error {
+        format!("等待 FFmpeg 进程失败：{error}")
+    } else if tail.is_empty() {
+        "请确认 FFmpeg 可用并查看应用日志后重试。".to_string()
+    } else {
+        format!("FFmpeg 输出：{tail}")
+    };
+    Err(RecordError::new("FFmpeg 后处理失败。", hint))
+}
+
+struct MediaProbe {
+    duration_ms: u64,
+    width: u32,
+    height: u32,
+    fps: u32,
+}
+
+fn ffprobe_program(tool: &FfmpegTool) -> String {
+    if let Ok(from_env) = std::env::var("LEXORA_FFPROBE") {
+        let from_env = from_env.trim().trim_matches('"').trim().to_string();
+        if !from_env.is_empty() {
+            return from_env;
+        }
+    }
+    let ffmpeg = Path::new(&tool.program);
+    if let Some(parent) = ffmpeg.parent() {
+        let candidate = parent.join(if cfg!(windows) {
+            "ffprobe.exe"
+        } else {
+            "ffprobe"
+        });
+        if candidate.is_file() {
+            return candidate.to_string_lossy().to_string();
+        }
+    }
+    "ffprobe".to_string()
+}
+
+fn parse_fps(raw: &str) -> u32 {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return 0;
+    }
+    if let Some((numerator, denominator)) = trimmed.split_once('/') {
+        let (Ok(numerator), Ok(denominator)) = (
+            numerator.trim().parse::<f64>(),
+            denominator.trim().parse::<f64>(),
+        ) else {
+            return 0;
+        };
+        if denominator <= 0.0
+            || numerator <= 0.0
+            || !numerator.is_finite()
+            || !denominator.is_finite()
+        {
+            return 0;
+        }
+        return (numerator / denominator).round().clamp(1.0, 1000.0) as u32;
+    }
+    trimmed
+        .parse::<f64>()
+        .ok()
+        .filter(|value| value.is_finite() && *value > 0.0)
+        .map(|value| value.round().clamp(1.0, 1000.0) as u32)
+        .unwrap_or(0)
+}
+
+fn json_duration(value: Option<&Value>) -> Option<f64> {
+    let value = value?;
+    value
+        .as_f64()
+        .or_else(|| value.as_str().and_then(|text| text.parse::<f64>().ok()))
+        .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
+}
+
+fn probe_media(tool: &FfmpegTool, path: &Path) -> Option<MediaProbe> {
+    let program = ffprobe_program(tool);
+    let mut command = hidden_command(&program);
+    command
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=width,height,r_frame_rate,duration:format=duration",
+            "-of",
+            "json",
+        ])
+        .arg(path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let output = command.output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let value: Value = serde_json::from_slice(&output.stdout).ok()?;
+    let stream = value.get("streams")?.get(0)?;
+    let width = stream.get("width").and_then(Value::as_u64).unwrap_or(0) as u32;
+    let height = stream.get("height").and_then(Value::as_u64).unwrap_or(0) as u32;
+    let fps = stream
+        .get("r_frame_rate")
+        .and_then(Value::as_str)
+        .map(parse_fps)
+        .unwrap_or(0);
+    let duration = json_duration(stream.get("duration"))
+        .or_else(|| json_duration(value.pointer("/format/duration")))?;
+    Some(MediaProbe {
+        duration_ms: (duration * 1000.0).round() as u64,
+        width,
+        height,
+        fps,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Mouse telemetry + auto-focus expression generation
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct TelemetryPoint {
+    t_ms: u64,
+    /// Cursor position normalised to the captured source rectangle, clamped
+    /// to 0..1. (0,0) is the source's top-left physical pixel.
+    x: f64,
+    y: f64,
+    click: bool,
+}
+
+struct MouseTracker {
+    stop: Arc<AtomicBool>,
+    join: Option<JoinHandle<Vec<TelemetryPoint>>>,
+}
+
+impl MouseTracker {
+    fn stop(mut self) -> Vec<TelemetryPoint> {
+        self.stop.store(true, Ordering::Release);
+        match self.join.take() {
+            Some(join) => join.join().unwrap_or_default(),
+            None => Vec::new(),
+        }
+    }
+}
+
+impl Drop for MouseTracker {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(join) = self.join.take() {
+            let _ = join.join();
+        }
+    }
+}
+
+fn normalize_cursor(global_x: i32, global_y: i32, bounds: SourceBounds) -> (f64, f64) {
+    let x = (f64::from(global_x) - f64::from(bounds.x)) / f64::from(bounds.width.max(1));
+    let y = (f64::from(global_y) - f64::from(bounds.y)) / f64::from(bounds.height.max(1));
+    (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0))
+}
+
+fn start_mouse_tracker(bounds: SourceBounds) -> MouseTracker {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+    let stop = Arc::new(AtomicBool::new(false));
+    let thread_stop = stop.clone();
+    let join = std::thread::Builder::new()
+        .name("lexora-record-mouse".to_string())
+        .spawn(move || {
+            let started = Instant::now();
+            let mut points = Vec::with_capacity(2048);
+            let mut previous_down = false;
+            loop {
+                let state = unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) };
+                let down = (state as u16 & 0x8000) != 0;
+                let pressed_since_last = (state & 0x0001) != 0;
+                // GetAsyncKeyState's low bit latches quick clicks between polls;
+                // the rising edge covers held-button detection.
+                let click = pressed_since_last || (down && !previous_down);
+                previous_down = down;
+                let (global_x, global_y) = crate::win32::cursor_physical();
+                let (x, y) = normalize_cursor(global_x, global_y, bounds);
+                points.push(TelemetryPoint {
+                    t_ms: started.elapsed().as_millis() as u64,
+                    x,
+                    y,
+                    click,
+                });
+                if thread_stop.load(Ordering::Acquire) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(33));
+            }
+            points
+        });
+    MouseTracker {
+        stop,
+        join: join.ok(),
+    }
+}
+
+/// Centered moving average over telemetry samples. Time stamps and click flags
+/// are preserved; x/y stay clamped to 0..1. This removes 30 Hz cursor jitter
+/// before keyframe sampling.
+fn smooth_telemetry(points: &[TelemetryPoint], radius: usize) -> Vec<TelemetryPoint> {
+    if points.is_empty() {
+        return Vec::new();
+    }
+    let mut result = Vec::with_capacity(points.len());
+    for (index, point) in points.iter().enumerate() {
+        let start = index.saturating_sub(radius);
+        let end = (index + radius + 1).min(points.len());
+        let count = (end - start).max(1) as f64;
+        let mut sum_x = 0.0;
+        let mut sum_y = 0.0;
+        for sample in &points[start..end] {
+            sum_x += sample.x;
+            sum_y += sample.y;
+        }
+        result.push(TelemetryPoint {
+            t_ms: point.t_ms,
+            x: (sum_x / count).clamp(0.0, 1.0),
+            y: (sum_y / count).clamp(0.0, 1.0),
+            click: point.click,
+        });
+    }
+    result
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct FocusKeyframe {
+    t_ms: u64,
+    x: f64,
+    y: f64,
+    zoom: f64,
+}
+
+fn sample_telemetry(points: &[TelemetryPoint], t_ms: u64) -> (f64, f64) {
+    if points.is_empty() {
+        return (0.5, 0.5);
+    }
+    let idx = points.partition_point(|point| point.t_ms < t_ms);
+    if idx == 0 {
+        return (points[0].x, points[0].y);
+    }
+    if idx >= points.len() {
+        let last = points[points.len() - 1];
+        return (last.x, last.y);
+    }
+    let previous = points[idx - 1];
+    let next = points[idx];
+    if next.t_ms <= previous.t_ms {
+        return (next.x, next.y);
+    }
+    let fraction = (t_ms.saturating_sub(previous.t_ms)) as f64 / (next.t_ms - previous.t_ms) as f64;
+    (
+        (previous.x + (next.x - previous.x) * fraction).clamp(0.0, 1.0),
+        (previous.y + (next.y - previous.y) * fraction).clamp(0.0, 1.0),
+    )
+}
+
+/// Samples smoothed telemetry at ~200ms keyframes for video duration. The count
+/// is capped at `max_keyframes` (clamped to 2..=300); longer recordings use a
+/// correspondingly wider sampling interval.
+fn build_focus_track(
+    points: &[TelemetryPoint],
+    duration_ms: u64,
+    interval_ms: u64,
+    max_keyframes: usize,
+    zoom: f64,
+) -> Vec<FocusKeyframe> {
+    if points.is_empty() {
+        return Vec::new();
+    }
+    let duration = duration_ms.max(1);
+    let interval = interval_ms.max(1);
+    let cap = max_keyframes.clamp(2, MAX_KEYFRAMES) as u64;
+    let mut count = ((duration + interval - 1) / interval + 1).max(2).min(cap);
+    if count < 2 {
+        count = 2;
+    }
+    let step = duration as f64 / (count - 1) as f64;
+    let mut track = Vec::with_capacity(count as usize);
+    let zoom = zoom.max(1.0);
+    for index in 0..count {
+        let t_ms = ((index as f64 * step).round() as u64).min(duration);
+        let (x, y) = sample_telemetry(points, t_ms);
+        track.push(FocusKeyframe { t_ms, x, y, zoom });
+    }
+    // When duration is tiny, rounding may produce a repeated middle timestamp.
+    // Keep strictly increasing timestamps so interpolation never divides by 0.
+    let mut deduped: Vec<FocusKeyframe> = Vec::with_capacity(track.len());
+    for keyframe in track {
+        if deduped
+            .last()
+            .map(|previous| previous.t_ms < keyframe.t_ms)
+            .unwrap_or(true)
+        {
+            deduped.push(keyframe);
+        }
+    }
+    if deduped.len() == 1 {
+        deduped[0].t_ms = 0;
+        let (x, y) = sample_telemetry(points, duration);
+        deduped.push(FocusKeyframe {
+            t_ms: duration.max(1),
+            x,
+            y,
+            zoom,
+        });
+    }
+    deduped
+}
+
+fn linear_segment_expr(
+    first: &FocusKeyframe,
+    second: &FocusKeyframe,
+    axis: fn(&FocusKeyframe) -> f64,
+) -> String {
+    let t0 = first.t_ms as f64 / 1000.0;
+    let t1 = (second.t_ms.max(first.t_ms + 1)) as f64 / 1000.0;
+    let value0 = axis(first);
+    let value1 = axis(second);
+    let slope = (value1 - value0) / (t1 - t0);
+    format!("{value0:.5}+({slope:.5})*(time-{t0:.4})")
+}
+
+/// Builds a balanced binary decision tree over the piecewise-linear segments.
+/// A right-nested `if(...)` chain was ~80 keyframes deep and hit FFmpeg's
+/// expression parser recursion limit; this tree is O(log n) deep (≈9 levels
+/// for 300 segments) while evaluating the same interpolation.
+fn piecewise_tree(
+    track: &[FocusKeyframe],
+    lo: usize,
+    hi: usize,
+    axis: fn(&FocusKeyframe) -> f64,
+) -> String {
+    if hi - lo == 1 {
+        return linear_segment_expr(&track[lo], &track[lo + 1], axis);
+    }
+    let mid = lo + (hi - lo) / 2;
+    let boundary = track[mid].t_ms as f64 / 1000.0;
+    let left = piecewise_tree(track, lo, mid, axis);
+    let right = piecewise_tree(track, mid, hi, axis);
+    format!("if(lt(time,{boundary:.4}),{left},{right})")
+}
+
+fn piecewise_expr(track: &[FocusKeyframe], axis: fn(&FocusKeyframe) -> f64) -> String {
+    match track.len() {
+        0 => "0.5".to_string(),
+        1 => format!("{:.5}", axis(&track[0])),
+        len => piecewise_tree(track, 0, len - 1, axis),
+    }
+}
+
+/// FFmpeg command lines on Windows are limited to 32767 UTF-16 code units. A
+/// 300-segment expression can exceed that, so the filter builder rejects
+/// oversized expressions and the caller adaptively reduces keyframes.
+const MAX_FOCUS_FILTER_CHARS: usize = 29_000;
+
+/// Builds `zoompan` with a fixed zoom and a piecewise-linear cursor centre.
+/// `x`/`y` are clamped to the valid crop window. `d=1` emits one output frame
+/// per input frame; `s=WxH:fps=fps` preserves the requested output geometry.
+fn build_zoompan_filter(
+    track: &[FocusKeyframe],
+    width: u32,
+    height: u32,
+    fps: u32,
+) -> Option<String> {
+    if track.is_empty() || width < 2 || height < 2 || fps == 0 {
+        return None;
+    }
+    let zoom = track[0].zoom.clamp(1.0, 3.0);
+    let x_expr = piecewise_expr(track, |keyframe| keyframe.x);
+    let y_expr = piecewise_expr(track, |keyframe| keyframe.y);
+    let filter = format!(
+        "zoompan=z='{zoom:.4}':x='max(0,min(iw-iw/zoom,({x_expr})*iw-iw/zoom/2))':y='max(0,min(ih-ih/zoom,({y_expr})*ih-ih/zoom/2))':d=1:s={w}x{h}:fps={fps}",
+        zoom = zoom,
+        x_expr = x_expr,
+        y_expr = y_expr,
+        w = width.max(2) & !1,
+        h = height.max(2) & !1,
+        fps = fps
+    );
+    if filter.len() > MAX_FOCUS_FILTER_CHARS {
+        None
+    } else {
+        Some(filter)
+    }
+}
+
+/// Adaptive keyframe reduction keeps the zoompan filter under the Windows
+/// command-line limit for very long recordings. Returns None only if even a
+/// tiny expression cannot be built.
+fn build_focus_filter(
+    smoothed_points: &[TelemetryPoint],
+    duration_ms: u64,
+    zoom: f64,
+    width: u32,
+    height: u32,
+    fps: u32,
+) -> Option<String> {
+    let mut max_keyframes = MAX_KEYFRAMES;
+    loop {
+        let track = build_focus_track(
+            smoothed_points,
+            duration_ms,
+            KEYFRAME_INTERVAL_MS,
+            max_keyframes,
+            zoom,
+        );
+        if let Some(filter) = build_zoompan_filter(&track, width, height, fps) {
+            return Some(filter);
+        }
+        if max_keyframes <= 32 {
+            return None;
+        }
+        max_keyframes = (max_keyframes * 3 / 4).max(32);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Independent recording hotkey (Win32 RegisterHotKey message thread)
+// ---------------------------------------------------------------------------
+
+struct HotkeyRequest {
+    shortcut: Shortcut,
+    reply: mpsc::Sender<Result<(), RecordError>>,
+}
+
+pub enum HotkeyOutcome {
+    Applied {
+        shortcut: String,
+        warning: Option<String>,
+    },
+    Failed {
+        shortcut: String,
+        error: String,
+        hint: String,
+    },
+}
+
+fn default_record_shortcut() -> Shortcut {
+    parse_shortcut(DEFAULT_RECORD_SHORTCUT).expect("the default record shortcut must parse")
+}
+
+fn registered_shortcut() -> Option<Shortcut> {
+    *lock(&CURRENT_HOTKEY)
+}
+
+fn record_log_info(app: &AppHandle, message: &str) {
+    if let Some(state) = app.try_state::<Arc<AppState>>() {
+        state.log.info(message);
+    }
+}
+
+fn record_log_warn(app: &AppHandle, message: &str) {
+    if let Some(state) = app.try_state::<Arc<AppState>>() {
+        state.log.warn(message);
+    }
+}
+
+fn swap_hotkey<U, R>(
+    unregister: U,
+    previous: Option<Shortcut>,
+    new: Shortcut,
+    mut register: R,
+) -> Result<(), RecordError>
+where
+    U: FnOnce(),
+    R: FnMut(Shortcut) -> bool,
+{
+    unregister();
+    if register(new) {
+        return Ok(());
+    }
+    if let Some(previous) = previous {
+        let _ = register(previous);
+    }
+    Err(RecordError::new(
+        "录屏快捷键注册失败（可能已被其他程序占用）。",
+        "请换一个组合键后重试；原快捷键已恢复。",
+    ))
+}
+
+fn request_hotkey_change(shortcut: Shortcut) -> Result<(), RecordError> {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW;
+    let thread_id = HOTKEY_THREAD_ID.load(Ordering::SeqCst);
+    if thread_id == 0 {
+        return Err(RecordError::new(
+            "录屏快捷键服务尚未就绪。",
+            "请稍候重试；若仍失败请重启程序。",
+        ));
+    }
+    let (sender, receiver) = mpsc::channel();
+    *lock(&PENDING_HOTKEY) = Some(HotkeyRequest {
+        shortcut,
+        reply: sender,
+    });
+    let posted =
+        unsafe { PostThreadMessageW(thread_id, HOTKEY_RELOAD_MESSAGE, WPARAM(0), LPARAM(0)) };
+    if posted.is_err() {
+        *lock(&PENDING_HOTKEY) = None;
+        return Err(RecordError::new(
+            "无法通知录屏快捷键服务。",
+            "请重试；若仍失败请重启程序。",
+        ));
+    }
+    match receiver.recv_timeout(Duration::from_millis(1_500)) {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) => Err(error),
+        Err(_) => {
+            *lock(&PENDING_HOTKEY) = None;
+            Err(RecordError::new(
+                "录屏快捷键更新超时。",
+                "请重试；若仍失败请重启程序。",
+            ))
+        }
+    }
+}
+
+fn persist_record_hotkey(app: &AppHandle, normalized: &str) -> HotkeyOutcome {
+    let Some(state) = app.try_state::<Arc<AppState>>() else {
+        return HotkeyOutcome::Applied {
+            shortcut: normalized.to_string(),
+            warning: Some("快捷键已生效，但应用状态不可用，未能保存设置。".to_string()),
+        };
+    };
+    match state
+        .settings
+        .update_json(json!({ "record": { "hotkey": normalized } }))
+    {
+        Ok(_) => {
+            state
+                .log
+                .info(&format!("record hotkey updated to {normalized}"));
+            crate::commands::broadcast_state(app, &state);
+            HotkeyOutcome::Applied {
+                shortcut: normalized.to_string(),
+                warning: None,
+            }
+        }
+        Err(error) => {
+            state.log.warn(&format!(
+                "record hotkey {normalized} applied but not persisted: {error}"
+            ));
+            HotkeyOutcome::Applied {
+                shortcut: normalized.to_string(),
+                warning: Some(format!("快捷键已生效，但保存设置失败：{error}")),
+            }
+        }
+    }
+}
+
+/// `record_set_hotkey`: normalize, re-register on the message thread (rollback
+/// on conflict), persist only on success and broadcast `state-changed`.
+pub fn set_hotkey(app: &AppHandle, raw: &str) -> HotkeyOutcome {
+    let normalized = normalize_record_shortcut(raw);
+    let requested = parse_shortcut(&normalized).unwrap_or_else(default_record_shortcut);
+    let current = registered_shortcut();
+    if current == Some(requested) {
+        return persist_record_hotkey(app, &normalized);
+    }
+    if let Err(error) = request_hotkey_change(requested) {
+        return HotkeyOutcome::Failed {
+            shortcut: current.map(|shortcut| shortcut.label()).unwrap_or_else(|| {
+                parse_shortcut(&normalized)
+                    .unwrap_or_else(default_record_shortcut)
+                    .label()
+            }),
+            error: error.error,
+            hint: error.hint.unwrap_or_default(),
+        };
+    }
+    persist_record_hotkey(app, &normalized)
+}
+
+/// Re-synchronizes the registered shortcut after `update_settings` /
+/// `reset_settings`. Failures are logged and leave the previously registered
+/// shortcut active.
+pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
+    let desired = parse_shortcut(&settings.record.hotkey).unwrap_or_else(default_record_shortcut);
+    if registered_shortcut() == Some(desired) {
+        return;
+    }
+    match request_hotkey_change(desired) {
+        Ok(()) => record_log_info(
+            app,
+            &format!("record hotkey synchronized: registered {}", desired.label()),
+        ),
+        Err(error) => record_log_warn(
+            app,
+            &format!(
+                "record hotkey sync failed: {} / {}",
+                error.error,
+                error.hint.as_deref().unwrap_or("")
+            ),
+        ),
+    }
+}
+
+/// Dedicated message thread for `Alt+Shift+R` (configurable, independent from
+/// the screenshot/chat/quick shortcuts). `WM_APP+3` re-registers at runtime
+/// with rollback; `WM_HOTKEY` toggles the recorder on a Tauri async task.
+pub fn start_hotkey_listener(app: AppHandle) {
+    let thread_app = app.clone();
+    let spawned = std::thread::Builder::new()
+        .name("lexora-record-hotkey".to_string())
+        .spawn(move || {
+            use windows::Win32::System::Threading::GetCurrentThreadId;
+            use windows::Win32::UI::Input::KeyboardAndMouse::{
+                RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS,
+            };
+            use windows::Win32::UI::WindowsAndMessaging::{
+                GetMessageW, PeekMessageW, MSG, PM_NOREMOVE, WM_HOTKEY,
+            };
+
+            fn register(shortcut: Shortcut) -> windows::core::Result<()> {
+                let (modifiers, virtual_key) = crate::capture::native_hotkey(shortcut);
+                unsafe {
+                    RegisterHotKey(
+                        None,
+                        RECORD_HOTKEY_ID,
+                        HOT_KEY_MODIFIERS(modifiers),
+                        virtual_key,
+                    )
+                }
+            }
+
+            let thread_id = unsafe { GetCurrentThreadId() };
+            let mut queue_message = MSG::default();
+            unsafe {
+                let _ = PeekMessageW(&mut queue_message, None, 0, 0, PM_NOREMOVE);
+            }
+
+            let initial = thread_app
+                .try_state::<Arc<AppState>>()
+                .map(|state| state.settings.get().record.hotkey.clone())
+                .and_then(|value| parse_shortcut(&value))
+                .unwrap_or_else(default_record_shortcut);
+            match register(initial) {
+                Ok(()) => {
+                    *lock(&CURRENT_HOTKEY) = Some(initial);
+                    record_log_info(
+                        &thread_app,
+                        &format!("record hotkey registered: {}", initial.label()),
+                    );
+                }
+                Err(error) => {
+                    *lock(&CURRENT_HOTKEY) = None;
+                    record_log_warn(
+                        &thread_app,
+                        &format!(
+                            "record hotkey {} registration failed: {error:?}",
+                            initial.label()
+                        ),
+                    );
+                }
+            }
+            HOTKEY_THREAD_ID.store(thread_id, Ordering::SeqCst);
+
+            loop {
+                let mut message = MSG::default();
+                let result = unsafe { GetMessageW(&mut message, None, 0, 0) };
+                if result.0 <= 0 {
+                    break;
+                }
+                if message.message == HOTKEY_RELOAD_MESSAGE {
+                    let Some(request) = lock(&PENDING_HOTKEY).take() else {
+                        continue;
+                    };
+                    let previous = registered_shortcut();
+                    let outcome = swap_hotkey(
+                        || unsafe {
+                            let _ = UnregisterHotKey(None, RECORD_HOTKEY_ID);
+                        },
+                        previous,
+                        request.shortcut,
+                        |shortcut| register(shortcut).is_ok(),
+                    );
+                    match outcome {
+                        Ok(()) => {
+                            *lock(&CURRENT_HOTKEY) = Some(request.shortcut);
+                            record_log_info(
+                                &thread_app,
+                                &format!("record hotkey registered: {}", request.shortcut.label()),
+                            );
+                            let _ = request.reply.send(Ok(()));
+                        }
+                        Err(error) => {
+                            record_log_warn(
+                                &thread_app,
+                                &format!(
+                                    "record hotkey {} rejected: {}",
+                                    request.shortcut.label(),
+                                    error.error
+                                ),
+                            );
+                            let _ = request.reply.send(Err(error));
+                        }
+                    }
+                    continue;
+                }
+                if message.message != WM_HOTKEY {
+                    continue;
+                }
+                if message.wParam.0 as i32 != RECORD_HOTKEY_ID {
+                    continue;
+                }
+                let toggle_app = thread_app.clone();
+                tauri::async_runtime::spawn(async move {
+                    hotkey_toggle(&toggle_app).await;
+                });
+            }
+            // Leaving the message loop (WM_QUIT from shutdown): release the
+            // global shortcut so a new instance can register it immediately.
+            unsafe {
+                let _ = UnregisterHotKey(None, RECORD_HOTKEY_ID);
+            }
+            *lock(&CURRENT_HOTKEY) = None;
+            HOTKEY_THREAD_ID.store(0, Ordering::SeqCst);
+        });
+    if let Err(error) = spawned {
+        record_log_warn(
+            &app,
+            &format!("could not start record hotkey thread: {error}"),
+        );
+    }
+}
+
+/// Hotkey toggle semantics: idle/finished/error → start with the persisted
+/// settings; countdown/recording → stop gracefully; processing → ignored. A
+/// screenshot in progress suppresses start (never interferes with capture).
+async fn hotkey_toggle(app: &AppHandle) {
+    let Some(state) = app.try_state::<Arc<AppState>>() else {
+        return;
+    };
+    let state = state.inner().clone();
+    let (status, starting) = {
+        let slot = lock(&state.record.slot);
+        (slot.state.status.clone(), slot.starting)
+    };
+    if starting {
+        state
+            .log
+            .info("record hotkey ignored: recording is starting");
+        return;
+    }
+    match status.as_str() {
+        "processing" => {
+            state
+                .log
+                .info("record hotkey ignored: recording is being processed");
+            return;
+        }
+        "countdown" | "recording" => {
+            state
+                .log
+                .info("record hotkey pressed: stopping current recording");
+            if let Err(error) = stop_and_wait(app, &state).await {
+                state.log.warn(&format!(
+                    "record hotkey stop failed: {} / {}",
+                    error.error,
+                    error.hint.as_deref().unwrap_or("")
+                ));
+            }
+            return;
+        }
+        _ => {}
+    }
+    if state.capture.is_active() || state.selection.is_capture_active() {
+        state
+            .log
+            .info("record hotkey ignored: a screenshot is in progress");
+        return;
+    }
+    state
+        .log
+        .info("record hotkey pressed: starting recording with persisted settings");
+    if let Err(error) = start_recording(app, &state, SourceOverride::default()) {
+        state.log.warn(&format!(
+            "record hotkey start failed: {} / {}",
+            error.error,
+            error.hint.as_deref().unwrap_or("")
+        ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn arg_after<'a>(args: &'a [String], flag: &str) -> &'a str {
+        let index = args
+            .iter()
+            .position(|value| value == flag)
+            .unwrap_or_else(|| panic!("missing flag {flag} in {args:?}"));
+        args.get(index + 1)
+            .map(String::as_str)
+            .unwrap_or_else(|| panic!("flag {flag} has no value"))
+    }
+
+    #[test]
+    fn runtime_state_and_session_serialize_the_contract_camel_case() {
+        let countdown = RecordRuntimeState {
+            status: "countdown".to_string(),
+            session_id: Some("rec-1".to_string()),
+            elapsed_ms: 0,
+            remaining_ms: Some(1_500),
+            source_label: "DISPLAY1".to_string(),
+            error: None,
+            hint: None,
+            output_path: None,
+        };
+        let value = serde_json::to_value(&countdown).unwrap();
+        assert_eq!(value["status"], "countdown");
+        assert_eq!(value["sessionId"], "rec-1");
+        assert_eq!(value["elapsedMs"], 0);
+        assert_eq!(value["remainingMs"], 1500);
+        assert_eq!(value["sourceLabel"], "DISPLAY1");
+        assert!(value.get("error").is_none());
+        assert!(value.get("hint").is_none());
+        assert!(countdown.is_active());
+        assert!(!RecordRuntimeState::idle().is_active());
+
+        let session = RecordSession {
+            id: "rec-1".to_string(),
+            path: "C:\\recordings\\clip.mp4".to_string(),
+            raw_path: None,
+            name: "clip.mp4".to_string(),
+            created_at: 1_700_000_000_000,
+            duration_ms: 3_000,
+            width: 1280,
+            height: 720,
+            fps: 30,
+            size_bytes: 1_024,
+            source_kind: "monitor".to_string(),
+            source_label: "DISPLAY1".to_string(),
+            audio_mode: "system".to_string(),
+            auto_focused: true,
+            edited_from: Some("rec-0".to_string()),
+            error: None,
+        };
+        let value = serde_json::to_value(&session).unwrap();
+        assert_eq!(value["createdAt"], 1_700_000_000_000u64);
+        assert_eq!(value["durationMs"], 3_000);
+        assert_eq!(value["sizeBytes"], 1_024);
+        assert_eq!(value["sourceKind"], "monitor");
+        assert_eq!(value["sourceLabel"], "DISPLAY1");
+        assert_eq!(value["audioMode"], "system");
+        assert_eq!(value["autoFocused"], true);
+        assert_eq!(value["editedFrom"], "rec-0");
+        assert!(value.get("rawPath").is_none());
+        assert!(value.get("error").is_none());
+    }
+
+    #[test]
+    fn source_id_parsers_and_browser_classification_are_strict_but_practical() {
+        assert_eq!(parse_monitor_index("monitor-0"), Some(0));
+        assert_eq!(parse_monitor_index(" monitor-12 "), Some(12));
+        assert_eq!(parse_monitor_index("monitor_3"), Some(3));
+        assert_eq!(parse_monitor_index("monitor2"), Some(2));
+        assert_eq!(parse_monitor_index("1"), Some(1));
+        assert_eq!(parse_monitor_index(""), None);
+        assert_eq!(parse_monitor_index("monitor-"), None);
+        assert_eq!(parse_monitor_index("monitor-x"), None);
+        assert_eq!(parse_monitor_index("monitor-2x"), None);
+        assert_eq!(parse_monitor_index("-1"), None);
+
+        assert_eq!(
+            parse_region_id("-1920, 0, 1280, 720"),
+            Some(SourceBounds {
+                x: -1920,
+                y: 0,
+                width: 1280,
+                height: 720
+            })
+        );
+        assert_eq!(parse_region_id("0,0,64,64").unwrap().width, 64);
+        assert_eq!(parse_region_id("0,0,-5,64"), None);
+        assert_eq!(parse_region_id("0,0,640"), None);
+        assert_eq!(parse_region_id("x,0,640,480"), None);
+        assert_eq!(parse_region_id("0,0,999999999999999,64"), None);
+
+        for app in [
+            "chrome.exe",
+            "msedge.exe",
+            "firefox.exe",
+            "brave.exe",
+            "opera.exe",
+            "vivaldi.exe",
+            "CHROME.EXE",
+            "C:\\Program Files\\Chrome\\chrome.exe",
+        ] {
+            assert_eq!(window_kind_for_app(app), "browser", "{app}");
+        }
+        for app in ["notepad.exe", "Code.exe", "explorer.exe", "Lexora.exe"] {
+            assert_eq!(window_kind_for_app(app), "window", "{app}");
+        }
+        // File Explorer folder windows are legitimate recording targets; the
+        // desktop/taskbar surfaces are rejected by their shell class names.
+        assert!(!is_excluded_system_app("explorer.exe"));
+        assert!(is_excluded_system_app("lexora.exe"));
+        assert!(!is_excluded_system_app("chrome.exe"));
+        assert!(is_excluded_shell_class("Progman"));
+        assert!(is_excluded_shell_class("Shell_TrayWnd"));
+        assert!(!is_excluded_shell_class("Chrome_WidgetWin_1"));
+    }
+
+    #[test]
+    fn region_selection_clamps_to_the_pending_monitor_and_rejects_tiny_rects() {
+        // Secondary monitor to the left of the primary.
+        let rect =
+            validate_region_selection(-2000.0, -20.0, 320.0, 200.0, -1920, 0, 1920, 1080).unwrap();
+        assert_eq!(
+            rect,
+            SourceBounds {
+                x: -1920,
+                y: 0,
+                width: 240,
+                height: 180
+            }
+        );
+        let inside =
+            validate_region_selection(100.0, 200.0, 640.5, 480.0, 0, 0, 1920, 1080).unwrap();
+        assert_eq!((inside.x, inside.y), (100, 200));
+        // The overlay rounds half-way coordinates to the nearest physical pixel.
+        assert_eq!(inside.width, 641);
+        // 64×64 is allowed; 63×64 is not.
+        assert!(validate_region_selection(0.0, 0.0, 64.0, 64.0, 0, 0, 1920, 1080).is_ok());
+        assert!(validate_region_selection(0.0, 0.0, 63.0, 64.0, 0, 0, 1920, 1080).is_err());
+        // Outside the monitor, or only a thin sliver overlapping it.
+        assert!(validate_region_selection(2000.0, 0.0, 100.0, 100.0, 0, 0, 1920, 1080).is_err());
+        assert!(validate_region_selection(1900.0, 100.0, 100.0, 100.0, 0, 0, 1920, 1080).is_err());
+        assert!(validate_region_selection(f64::NAN, 0.0, 100.0, 100.0, 0, 0, 1920, 1080).is_err());
+    }
+
+    #[test]
+    fn monitor_for_point_prefers_containment_and_falls_back_to_nearest() {
+        let monitors = vec![
+            MonitorInfo {
+                id: "monitor-0".into(),
+                name: "left".into(),
+                x: -1920,
+                y: 0,
+                width: 1920,
+                height: 1080,
+                scale_factor: 1.0,
+                primary: false,
+            },
+            MonitorInfo {
+                id: "monitor-1".into(),
+                name: "primary".into(),
+                x: 0,
+                y: 0,
+                width: 2560,
+                height: 1440,
+                scale_factor: 1.5,
+                primary: true,
+            },
+        ];
+        assert_eq!(
+            monitor_for_point(&monitors, -10, 500).unwrap().id,
+            "monitor-0"
+        );
+        assert_eq!(
+            monitor_for_point(&monitors, 100, 100).unwrap().id,
+            "monitor-1"
+        );
+        // Left of every monitor: nearest is monitor-0.
+        assert_eq!(
+            monitor_for_point(&monitors, -4000, 100).unwrap().id,
+            "monitor-0"
+        );
+        // Below both: the taller primary is closer vertically.
+        assert_eq!(
+            monitor_for_point(&monitors, 50, 2000).unwrap().id,
+            "monitor-1"
+        );
+    }
+
+    #[test]
+    fn ffmpeg_quality_resolution_and_argument_builders_match_the_contract() {
+        assert_eq!(quality_crf("high"), 18);
+        assert_eq!(quality_crf("balanced"), 22);
+        assert_eq!(quality_crf("compact"), 26);
+        assert_eq!(quality_crf("unknown"), 22);
+        assert_eq!(focus_zoom("subtle"), 1.18);
+        assert_eq!(focus_zoom("standard"), 1.32);
+        assert_eq!(focus_zoom("strong"), 1.48);
+
+        assert_eq!(compute_output_size(1920, 1080, "source"), (1920, 1080));
+        assert_eq!(compute_output_size(2560, 1440, "720p"), (1280, 720));
+        assert_eq!(compute_output_size(1280, 720, "1080p"), (1280, 720));
+        assert_eq!(compute_output_size(1920, 1080, "480p"), (852, 480));
+        assert_eq!(compute_output_size(1919, 1079, "source"), (1918, 1078));
+        assert_eq!(compute_output_size(1366, 768, "480p"), (854, 480));
+        assert_eq!(compute_output_size(1080, 1920, "720p"), (404, 720));
+
+        let settings = RecordSettings {
+            fps: 60,
+            quality: "high".into(),
+            resolution: "720p".into(),
+            show_cursor: false,
+            ..RecordSettings::default()
+        };
+        let bounds = SourceBounds {
+            x: -120,
+            y: 40,
+            width: 1920,
+            height: 1080,
+        };
+        let raw = raw_capture_args(&bounds, 1280, 720, &settings, Path::new("C:\\tmp\\raw.mp4"));
+        assert_eq!(arg_after(&raw, "-f"), "gdigrab");
+        assert_eq!(arg_after(&raw, "-framerate"), "60");
+        assert_eq!(arg_after(&raw, "-draw_mouse"), "0");
+        assert_eq!(arg_after(&raw, "-offset_x"), "-120");
+        assert_eq!(arg_after(&raw, "-offset_y"), "40");
+        assert_eq!(arg_after(&raw, "-video_size"), "1920x1080");
+        assert_eq!(arg_after(&raw, "-i"), "desktop");
+        assert_eq!(arg_after(&raw, "-vf"), "scale=1280:720:flags=lanczos");
+        assert_eq!(arg_after(&raw, "-c:v"), "libx264");
+        assert_eq!(arg_after(&raw, "-preset"), "veryfast");
+        assert_eq!(arg_after(&raw, "-crf"), "18");
+        assert_eq!(arg_after(&raw, "-pix_fmt"), "yuv420p");
+        assert_eq!(arg_after(&raw, "-r"), "60");
+        assert_eq!(arg_after(&raw, "-movflags"), "+faststart");
+        assert!(raw.contains(&"-an".to_string()));
+        assert_eq!(raw.last().unwrap(), "C:\\tmp\\raw.mp4");
+
+        let no_audio = mux_args(
+            Path::new("raw.mp4"),
+            Path::new("audio.wav"),
+            Path::new("muxed.mp4"),
+            0,
+        );
+        assert!(!no_audio.contains(&"-itsoffset".to_string()));
+        let delayed = mux_args(
+            Path::new("raw.mp4"),
+            Path::new("audio.wav"),
+            Path::new("muxed.mp4"),
+            125,
+        );
+        let offset = delayed
+            .iter()
+            .position(|value| value == "-itsoffset")
+            .unwrap();
+        assert_eq!(delayed[offset + 1], "0.125");
+        let second_input = delayed
+            .iter()
+            .enumerate()
+            .filter(|(_, value)| value.as_str() == "-i")
+            .nth(1)
+            .unwrap()
+            .0;
+        assert!(offset < second_input);
+        assert_eq!(arg_after(&delayed, "-c:v"), "copy");
+        assert_eq!(arg_after(&delayed, "-c:a"), "aac");
+        assert_eq!(arg_after(&delayed, "-b:a"), "160k");
+        assert_eq!(arg_after(&delayed, "-movflags"), "+faststart");
+
+        let focus = focus_args(
+            Path::new("muxed.mp4"),
+            Path::new("focused.mp4"),
+            "zoompan=test",
+        );
+        assert_eq!(arg_after(&focus, "-vf"), "zoompan=test");
+        assert_eq!(arg_after(&focus, "-crf"), "20");
+        assert_eq!(arg_after(&focus, "-c:a"), "copy");
+        assert_eq!(arg_after(&focus, "-movflags"), "+faststart");
+
+        let edit = edit_args(
+            Path::new("source.mp4"),
+            Path::new("out.mp4"),
+            1.5,
+            2.25,
+            false,
+        );
+        assert_eq!(arg_after(&edit, "-ss"), "1.500");
+        assert_eq!(arg_after(&edit, "-t"), "2.250");
+        assert_eq!(arg_after(&edit, "-c:v"), "libx264");
+        assert_eq!(arg_after(&edit, "-preset"), "veryfast");
+        assert_eq!(arg_after(&edit, "-crf"), "20");
+        assert_eq!(arg_after(&edit, "-pix_fmt"), "yuv420p");
+        assert_eq!(arg_after(&edit, "-c:a"), "aac");
+        assert_eq!(arg_after(&edit, "-b:a"), "160k");
+        assert!(!edit.contains(&"-an".to_string()));
+        assert!(!edit.iter().any(|value| value == "-vf" || value == "-r"));
+        let muted = edit_args(
+            Path::new("source.mp4"),
+            Path::new("out.mp4"),
+            0.0,
+            1.0,
+            true,
+        );
+        assert!(muted.contains(&"-an".to_string()));
+        assert!(!muted.contains(&"-c:a".to_string()));
+        assert!(
+            !muted.contains(&"-map".to_string())
+                || muted.iter().filter(|v| v.as_str() == "-map").count() == 1
+        );
+
+        assert_eq!(
+            parse_ffmpeg_version(
+                "ffmpeg version 9.0.1-full_build-www.gyan.dev Copyright (c) 2026\nbuilt"
+            )
+            .as_deref(),
+            Some("9.0.1-full_build-www.gyan.dev")
+        );
+        assert_eq!(parse_ffmpeg_version(""), None);
+        assert_eq!(parse_fps("30000/1001"), 30);
+        assert_eq!(parse_fps("60/1"), 60);
+        assert_eq!(parse_fps("0/0"), 0);
+        assert_eq!(parse_fps("25"), 25);
+    }
+
+    #[test]
+    fn edit_range_validation_clamps_only_a_small_container_tail() {
+        assert_eq!(
+            validate_edit_range(1000.0, 3000.0, 5000).unwrap(),
+            (1000, 3000)
+        );
+        assert_eq!(validate_edit_range(0.0, 5100.0, 5000).unwrap(), (0, 5000));
+        assert_eq!(
+            validate_edit_range(1000.0, 2100.0, 2000).unwrap(),
+            (1000, 2000)
+        );
+        assert!(validate_edit_range(-1.0, 1000.0, 5000).is_err());
+        assert!(validate_edit_range(1000.0, 1000.0, 5000).is_err());
+        assert!(validate_edit_range(2000.0, 1000.0, 5000).is_err());
+        assert!(validate_edit_range(5000.0, 6000.0, 5000).is_err());
+        assert!(validate_edit_range(1000.0, 6000.0, 5000).is_err());
+        assert!(validate_edit_range(0.0, 5.0, 5000).is_err());
+        assert!(validate_edit_range(f64::NAN, 1000.0, 5000).is_err());
+    }
+
+    #[test]
+    fn session_filename_dedup_timestamp_format_and_temp_cleanup() {
+        let temp = tempfile::tempdir().unwrap();
+        let first = unique_output_path(temp.path(), "Lexora-record-20261221-123456", "mp4");
+        assert_eq!(
+            first.file_name().unwrap().to_string_lossy(),
+            "Lexora-record-20261221-123456.mp4"
+        );
+        File::create(&first).unwrap();
+        let second = unique_output_path(temp.path(), "Lexora-record-20261221-123456", "mp4");
+        assert_eq!(
+            second.file_name().unwrap().to_string_lossy(),
+            "Lexora-record-20261221-123456-2.mp4"
+        );
+        File::create(&second).unwrap();
+        let third = unique_output_path(temp.path(), "Lexora-record-20261221-123456", "mp4");
+        assert_eq!(
+            third.file_name().unwrap().to_string_lossy(),
+            "Lexora-record-20261221-123456-3.mp4"
+        );
+        assert_ne!(first, second);
+        assert!(first.exists() && second.exists());
+
+        let time = windows::Win32::Foundation::SYSTEMTIME {
+            wYear: 2026,
+            wMonth: 12,
+            wDay: 21,
+            wHour: 5,
+            wMinute: 45,
+            wSecond: 2,
+            ..Default::default()
+        };
+        assert_eq!(format_compact_timestamp(&time), "20261221-054502");
+
+        let stale = temp.path().join(".lexora-tmp-old");
+        fs::create_dir_all(&stale).unwrap();
+        fs::write(stale.join("raw.mp4"), b"partial").unwrap();
+        let done = temp.path().join("Lexora-record-20261221-123456.mp4");
+        let kept = temp.path().join(".lexora-tmp-current");
+        fs::create_dir_all(&kept).unwrap();
+        let unrelated = temp.path().join("other");
+        fs::create_dir_all(&unrelated).unwrap();
+        assert_eq!(
+            cleanup_stale_temp_dirs(temp.path(), Some(".lexora-tmp-current")),
+            1
+        );
+        assert!(!stale.exists());
+        assert!(kept.exists());
+        assert!(done.exists());
+        assert!(unrelated.exists());
+        assert!(cleanup_stale_temp_dirs(temp.path(), None) >= 1);
+        assert!(!kept.exists());
+        assert!(done.exists());
+    }
+
+    #[test]
+    fn telemetry_normalisation_and_smoothing_are_clamped_and_centered() {
+        let bounds = SourceBounds {
+            x: 100,
+            y: 50,
+            width: 200,
+            height: 100,
+        };
+        let (x, y) = normalize_cursor(200, 100, bounds);
+        assert!((x - 0.5).abs() < 1e-9 && (y - 0.5).abs() < 1e-9);
+        assert_eq!(normalize_cursor(0, 0, bounds), (0.0, 0.0));
+        assert_eq!(normalize_cursor(1000, 1000, bounds), (1.0, 1.0));
+        // A secondary monitor can have negative physical coordinates.
+        let left = SourceBounds {
+            x: -1920,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        };
+        let (x, y) = normalize_cursor(-960, 540, left);
+        assert!((x - 0.5).abs() < 1e-9 && (y - 0.5).abs() < 1e-9);
+
+        let points: Vec<TelemetryPoint> = (0..=4)
+            .map(|index| TelemetryPoint {
+                t_ms: index as u64 * 33,
+                x: [0.0, 1.0, 0.0, 1.0, 0.0][index],
+                y: 0.5,
+                click: index == 2,
+            })
+            .collect();
+        let smoothed = smooth_telemetry(&points, 1);
+        assert_eq!(smoothed.len(), points.len());
+        assert!((smoothed[0].x - 0.5).abs() < 1e-9);
+        assert!((smoothed[1].x - 1.0 / 3.0).abs() < 1e-9);
+        assert!((smoothed[2].x - 2.0 / 3.0).abs() < 1e-9);
+        assert!((smoothed[3].x - 1.0 / 3.0).abs() < 1e-9);
+        assert!((smoothed[4].x - 0.5).abs() < 1e-9);
+        for (before, after) in points.iter().zip(&smoothed) {
+            assert_eq!(before.t_ms, after.t_ms);
+            assert_eq!(before.click, after.click);
+            assert_eq!(after.y, 0.5);
+            assert!((0.0..=1.0).contains(&after.x));
+        }
+        assert!(smooth_telemetry(&[], 4).is_empty());
+    }
+
+    #[test]
+    fn focus_track_is_interpolated_capped_and_expressed_as_clamped_zoompan() {
+        let points: Vec<TelemetryPoint> = (0..=300)
+            .map(|index| TelemetryPoint {
+                t_ms: index as u64 * 100,
+                x: (index as f64 / 300.0).clamp(0.0, 1.0),
+                y: (1.0 - index as f64 / 300.0).clamp(0.0, 1.0),
+                click: false,
+            })
+            .collect();
+        let smoothed = smooth_telemetry(&points, 6);
+        let track = build_focus_track(&smoothed, 30_000, 200, 300, 1.32);
+        assert_eq!(track.len(), 151); // every 200 ms across 30 s
+        assert_eq!(track.first().unwrap().t_ms, 0);
+        assert_eq!(track.last().unwrap().t_ms, 30_000);
+        assert!(track.iter().all(|key| key.zoom == 1.32));
+        assert!(track.windows(2).all(|pair| pair[0].t_ms < pair[1].t_ms));
+        assert!(track
+            .iter()
+            .all(|key| (0.0..=1.0).contains(&key.x) && (0.0..=1.0).contains(&key.y)));
+        let middle = track[track.len() / 2];
+        assert!((middle.x - 0.5).abs() < 0.02);
+        assert!((middle.y - 0.5).abs() < 0.02);
+        // The sampled values are interpolated from the smoothed track.
+        let (sx, sy) = sample_telemetry(&smoothed, 5_050);
+        let near = track.iter().find(|key| key.t_ms == 5_000).unwrap();
+        assert!((near.x - sample_telemetry(&smoothed, 5_000).0).abs() < 1e-9);
+        assert!((near.y - sample_telemetry(&smoothed, 5_000).1).abs() < 1e-9);
+        let _ = (sx, sy);
+
+        let long = build_focus_track(&smoothed, 600_000, 200, 300, 1.48);
+        assert!(long.len() <= MAX_KEYFRAMES);
+        assert_eq!(long.last().unwrap().t_ms, 600_000);
+
+        let filter = build_zoompan_filter(&track, 1280, 720, 30).unwrap();
+        assert!(filter.starts_with("zoompan="));
+        assert!(filter.contains("z='1.3200'"));
+        assert!(filter.contains("d=1"));
+        assert!(filter.contains("s=1280x720"));
+        assert!(filter.contains("fps=30"));
+        assert!(filter.contains("max(0,min(iw-iw/zoom,"));
+        assert!(filter.contains("max(0,min(ih-ih/zoom,"));
+        assert!(filter.contains("time,"));
+        assert!(filter.len() <= MAX_FOCUS_FILTER_CHARS);
+        assert!(build_zoompan_filter(&[], 1280, 720, 30).is_none());
+
+        // Very long recordings adaptively reduce keyframes so the complete
+        // filter still fits a Windows command line.
+        let long_points: Vec<TelemetryPoint> = (0..=6000)
+            .map(|index| TelemetryPoint {
+                t_ms: index as u64 * 100,
+                x: ((index as f64 * 0.01).sin() + 1.0) / 2.0,
+                y: ((index as f64 * 0.02).cos() + 1.0) / 2.0,
+                click: false,
+            })
+            .collect();
+        let long_filter =
+            build_focus_filter(&long_points, 2_400_000, 1.32, 1920, 1080, 30).unwrap();
+        assert!(long_filter.len() <= MAX_FOCUS_FILTER_CHARS);
+        assert!(long_filter.contains("time,"));
+    }
+
+    #[test]
+    fn recording_hotkey_parses_to_alt_shift_r_native_registration() {
+        let shortcut = default_record_shortcut();
+        assert_eq!(shortcut.label(), DEFAULT_RECORD_SHORTCUT);
+        assert_eq!(shortcut.label(), "Alt+Shift+R");
+        let (modifiers, virtual_key) = crate::capture::native_hotkey(shortcut);
+        assert_eq!(virtual_key, 0x52);
+        assert_ne!(modifiers & 0x0001, 0); // MOD_ALT
+        assert_ne!(modifiers & 0x0004, 0); // MOD_SHIFT
+        assert_ne!(modifiers & 0x4000, 0); // MOD_NOREPEAT
+        assert_eq!(modifiers & 0x0002, 0); // no Ctrl
+        assert_eq!(normalize_record_shortcut("alt + shift + r"), "Alt+Shift+R");
+        assert_eq!(
+            normalize_record_shortcut("not a valid shortcut"),
+            DEFAULT_RECORD_SHORTCUT
+        );
+    }
+
+    fn wait_child_graceful(child: &mut Child, timeout: Duration) -> bool {
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(b"q\n");
+            let _ = stdin.flush();
+        }
+        let deadline = Instant::now() + timeout;
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => return status.success(),
+                Ok(None) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(40))
+                }
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return false;
+                }
+            }
+        }
+    }
+
+    fn write_test_wav(path: &Path, frames: usize) {
+        let data_bytes = (frames * 4) as u32;
+        let mut bytes = Vec::with_capacity(44 + data_bytes as usize);
+        bytes.extend_from_slice(&crate::record_audio::build_wav_header(data_bytes));
+        for index in 0..frames {
+            let sample = (index as f32 * 2.0 * std::f32::consts::PI * 440.0 / 48_000.0).sin() * 0.1;
+            let pcm = crate::record_audio::float_to_i16(sample).to_le_bytes();
+            bytes.extend_from_slice(&pcm);
+            bytes.extend_from_slice(&pcm);
+        }
+        fs::write(path, bytes).unwrap();
+    }
+
+    /// Manual end-to-end FFmpeg smoke test (ignored by default): a real 2.4s
+    /// gdigrab capture of the primary monitor's top-left 640×360 region, a
+    /// synthetic WAV mux, the zoompan auto-focus filter, ffprobe metadata and
+    /// a trim+mute edit. Run with:
+    /// `cargo test real_ffmpeg_gdigrab_mux_focus_edit_smoke -- --ignored --nocapture`
+    #[test]
+    #[ignore = "requires a Windows desktop and FFmpeg/ffprobe on PATH"]
+    fn real_ffmpeg_gdigrab_mux_focus_edit_smoke() {
+        let settings = RecordSettings {
+            fps: 30,
+            quality: "compact".into(),
+            resolution: "source".into(),
+            show_cursor: true,
+            ..RecordSettings::default()
+        };
+        let tool = probe_ffmpeg(&settings).expect("ffmpeg must be available for smoke test");
+        let monitors = enumerate_monitors().expect("monitors");
+        let monitor = monitors
+            .iter()
+            .find(|monitor| monitor.primary)
+            .unwrap_or(&monitors[0]);
+        assert!(
+            monitor.width >= 700 && monitor.height >= 420,
+            "desktop too small: {:?}",
+            monitor
+        );
+        let bounds = SourceBounds {
+            x: monitor.x + 30,
+            y: monitor.y + 30,
+            width: 640,
+            height: 360,
+        };
+        let temp = tempfile::tempdir().unwrap();
+        let raw_path = temp.path().join("raw.mp4");
+        let raw_log = temp.path().join("raw.log");
+        let raw_args = raw_capture_args(&bounds, 640, 360, &settings, &raw_path);
+        let mut child = spawn_ffmpeg(&tool, &raw_args, true, &raw_log).expect("spawn gdigrab");
+        std::thread::sleep(Duration::from_millis(2_400));
+        let raw_exited = child.try_wait().unwrap();
+        if let Some(status) = raw_exited {
+            panic!(
+                "gdigrab exited early: {status:?}; log={}",
+                read_log_tail(&raw_log, 2_000)
+            );
+        }
+        assert!(
+            wait_child_graceful(&mut child, Duration::from_secs(12)),
+            "gdigrab did not stop gracefully; log={}",
+            read_log_tail(&raw_log, 2_000)
+        );
+        assert!(
+            file_has_content(&raw_path),
+            "raw missing; log={}",
+            read_log_tail(&raw_log, 2_000)
+        );
+        let raw_probe = probe_media(&tool, &raw_path).expect("ffprobe raw via ffprobe");
+        println!(
+            "raw: {} ms {}x{}@{} fps {}",
+            raw_probe.duration_ms,
+            raw_probe.width,
+            raw_probe.height,
+            raw_probe.fps,
+            raw_log.display()
+        );
+        assert_eq!((raw_probe.width, raw_probe.height), (640, 360));
+        assert!(
+            (1_500..=5_000).contains(&raw_probe.duration_ms),
+            "raw duration {}",
+            raw_probe.duration_ms
+        );
+
+        let wav_path = temp.path().join("audio.wav");
+        write_test_wav(&wav_path, 48_000 * 24 / 10);
+        let muxed_path = temp.path().join("muxed.mp4");
+        let mux_log = temp.path().join("mux.log");
+        let mux_slot = Arc::new(Mutex::new(None));
+        run_ffmpeg_tracked(
+            &tool,
+            &mux_args(&raw_path, &wav_path, &muxed_path, 80),
+            &mux_log,
+            &mux_slot,
+        )
+        .unwrap_or_else(|error| {
+            panic!(
+                "mux failed: {:?}; log={}",
+                error,
+                read_log_tail(&mux_log, 2_000)
+            )
+        });
+        assert!(file_has_content(&muxed_path));
+        let mux_probe = probe_media(&tool, &muxed_path).expect("ffprobe muxed");
+        assert!((1_500..=5_500).contains(&mux_probe.duration_ms));
+        // Muxed output must contain an AAC audio stream.
+        let ffprobe = ffprobe_program(&tool);
+        let streams = hidden_command(&ffprobe)
+            .args([
+                "-v",
+                "error",
+                "-show_entries",
+                "stream=codec_type,codec_name",
+                "-of",
+                "csv=p=0",
+            ])
+            .arg(&muxed_path)
+            .output()
+            .unwrap();
+        let streams_text = String::from_utf8_lossy(&streams.stdout);
+        println!("muxed streams:\n{streams_text}");
+        assert!(
+            streams_text.contains("audio"),
+            "muxed output has no audio stream"
+        );
+        assert!(streams_text.contains("aac"), "audio stream is not AAC");
+        assert!(streams_text.contains("h264"), "video stream is not H.264");
+
+        // Synthetic mouse telemetry covering the recording duration.
+        let duration_ms = mux_probe.duration_ms.max(2_400);
+        let telemetry: Vec<TelemetryPoint> = (0..=(duration_ms / 33) as usize)
+            .map(|index| {
+                let t_ms = index as u64 * 33;
+                let phase = t_ms as f64 / duration_ms.max(1) as f64;
+                TelemetryPoint {
+                    t_ms,
+                    x: (0.2 + 0.6 * phase).clamp(0.0, 1.0),
+                    y: (0.3 + 0.4 * (phase * std::f64::consts::PI).sin()).clamp(0.0, 1.0),
+                    click: index % 20 == 0,
+                }
+            })
+            .collect();
+        let smoothed = smooth_telemetry(&telemetry, 6);
+        let filter =
+            build_focus_filter(&smoothed, duration_ms, focus_zoom("standard"), 640, 360, 30)
+                .expect("zoompan filter");
+        assert!(filter.len() <= MAX_FOCUS_FILTER_CHARS);
+        let focused_path = temp.path().join("focused.mp4");
+        let focus_log = temp.path().join("focus.log");
+        let focus_slot = Arc::new(Mutex::new(None));
+        run_ffmpeg_tracked(
+            &tool,
+            &focus_args(&muxed_path, &focused_path, &filter),
+            &focus_log,
+            &focus_slot,
+        )
+        .unwrap_or_else(|error| {
+            panic!(
+                "focus failed: {:?}; filter_len={}; log={}",
+                error,
+                filter.len(),
+                read_log_tail(&focus_log, 2_000)
+            )
+        });
+        let focused_probe = probe_media(&tool, &focused_path).expect("ffprobe focused");
+        println!(
+            "focused: {} ms {}x{}@{} fps; filter_len={}",
+            focused_probe.duration_ms,
+            focused_probe.width,
+            focused_probe.height,
+            focused_probe.fps,
+            filter.len()
+        );
+        assert_eq!((focused_probe.width, focused_probe.height), (640, 360));
+        let delta = (focused_probe.duration_ms as i64 - mux_probe.duration_ms as i64).abs();
+        assert!(
+            delta <= 350,
+            "auto-focus changed duration: mux={} focused={}",
+            mux_probe.duration_ms,
+            focused_probe.duration_ms
+        );
+        let focused_streams = hidden_command(&ffprobe)
+            .args([
+                "-v",
+                "error",
+                "-show_entries",
+                "stream=codec_type,codec_name",
+                "-of",
+                "csv=p=0",
+            ])
+            .arg(&focused_path)
+            .output()
+            .unwrap();
+        let focused_streams = String::from_utf8_lossy(&focused_streams.stdout);
+        assert!(
+            focused_streams.contains("audio") && focused_streams.contains("aac"),
+            "focus lost audio: {focused_streams}"
+        );
+
+        // Accurate trim + mute export (different range from the source).
+        let edited_path = temp.path().join("edited.mp4");
+        let edit_log = temp.path().join("edit.log");
+        let edit_slot = Arc::new(Mutex::new(None));
+        let edit = edit_args(&muxed_path, &edited_path, 0.5, 1.2, true);
+        run_ffmpeg_tracked(&tool, &edit, &edit_log, &edit_slot).unwrap_or_else(|error| {
+            panic!(
+                "edit failed: {:?}; log={}",
+                error,
+                read_log_tail(&edit_log, 2_000)
+            )
+        });
+        let edited_probe = probe_media(&tool, &edited_path).expect("ffprobe edited");
+        println!(
+            "edited (mute): {} ms {}x{}@{} fps",
+            edited_probe.duration_ms, edited_probe.width, edited_probe.height, edited_probe.fps
+        );
+        assert_eq!((edited_probe.width, edited_probe.height), (640, 360));
+        assert!(
+            (950..=1_450).contains(&edited_probe.duration_ms),
+            "edited duration {}",
+            edited_probe.duration_ms
+        );
+        let edited_streams = hidden_command(&ffprobe)
+            .args([
+                "-v",
+                "error",
+                "-show_entries",
+                "stream=codec_type",
+                "-of",
+                "csv=p=0",
+            ])
+            .arg(&edited_path)
+            .output()
+            .unwrap();
+        let edited_streams = String::from_utf8_lossy(&edited_streams.stdout);
+        assert!(
+            !edited_streams.contains("audio"),
+            "muted edit still has audio: {edited_streams}"
+        );
+        assert!(
+            file_has_content(&raw_path) && file_has_content(&muxed_path),
+            "originals must remain untouched"
+        );
+        println!("smoke temp: {}", temp.path().display());
+    }
+
+    /// Manual proof that a long adaptive zoompan expression (tens of KB) is
+    /// accepted by FFmpeg 9 and still produces a video of the input duration.
+    #[test]
+    #[ignore = "requires FFmpeg/ffprobe on PATH"]
+    fn real_ffmpeg_long_zoompan_expression_smoke() {
+        let settings = RecordSettings::default();
+        let tool = probe_ffmpeg(&settings).expect("ffmpeg");
+        let temp = tempfile::tempdir().unwrap();
+        let input = temp.path().join("synthetic.mp4");
+        let status = hidden_command(&tool.program)
+            .args([
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=640x360:rate=30:duration=1.2",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "ultrafast",
+                "-pix_fmt",
+                "yuv420p",
+            ])
+            .arg(&input)
+            .status()
+            .expect("synthetic input");
+        assert!(status.success() && file_has_content(&input));
+        // 100s of oscillating cursor motion; the adaptive builder must reduce
+        // keyframes so the complete filter fits under our 28k-char budget.
+        let points: Vec<TelemetryPoint> = (0..=10_000)
+            .map(|index| TelemetryPoint {
+                t_ms: index as u64 * 10,
+                x: (0.5 + 0.45 * (index as f64 * 0.013).sin()).clamp(0.0, 1.0),
+                y: (0.5 + 0.45 * (index as f64 * 0.017).cos()).clamp(0.0, 1.0),
+                click: false,
+            })
+            .collect();
+        let smoothed = smooth_telemetry(&points, 6);
+        let filter =
+            build_focus_filter(&smoothed, 100_000, 1.32, 640, 360, 30).expect("long filter");
+        println!("long filter length: {} chars", filter.len());
+        assert!(filter.len() <= MAX_FOCUS_FILTER_CHARS);
+        assert!(
+            filter.len() > 15_000,
+            "expected a genuinely large multi-keyframe expression"
+        );
+        let output = temp.path().join("long-focus.mp4");
+        let log = temp.path().join("long-focus.log");
+        let slot = Arc::new(Mutex::new(None));
+        run_ffmpeg_tracked(&tool, &focus_args(&input, &output, &filter), &log, &slot)
+            .unwrap_or_else(|error| {
+                panic!(
+                    "long zoompan failed: {:?}; log={}",
+                    error,
+                    read_log_tail(&log, 4_000)
+                )
+            });
+        let probe = probe_media(&tool, &output).expect("ffprobe long focus");
+        println!(
+            "long-focus duration: {} ms, {}x{}",
+            probe.duration_ms, probe.width, probe.height
+        );
+        assert_eq!((probe.width, probe.height), (640, 360));
+        assert!(
+            (900..=1_500).contains(&probe.duration_ms),
+            "long expression changed duration: {}",
+            probe.duration_ms
+        );
+    }
+}

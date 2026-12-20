@@ -146,6 +146,26 @@ export interface ChatInstruction {
   enabled: boolean;
 }
 
+/** Screen-recording preferences (schema 24 `record`). Every field is
+ * camelCase and mirrors the Rust `Settings.record` struct. */
+export interface RecordSettings {
+  hotkey: string;
+  sourceKind: "monitor" | "window" | "region";
+  sourceId: string;
+  sourceLabel: string;
+  fps: 24 | 30 | 60;
+  resolution: "source" | "1080p" | "720p" | "480p";
+  quality: "high" | "balanced" | "compact";
+  audioMode: "system" | "microphone" | "mute";
+  microphoneId: string;
+  showCursor: boolean;
+  autoFocus: boolean;
+  focusStrength: "subtle" | "standard" | "strong";
+  countdownSecs: number;
+  outputDir: string;
+  ffmpegPath: string;
+}
+
 export interface Settings {
   version: number;
   picker: PickerSettings;
@@ -160,6 +180,7 @@ export interface Settings {
   quick: QuickSettings;
   chat: ChatSettings;
   tools?: ToolsSettings;
+  record?: RecordSettings;
 }
 
 export interface ToolsSettings {

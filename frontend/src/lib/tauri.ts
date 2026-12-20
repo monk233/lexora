@@ -11,6 +11,9 @@ export interface TauriEvent<T = unknown> {
 interface TauriGlobal {
   core: {
     invoke<T = unknown>(command: string, args?: Record<string, unknown>): Promise<T>;
+    /** Tauri v2 core helper: turn a local filesystem path into an `asset:`
+     * (or `http://asset.localhost`) URL playable inside the webview. */
+    convertFileSrc?: (filePath: string) => string;
   };
   event: {
     listen<T = unknown>(
@@ -65,6 +68,25 @@ export async function invokeSafe<T extends object = Record<string, unknown>>(
     return result as InvokeResult<T>;
   } catch (error) {
     return { ok: false, error: errorText(error) } as unknown as InvokeResult<T>;
+  }
+}
+
+/**
+ * Local file → playable webview URL. Returns an empty string when the bridge
+ * or `convertFileSrc` is unavailable (plain browser preview / tests) or when
+ * the conversion throws, so callers can render an explicit fallback instead of
+ * passing `undefined` into a `<video src>`.
+ */
+export function convertFileSrc(filePath: string): string {
+  const path = String(filePath ?? "");
+  if (!path) return "";
+  const core = window.__TAURI__?.core;
+  if (typeof core?.convertFileSrc !== "function") return "";
+  try {
+    const url = core.convertFileSrc(path);
+    return typeof url === "string" ? url : "";
+  } catch {
+    return "";
   }
 }
 

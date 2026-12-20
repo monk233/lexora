@@ -1,0 +1,548 @@
+/* Free-form region picker (window label `record-select`, entry
+ * record-select.html).
+ *
+ * The backend positions this transparent frameless window over the display
+ * that currently hosts the mouse pointer (physical pixel bounds). The page
+ * never paints the desktop: it only darkens everything outside the selection
+ * with four transparent-window masks, draws an accent crop frame and reports
+ * the selection back as GLOBAL physical pixels via `record_region_result`.
+ *
+ * Coordinate mapping: `originX/originY` are the display's top-left physical
+ * position, local mouse coordinates are CSS pixels inside this window and
+ * `dpr = scaleFactor || devicePixelRatio`. `global = origin + local * dpr`.
+ */
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import {
+  Check,
+  Crosshair,
+  LoaderCircle,
+  MousePointer2,
+  RefreshCw,
+  TriangleAlert,
+  X,
+} from "lucide-react";
+
+import { I18nProvider, normalizeLocale, useI18n, type Locale } from "@/lib/i18n";
+import { createRecordApi, type RecordApi } from "@/lib/record/api";
+import { clamp, errorText } from "@/lib/record/format";
+import { guessRecordLocale } from "@/lib/record/locale";
+import { cn } from "@/lib/utils";
+
+const selectRecordApi = createRecordApi("record-select");
+/** Minimum selectable size in physical pixels (the unit reported to Rust). */
+const MIN_SELECTION_PHYSICAL = 64;
+
+interface RegionContext {
+  originX: number;
+  originY: number;
+  width: number;
+  height: number;
+  scaleFactor?: number;
+}
+
+interface LocalRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface RecordSelectWindowProps {
+  api?: RecordApi;
+  initialLocale?: Locale;
+}
+
+export function RecordSelectWindow({
+  api = selectRecordApi,
+  initialLocale,
+}: RecordSelectWindowProps) {
+  const [locale] = useState<Locale>(() =>
+    normalizeLocale(initialLocale ?? guessRecordLocale())
+  );
+  return (
+    <I18nProvider locale={locale}>
+      <RecordSelectBody api={api} />
+    </I18nProvider>
+  );
+}
+
+function detailOf(error: string | undefined, hint: string | undefined, fallback: string): string {
+  const main = String(error ?? "").trim() || fallback;
+  const extra = String(hint ?? "").trim();
+  return extra ? `${main} · ${extra}` : main;
+}
+
+function viewportSize(): { width: number; height: number } {
+  const width =
+    (typeof window !== "undefined" && window.innerWidth) ||
+    (typeof document !== "undefined" ? document.documentElement.clientWidth : 0) ||
+    1;
+  const height =
+    (typeof window !== "undefined" && window.innerHeight) ||
+    (typeof document !== "undefined" ? document.documentElement.clientHeight : 0) ||
+    1;
+  return { width: Math.max(1, width), height: Math.max(1, height) };
+}
+
+function RecordSelectBody({ api }: { api: RecordApi }) {
+  const { t } = useI18n();
+  const reduceMotion = useReducedMotion() === true;
+
+  const [context, setContext] = useState<RegionContext | null>(null);
+  const [contextLoading, setContextLoading] = useState(true);
+  const [contextError, setContextError] = useState("");
+  const [selection, setSelection] = useState<LocalRect | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const dragStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    document.title = t("record.select.windowTitle");
+  }, [t]);
+
+  const loadContext = useCallback(async () => {
+    setContextLoading(true);
+    setContextError("");
+    try {
+      const res = await api.regionContext();
+      if (res && res.ok) {
+        setContext({
+          originX: res.originX ?? 0,
+          originY: res.originY ?? 0,
+          width: res.width ?? 0,
+          height: res.height ?? 0,
+          scaleFactor: res.scaleFactor,
+        });
+        setContextError("");
+      } else {
+        setContext(null);
+        setContextError(detailOf(res?.error, res?.hint, t("common.unknownError")));
+      }
+    } catch (err) {
+      setContext(null);
+      setContextError(errorText(err) || t("common.unknownError"));
+    } finally {
+      setContextLoading(false);
+    }
+  }, [api, t]);
+
+  useEffect(() => {
+    void loadContext();
+  }, [loadContext]);
+
+  const dpr =
+    context?.scaleFactor && context.scaleFactor > 0
+      ? context.scaleFactor
+      : typeof window !== "undefined" && window.devicePixelRatio > 0
+        ? window.devicePixelRatio
+        : 1;
+
+  const physical =
+    context && selection
+      ? {
+          x: context.originX + selection.x * dpr,
+          y: context.originY + selection.y * dpr,
+          width: selection.w * dpr,
+          height: selection.h * dpr,
+        }
+      : null;
+  const valid = !!physical && physical.width >= MIN_SELECTION_PHYSICAL && physical.height >= MIN_SELECTION_PHYSICAL;
+  const contextReady = !!context && !contextError;
+  const busy = submitting || submitted || cancelling;
+
+  /* Global mousemove / mouseup while a drag is active. Listeners stay attached
+   * so a fast press → move never misses the first sample while React renders. */
+  useEffect(() => {
+    const onMove = (event: MouseEvent) => {
+      const start = dragStartRef.current;
+      if (!start) return;
+      const view = viewportSize();
+      const x2 = clamp(event.clientX, 0, view.width);
+      const y2 = clamp(event.clientY, 0, view.height);
+      setPointer({ x: x2, y: y2 });
+      setSelection({
+        x: Math.min(start.x, x2),
+        y: Math.min(start.y, y2),
+        w: Math.abs(x2 - start.x),
+        h: Math.abs(y2 - start.y),
+      });
+    };
+    const onUp = (event: MouseEvent) => {
+      const start = dragStartRef.current;
+      if (!start) return;
+      dragStartRef.current = null;
+      setDragging(false);
+      setPointer(null);
+      const view = viewportSize();
+      const x2 = clamp(event.clientX, 0, view.width);
+      const y2 = clamp(event.clientY, 0, view.height);
+      const w = Math.abs(x2 - start.x);
+      const h = Math.abs(y2 - start.y);
+      if (w * dpr < MIN_SELECTION_PHYSICAL || h * dpr < MIN_SELECTION_PHYSICAL) {
+        setSelection(null);
+        setError(t("record.select.tooSmall"));
+        return;
+      }
+      setSelection({
+        x: Math.min(start.x, x2),
+        y: Math.min(start.y, y2),
+        w,
+        h,
+      });
+      setError(null);
+    };
+    const onBlur = () => {
+      if (!dragStartRef.current) return;
+      dragStartRef.current = null;
+      setDragging(false);
+      setPointer(null);
+      setSelection(null);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [dpr, t]);
+
+  const onLayerMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    if (!contextReady || busy) return;
+    const target = event.target as HTMLElement | null;
+    if (target && typeof target.closest === "function" && target.closest("[data-rec-ui]")) {
+      return;
+    }
+    event.preventDefault();
+    setError(null);
+    const view = viewportSize();
+    const x = clamp(event.clientX, 0, view.width);
+    const y = clamp(event.clientY, 0, view.height);
+    dragStartRef.current = { x, y };
+    setPointer({ x, y });
+    setDragging(true);
+    setSelection({ x, y, w: 0, h: 0 });
+  };
+
+  const confirmSelection = async () => {
+    if (submitting || submitted || cancelling) return;
+    if (!context || !physical || !valid) return;
+    if (physical.width < MIN_SELECTION_PHYSICAL || physical.height < MIN_SELECTION_PHYSICAL) {
+      setError(t("record.select.tooSmall"));
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await api.regionResult({
+        x: Math.round(physical.x),
+        y: Math.round(physical.y),
+        width: Math.round(physical.width),
+        height: Math.round(physical.height),
+      });
+      if (res && res.ok === false) {
+        setError(
+          t("record.select.confirmError", {
+            error: detailOf(res.error, res.hint, t("record.select.confirmErrorGeneric")),
+          })
+        );
+        return;
+      }
+      setSubmitted(true);
+    } catch (err) {
+      setError(
+        t("record.select.confirmError", {
+          error: errorText(err) || t("record.select.confirmErrorGeneric"),
+        })
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const cancelRegion = async () => {
+    if (submitting || submitted || cancelling) return;
+    setCancelling(true);
+    setError(null);
+    dragStartRef.current = null;
+    setDragging(false);
+    setPointer(null);
+    try {
+      const res = await api.regionCancel();
+      if (res && res.ok === false) {
+        setError(
+          t("record.select.cancelError", {
+            error: detailOf(res.error, res.hint, t("record.select.cancelErrorGeneric")),
+          })
+        );
+      }
+    } catch (err) {
+      setError(
+        t("record.select.cancelError", {
+          error: errorText(err) || t("record.select.cancelErrorGeneric"),
+        })
+      );
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  /* Keyboard shortcuts always use the latest render's handlers. */
+  const actionsRef = useRef<{ confirm: () => void; cancel: () => void }>({
+    confirm: () => undefined,
+    cancel: () => undefined,
+  });
+  actionsRef.current = {
+    confirm: () => {
+      void confirmSelection();
+    },
+    cancel: () => {
+      void cancelRegion();
+    },
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing) return;
+      if (event.key === "Escape" || event.key === "Esc") {
+        event.preventDefault();
+        event.stopPropagation();
+        actionsRef.current.cancel();
+        return;
+      }
+      if (event.key === "Enter") {
+        const target = event.target as HTMLElement | null;
+        /* A focused button handles Enter natively (avoid double activation). */
+        if (target && typeof target.closest === "function" && target.closest("button")) return;
+        event.preventDefault();
+        actionsRef.current.confirm();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const handle = selection && physical && selection.w > 0 && selection.h > 0;
+  const sizeLabel = physical
+    ? `${Math.round(physical.width)} × ${Math.round(physical.height)}`
+    : "";
+
+  return (
+    <div
+      className={cn("rsel-layer", dragging && "is-dragging")}
+      data-testid="record-select-layer"
+      data-ready={contextReady ? "true" : "false"}
+      data-selected={valid ? "true" : "false"}
+      onMouseDown={onLayerMouseDown}
+      role="application"
+      aria-label={t("record.select.windowTitle")}
+    >
+      {/* Dim everything outside the live selection. The selection centre is
+          never painted, so the real desktop shows through the transparent
+          webview there. */}
+      {selection ? (
+        <>
+          <div
+            className="rsel-mask"
+            aria-hidden="true"
+            style={{ left: 0, top: 0, right: 0, height: Math.max(0, selection.y) }}
+          />
+          <div
+            className="rsel-mask"
+            aria-hidden="true"
+            style={{
+              left: 0,
+              top: selection.y,
+              width: Math.max(0, selection.x),
+              height: selection.h,
+            }}
+          />
+          <div
+            className="rsel-mask"
+            aria-hidden="true"
+            style={{
+              left: selection.x + selection.w,
+              top: selection.y,
+              right: 0,
+              height: selection.h,
+            }}
+          />
+          <div
+            className="rsel-mask"
+            aria-hidden="true"
+            style={{ left: 0, top: selection.y + selection.h, right: 0, bottom: 0 }}
+          />
+        </>
+      ) : (
+        <div className="rsel-mask rsel-mask-full" aria-hidden="true" />
+      )}
+
+      {selection && selection.w > 0 && selection.h > 0 ? (
+        <div
+          className="rsel-selection"
+          data-testid="record-select-box"
+          data-valid={valid ? "true" : "false"}
+          aria-hidden="true"
+          style={{
+            left: selection.x,
+            top: selection.y,
+            width: selection.w,
+            height: selection.h,
+          }}
+        >
+          <span className="rsel-corner rsel-corner-tl" />
+          <span className="rsel-corner rsel-corner-tr" />
+          <span className="rsel-corner rsel-corner-bl" />
+          <span className="rsel-corner rsel-corner-br" />
+        </div>
+      ) : null}
+
+      {dragging && pointer ? (
+        <>
+          <div
+            className="rsel-cross-v"
+            aria-hidden="true"
+            style={{ left: pointer.x }}
+          />
+          <div
+            className="rsel-cross-h"
+            aria-hidden="true"
+            style={{ top: pointer.y }}
+          />
+        </>
+      ) : null}
+
+      {handle && !dragging ? (
+        <div
+          className="rsel-size"
+          data-testid="record-select-size"
+          aria-hidden="true"
+          style={{
+            left: Math.max(8, selection.x),
+            top: selection.y >= 40 ? selection.y - 30 : selection.y + 8,
+          }}
+        >
+          {sizeLabel}
+        </div>
+      ) : null}
+
+      <div className="rsel-hint" data-rec-ui onMouseDown={(event) => event.stopPropagation()}>
+        <MousePointer2 size={14} aria-hidden="true" />
+        <span>{t("record.select.hint")}</span>
+      </div>
+
+      {contextLoading ? (
+        <div
+          className="rsel-toast"
+          data-rec-ui
+          role="status"
+          data-testid="record-select-loading"
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          <LoaderCircle size={15} className="rec-spin" aria-hidden="true" />
+          <span>{t("record.select.loading")}</span>
+        </div>
+      ) : contextError && !context ? (
+        <div
+          className="rsel-context-error"
+          data-rec-ui
+          role="alert"
+          data-testid="record-select-context-error"
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          <span className="rsel-context-error-icon" aria-hidden="true">
+            <TriangleAlert size={16} />
+          </span>
+          <span className="rsel-context-error-text">
+            {t("record.select.contextError", { error: contextError })}
+          </span>
+          <button
+            type="button"
+            className="rsel-btn rsel-btn-ghost"
+            data-testid="record-select-retry"
+            onClick={() => void loadContext()}
+          >
+            <RefreshCw size={14} aria-hidden="true" />
+            <span>{t("common.retry")}</span>
+          </button>
+        </div>
+      ) : null}
+
+      <motion.div
+        className="rsel-actions-wrap"
+        data-rec-ui
+        onMouseDown={(event) => event.stopPropagation()}
+        initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ type: "spring", stiffness: 380, damping: 30 }}
+      >
+        {error ? (
+          <p className="rsel-error" role="alert" data-testid="record-select-error">
+            <TriangleAlert size={13} aria-hidden="true" />
+            <span>{error}</span>
+          </p>
+        ) : null}
+        <div className="rsel-actions" role="group" aria-label={t("record.select.actionsAria")}>
+          <span
+            className="rsel-note"
+            data-testid="record-select-note"
+            data-state={submitted ? "submitted" : valid ? "selected" : "empty"}
+          >
+            {submitted ? (
+              <Check size={14} aria-hidden="true" />
+            ) : (
+              <Crosshair size={14} aria-hidden="true" />
+            )}
+            <span>
+              {submitted
+                ? t("record.select.confirmed")
+                : valid && physical
+                  ? t("record.select.noteSelected", {
+                      width: Math.round(physical.width),
+                      height: Math.round(physical.height),
+                    })
+                  : t("record.select.noteEmpty")}
+            </span>
+          </span>
+          <span className="rsel-divider" aria-hidden="true" />
+          <button
+            type="button"
+            className="rsel-btn rsel-btn-ghost"
+            data-testid="record-select-cancel"
+            disabled={submitting || cancelling}
+            onClick={() => void cancelRegion()}
+          >
+            <X size={14} aria-hidden="true" />
+            <span>{t("common.cancel")}</span>
+          </button>
+          <button
+            type="button"
+            className="rsel-btn rsel-btn-primary"
+            data-testid="record-select-confirm"
+            disabled={!valid || !contextReady || busy}
+            aria-busy={submitting || undefined}
+            onClick={() => void confirmSelection()}
+          >
+            {submitting ? (
+              <LoaderCircle size={14} className="rec-spin" aria-hidden="true" />
+            ) : (
+              <Check size={15} aria-hidden="true" />
+            )}
+            <span>
+              {submitting ? t("record.select.submitting") : t("record.select.confirm")}
+            </span>
+          </button>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+export default RecordSelectWindow;

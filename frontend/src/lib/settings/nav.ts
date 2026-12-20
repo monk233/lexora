@@ -9,6 +9,7 @@ export type SectionId =
   | "overview"
   | "provider"
   | "tools"
+  | "record"
   | "picker"
   | "quick"
   | "chat"
@@ -20,6 +21,7 @@ export const SECTION_IDS: SectionId[] = [
   "overview",
   "provider",
   "tools",
+  "record",
   "quick",
   "chat",
   "picker",
@@ -50,6 +52,11 @@ export const SECTION_META: Record<SectionId, SectionMeta> = {
     titleKey: "settings.tools.title",
     descriptionKey: "settings.tools.desc",
     index: "08",
+  },
+  record: {
+    titleKey: "settings.record.title",
+    descriptionKey: "settings.record.desc",
+    index: "09",
   },
   picker: {
     titleKey: "settings.card.picker.title",

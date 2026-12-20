@@ -425,6 +425,19 @@ impl CaptureService {
                 "请等待当前长截图结束后再截图。",
             ));
         }
+        // Screen-recording mutual exclusion: a recording (countdown, capture or
+        // post-processing) owns the screen until its preview is ready. The
+        // recording start path symmetrically refuses to start while a
+        // screenshot session is active.
+        if state.selection.is_record_active() {
+            state
+                .log
+                .warn("screenshot capture ignored: a screen recording is active");
+            return Err(EngineError::new(
+                "录屏正在进行中。",
+                "请先停止录制并等待处理完成后再截图。",
+            ));
+        }
         // Single-screenshot guard (contract §11.11.2): while an overlay session
         // exists, a second trigger from the hotkey / picker / command is
         // rejected. The active session and the shown overlay stay untouched.

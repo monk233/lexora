@@ -221,3 +221,12 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 ## R4 反馈八：Key 输入区移到服务商下方（2026-12-20）
 
 - `ToolsPanel.tsx` 移除顶部 DeepSeek/Tavily/VoiceRSS 独立凭证卡片；`renderKeyFields(provider, capability)` 改为在「联网搜索」/「语音合成」能力卡片内、对应 `SegmentedControl` 之后渲染。仅当所选 provider 需要 Key 时显示（deepseek、tavily、voicerss）；SearXNG/Wikipedia/Google 不显示 Key 输入。DeepSeek 被两项能力同时选中时两处 Key 输入共用同一 `keyDrafts.deepseek` 与同一 DPAPI secret（`tools:deepseek`），保存/清除双向同步。DOM 测试 ID 改为按能力区分：`tools-web-api-key/save-key/clear-key/key-link/key-state/key-block` 与 `tools-tts-*`，避免两个 DeepSeek 输入重复 ID。设置 E2E B3 已同步断言：无顶部 `tools-provider-deepseek` 卡片、Key 块位于对应能力卡片内、Tavily/VoiceRSS 切换后就地切换 Key 块与获取 Key 链接。
+
+
+## R5 录屏功能（schema 24）
+
+- **后端**：`record.rs`（状态机/来源解析/区域覆盖层/FFmpeg 进程与停止/音频混流/鼠标遥测与 zoompan/编辑/热键线程/Job Object 清理）与 `record_audio.rs`（cpal 0.18，48k stereo PCM16 WAV）；`state.rs` 挂载 `RecordService`；`main.rs` 启动热键、setup、退出清理、命令注册；`selection.rs` 增加 `record_active` 门控，与截图互斥。
+- **窗口**：`tauri.conf.json` 新增 `record-bar`、`record-select`、`record-preview` 静态隐藏窗口（bar/select 透明无边框置顶，bar capture-excluded/no-activate）；前端入口 `frontend/record-{bar,preview,select}.html` + `src/entries/record-*.tsx` + `src/windows/Record*Window.tsx` 与 `src/styles/record.css`。
+- **设置前端**：`RecordPanel.tsx`（Hero 开始录制、来源、画质、声音、鼠标聚焦、保存/FFmpeg、快捷键）；`nav.ts` 加 record；`HotkeyRecorder/Panel` 加 record target 与 idPrefix；`lib/record/{types,api,format,locale}.ts` 统一 IPC/数据归一化；`lib/tauri.ts` 增加 convertFileSrc。
+- **设计参考**：自动聚焦交互参考 OpenScreen（MIT）光标平滑/相机跟随思路；采用 FFmpeg zoompan 后处理而非自研 GPU 合成器，避免 Electron/native addon 与 GPL 静态链接。配置/动效沿用现有 `@rare-ui/core` + Motion。
+- **已知边界**：FFmpeg 为外部依赖（不内置）；窗口/浏览器窗口按当前桌面矩形采集（遮挡/移动不跟踪）；无进程回环（仅默认输出设备 loopback）；自动聚焦为后处理重编码，长视频耗时与表达式压缩有上限；预览编辑精确重编码。

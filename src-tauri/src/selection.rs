@@ -144,6 +144,11 @@ struct Inner {
     /// screenshot (contract §10.1). Set by `capture.rs`, cleared when the
     /// capture flow ends.
     capture_active: AtomicBool,
+    /// A screen recording is counting down or capturing: selected-text popups
+    /// must not appear (and be recorded) until the recording ends. Kept
+    /// separate from `capture_active` so a screenshot and a recording never
+    /// clear each other's guard.
+    record_active: AtomicBool,
     capturing: AtomicBool,
     started: AtomicBool,
     last_selection: Mutex<Option<PickerPayload>>,
@@ -228,6 +233,7 @@ impl SelectionService {
             panel_pinned: AtomicBool::new(false),
             panel_open: AtomicBool::new(false),
             capture_active: AtomicBool::new(false),
+            record_active: AtomicBool::new(false),
             capturing: AtomicBool::new(false),
             started: AtomicBool::new(false),
             last_selection: Mutex::new(None),
@@ -331,6 +337,16 @@ impl SelectionService {
 
     pub fn is_capture_active(&self) -> bool {
         self.inner.capture_active.load(Ordering::Acquire)
+    }
+
+    /// Suspends selection-popup triggers while screen recording is active.
+    /// Independent from the screenshot `capture_active` flag.
+    pub fn set_record_active(&self, active: bool) {
+        self.inner.record_active.store(active, Ordering::Release);
+    }
+
+    pub fn is_record_active(&self) -> bool {
+        self.inner.record_active.load(Ordering::Acquire)
     }
 
     pub fn last_selection(&self) -> Option<PickerPayload> {
@@ -513,7 +529,9 @@ fn action_worker(inner: Arc<Inner>, receiver: Receiver<ActionRequest>) {
         // ordinary input (keyboard, wheel, right/middle click, outside click)
         // must not dismiss them (contract §10.1). The requests are simply
         // dropped: after the capture ends the next input dismisses normally.
-        if inner.capture_active.load(Ordering::Acquire) {
+        if inner.capture_active.load(Ordering::Acquire)
+            || inner.record_active.load(Ordering::Acquire)
+        {
             continue;
         }
         match request {
@@ -1039,6 +1057,27 @@ mod tests {
         service.set_picker_visible(false);
         assert!(service.is_capture_active());
         service.set_capture_active(false);
+        assert!(!service.is_capture_active());
+    }
+
+    #[test]
+    fn recording_gate_is_independent_from_the_screenshot_gate() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let store = Arc::new(SettingsStore::load(dir.path().join("settings.json")));
+        let logger = Logger::new(&dir.path().join("logs"), "selection-test");
+        let service = SelectionService::new(store, logger);
+
+        assert!(!service.is_record_active());
+        service.set_record_active(true);
+        assert!(service.is_record_active());
+        assert!(!service.is_capture_active());
+        // A screenshot starting and ending during a recording neither clears
+        // nor is cleared by the recording gate.
+        service.set_capture_active(true);
+        service.set_capture_active(false);
+        assert!(service.is_record_active());
+        service.set_record_active(false);
+        assert!(!service.is_record_active());
         assert!(!service.is_capture_active());
     }
 

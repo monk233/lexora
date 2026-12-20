@@ -210,6 +210,11 @@ pub fn update_settings(
     {
         crate::chat::sync_hotkey(&app, &settings);
     }
+    // Any recording setting change re-syncs the shortcut service (a no-op when
+    // the desired shortcut is already registered; a conflict is only logged).
+    if settings.record != previous.record {
+        crate::record::sync_hotkey(&app, &settings);
+    }
     // The panel lives outside the settings window: push the resolved language
     // when the patch actually switched it (raw `system` may resolve the same).
     if previous_language != settings.effective_language() {
@@ -261,6 +266,9 @@ pub fn reset_settings(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result
     let previous = state.settings.get();
     let previous_language = previous.effective_language();
     let previous_shortcut = previous.capture.region_shortcut;
+    // Resetting settings aborts any in-flight countdown/recording/processing
+    // (and kills its FFmpeg child); completed files on disk are untouched.
+    crate::record::abort_active(&app);
     let settings = state.settings.reset();
     if settings.app.animations != previous.app.animations {
         notify_animations(&app, settings.app.animations);
@@ -284,6 +292,9 @@ pub fn reset_settings(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result
         || settings.chat.enabled != previous.chat.enabled
     {
         crate::chat::sync_hotkey(&app, &settings);
+    }
+    if settings.record != previous.record {
+        crate::record::sync_hotkey(&app, &settings);
     }
     if previous_language != settings.effective_language() {
         notify_quick_locale(&app, settings.effective_language());

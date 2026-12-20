@@ -435,7 +435,7 @@ async function main() {
     assert(info.title.length > 0 && info.lang.startsWith("zh"), `标题或语言异常: ${info.title}/${info.lang}`);
     assert(info.shell === true, "settings shell 未填满窗口");
     assert(info.side >= 180 && info.main > info.side, `左右布局尺寸异常: ${JSON.stringify(info)}`);
-    assert(info.nav.join(",") === "overview,quick,chat,picker,provider,tools,hotkey,app,about", `导航项不完整: ${info.nav.join(",")}`);
+    assert(info.nav.join(",") === "overview,quick,chat,picker,provider,tools,record,hotkey,app,about", `导航项不完整: ${info.nav.join(",")}`);
     assert(info.groups.length >= 2, `分组导航缺少可见分组标签: ${info.groups.join(" / ")}`);
     assert(info.visiblePanels.join(",") === "overview", `初始应只显示 overview: ${info.visiblePanels.join(",")}`);
     assert(info.bodyBg !== "rgba(0, 0, 0, 0)" && info.bodyBg !== "transparent", `普通窗口背景透明异常: ${info.bodyBg}`);
