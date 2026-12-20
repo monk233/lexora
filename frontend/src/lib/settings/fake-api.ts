@@ -272,6 +272,13 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
         hotkey: "Alt+Space",
         systemPrompt: "",
         pinned: true,
+        instructions: ["translate", "polish", "summarize", "explain", "code"].map((id) => ({
+          id,
+          name: "",
+          prompt: "",
+          builtin: true,
+          enabled: true,
+        })),
       },
     },
     engine: {

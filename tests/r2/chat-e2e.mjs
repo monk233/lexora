@@ -201,7 +201,7 @@ async function main() {
     path.join(dataDir, "settings.json"),
     JSON.stringify(
       {
-        version: 17,
+        version: 18,
         provider: {
           mode: "online",
           online: {
@@ -216,7 +216,21 @@ async function main() {
           local: { selectedModel: "", device: "cpu", lowResource: true, idleTimeoutMinutes: 5 },
         },
         app: { language: "zh", closeToTray: true, startAtLogin: false, animations: true },
-        chat: { enabled: true, hotkey: "Alt+Space", systemPrompt: "", pinned: true },
+        chat: {
+          enabled: true,
+          hotkey: "Alt+Space",
+          systemPrompt: "",
+          pinned: true,
+          instructions: [
+            {
+              id: "custom-test",
+              name: "测试指令",
+              prompt: "这是测试指令：\n",
+              builtin: false,
+              enabled: true,
+            },
+          ],
+        },
       },
       null,
       2
@@ -386,7 +400,37 @@ async function main() {
     await click("chat-history-close");
   });
 
-  await check("D 模型下拉切换、服务商档案归档与设置入口", async () => {
+  await check("C2 快捷指令：/ 调出预设与自定义指令、插入提示词并发送", async () => {
+    const readyBefore = await invoke("chat_ready");
+    assert(
+      readyBefore.instructions.length === 6 &&
+        readyBefore.instructions.some((item) => item.id === "custom-test" && item.name === "测试指令") &&
+        readyBefore.instructions.every((item) => item.builtin || item.id === "custom-test"),
+      `快捷指令配置未从后端返回: ${JSON.stringify(readyBefore.instructions)}`
+    );
+    await setComposer("/");
+    await waitFor("slash menu opened", `document.querySelectorAll('[data-testid="chat-slash-menu"] [role="option"]').length === 6`);
+    const slashIds = await evalPage(`Array.from(document.querySelectorAll('[data-testid="chat-slash-menu"] [role="option"]')).map((el) => el.getAttribute('data-testid'))`);
+    assert(
+      ["translate", "polish", "summarize", "explain", "code", "custom-test"].every((id) =>
+        slashIds.includes(`chat-slash-option-${id}`)
+      ),
+      `slash 菜单缺少指令: ${JSON.stringify(slashIds)}`
+    );
+    await delay(160);
+    await screenshot("r4-chat-slash.png");
+    await setComposer("/测试");
+    await waitFor("custom command filtered", `document.querySelectorAll('[data-testid="chat-slash-menu"] [role="option"]').length === 1 && !!document.querySelector('[data-testid="chat-slash-option-custom-test"]')`);
+    await clickSelector('[data-testid="chat-slash-option-custom-test"]');
+    await waitFor("command prompt inserted", `document.querySelector('[data-testid="chat-input"]')?.value === "这是测试指令：\\n"`);
+    await setComposer("这是测试指令：\n请简短回复");
+    await clickSelector(SEND_BUTTON);
+    await waitFor("slash command answer done", `document.querySelectorAll('[data-testid="chat-assistant-message"]').length === 5 && document.querySelector('[data-testid="chat-send"]').getAttribute('data-state') === 'send'`, 15000);
+    const lastUser = [...(await invoke("chat_ready")).messages].reverse().find((message) => message.role === "user");
+    assert(lastUser?.content === "这是测试指令：\n请简短回复", `指令提示词未作为消息发送: ${JSON.stringify(lastUser)}`);
+  });
+
+  await check("D 模型下拉仅列已配置服务与本地模型、档案归档与设置入口", async () => {
     await click("chat-pin");
     await waitFor("unpinned", `document.querySelector('[data-testid="chat-pin"]')?.getAttribute('aria-pressed') === 'false'`);
     const unpinned = await invoke("chat_ready");
@@ -405,7 +449,10 @@ async function main() {
       visible: await window.__TAURI__.window.getCurrentWindow().isVisible(),
       hasManage: !!document.querySelector('[data-testid="chat-provider-settings"]')
     }))()`));
-    assert(menu.ids.includes("chat-provider-option-local") && menu.ids.includes("chat-provider-option-deepseek") && menu.ids.includes("chat-provider-option-gemini") && menu.ids.includes("chat-provider-option-openai"), `下拉缺少模型选项: ${JSON.stringify(menu)}`);
+    assert(
+      menu.ids.join(",") === "chat-provider-option-local,chat-provider-option-custom",
+      `下拉应仅列本地模型与已配置服务: ${JSON.stringify(menu)}`
+    );
     assert(menu.current.join(",") === "chat-provider-option-custom" && menu.visible === true, `当前服务或窗口状态异常: ${JSON.stringify(menu)}`);
     await delay(180);
     await screenshot("r4-chat-provider-menu.png");

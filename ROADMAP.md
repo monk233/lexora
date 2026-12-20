@@ -11,7 +11,7 @@
 | R1 | 多语言支持、时区自动识别与本地语言输出 | 已实现（`feature/r1-localization`，[实施计划](docs/superpowers/plans/2026-10-29-r1-localization.md)） | — |
 | R2 | 使用 Rare UI 重新设计工具面板 | 已完成：React + Rare UI/shadcn/ui 渐进替换，全部 8 个窗口切流，旧 `web/` 已删除（[规格](docs/superpowers/specs/2026-12-19-r2-react-redesign-design.md) · [P0 计划](docs/superpowers/plans/2026-12-19-r2-p0-foundation.md) · [P1 计划](docs/superpowers/plans/2026-12-19-r2-p1-quicktranslate.md) · [P2 计划](docs/superpowers/plans/2026-12-19-r2-p2-pin.md) · [P4 计划](docs/superpowers/plans/2026-12-19-r2-p4-settings.md) · [P6 计划](docs/superpowers/plans/2026-12-19-r2-p6-longshot.md)） | 已选 Vite + React + Rare UI + shadcn/ui |
 | R3 | 历史记录 | 计划中（0.4.2 快捷翻译自带的历史不覆盖本项） | R1（多语言文案）可并行 |
-| R4 | 快速聊天（快捷键呼出） | 已完成（2026-12-20）：小窗/Rare UI 风格、Pin 置顶、多会话历史、聊天内模型下拉切换、图片对话、在线与本地多模态聊天、系统提示词设置；按用户反馈移除划词/结果发送到聊天与引用划词；R3 全量任务历史仍为独立事项 | R1、R3（聊天会话列表已内置） |
+| R4 | 快速聊天（快捷键呼出） | 已完成（2026-12-20）：小窗/Rare UI 风格、Pin 置顶、多会话历史、聊天内模型下拉（仅已配置服务 + 本地，官标图标）、图片对话、左右式气泡与 Logo 头像、预设/自定义快捷指令、系统提示词设置；按用户反馈移除 Gemini 预设、空态说明/推荐项与划词发送/引用；R3 全量任务历史仍为独立事项 | R1、R3（聊天会话列表已内置） |
 | R5 | 网页翻译（浏览器扩展） | 计划中 | R1、本地 HTTP 服务 |
 
 建议顺序：R1 → R3 → R4；R2、R5 涉及架构调整（前端构建链、本地服务与浏览器扩展），分别单独评估后再排期。
@@ -130,16 +130,17 @@
 ### 已实现（2026-12-20）
 
 - `chat` 小窗：无边框浮窗，可拖动，`Esc` 或关闭按钮隐藏，再次呼出保留会话；**Pin 置顶**固定为顶栏第一个按钮（默认钉住，可在「设置」持久化；取消钉住后失焦自动隐藏）。所有颜色、字体、圆角跟随用户所选 Taste 主题。
-- **聊天内模型下拉**：点击标题栏模型指示在窗内展开下拉（本地模型、DeepSeek、Gemini、ChatGPT（OpenAI）、已配置的其他服务与自定义接口；显示当前/未配置/模型名），直接切换不跳设置；下拉底部「配置模型服务…」才显式进入设置。`provider.onlineProfiles` 归档各服务商配置，切换时自动保存/恢复。
-- 对话气泡与输入框采用 **Rare UI** Chat 风格：受控输入框（自适应高度、聚焦描边、发送/停止按钮弹性动效、本地化无障碍标签）、`LoadingIndicator` 思考动画、Sparkles/用户头像气泡行、悬浮显示的复制/朗读图标动作；用户气泡按内容收缩，AI 卡片铺满消息列。已移除底部快捷键提示与空态推荐问题。
+- **聊天内模型下拉**：点击标题栏模型指示在窗内展开下拉，仅列出本地模型与已配置完成的在线服务；在线服务使用官方品牌图标（DeepSeek、OpenAI/ChatGPT、Moonshot、智谱、Ollama、LM Studio、OpenCode），自定义接口使用通用图标。显示当前模型名与勾选，直接切换不跳设置；下拉底部「配置模型服务…」才显式进入设置。`provider.onlineProfiles` 只保留已配置服务，切换时自动归档/恢复。
+- 对话气泡与输入框采用 **Rare UI** Chat 风格：受控输入框（自适应高度、聚焦描边、发送/停止按钮弹性动效、本地化无障碍标签）、`LoadingIndicator` 思考动画、悬浮复制/朗读图标动作；**左右式气泡**：AI 靠左、用户靠右，Lexora 头像使用应用 Logo。已移除空态文字说明/推荐问题与底部快捷键提示。
+- **快捷指令**：`chat.instructions` 保存 5 个预设指令（翻译/润色/总结/解释/代码，可启用停用与编辑提示词）和自定义指令（新增/命名/编辑/删除）；输入框键入 `/` 弹出指令菜单，可继续输入过滤、方向键选择、`Enter`/`Tab` 插入提示词；占位符提示「输入消息..., / 调用指令」。设置 → 快速聊天提供完整配置界面。
 - **图片对话**：输入区「图片」按钮、剪贴板粘贴和拖放支持最多 4 张 PNG/JPEG/WebP，前端缩放到最长边 1280 并重编码 JPEG；支持仅图片发送、附件预览/移除与消息内缩略图显示；图片随会话持久化，在线以 `image_url` 发送，本地多模态自动使用 Vision 角色加载 mmproj，纯图片回合自动补充提示词。
 - 全局快捷键：快速聊天默认 **`Alt+Space`**，快捷翻译默认 **`Alt+X`**，可在「设置 → 快捷键」中录制与恢复默认；独立热键线程支持运行时重注册，失败保持原快捷键并返回冲突提示；设置 `chat.enabled=false` 时注销热键并隐藏窗口。schema 16 迁移会把旧默认 `Alt+Space` 的快捷翻译改为 `Alt+X`，避免冲突，已自定义组合保持不变。
-- 模型服务支持：在线渠道新增 **Gemini** OpenAI 兼容预设（`https://generativelanguage.googleapis.com/v1beta/openai`），**DeepSeek**、**ChatGPT（OpenAI）** 及其他预设/自定义接口均可配置；本地使用已配置的 Qwen3.5（CPU 或 GPU/Vulkan，按性能模式与闲置卸载策略管理）。
+- 模型服务支持：**DeepSeek**、**ChatGPT（OpenAI）** 及其他预设/自定义接口均可配置；**移除 Gemini 预设**（旧配置自动迁移为自定义接口并清理默认 Gemini 地址，若本地已选模型则回退到本地模式）；本地使用已配置的 Qwen3.5（CPU 或 GPU/Vulkan，按性能模式与闲置卸载策略管理）。
 - 多轮聊天：流式 Markdown（复用 `StreamingMarkdown` 增量渲染）、发送/停止、复制回答、系统语音朗读、新对话；模型上下文按最近 20 条、8000 字符上限裁剪（图片不计入文本预算、最多保留最新 4 张），持久化保留最近 200 条 / 800 万字符、最多 24 张图片。
 - **多会话历史**：聊天窗顶栏新增对话历史抽屉，可一键切换、自动按首条提问命名、显示时间/消息数/预览、删除单条、新建对话；会话持久化到 `<data>/chat-sessions.json`，旧 `<data>/chat-session.json` 单会话首次启动自动导入并清理。
 - **按反馈移除**：结果面板「发送到聊天」按钮、聊天窗「引用划词」按钮与引用上下文链路均已删除，恢复简洁输入区与结果面板。
 - 设置页新增「快速聊天」分区：启用开关、系统提示词编辑器（带内置默认提示词展示、保存防抖与恢复默认），`promptDefaults.chatSystem` 暴露默认值；快捷键仍在「快捷键」分区。
-- 设置 schema 升至 **17**：`chat: { enabled, hotkey, systemPrompt, pinned }`、`provider.onlineProfiles`；中英文界面文案与文档同步。
+- 设置 schema 升至 **18**：`chat: { enabled, hotkey, systemPrompt, pinned, instructions }`、`provider.onlineProfiles`；中英文界面文案与文档同步。
 
 ### 后续可扩展（不属于本次 R4 验收）
 

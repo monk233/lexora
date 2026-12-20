@@ -2492,3 +2492,121 @@ html body .st-btn-spinner {
 .st-update-meta {
   display: none !important;
 }
+
+/* Quick-chat slash commands configuration */
+.st-chat-instructions-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--lx-border);
+}
+
+.st-chat-instructions-head .st-hint {
+  display: block !important;
+  margin: 4px 0 0;
+}
+
+.st-chat-instructions-title {
+  margin: 0;
+  color: var(--lx-ink);
+  font-family: var(--lx-font-display);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.st-chat-instruction-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.st-chat-instruction {
+  padding: 10px 12px;
+  border: 1px solid var(--lx-border);
+  background: var(--lx-bg);
+  transition:
+    border-color 140ms ease,
+    opacity 140ms ease;
+}
+
+.st-chat-instruction.is-disabled {
+  opacity: 0.58;
+}
+
+.st-chat-instruction-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.st-chat-instruction-title {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.st-chat-instruction-name {
+  overflow: hidden;
+  color: var(--lx-ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.st-chat-instruction-name-input {
+  width: 170px;
+  max-width: 64%;
+  height: 28px;
+  padding: 0 8px !important;
+  border: 1px solid var(--lx-border) !important;
+  background: var(--lx-surface-muted) !important;
+  color: var(--lx-ink) !important;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.st-chat-instruction-slash {
+  flex: 0 0 auto;
+  color: var(--lx-ink-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.st-chat-instruction-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.st-chat-instruction .st-prompt {
+  margin: 6px 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.st-chat-instruction .st-prompt-head {
+  padding: 0;
+}
+
+.st-chat-instruction .st-prompt-title {
+  color: var(--lx-ink-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.st-chat-instruction .st-prompt-foot {
+  display: flex !important;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 6px;
+}

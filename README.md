@@ -76,7 +76,6 @@ Lexora 是一款面向 Windows 的桌面 AI 翻译与理解工具。在浏览器
   | --- | --- |
   | DeepSeek | `https://api.deepseek.com` |
   | ChatGPT（OpenAI） | `https://api.openai.com/v1` |
-  | Gemini（OpenAI 兼容接口） | `https://generativelanguage.googleapis.com/v1beta/openai` |
   | Moonshot Kimi（中国站） | `https://api.moonshot.cn/v1` |
   | 智谱 GLM | `https://open.bigmodel.cn/api/paas/v4` |
   | OpenCode Go | `https://opencode.ai/inference/go/openai/v1`（模型列表 `https://opencode.ai/inference/go/v1`） |
@@ -111,11 +110,13 @@ Lexora 是一款面向 Windows 的桌面 AI 翻译与理解工具。在浏览器
 
 - 全局快捷键 **Alt+Space**（可在「设置 → 快捷键」录制/恢复）呼出无边框 Taste 风格聊天小窗；顶栏 Pin 可钉在桌面置顶（默认钉住，取消后失焦自动隐藏）；可拖动、`Esc` 关闭、再次呼出恢复会话。
 - 对话气泡与输入框采用 **Rare UI** 的 Chat 设计语言：头像 + 发送者 + 气泡、悬浮显示的复制/朗读图标按钮、受控输入框的自适应高度/聚焦描边/发送与停止按钮弹性动效、加载动画；所有颜色、字体与圆角跟随用户所选 Taste 主题，不再写死圆角。
-- 使用当前模型服务对话：在线可选 **DeepSeek、ChatGPT（OpenAI）、Gemini** 及原有兼容预设，本地使用 Qwen3.5（CPU / GPU Vulkan，遵循性能模式与闲置卸载）。
+- 使用当前模型服务对话：在线可选 **DeepSeek、ChatGPT（OpenAI）** 及原有兼容预设，本地使用 Qwen3.5（CPU / GPU Vulkan，遵循性能模式与闲置卸载）；服务商预设不再包含 Gemini（旧配置自动迁移）。
 - 多轮流式 Markdown、发送/停止、复制回答、朗读、新对话；上下文按最近 20 条、8000 字符裁剪；多会话历史保存在 `data/chat-sessions.json`，顶栏历史抽屉可切换、按首条提问自动命名、预览、删除或新建；旧单会话文件自动迁移。
-- **聊天内模型下拉**：点击标题栏模型指示直接在窗内展开下拉（本地模型、DeepSeek、Gemini、ChatGPT（OpenAI）、已配置的其他服务与自定义接口），可直接切换并自动归档/恢复各服务的地址、Key 与模型；下拉底部提供「配置模型服务…」显式进入设置。
+- **聊天内模型下拉**：点击标题栏模型指示直接在窗内展开下拉，仅列出本地模型和已经配置好的在线服务（不再显示未配置的占位服务）；各在线服务使用官方图标（DeepSeek、ChatGPT/OpenAI、Moonshot、智谱、Ollama、LM Studio、OpenCode 等），自定义接口使用通用图标。可直接切换并自动归档/恢复各服务的地址、Key 与模型；下拉底部提供「配置模型服务…」显式进入设置。
+- **左右式气泡**：Lexora 回答靠左并使用应用 Logo 作为头像，用户消息靠右对齐；AI 气泡与用户气泡分别位于消息列两侧，颜色、字体与圆角跟随所选主题。
+- **快捷指令**：设置 → 快速聊天新增「快捷指令」配置，包含可启用/停用及编辑提示词的预设指令（翻译、润色、总结、解释、代码），以及可新增、命名、编辑、删除的自定义指令；聊天输入框键入 `/` 调出指令列表，支持继续输入过滤、上下键选择与 `Enter` / `Tab` 插入提示词。输入框占位符提示「输入消息..., / 调用指令」。
 - **图片对话**：输入区「图片」按钮、粘贴或拖放可添加最多 4 张 PNG / JPEG / WebP（自动缩放压缩为 JPEG），支持仅图片发送；用户气泡显示图片缩略图，图片随会话保存；在线以 `image_url` 内容发送，本地多模态模型自动加载视觉投影器（mmproj）。
-- 界面精简：顶栏 Pin 固定为第一个按钮；移除空态推荐问题、底部快捷键提示文本，以及划词/结果「发送到聊天」和聊天「引用划词」功能。
+- 界面精简：顶栏 Pin 固定为第一个按钮；移除空态文字说明与推荐问题、底部快捷键提示文本，以及划词/结果「发送到聊天」和聊天「引用划词」功能。
 - 输入区为跟随 Rare UI 视觉的受控输入框（自适应高度、聚焦描边、发送/停止按钮弹性动效、本地化的发送/停止无障碍标签），以支持图片选择、粘贴、拖放与仅图片发送。
 - 设置 → 快速聊天：启用开关与系统提示词编辑器（默认提示词可恢复，回答语言自动跟随界面语言）。
 
@@ -145,7 +146,7 @@ Lexora 是一款面向 Windows 的桌面 AI 翻译与理解工具。在浏览器
 
 - 界面语言：跟随系统 / 简体中文 / English；首次启动按 Windows 区域与时区判断，切换立即生效无需重启。快捷翻译、Picker、截图、Pin、长截图、设置与提示文案均已覆盖；极少数 Rust 后端诊断文案仍为中文。
 - **单个便携 exe**：当前版本约 13 MB，免安装、无依赖安装器；启动后静默驻留系统托盘、单实例运行，可选开机自启；可在设置里退出程序。
-- 数据默认保存在程序旁的 `data/` 目录（受限目录会自动回退到应用数据目录）；引擎、模型、日志、设置、聊天会话和截图历史都在本地。设置 schema 当前为 **17**，旧版本配置会自动规范化迁移并保留自定义技能。
+- 数据默认保存在程序旁的 `data/` 目录（受限目录会自动回退到应用数据目录）；引擎、模型、日志、设置、聊天会话和截图历史都在本地。设置 schema 当前为 **18**，旧版本配置会自动规范化迁移并保留自定义技能。
 
 ### 自动更新与发布渠道
 
@@ -239,11 +240,11 @@ docs/              架构、契约、构建与使用文档；docs/images 为 REA
 
 ## 设置与数据
 
-- 设置文件：`<数据目录>/settings.json`，schema 版本 **17**；启动和每次保存时自动规范化、截断并迁移旧字段，字段非法时回退默认值。旧版本迁移会把仍为旧默认值的快捷翻译 `Alt+Space` 改为 `Alt+X`，避免与新的聊天快捷键冲突；已自定义的快捷键保持不变。
+- 设置文件：`<数据目录>/settings.json`，schema 版本 **18**；启动和每次保存时自动规范化、截断并迁移旧字段，字段非法时回退默认值。旧版本迁移会把仍为旧默认值的快捷翻译 `Alt+Space` 改为 `Alt+X`，避免与新的聊天快捷键冲突；已自定义的快捷键保持不变。
 - 关键开关：`app.animations`（界面动画，默认 `true`）、`app.updateChannel`（`stable` 默认 / `preview`）、`app.language`（`system` / `zh` / `en`）、`picker.panelMode`（`auto` 默认；兼容旧 `scroll` 手动模式）。
 - 本地推理：`provider.local.device`（`cpu` 默认 / `gpu` Vulkan）、`provider.local.lowResource`（默认 `true`，启动不预加载、首次请求按需唤醒）、`provider.local.idleTimeoutMinutes`（`0` 不自动卸载，或 `1/5/10/30/60`，默认 `5`）。
 - 快速聊天：`chat.enabled`（默认 `true`）、`chat.hotkey`（默认 `Alt+Space`）、`chat.systemPrompt`（可选系统提示词覆盖，空使用内置默认）、`chat.pinned`（默认 `true`，钉在桌面置顶）。
-- 在线服务档案：`provider.onlineProfiles`（schema 17）按服务商保存 `baseUrl` / `modelsBaseUrl` / `apiKey` / `model` 等；设置页切换预设或聊天窗模型下拉切换时自动归档与恢复。
+- 在线服务档案：`provider.onlineProfiles`（schema 17 引入）按服务商保存已配置的 `baseUrl` / `modelsBaseUrl` / `apiKey` / `model` 等，未配置完整的档案会被清理；设置页切换预设或聊天窗模型下拉切换时自动归档与恢复。`chat.instructions`（schema 18）保存预设与自定义快捷指令。
 - 截图技能：`picker.captureSkills` 按工具栏顺序保存启用项；当前默认包含 `longshot`，不包含 `number`。图片类自定义技能与文字类自定义技能分别在截图工具栏和文字工具栏启用。
 - 更新渠道解析在 Rust 后端完成，手动检查、安装更新和后台自动检查都读取同一份持久化设置；切换渠道会清除旧检查结果并忽略过期后台事件。
 - 文档索引：构建与发布流程见 [docs/building.md](docs/building.md)，架构见 [docs/architecture.md](docs/architecture.md)，行为契约见 [docs/contracts.md](docs/contracts.md)，用户使用指南见 [docs/user-guide.md](docs/user-guide.md)。

@@ -12,7 +12,7 @@ use std::sync::{Arc, RwLock};
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 17;
+pub const SETTINGS_VERSION: u32 = 18;
 /// Default global shortcut that toggles the quick-chat window.
 pub const DEFAULT_CHAT_SHORTCUT: &str = "Alt+Space";
 /// Explicit local inference devices. `gpu` maps to the Vulkan llama.cpp build.
@@ -289,6 +289,9 @@ pub struct ChatSettings {
     pub system_prompt: String,
     /// Remembered "always on top" state of the mini window.
     pub pinned: bool,
+    /// Slash-triggered quick-chat instructions (built-in presets + custom).
+    #[serde(default)]
+    pub instructions: Vec<ChatInstruction>,
 }
 
 impl Default for ChatSettings {
@@ -298,8 +301,107 @@ impl Default for ChatSettings {
             hotkey: DEFAULT_CHAT_SHORTCUT.to_string(),
             system_prompt: String::new(),
             pinned: true,
+            instructions: default_chat_instructions(),
         }
     }
+}
+
+/// IDs of the built-in quick-chat slash instructions. Their display names and
+/// default prompt text are localized by the renderer; `prompt` stores only an
+/// optional user override.
+pub const CHAT_INSTRUCTION_PRESET_IDS: [&str; 5] =
+    ["translate", "polish", "summarize", "explain", "code"];
+const MAX_CHAT_INSTRUCTIONS: usize = 24;
+const MAX_INSTRUCTION_NAME_CHARS: usize = 20;
+const MAX_INSTRUCTION_PROMPT_CHARS: usize = 2000;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ChatInstruction {
+    pub id: String,
+    /// Custom instruction name. Built-in presets use localized names and keep
+    /// this field empty.
+    pub name: String,
+    /// Optional prompt override; empty uses the localized built-in default.
+    pub prompt: String,
+    pub builtin: bool,
+    pub enabled: bool,
+}
+
+impl Default for ChatInstruction {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            prompt: String::new(),
+            builtin: false,
+            enabled: true,
+        }
+    }
+}
+
+pub fn default_chat_instructions() -> Vec<ChatInstruction> {
+    CHAT_INSTRUCTION_PRESET_IDS
+        .iter()
+        .map(|id| ChatInstruction {
+            id: (*id).to_string(),
+            builtin: true,
+            ..ChatInstruction::default()
+        })
+        .collect()
+}
+
+fn normalize_chat_instructions(raw: Vec<ChatInstruction>) -> Vec<ChatInstruction> {
+    let mut out: Vec<ChatInstruction> = Vec::new();
+    // Built-in presets always stay present in canonical order; only their
+    // enabled flag and prompt override are configurable. Missing presets are
+    // restored on upgrade/normalization.
+    for id in CHAT_INSTRUCTION_PRESET_IDS {
+        let existing = raw.iter().find(|item| item.id.trim() == id);
+        out.push(ChatInstruction {
+            id: id.to_string(),
+            name: String::new(),
+            prompt: existing
+                .map(|item| truncate(&item.prompt, MAX_INSTRUCTION_PROMPT_CHARS))
+                .unwrap_or_default(),
+            builtin: true,
+            enabled: existing.map(|item| item.enabled).unwrap_or(true),
+        });
+    }
+    let mut seen: Vec<String> = out.iter().map(|item| item.id.clone()).collect();
+    for item in raw {
+        if out.len() >= MAX_CHAT_INSTRUCTIONS {
+            break;
+        }
+        if item.builtin {
+            continue;
+        }
+        let id = truncate(&item.id.trim().to_ascii_lowercase(), 48);
+        let is_custom_id = id.strip_prefix("custom-").is_some_and(|rest| {
+            !rest.is_empty()
+                && rest.len() <= 40
+                && rest
+                    .chars()
+                    .all(|value| value.is_ascii_lowercase() || value.is_ascii_digit() || value == '_' || value == '-')
+        });
+        if !is_custom_id || seen.contains(&id) {
+            continue;
+        }
+        let name = truncate(&item.name, MAX_INSTRUCTION_NAME_CHARS);
+        let prompt = truncate(&item.prompt, MAX_INSTRUCTION_PROMPT_CHARS);
+        if name.is_empty() && prompt.is_empty() {
+            continue;
+        }
+        seen.push(id.clone());
+        out.push(ChatInstruction {
+            id,
+            name,
+            prompt,
+            builtin: false,
+            enabled: item.enabled,
+        });
+    }
+    out
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -559,6 +661,22 @@ impl Default for OnlineSettings {
     }
 }
 
+/// `true` when a provider profile has enough configuration to be offered in
+/// the chat model dropdown: endpoint + model, plus an API key for cloud hosts.
+pub fn online_profile_configured(id: &str, profile: &OnlineSettings) -> bool {
+    let base = profile.base_url.trim();
+    let model = profile.model.trim();
+    if base.is_empty() || model.is_empty() {
+        return false;
+    }
+    let local_endpoint = matches!(id, "ollama" | "lmstudio" | "custom")
+        || base.contains("127.0.0.1")
+        || base.contains("localhost")
+        || base.contains("192.168.")
+        || base.contains("[::1]");
+    local_endpoint || !profile.api_key.trim().is_empty()
+}
+
 /// Defaults for a provider profile that has never been configured. Cloud
 /// profiles start with an empty model so the chat selector marks them as
 /// unconfigured until the user picks a model and key in Settings.
@@ -570,7 +688,6 @@ pub fn default_online_profile(preset: &str) -> OnlineSettings {
     profile.base_url = match preset {
         "deepseek" => "https://api.deepseek.com",
         "openai" => "https://api.openai.com/v1",
-        "gemini" => "https://generativelanguage.googleapis.com/v1beta/openai",
         "moonshot" => "https://api.moonshot.cn/v1",
         "zhipu" => "https://open.bigmodel.cn/api/paas/v4",
         "opencode-go" => {
@@ -871,6 +988,30 @@ impl Settings {
         if self.provider.online.preset.is_empty() {
             self.provider.online.preset = "custom".to_string();
         }
+        // The Gemini preset was removed. Map legacy configs to a custom
+        // endpoint and clear the old default Gemini URL when it was not
+        // actually customised.
+        if self.provider.online.preset == "gemini" {
+            self.provider.online.preset = "custom".to_string();
+            if self
+                .provider
+                .online
+                .base_url
+                .trim()
+                .trim_end_matches('/')
+                .eq_ignore_ascii_case("https://generativelanguage.googleapis.com/v1beta/openai")
+            {
+                self.provider.online.base_url.clear();
+                self.provider.online.models_base_url.clear();
+            }
+            // If the removed Gemini preset was never configured and a local
+            // model is selected, fall back to that ready-to-use local model.
+            if !online_profile_configured("custom", &self.provider.online)
+                && !self.provider.local.selected_model.trim().is_empty()
+            {
+                self.provider.mode = "local".to_string();
+            }
+        }
         self.provider.online.timeout_ms = self.provider.online.timeout_ms.clamp(5_000, 300_000);
         self.provider.online.temperature = self.provider.online.temperature.clamp(0.0, 1.0);
         self.provider.online.max_tokens = self.provider.online.max_tokens.clamp(64, 8192);
@@ -879,6 +1020,7 @@ impl Settings {
         for (id, mut profile) in raw_profiles.into_iter().take(16) {
             let key = truncate(&id, 40).to_ascii_lowercase();
             if key.trim().is_empty()
+                || key == "gemini"
                 || key
                     .chars()
                     .any(|value| value.is_whitespace() || value == '/')
@@ -886,10 +1028,7 @@ impl Settings {
                 continue;
             }
             normalize_online_profile(&mut profile, &key);
-            if profile.base_url.trim().is_empty()
-                && profile.api_key.trim().is_empty()
-                && profile.model.trim().is_empty()
-            {
+            if !online_profile_configured(&key, &profile) {
                 continue;
             }
             profiles.insert(key, profile);
@@ -971,6 +1110,8 @@ impl Settings {
             self.chat.hotkey = DEFAULT_CHAT_SHORTCUT.to_string();
         }
         self.chat.system_prompt = truncate(&self.chat.system_prompt, PROMPT_MAX_CHARS);
+        let raw_instructions = std::mem::take(&mut self.chat.instructions);
+        self.chat.instructions = normalize_chat_instructions(raw_instructions);
         self.version = SETTINGS_VERSION;
         self
     }
@@ -1500,6 +1641,9 @@ mod tests {
         assert_eq!(defaults.chat.hotkey, "Alt+Space");
         assert!(defaults.chat.system_prompt.is_empty());
         assert!(defaults.chat.pinned);
+        assert_eq!(defaults.chat.instructions.len(), 5);
+        assert_eq!(defaults.chat.instructions[0].id, "translate");
+        assert!(defaults.chat.instructions.iter().all(|item| item.builtin && item.enabled));
 
         let (store, _dir) = store();
         let updated = store
@@ -1555,13 +1699,12 @@ mod tests {
     }
 
     #[test]
-    fn schema_17_online_profiles_defaults_normalize_and_roundtrip() {
+    fn schema_18_profiles_normalize_roundtrip_and_gemini_is_removed() {
+        let deepseek = default_online_profile("deepseek");
+        assert_eq!(deepseek.base_url, "https://api.deepseek.com");
+        assert!(deepseek.model.is_empty());
         let gemini = default_online_profile("gemini");
-        assert_eq!(
-            gemini.base_url,
-            "https://generativelanguage.googleapis.com/v1beta/openai"
-        );
-        assert!(gemini.model.is_empty());
+        assert_eq!(gemini.base_url, "");
         assert_eq!(
             default_online_profile("opencode-go").models_base_url,
             "https://opencode.ai/inference/go/v1"
@@ -1569,12 +1712,20 @@ mod tests {
 
         let mut settings = Settings::default();
         settings.provider.online_profiles.insert(
-            "Gemini".into(),
+            "DeepSeek".into(),
             OnlineSettings {
-                base_url: "https://generativelanguage.googleapis.com/v1beta/openai".into(),
-                api_key: "gemini-key".into(),
-                model: "gemini-2.0-flash".into(),
+                base_url: "https://api.deepseek.com".into(),
+                api_key: "deepseek-key".into(),
+                model: "deepseek-chat".into(),
                 timeout_ms: 1,
+                ..OnlineSettings::default()
+            },
+        );
+        settings.provider.online_profiles.insert(
+            "lmstudio".into(),
+            OnlineSettings {
+                base_url: "http://127.0.0.1:1234/v1".into(),
+                model: String::new(),
                 ..OnlineSettings::default()
             },
         );
@@ -1588,12 +1739,13 @@ mod tests {
             },
         );
         let normalized = settings.normalize();
-        let profile = normalized.provider.online_profiles.get("gemini").unwrap();
-        assert_eq!(profile.preset, "gemini");
-        assert_eq!(profile.api_key, "gemini-key");
-        assert_eq!(profile.model, "gemini-2.0-flash");
+        let profile = normalized.provider.online_profiles.get("deepseek").unwrap();
+        assert_eq!(profile.preset, "deepseek");
+        assert_eq!(profile.api_key, "deepseek-key");
+        assert_eq!(profile.model, "deepseek-chat");
         assert_eq!(profile.timeout_ms, 5_000);
         assert!(normalized.provider.online_profiles.get("blank").is_none());
+        assert!(normalized.provider.online_profiles.get("lmstudio").is_none());
         let json = serde_json::to_string(&normalized).unwrap();
         assert!(json.contains("\"onlineProfiles\""));
         let reloaded: Settings = serde_json::from_str(&json).unwrap();
@@ -1601,10 +1753,64 @@ mod tests {
     }
 
     #[test]
+    fn schema_18_migrates_gemini_and_normalizes_chat_instructions() {
+        let legacy: Settings = serde_json::from_value(json!({
+            "version": 17,
+            "provider": {
+                "online": {
+                    "preset": "gemini",
+                    "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
+                    "model": ""
+                },
+                "onlineProfiles": {
+                    "gemini": {
+                        "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
+                        "model": "gemini-2.0-flash",
+                        "apiKey": "old-key"
+                    }
+                }
+            },
+            "chat": {
+                "instructions": [
+                    {"id": "translate", "prompt": " 自定义翻译：\n", "builtin": true, "enabled": false},
+                    {"id": "custom-test", "name": "  测试指令  ", "prompt": "  这是提示词  ", "builtin": false, "enabled": true},
+                    {"id": "custom-bad id", "name": "bad", "prompt": "bad", "builtin": false, "enabled": true}
+                ]
+            }
+        }))
+        .unwrap();
+        let migrated = legacy.normalize();
+        assert_eq!(migrated.version, SETTINGS_VERSION);
+        assert_eq!(migrated.provider.online.preset, "custom");
+        assert!(migrated.provider.online.base_url.is_empty());
+        assert!(!migrated.provider.online_profiles.contains_key("gemini"));
+        assert_eq!(migrated.chat.instructions.len(), 6);
+        let translate = &migrated.chat.instructions[0];
+        assert_eq!(translate.id, "translate");
+        assert!(!translate.enabled);
+        assert_eq!(translate.prompt, "自定义翻译：");
+        assert_eq!(migrated.chat.instructions[1].id, "polish");
+        let custom = migrated
+            .chat
+            .instructions
+            .iter()
+            .find(|item| item.id == "custom-test")
+            .unwrap();
+        assert_eq!(custom.name, "测试指令");
+        assert_eq!(custom.prompt, "这是提示词");
+        assert!(!custom.builtin);
+        assert!(migrated
+            .chat
+            .instructions
+            .iter()
+            .all(|item| item.id != "custom-bad id"));
+    }
+
+    #[test]
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 17);
+        assert_eq!(SETTINGS_VERSION, 18);
         let expected = vec![
             "translate",
             "summarize",

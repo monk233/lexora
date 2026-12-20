@@ -969,6 +969,38 @@ await waitFor(
     await waitSetting("chat disabled", `r.settings.chat.enabled === false`);
     await click("#chat-enabled");
     await waitSetting("chat enabled again", `r.settings.chat.enabled === true`);
+    await waitFor(
+      "built-in slash instructions rendered",
+      `Array.from(document.querySelectorAll('[data-testid^="chat-instruction-row-"]')).length === 5 && !!document.querySelector('#chat-instruction-row-translate, [data-testid="chat-instruction-row-translate"]')`
+    );
+    await click("#chat-instruction-enabled-polish");
+    await waitSetting(
+      "preset instruction disabled",
+      `r.settings.chat.instructions.find((i) => i.id === "polish")?.enabled === false`
+    );
+    await click("#chat-instruction-enabled-polish");
+    await waitSetting(
+      "preset instruction enabled again",
+      `r.settings.chat.instructions.find((i) => i.id === "polish")?.enabled === true`
+    );
+    await click("#chat-instruction-add");
+    await waitSetting(
+      "custom instruction added",
+      `r.settings.chat.instructions.length === 6 && r.settings.chat.instructions.some((i) => i.builtin === false)`
+    );
+    const customInstructionId = await readSettings(
+      `r.settings.chat.instructions.find((i) => i.builtin === false)?.id || ""`
+    );
+    assert(/^custom-/.test(customInstructionId), `自定义指令 id 异常: ${customInstructionId}`);
+    await waitFor(
+      "custom instruction row visible",
+      `!!document.querySelector('[data-testid="chat-instruction-row-${customInstructionId}"]')`
+    );
+    await click(`[data-testid="chat-instruction-delete-${customInstructionId}"]`);
+    await waitSetting(
+      "custom instruction deleted",
+      `r.settings.chat.instructions.length === 5 && r.settings.chat.instructions.every((i) => i.builtin)`
+    );
   });
 
   await check("I 运行期间无未捕获异常/console.error", async () => {

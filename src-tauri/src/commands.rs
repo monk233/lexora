@@ -338,9 +338,7 @@ fn sync_quick_hotkey(app: &AppHandle, settings: &crate::settings::Settings) {
 }
 
 fn online_profile_is_meaningful(profile: &crate::settings::OnlineSettings) -> bool {
-    !profile.base_url.trim().is_empty()
-        || !profile.model.trim().is_empty()
-        || !profile.api_key.trim().is_empty()
+    crate::settings::online_profile_configured(profile.preset.trim(), profile)
 }
 
 /// When the settings form switches the online preset, keep the previous
@@ -1972,6 +1970,7 @@ pub fn chat_ready(state: State<'_, Arc<AppState>>) -> Value {
         "activeId": view.active_id,
         "sessions": view.sessions,
         "providers": chat_provider_options(&settings),
+        "instructions": settings.chat.instructions,
         "provider": {
             "mode": status.mode,
             "label": status.provider_label,
@@ -2108,21 +2107,11 @@ fn chat_store_view_json(view: crate::chat::ChatStoreView) -> Value {
 }
 
 fn chat_profile_configured(id: &str, profile: &crate::settings::OnlineSettings) -> bool {
-    let base = profile.base_url.trim();
-    let model = profile.model.trim();
-    if base.is_empty() || model.is_empty() {
-        return false;
-    }
-    let local_endpoint = matches!(id, "ollama" | "lmstudio" | "custom")
-        || base.contains("127.0.0.1")
-        || base.contains("localhost")
-        || base.contains("192.168.")
-        || base.contains("[::1]");
-    local_endpoint || !profile.api_key.trim().is_empty()
+    crate::settings::online_profile_configured(id, profile)
 }
 
-/// Options shown in the chat window's model selector. DeepSeek, Gemini and
-/// ChatGPT are always offered; additional presets appear once configured.
+/// Options shown in the chat window's model selector. The local model is
+/// always listed; online providers appear only once they are fully configured.
 fn chat_provider_options(settings: &crate::settings::Settings) -> Vec<Value> {
     let local_selected = settings.provider.local.selected_model.trim();
     let local_detail = crate::engine::models::spec_by_id(local_selected)
@@ -2136,10 +2125,25 @@ fn chat_provider_options(settings: &crate::settings::Settings) -> Vec<Value> {
         "configured": !local_selected.is_empty(),
         "current": settings.provider.mode == "local",
     })];
-    let mut ids: Vec<String> = ["deepseek", "gemini", "openai"]
-        .iter()
-        .map(|value| value.to_string())
-        .collect();
+    let mut ids: Vec<String> = Vec::new();
+    for id in [
+        "deepseek",
+        "openai",
+        "moonshot",
+        "zhipu",
+        "opencode-go",
+        "ollama",
+        "lmstudio",
+        "custom",
+    ] {
+        if settings.provider.online_profiles.contains_key(id)
+            || (settings.provider.mode == "online"
+                && settings.provider.online.preset.trim() == id
+                && chat_profile_configured(id, &settings.provider.online))
+        {
+            ids.push(id.to_string());
+        }
+    }
     for id in settings.provider.online_profiles.keys() {
         if !ids.contains(id) {
             ids.push(id.clone());
@@ -2148,9 +2152,7 @@ fn chat_provider_options(settings: &crate::settings::Settings) -> Vec<Value> {
     let current_preset = settings.provider.online.preset.trim().to_string();
     if !current_preset.is_empty()
         && !ids.contains(&current_preset)
-        && (settings.provider.mode == "online"
-            || chat_profile_configured(&current_preset, &settings.provider.online)
-            || online_profile_is_meaningful(&settings.provider.online))
+        && chat_profile_configured(&current_preset, &settings.provider.online)
     {
         ids.push(current_preset);
     }
@@ -2167,6 +2169,9 @@ fn chat_provider_options(settings: &crate::settings::Settings) -> Vec<Value> {
                 .cloned()
                 .unwrap_or_else(|| crate::settings::default_online_profile(&id))
         };
+        if !chat_profile_configured(&id, &profile) {
+            continue;
+        }
         let detail = profile.model.trim().to_string();
         options.push(json!({
             "id": id,
@@ -2198,13 +2203,10 @@ pub fn chat_select_provider(
         if current.provider.mode == "local" {
             return json!({ "ok": true, "id": id });
         }
-    } else if current.provider.mode == "online" && current.provider.online.preset.trim() == id {
-        return json!({ "ok": true, "id": id });
     }
-    const KNOWN: [&str; 9] = [
+    const KNOWN: [&str; 8] = [
         "deepseek",
         "openai",
-        "gemini",
         "moonshot",
         "zhipu",
         "opencode-go",
@@ -2225,6 +2227,43 @@ pub fn chat_select_provider(
             current.provider.online.clone(),
         );
     }
+    if id != "local" {
+        let target = if current.provider.mode == "online"
+            && current.provider.online.preset.trim() == id
+        {
+            Some(current.provider.online.clone())
+        } else {
+            profiles.get(&id).cloned()
+        };
+        let Some(target) = target.filter(|profile| chat_profile_configured(&id, profile)) else {
+            return json!({
+                "ok": false,
+                "error": "该服务尚未配置，请先在设置中填写 API Key 与模型。"
+            });
+        };
+        let mut target = target;
+        target.preset = id.clone();
+        let patch = json!({
+            "provider": {
+                "mode": "online",
+                "online": target,
+                "onlineProfiles": profiles,
+            }
+        });
+        return match state.settings.update_json(patch) {
+            Ok(settings) => {
+                state.selection.apply_settings(&settings);
+                state.log.info(&format!("chat model service switched: {}", id));
+                crate::tray::refresh(&app);
+                broadcast_state(&app, &state);
+                json!({ "ok": true, "id": id })
+            }
+            Err(error) => json!({ "ok": false, "error": error }),
+        };
+    }
+    if current.provider.mode == "local" {
+        return json!({ "ok": true, "id": id });
+    }
     let patch = if id == "local" {
         json!({
             "provider": {
@@ -2233,18 +2272,7 @@ pub fn chat_select_provider(
             }
         })
     } else {
-        let mut target = profiles
-            .get(&id)
-            .cloned()
-            .unwrap_or_else(|| crate::settings::default_online_profile(&id));
-        target.preset = id.clone();
-        json!({
-            "provider": {
-                "mode": "online",
-                "online": target,
-                "onlineProfiles": profiles,
-            }
-        })
+        unreachable!("online providers returned above")
     };
     match state.settings.update_json(patch) {
         Ok(settings) => {

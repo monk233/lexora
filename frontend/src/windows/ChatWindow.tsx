@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ClipboardEvent as ReactClipboardEvent,
@@ -12,11 +13,14 @@ import {
   ArrowUp,
   Check,
   ChevronDown,
+  Code,
+  Command,
   Copy,
-  Globe2,
-  HardDrive,
   History,
   ImagePlus,
+  Languages,
+  Lightbulb,
+  List,
   LoaderCircle,
   MessageSquarePlus,
   Pin,
@@ -31,11 +35,13 @@ import {
 } from "lucide-react";
 
 import { StreamingMarkdown } from "@/components/ui/StreamingMarkdown";
+import { ProviderIcon } from "@/components/chat/ProviderIcon";
 import { useQuickDrag } from "@/hooks/useQuickDrag";
 import {
   chatAPI,
   type ChatApi,
   type ChatImage,
+  type ChatInstruction,
   type ChatProviderInfo,
   type ChatProviderOption,
   type ChatSessionResult,
@@ -141,8 +147,6 @@ function providerName(option: ChatProviderOption, t: (key: string) => string): s
   switch (option.id) {
     case "deepseek":
       return "DeepSeek";
-    case "gemini":
-      return "Gemini";
     case "openai":
       return t("chat.provider.openai");
     case "moonshot":
@@ -159,6 +163,23 @@ function providerName(option: ChatProviderOption, t: (key: string) => string): s
       return t("chat.provider.custom");
     default:
       return option.preset || option.id;
+  }
+}
+
+function InstructionGlyph({ id }: { id: string }) {
+  switch (id) {
+    case "translate":
+      return <Languages size={14} aria-hidden="true" />;
+    case "polish":
+      return <Sparkles size={14} aria-hidden="true" />;
+    case "summarize":
+      return <List size={14} aria-hidden="true" />;
+    case "explain":
+      return <Lightbulb size={14} aria-hidden="true" />;
+    case "code":
+      return <Code size={14} aria-hidden="true" />;
+    default:
+      return <Command size={14} aria-hidden="true" />;
   }
 }
 
@@ -212,6 +233,7 @@ function ChatBody({
   const { t, locale } = useI18n();
   const [provider, setProvider] = useState<ChatProviderInfo | null>(null);
   const [providerOptions, setProviderOptions] = useState<ChatProviderOption[]>([]);
+  const [instructions, setInstructions] = useState<ChatInstruction[]>([]);
   const [providerMenuOpen, setProviderMenuOpen] = useState(false);
   const [providerError, setProviderError] = useState<string | null>(null);
   const [switchingProvider, setSwitchingProvider] = useState(false);
@@ -243,6 +265,8 @@ function ChatBody({
   const [imageBusy, setImageBusy] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
+  const [slashIndex, setSlashIndex] = useState(0);
+  const [slashDismissed, setSlashDismissed] = useState(false);
 
   const focusComposer = () => {
     const input = document.querySelector<HTMLTextAreaElement>(
@@ -310,6 +334,7 @@ function ChatBody({
         }
         if (result.provider) setProvider(result.provider);
         if (Array.isArray(result.providers)) setProviderOptions(result.providers);
+        if (Array.isArray(result.instructions)) setInstructions(result.instructions);
         if (result.locale) onLocale(normalizeLocale(result.locale));
         applySessionMeta(result);
         if (reloadMessages && !activeRef.current && Array.isArray(result.messages)) {
@@ -768,7 +793,97 @@ function ChatBody({
     synth.speak(utterance);
   };
 
+  const resolvedInstructions = useMemo(
+    () =>
+      instructions
+        .filter((instruction) => instruction.enabled !== false)
+        .map((instruction) => {
+          const builtinName = instruction.builtin
+            ? t(`chat.instruction.${instruction.id}.name`)
+            : "";
+          const name = instruction.builtin
+            ? builtinName && !builtinName.startsWith("chat.instruction.")
+              ? builtinName
+              : instruction.name.trim() || instruction.id
+            : instruction.name.trim() || t("chat.instruction.unnamed");
+          const builtinPrompt = instruction.builtin
+            ? t(`chat.instruction.${instruction.id}.prompt`)
+            : "";
+          const prompt =
+            instruction.prompt.trim() ||
+            (builtinPrompt.startsWith("chat.instruction.") ? "" : builtinPrompt);
+          return { id: instruction.id, name, prompt };
+        })
+        .filter((instruction) => instruction.prompt.trim().length > 0),
+    [instructions, t]
+  );
+
+  const selectInstruction = (instruction: { id: string; name: string; prompt: string }) => {
+    setInput(`${instruction.prompt.trimEnd()}\n`);
+    setSlashDismissed(true);
+    setSlashIndex(0);
+    window.setTimeout(() => {
+      const node = inputRef.current;
+      if (!node) return;
+      node.focus();
+      const end = node.value.length;
+      node.setSelectionRange(end, end);
+      resizeTextarea();
+    }, 10);
+  };
+
+  const streaming = activeRequestId !== null;
+  const slashMatch = streaming ? null : /^\/([^\s]*)$/.exec(input);
+  const slashQuery = slashMatch ? slashMatch[1].toLowerCase() : "";
+  const slashOpen = !!slashMatch && !slashDismissed;
+  const slashOptions = slashOpen
+    ? resolvedInstructions.filter(
+        (instruction) =>
+          !slashQuery ||
+          instruction.name.toLowerCase().includes(slashQuery) ||
+          instruction.id.toLowerCase().includes(slashQuery)
+      )
+    : [];
+  const activeSlashIndex = slashOptions.length
+    ? Math.min(slashIndex, slashOptions.length - 1)
+    : -1;
+
   const onInputKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (slashOpen) {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        if (slashOptions.length > 0) {
+          setSlashIndex((activeSlashIndex + 1) % slashOptions.length);
+        }
+        return;
+      }
+      if (event.key === "ArrowUp") {
+        event.preventDefault();
+        if (slashOptions.length > 0) {
+          setSlashIndex(
+            (activeSlashIndex - 1 + slashOptions.length) % slashOptions.length
+          );
+        }
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setSlashDismissed(true);
+        return;
+      }
+      if (
+        (event.key === "Enter" || event.key === "Tab") &&
+        !event.nativeEvent.isComposing &&
+        event.keyCode !== 229
+      ) {
+        event.preventDefault();
+        if (activeSlashIndex >= 0) {
+          selectInstruction(slashOptions[activeSlashIndex]);
+        }
+        return;
+      }
+    }
     if (
       event.key === "Enter" &&
       !event.shiftKey &&
@@ -780,7 +895,6 @@ function ChatBody({
     }
   };
 
-  const streaming = activeRequestId !== null;
   const providerLabel = provider?.label || t("chat.providerLoading");
   const providerHint = provider?.hint || "";
   const canSend = !imageBusy && (input.trim().length > 0 || images.length > 0);
@@ -803,7 +917,7 @@ function ChatBody({
       onClick={() => void selectProvider(option.id)}
     >
       <span className="cx-provider-option-icon" data-tone={option.configured ? "ok" : "idle"} aria-hidden="true">
-        {option.kind === "local" ? <HardDrive size={14} /> : <Globe2 size={14} />}
+        <ProviderIcon id={option.kind === "local" ? "local" : option.id} size={15} />
       </span>
       <span className="cx-provider-option-copy">
         <span className="cx-provider-option-name">{providerName(option, t)}</span>
@@ -949,7 +1063,6 @@ function ChatBody({
             <div className="cx-empty" data-testid="chat-empty">
               <BrandMark size={40} />
               <h2 className="cx-empty-title">{t("chat.emptyTitle")}</h2>
-              <p className="cx-empty-sub">{t("chat.emptySubtitle")}</p>
             </div>
           ) : (
             <div className="cx-thread">
@@ -965,7 +1078,7 @@ function ChatBody({
                     data-streaming={message.streaming ? "true" : "false"}
                   >
                     <span className={cn("cx-avatar", isUser ? "is-user" : "is-assistant")} aria-hidden="true">
-                      {isUser ? <UserRound size={15} /> : <Sparkles size={17} />}
+                      {isUser ? <UserRound size={15} /> : <BrandMark size={32} />}
                     </span>
                     <div className="cx-msg-main">
                       <div className="cx-msg-head">
@@ -1055,6 +1168,45 @@ function ChatBody({
         </main>
 
         <footer className="cx-composer-wrap" data-testid="chat-footer">
+          {slashOpen ? (
+            <div
+              className="cx-slash-menu"
+              role="listbox"
+              aria-label={t("chat.slash.label")}
+              data-testid="chat-slash-menu"
+            >
+              {slashOptions.length === 0 ? (
+                <p className="cx-slash-empty">{t("chat.slash.empty")}</p>
+              ) : (
+                slashOptions.map((instruction, index) => (
+                  <button
+                    key={instruction.id}
+                    type="button"
+                    role="option"
+                    aria-selected={index === activeSlashIndex}
+                    className={cn(
+                      "cx-slash-item",
+                      index === activeSlashIndex && "is-active"
+                    )}
+                    data-testid={`chat-slash-option-${instruction.id}`}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onMouseEnter={() => setSlashIndex(index)}
+                    onClick={() => selectInstruction(instruction)}
+                  >
+                    <span className="cx-slash-icon" aria-hidden="true">
+                      <InstructionGlyph id={instruction.id} />
+                    </span>
+                    <span className="cx-slash-copy">
+                      <span className="cx-slash-name">/{instruction.name}</span>
+                      <span className="cx-slash-prompt">
+                        {instruction.prompt.replace(/\s+/g, " ").trim()}
+                      </span>
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          ) : null}
           {imageError ? (
             <div className="cx-composer-error" role="alert" data-testid="chat-image-error">
               {imageError}
@@ -1100,7 +1252,11 @@ function ChatBody({
               aria-label={t("chat.inputAria")}
               spellCheck={false}
               disabled={streaming || loadError}
-              onChange={(event) => setInput(event.target.value)}
+              onChange={(event) => {
+                setInput(event.target.value);
+                setSlashDismissed(false);
+                setSlashIndex(0);
+              }}
               onKeyDown={onInputKeyDown}
             />
             <div className="cx-composer-bar">

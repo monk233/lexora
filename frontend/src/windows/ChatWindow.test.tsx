@@ -33,18 +33,16 @@ function makeChatApi() {
   ];
   const stored = new Map<string, ChatWireMessage[]>([[activeId, []]]);
   let providers: ChatProviderOption[] = [
-    { id: "local", kind: "local", preset: "local", detail: "Qwen3.5-2B-Q4_K_M", configured: true, current: true },
-    { id: "deepseek", kind: "online", preset: "deepseek", detail: "deepseek-chat", configured: true, current: false },
-    { id: "gemini", kind: "online", preset: "gemini", detail: "", configured: false, current: false },
-    { id: "openai", kind: "online", preset: "openai", detail: "", configured: false, current: false },
+    { id: "local", kind: "local", preset: "local", detail: "Qwen3.5-2B-Q4_K_M", configured: true, current: false },
+    { id: "deepseek", kind: "online", preset: "deepseek", detail: "deepseek-chat", configured: true, current: true },
   ];
   let provider = {
-    mode: "local",
-    label: "本地 · Qwen3.5-2B-Q4_K_M",
+    mode: "online",
+    label: "在线 · deepseek-chat",
     ready: true,
     localState: "stopped",
     hint: "",
-    onlineConfigured: false,
+    onlineConfigured: true,
   };
   const summaries = () => sessions.map((session) => ({ ...session }));
   const view = (extra: Record<string, unknown> = {}) => ({
@@ -76,6 +74,14 @@ function makeChatApi() {
       settings: { enabled: true, hotkey: "Alt+Space", systemPrompt: "", pinned: true },
       locale: "zh",
       providers: providers.map((option) => ({ ...option })),
+      instructions: [
+        { id: "translate", name: "", prompt: "", builtin: true, enabled: true },
+        { id: "polish", name: "", prompt: "", builtin: true, enabled: false },
+        { id: "summarize", name: "", prompt: "", builtin: true, enabled: true },
+        { id: "explain", name: "", prompt: "", builtin: true, enabled: true },
+        { id: "code", name: "", prompt: "", builtin: true, enabled: true },
+        { id: "custom-test", name: "测试指令", prompt: "这是测试指令：\n", builtin: false, enabled: true },
+      ],
       provider: { ...provider },
     })),
     open: vi.fn(async () => ({ ok: true })),
@@ -87,7 +93,7 @@ function makeChatApi() {
       provider =
         id === "local"
           ? { ...provider, mode: "local", label: "本地 · Qwen3.5-2B-Q4_K_M", ready: true }
-          : { ...provider, mode: "online", label: `在线 · ${id}-model`, ready: true };
+          : { ...provider, mode: "online", label: "在线 · deepseek-chat", ready: true };
       return { ok: true, id };
     }),
     send: vi.fn(async () => ({ ok: true })),
@@ -201,6 +207,7 @@ describe("ChatWindow", () => {
     render(<ChatWindow api={api} initialLocale="zh" />);
     await waitFor(() => expect(screen.getByTestId("chat-empty")).toBeInTheDocument());
     expect(screen.queryByText("把这段话翻译得更自然：")).not.toBeInTheDocument();
+    expect(screen.queryByText(/使用当前模型服务开始对话/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Enter 发送/)).not.toBeInTheDocument();
     expect(screen.queryByTestId("chat-hotkey")).not.toBeInTheDocument();
     const actions = screen.getByTestId("chat-header").querySelector(".cx-header-actions");
@@ -212,21 +219,29 @@ describe("ChatWindow", () => {
     const { api } = makeChatApi();
     render(<ChatWindow api={api} initialLocale="zh" />);
     await waitFor(() => expect(screen.getByTestId("chat-empty")).toBeInTheDocument());
-    expect(screen.getByTestId("chat-provider")).toHaveTextContent("本地 · Qwen3.5-2B-Q4_K_M");
+    expect(screen.getByTestId("chat-provider")).toHaveTextContent("在线 · deepseek-chat");
 
     fireEvent.click(screen.getByTestId("chat-provider"));
     expect(screen.getByTestId("chat-provider-menu")).toBeInTheDocument();
-    expect(screen.getByTestId("chat-provider-option-local")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getAllByTestId(/^chat-provider-option-/).map((node) => node.getAttribute("data-testid"))).toEqual([
+      "chat-provider-option-local",
+      "chat-provider-option-deepseek",
+    ]);
+    expect(screen.getByTestId("chat-provider-option-local")).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByTestId("chat-provider-option-deepseek")).toHaveAttribute("aria-checked", "true");
     expect(screen.getByTestId("chat-provider-option-deepseek")).toHaveTextContent("deepseek-chat");
-    expect(screen.getByTestId("chat-provider-option-gemini")).toHaveTextContent("未配置");
-    expect(screen.getByTestId("chat-provider-option-openai")).toHaveTextContent("ChatGPT（OpenAI）");
     expect(api.openSettings).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByTestId("chat-provider-option-gemini"));
-    await waitFor(() => expect(api.selectProvider).toHaveBeenCalledWith("gemini"));
-    await waitFor(() => expect(screen.getByTestId("chat-provider")).toHaveTextContent("在线 · gemini-model"));
+    fireEvent.click(screen.getByTestId("chat-provider-option-local"));
+    await waitFor(() => expect(api.selectProvider).toHaveBeenCalledWith("local"));
+    await waitFor(() => expect(screen.getByTestId("chat-provider")).toHaveTextContent("本地 · Qwen3.5-2B-Q4_K_M"));
     expect(screen.queryByTestId("chat-provider-menu")).not.toBeInTheDocument();
     expect(api.openSettings).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("chat-provider"));
+    fireEvent.click(screen.getByTestId("chat-provider-option-deepseek"));
+    await waitFor(() => expect(api.selectProvider).toHaveBeenCalledWith("deepseek"));
+    await waitFor(() => expect(screen.getByTestId("chat-provider")).toHaveTextContent("在线 · deepseek-chat"));
 
     fireEvent.click(screen.getByTestId("chat-provider"));
     fireEvent.click(screen.getByTestId("chat-provider-settings"));
@@ -474,5 +489,49 @@ describe("ChatWindow", () => {
     await waitFor(() => expect(api.deleteSession).toHaveBeenCalled());
     await waitFor(() => expect(screen.getAllByTestId("chat-history-item")).toHaveLength(1));
     expect(screen.getByTestId("chat-user-message")).toHaveTextContent("第一段对话");
+  });
+
+  it("opens enabled slash instructions, filters custom commands and inserts the prompt", async () => {
+    const { api } = makeChatApi();
+    render(<ChatWindow api={api} initialLocale="zh" />);
+    await waitFor(() => expect(screen.getByTestId("chat-empty")).toBeInTheDocument());
+
+    fireEvent.change(textarea(), { target: { value: "/" } });
+    await waitFor(() => expect(screen.getByTestId("chat-slash-menu")).toBeInTheDocument());
+    const ids = screen
+      .getAllByRole("option")
+      .map((node) => node.getAttribute("data-testid"));
+    expect(ids).toEqual([
+      "chat-slash-option-translate",
+      "chat-slash-option-summarize",
+      "chat-slash-option-explain",
+      "chat-slash-option-code",
+      "chat-slash-option-custom-test",
+    ]);
+    expect(screen.queryByTestId("chat-slash-option-polish")).not.toBeInTheDocument();
+    expect(screen.getByTestId("chat-slash-option-custom-test")).toHaveTextContent("/测试指令");
+
+    // Enter on the highlighted first command inserts its prompt, not send.
+    fireEvent.keyDown(textarea(), { key: "Enter", code: "Enter" });
+    await waitFor(() =>
+      expect(textarea().value).toBe("请将下面的内容翻译得自然准确：\n")
+    );
+    expect(api.send).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("chat-slash-menu")).not.toBeInTheDocument();
+
+    // Filter by name and insert a custom instruction, then send with the text.
+    fireEvent.change(textarea(), { target: { value: "/测试" } });
+    await waitFor(() => expect(screen.getByTestId("chat-slash-option-custom-test")).toBeInTheDocument());
+    expect(screen.queryByTestId("chat-slash-option-translate")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("chat-slash-option-custom-test"));
+    await waitFor(() => expect(textarea().value).toBe("这是测试指令：\n"));
+    fireEvent.change(textarea(), { target: { value: "这是测试指令：\n你好" } });
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(api.send).toHaveBeenCalledTimes(1));
+    const [, wire] = (api.send as ReturnType<typeof vi.fn>).mock.calls[0] as [
+      string,
+      ChatWireMessage[],
+    ];
+    expect(wire[0]).toEqual({ role: "user", content: "这是测试指令：\n你好" });
   });
 });

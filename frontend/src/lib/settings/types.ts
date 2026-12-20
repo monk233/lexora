@@ -124,6 +124,17 @@ export interface ChatSettings {
   hotkey: string;
   systemPrompt: string;
   pinned: boolean;
+  instructions: ChatInstruction[];
+}
+
+export interface ChatInstruction {
+  id: string;
+  /** Custom command name; built-in presets keep this empty and use i18n. */
+  name: string;
+  /** Optional prompt override; empty uses the built-in localized prompt. */
+  prompt: string;
+  builtin: boolean;
+  enabled: boolean;
 }
 
 export interface Settings {

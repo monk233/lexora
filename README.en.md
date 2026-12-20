@@ -76,7 +76,6 @@ Lexora is a desktop AI translation and understanding tool for Windows. Select te
   | --- | --- |
   | DeepSeek | `https://api.deepseek.com` |
   | ChatGPT (OpenAI) | `https://api.openai.com/v1` |
-  | Gemini (OpenAI-compatible endpoint) | `https://generativelanguage.googleapis.com/v1beta/openai` |
   | Moonshot Kimi (China site) | `https://api.moonshot.cn/v1` |
   | Zhipu GLM | `https://open.bigmodel.cn/api/paas/v4` |
   | OpenCode Go | `https://opencode.ai/inference/go/openai/v1` (models: `https://opencode.ai/inference/go/v1`) |
@@ -111,11 +110,13 @@ Lexora is a desktop AI translation and understanding tool for Windows. Select te
 
 - Press **Alt+Space** (remappable in Settings → Keyboard shortcuts) to open a frameless Taste-styled chat mini window. The header Pin keeps it pinned on top (pinned by default; when unpinned it hides on blur); drag to move, `Esc` to hide, and reopen to resume the conversation.
 - Bubbles and the composer follow **Rare UI**'s Chat language: avatar + sender + bubble rows, hover-revealed copy/read icon actions, a Rare-styled controlled composer with auto-grow, focus border, springy send/stop controls and loading indicator. Colours, fonts and radii follow the selected Taste theme instead of hard-coded rounded corners.
-- Uses the current model service: **DeepSeek, ChatGPT (OpenAI), Gemini** and the other compatible presets online, or Qwen3.5 locally (CPU / Vulkan GPU with Performance mode and idle unload).
+- Uses the current model service: **DeepSeek, ChatGPT (OpenAI)** and the other compatible presets online, or Qwen3.5 locally (CPU / Vulkan GPU with Performance mode and idle unload); the Gemini preset was removed and legacy configs migrate automatically.
 - Multi-turn streaming Markdown, send/stop, copy answer, read aloud, new chat; model context is trimmed to the latest 20 messages / 8,000 characters; multiple conversations persist in `data/chat-sessions.json` with a history drawer (switch, auto-title from the first question, preview, delete, new conversation) and one-time import of the legacy single-session file.
-- **In-chat model dropdown**: clicking the model indicator expands a menu inside the window (local model, DeepSeek, Gemini, ChatGPT (OpenAI), other configured services and custom endpoint) and switches directly, archiving/restoring each provider's URL, key and model; the footer's “Configure model services…” is the explicit route to Settings.
+- **In-chat model dropdown**: clicking the model indicator expands a menu inside the window that lists only the local model and already-configured online services (unconfigured placeholders are hidden); online providers use official brand icons (DeepSeek, ChatGPT/OpenAI, Moonshot, Zhipu, Ollama, LM Studio, OpenCode, etc.) and custom endpoints use a neutral icon. Switching archives/restores each provider's URL, key and model; the footer's “Configure model services…” is the explicit route to Settings.
+- **Left/right bubbles**: Lexora answers sit on the left with the app logo as avatar; user messages align to the right with their own bubble, following the selected theme.
+- **Quick commands**: Settings → Quick chat now includes a Quick commands list: built-in presets (Translate, Polish, Summarize, Explain, Code) can be enabled/disabled and their prompts edited; custom commands can be added, renamed, edited and deleted. Type `/` in the composer to open the command menu, keep typing to filter, navigate with arrow keys and insert the prompt with `Enter` / `Tab`. The placeholder reads “Type a message… / for commands”.
 - **Image conversations**: attach up to four PNG / JPEG / WebP images via the Image button, paste or drag-and-drop (automatically downscaled and encoded as JPEG); image-only turns are supported, thumbnails render in user bubbles, images persist with the session, online requests send `image_url` content and local multimodal models load the vision projector (mmproj).
-- Streamlined UI: Pin is always the first header action; empty-state starter prompts, bottom shortcut hints, send-selection-to-chat and chat Quote-selection features were removed.
+- Streamlined UI: Pin is always the first header action; the empty-state explanatory copy and starter prompts, bottom shortcut hints, send-selection-to-chat and chat Quote-selection features were removed.
 - The composer is a controlled Rare-UI-styled input (auto-grow, focus border, springy send/stop controls, localized accessible labels) to support image picking, paste, drag-and-drop and image-only sending.
 - Settings → Quick chat: enable switch and system-prompt editor (built-in default restorable, response language follows the interface language automatically).
 
@@ -145,7 +146,7 @@ Lexora is a desktop AI translation and understanding tool for Windows. Select te
 
 - Interface language: Follow system / 简体中文 / English. First launch picks a language from the Windows region and time zone; switching applies immediately without restart and covers Quick translate, Picker, capture, Pin, long screenshot, Settings and hints. A small number of low-level Rust diagnostic messages remain Chinese.
 - **One portable executable**: about 13 MB in 0.4.3, no installer or extra runtime bundles. Starts silently in the system tray as a single instance, with optional launch at login, and can be exited from Settings.
-- Data defaults to the `data/` folder beside the executable (restricted directories fall back to the application data folder). Engines, models, logs, settings, chat sessions and history stay local. Settings schema is **17**; older configurations normalize and migrate automatically while preserving custom skills.
+- Data defaults to the `data/` folder beside the executable (restricted directories fall back to the application data folder). Engines, models, logs, settings, chat sessions and history stay local. Settings schema is **18**; older configurations normalize and migrate automatically while preserving custom skills.
 
 ### Automatic updates and release channels
 
@@ -239,11 +240,11 @@ Core stack: **Tauri v2 / Rust** (`rdev`, Windows UI Automation, `xcap` WGC, `nat
 
 ## Settings and data
 
-- Settings file: `<data directory>/settings.json`, schema version **17**. Values are normalized, clamped and migrated on load/save; invalid fields fall back to defaults. Upgrades move a legacy default Quick-translate shortcut from `Alt+Space` to `Alt+X` so it no longer collides with the new chat shortcut; customised shortcuts stay unchanged.
+- Settings file: `<data directory>/settings.json`, schema version **18**. Values are normalized, clamped and migrated on load/save; invalid fields fall back to defaults. Upgrades move a legacy default Quick-translate shortcut from `Alt+Space` to `Alt+X` so it no longer collides with the new chat shortcut; customised shortcuts stay unchanged.
 - Key switches: `app.animations` (interface motion, default `true`), `app.updateChannel` (`stable` by default / `preview`), `app.language` (`system` / `zh` / `en`), `picker.panelMode` (`auto` by default; legacy `scroll` remains compatible).
 - Local inference: `provider.local.device` (`cpu` by default / `gpu` Vulkan), `provider.local.lowResource` (`true` by default: no startup preload, wake on demand), `provider.local.idleTimeoutMinutes` (`0` never unload, or `1/5/10/30/60`, default `5`).
 - Quick chat: `chat.enabled` (default `true`), `chat.hotkey` (default `Alt+Space`), `chat.systemPrompt` (optional override; empty uses the built-in default), `chat.pinned` (default `true`, keep the mini window on top).
-- Online service profiles: `provider.onlineProfiles` (schema 17) stores `baseUrl` / `modelsBaseUrl` / `apiKey` / `model` per provider; switching presets in Settings or models in the chat dropdown archives and restores them automatically.
+- Online service profiles: `provider.onlineProfiles` (introduced in schema 17) stores configured `baseUrl` / `modelsBaseUrl` / `apiKey` / `model` per provider, and incomplete profiles are pruned; switching presets in Settings or models in the chat dropdown archives and restores them automatically. `chat.instructions` (schema 18) stores built-in and custom quick commands.
 - Screenshot skills: `picker.captureSkills` stores enabled entries in toolbar order; the current default includes `longshot` and excludes `number`. Image custom skills are enabled in the screenshot toolbar list, text custom skills in the text toolbar list.
 - Update-channel resolution runs in the Rust backend; manual checks, update installation and the background auto-check read the same persisted setting. Switching channels clears old check results and ignores stale background events.
 - Documentation: build and release process in [docs/building.md](docs/building.md), architecture in [docs/architecture.md](docs/architecture.md), behavior contracts in [docs/contracts.md](docs/contracts.md), and the user guide in [docs/user-guide.md](docs/user-guide.md).

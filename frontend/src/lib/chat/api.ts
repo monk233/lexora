@@ -33,6 +33,14 @@ export interface ChatProviderOption {
   current: boolean;
 }
 
+export interface ChatInstruction {
+  id: string;
+  name: string;
+  prompt: string;
+  builtin: boolean;
+  enabled: boolean;
+}
+
 export interface ChatReadyResult {
   ok: boolean;
   error?: string;
@@ -42,6 +50,7 @@ export interface ChatReadyResult {
   activeId?: string;
   sessions?: ChatSessionSummary[];
   providers?: ChatProviderOption[];
+  instructions?: ChatInstruction[];
   provider?: ChatProviderInfo;
 }
 

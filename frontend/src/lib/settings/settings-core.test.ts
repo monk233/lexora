@@ -225,11 +225,10 @@ describe("hotkey helpers", () => {
 });
 
 describe("provider presets and base URL validation", () => {
-  it("exposes all eight legacy presets and resolves unknown ids to custom", () => {
+  it("exposes the presets without Gemini and resolves unknown ids to custom", () => {
     expect(PRESETS.map((p) => p.id)).toEqual([
       "deepseek",
       "openai",
-      "gemini",
       "moonshot",
       "zhipu",
       "opencode-go",
@@ -256,13 +255,7 @@ describe("provider presets and base URL validation", () => {
     });
     expect(presetPatch("gemini")).toEqual({
       provider: {
-        online: {
-          preset: "gemini",
-          baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
-          modelsBaseUrl: "",
-          apiKey: "",
-          model: "",
-        },
+        online: { preset: "custom", baseUrl: "", modelsBaseUrl: "", apiKey: "", model: "" },
       },
     });
     expect(presetPatch("opencode-go")).toEqual({
