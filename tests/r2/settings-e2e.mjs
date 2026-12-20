@@ -921,6 +921,14 @@ async function main() {
     const initialLocal = JSON.parse(await evalPage(`JSON.stringify({ device: document.querySelector('#local-device-cpu')?.getAttribute('aria-pressed'), idle: document.getElementById('local-idle-timeout')?.value, low: document.querySelector('#local-low-resource')?.getAttribute('aria-checked'), title: document.getElementById('engine-title')?.textContent.trim() })`));
     assert(initialLocal.device === "true" && initialLocal.idle === "5" && initialLocal.low === "true", `本地推理默认值错误: ${JSON.stringify(initialLocal)}`);
     assert(initialLocal.title.includes("CPU"), `CPU 引擎状态文案错误: ${JSON.stringify(initialLocal)}`);
+    await evalPage(`document.querySelector('[data-testid="local-performance-tip"]').scrollIntoView({ block: 'center' }); true`);
+    await delay(160);
+    const tipInfo = JSON.parse(await evalPage(`(() => { const t = document.querySelector('[data-testid="local-performance-tip"]'); const b = document.querySelector('[data-testid="local-performance-tip-bubble"]'); const r = t.getBoundingClientRect(); return JSON.stringify({ label: t.getAttribute('aria-label'), expanded: t.getAttribute('aria-expanded'), hidden: b.hidden, x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }); })()`));
+    assert(tipInfo.label.length > 0 && tipInfo.expanded === "false" && tipInfo.hidden === true, `性能模式 tooltip 初始状态错误: ${JSON.stringify(tipInfo)}`);
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: tipInfo.x, y: tipInfo.y });
+    await waitFor("performance mode tooltip shown on hover", `(() => { const t = document.querySelector('[data-testid="local-performance-tip"]'); const b = document.querySelector('[data-testid="local-performance-tip-bubble"]'); return !b.hidden && t.getAttribute('aria-expanded') === 'true' && b.textContent.includes('首次本地请求'); })()`);
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 4, y: 4 });
+    await waitFor("performance mode tooltip hidden after mouse leave", `document.querySelector('[data-testid="local-performance-tip-bubble"]').hidden === true`);
     await click("#local-device-gpu");
     await waitSetting("inference device gpu", `r.settings.provider.local.device === 'gpu'`);
     await waitFor("GPU engine advertised", `document.getElementById('engine-title')?.textContent.includes('GPU') && document.getElementById('download-engine')?.textContent.includes('GPU')`);

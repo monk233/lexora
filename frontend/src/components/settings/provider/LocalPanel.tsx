@@ -10,7 +10,9 @@
  */
 import { useRef, useState } from "react";
 import { Switch } from "@rare-ui/core";
+import { LoaderCircle } from "lucide-react";
 
+import { InfoTip } from "@/components/ui/info-tip";
 import {
   Field,
   InfoBadge,
@@ -32,6 +34,16 @@ import { LocalModelList } from "./LocalModelList";
 import { ModelCatalog } from "./ModelCatalog";
 
 type LocalAction = "" | "start" | "stop" | "restart";
+const MIN_LOADING_MS = 260;
+
+async function keepLoadingVisible(startedAt: number) {
+  const remaining = MIN_LOADING_MS - (performance.now() - startedAt);
+  if (remaining > 0) {
+    await new Promise<void>((resolve) => {
+      window.setTimeout(resolve, remaining);
+    });
+  }
+}
 
 function errorText(error: unknown): string {
   if (error instanceof Error) return error.message;
@@ -222,6 +234,7 @@ export function LocalPanel() {
     fallbackKey: string
   ) => {
     if (busyRef.current) return;
+    const startedAt = performance.now();
     busyRef.current = true;
     setLocalBusy(true);
     setLocalAction(action);
@@ -235,6 +248,9 @@ export function LocalPanel() {
     } catch (error) {
       setLocalError(defaultError(errorText(error), fallbackKey));
     } finally {
+      if (action === "stop") {
+        await keepLoadingVisible(startedAt);
+      }
       busyRef.current = false;
       setLocalBusy(false);
       setLocalAction("");
@@ -323,8 +339,19 @@ export function LocalPanel() {
   const shownError: InlineMessage | null =
     localError ?? (engine.localError ? { text: engine.localError } : null);
   const engineBusy = localBusy || pending.engine === true;
-  const hideStart = running || localAction === "restart";
-  const showRestart = running || localAction === "restart";
+  const stopping = localAction === "stop";
+  const restarting = localAction === "restart";
+  const startingPending =
+    !running && (localAction === "start" || (starting && !stopping && !restarting));
+  const restartingPending = restarting;
+  const hideStart = running || stopping || restarting;
+  const showRestart = (running || restarting) && !stopping;
+  const showStop = running || stopping;
+  const showStart = !hideStart;
+  const booting = startingPending || restartingPending;
+  const bootLabel = startingPending
+    ? t("settings.local.bootStart")
+    : t("settings.local.bootRestart");
 
   return (
     <div data-testid="provider-local" className="st-panel-stack">
@@ -440,15 +467,23 @@ export function LocalPanel() {
       </Field>
 
       <Field
-        label={t("settings.local.lowResource")}
-        hint={t("settings.local.lowResourceHint")}
+        label={
+          <span className="st-label-with-tip">
+            <span>{t("settings.local.performanceMode")}</span>
+            <InfoTip
+              label={t("common.infoTip")}
+              content={t("settings.local.performanceModeTip")}
+              testId="local-performance-tip"
+            />
+          </span>
+        }
         action={
           <Switch
             id="local-low-resource"
             data-testid="local-low-resource"
             size="sm"
             checked={lowResource}
-            aria-label={t("settings.local.lowResource")}
+            aria-label={t("settings.local.performanceMode")}
             onCheckedChange={(checked) => {
               form.save({
                 provider: { local: { lowResource: checked === true } },
@@ -484,49 +519,90 @@ export function LocalPanel() {
           <InfoBadge id="local-state-badge" data-testid="local-state-badge" tone={stateTone}>
             {t(stateKey)}
           </InfoBadge>
-          {hideStart ? null : (
+          {showStart ? (
             <Button
               id="start-local"
               type="button"
-              disabled={localBusy}
+              disabled={localBusy || starting}
+              data-loading={startingPending ? "true" : undefined}
+              aria-busy={startingPending || undefined}
               onClick={() => {
                 void runLocalAction("start", () => form.api.startLocal(), "settings.error.startLocal");
               }}
             >
-              {t(starting ? "settings.status.starting" : "settings.action.start")}
+              {startingPending ? (
+                <span className="st-btn-loading">
+                  <LoaderCircle className="st-btn-spinner" size={14} aria-hidden="true" />
+                  <span>{t("settings.status.starting")}</span>
+                </span>
+              ) : (
+                t("settings.action.start")
+              )}
             </Button>
-          )}
+          ) : null}
           {showRestart ? (
             <Button
               id="restart-local"
               type="button"
               variant="outline"
               disabled={localBusy || starting}
+              data-loading={restartingPending ? "true" : undefined}
+              aria-busy={restartingPending || undefined}
               onClick={() => {
                 void handleRestart();
               }}
             >
-              {t(
-                localAction === "restart"
-                  ? "settings.status.restarting"
-                  : "settings.action.restart"
+              {restartingPending ? (
+                <span className="st-btn-loading">
+                  <LoaderCircle className="st-btn-spinner" size={14} aria-hidden="true" />
+                  <span>{t("settings.status.restarting")}</span>
+                </span>
+              ) : (
+                t("settings.action.restart")
               )}
             </Button>
           ) : null}
-          {running ? (
+          {showStop ? (
             <Button
               id="stop-local"
               type="button"
               variant="outline"
               disabled={localBusy}
+              data-loading={stopping ? "true" : undefined}
+              aria-busy={stopping || undefined}
               onClick={() => {
                 void runLocalAction("stop", () => form.api.stopLocal(), "settings.error.stopLocal");
               }}
             >
-              {t("settings.action.stop")}
+              {stopping ? (
+                <span className="st-btn-loading">
+                  <LoaderCircle className="st-btn-spinner" size={14} aria-hidden="true" />
+                  <span>{t("settings.local.stopping")}</span>
+                </span>
+              ) : (
+                t("settings.action.stop")
+              )}
             </Button>
           ) : null}
         </div>
+
+        {booting ? (
+          <div
+            className="st-boot-stage"
+            data-mode={startingPending ? "start" : "restart"}
+            data-testid="local-boot-stage"
+            role="status"
+            aria-live="polite"
+          >
+            <span className="st-boot-orbit" aria-hidden="true" />
+            <span className="st-boot-label">{bootLabel}</span>
+            <span className="st-boot-dots" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+          </div>
+        ) : null}
 
         <p id="local-state-hint" data-testid="local-state-hint" className="st-hint">
           {t(stateHintKey)}

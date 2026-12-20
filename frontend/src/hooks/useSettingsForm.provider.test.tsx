@@ -12,7 +12,7 @@ import {
   mutateState,
   renderSettings,
 } from "@/lib/settings/test-utils";
-import type { EngineStatus } from "@/lib/settings/types";
+import type { ApiResult, EngineStatus } from "@/lib/settings/types";
 
 const zh = (key: string, params?: Record<string, string | number>) =>
   translate("zh", key, params);
@@ -762,5 +762,66 @@ describe("local model provider panel", () => {
         patch: { provider: { local: { idleTimeoutMinutes: 30 } } },
       });
     });
+  });
+
+  it("exposes the Performance mode info tip and shows loading states for start and stop", async () => {
+    const { api } = await setupLocal();
+    expect(screen.getByText(zh("settings.local.performanceMode"))).toBeInTheDocument();
+    const tip = screen.getByTestId("local-performance-tip");
+    const bubble = screen.getByTestId("local-performance-tip-bubble");
+    expect(tip).toHaveAttribute("aria-label", zh("common.infoTip"));
+    expect(bubble).toHaveAttribute("hidden");
+    fireEvent.mouseEnter(tip);
+    expect(bubble).not.toHaveAttribute("hidden");
+    expect(bubble).toHaveTextContent(zh("settings.local.performanceModeTip"));
+    fireEvent.mouseLeave(tip);
+    expect(bubble).toHaveAttribute("hidden");
+
+    let resolveStart: (value: ApiResult) => void = () => {};
+    api.startLocal = vi.fn(
+      () =>
+        new Promise<ApiResult>((resolve) => {
+          resolveStart = resolve;
+        })
+    );
+    fireEvent.click(byId("start-local"));
+    await waitFor(() => expect(api.startLocal).toHaveBeenCalledTimes(1));
+    const start = byId<HTMLButtonElement>("start-local");
+    expect(start).toBeDisabled();
+    expect(start).toHaveAttribute("data-loading", "true");
+    expect(start).toHaveAttribute("aria-busy", "true");
+    expect(start).toHaveTextContent(zh("settings.status.starting"));
+    expect(start.querySelector(".st-btn-spinner")).toBeInTheDocument();
+    expect(screen.getByTestId("local-boot-stage")).toHaveTextContent(zh("settings.local.bootStart"));
+
+    mutateState(api, (state) => {
+      state.engine.localState = "ready";
+    });
+    resolveStart({ ok: true });
+    await waitFor(() => expect(byId("local-state-badge")).toHaveTextContent(zh("settings.status.running")));
+    expect(screen.queryByTestId("local-boot-stage")).not.toBeInTheDocument();
+    expect(byId("stop-local")).toBeInTheDocument();
+
+    let resolveStop: (value: ApiResult) => void = () => {};
+    api.stopLocal = vi.fn(
+      () =>
+        new Promise<ApiResult>((resolve) => {
+          resolveStop = resolve;
+        })
+    );
+    fireEvent.click(byId("stop-local"));
+    await waitFor(() => expect(api.stopLocal).toHaveBeenCalledTimes(1));
+    const stop = byId<HTMLButtonElement>("stop-local");
+    expect(stop).toBeDisabled();
+    expect(stop).toHaveAttribute("data-loading", "true");
+    expect(stop).toHaveTextContent(zh("settings.local.stopping"));
+    expect(stop.querySelector(".st-btn-spinner")).toBeInTheDocument();
+    expect(document.getElementById("start-local")).not.toBeInTheDocument();
+
+    mutateState(api, (state) => {
+      state.engine.localState = "stopped";
+    });
+    resolveStop({ ok: true });
+    await waitFor(() => expect(byId("start-local")).toBeInTheDocument());
   });
 });
