@@ -1006,8 +1006,7 @@ export const zh: MessageCatalog = {
   "chat.instruction.code.name": "代码",
   "chat.instruction.code.prompt": "Review and explain the following code:\n",
   "chat.clearInstruction": "取消使用该指令",
-  "chat.mapNavigator": "对话地图导航",
-  "chat.mapJump": "跳转到消息：{preview}",
+  "chat.scrollToBottom": "回到底部最新消息",
 };
 
 export const en: MessageCatalog = {
@@ -2012,8 +2011,7 @@ export const en: MessageCatalog = {
   "chat.instruction.code.name": "Code",
   "chat.instruction.code.prompt": "Review and explain the following code:\n",
   "chat.clearInstruction": "Clear this command",
-  "chat.mapNavigator": "Conversation map",
-  "chat.mapJump": "Jump to message: {preview}",
+  "chat.scrollToBottom": "Scroll to latest message",
 };
 
 export const MESSAGES: Record<MessageLocale, MessageCatalog> = { zh, en };

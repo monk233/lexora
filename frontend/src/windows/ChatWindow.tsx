@@ -10,6 +10,7 @@ import {
 } from "react";
 import { LoadingIndicator } from "@rare-ui/core";
 import {
+  ArrowDown,
   ArrowUp,
   Check,
   ChevronDown,
@@ -272,11 +273,7 @@ function ChatBody({
   const [selectedInstruction, setSelectedInstruction] = useState<ChatInstructionUse | null>(null);
   const [caretPos, setCaretPos] = useState(0);
   const pendingCaretRef = useRef<number | null>(null);
-  const [mapMarks, setMapMarks] = useState<
-    Array<{ index: number; top: number; label: string; role: string }>
-  >([]);
-  const [mapViewport, setMapViewport] = useState({ top: 0, height: 100 });
-  const mapRafRef = useRef<number | null>(null);
+  const [atBottom, setAtBottom] = useState(true);
 
   const focusComposer = () => {
     const input = document.querySelector<HTMLTextAreaElement>(
@@ -505,13 +502,18 @@ function ChatBody({
   useEffect(() => {
     const node = scrollRef.current;
     if (!node) return;
-    if (stickRef.current) node.scrollTop = node.scrollHeight;
+    if (stickRef.current) {
+      node.scrollTop = node.scrollHeight;
+      setAtBottom(true);
+    }
   }, [messages, activeRequestId]);
 
   const onScroll = () => {
     const node = scrollRef.current;
     if (!node) return;
-    stickRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 56;
+    const bottom = node.scrollHeight - node.scrollTop - node.clientHeight < 56;
+    stickRef.current = bottom;
+    setAtBottom(bottom);
   };
 
   const finishError = useCallback(
@@ -899,6 +901,17 @@ function ChatBody({
   };
 
   const onInputKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (
+      selectedInstruction &&
+      event.key === "Backspace" &&
+      !event.nativeEvent.isComposing &&
+      event.currentTarget.selectionStart === 0 &&
+      event.currentTarget.selectionEnd === 0
+    ) {
+      event.preventDefault();
+      setSelectedInstruction(null);
+      return;
+    }
     if (slashOpen) {
       if (event.key === "ArrowDown") {
         event.preventDefault();
@@ -945,84 +958,16 @@ function ChatBody({
     }
   };
 
-  const measureMap = useCallback(() => {
-    const scroller = scrollRef.current;
-    if (!scroller) return;
-    const total = scroller.scrollHeight;
-    const scrollerRect = scroller.getBoundingClientRect();
-    const rows = Array.from(
-      scroller.querySelectorAll<HTMLElement>("[data-chat-row-index]")
-    );
-    const marks = rows.map((row, index) => {
-      const rect = row.getBoundingClientRect();
-      const topPx = rect.top - scrollerRect.top + scroller.scrollTop;
-      return {
-        index,
-        top: total > 0 ? Math.max(0, Math.min(100, (topPx / total) * 100)) : 0,
-        label: row.dataset.mapLabel || "",
-        role: row.dataset.role || "assistant",
-      };
-    });
-    setMapMarks(marks);
-    setMapViewport({
-      top: total > 0 ? Math.max(0, Math.min(100, (scroller.scrollTop / total) * 100)) : 0,
-      height:
-        total > 0
-          ? Math.max(4, Math.min(100, (scroller.clientHeight / total) * 100))
-          : 100,
-    });
-  }, []);
-
-  const scheduleMapMeasure = useCallback(() => {
-    if (typeof window.requestAnimationFrame !== "function") {
-      measureMap();
-      return;
-    }
-    if (mapRafRef.current !== null) return;
-    mapRafRef.current = window.requestAnimationFrame(() => {
-      mapRafRef.current = null;
-      measureMap();
-    });
-  }, [measureMap]);
-
-  useEffect(() => {
-    scheduleMapMeasure();
-  }, [messages, activeRequestId, scheduleMapMeasure]);
-
-  useEffect(() => {
-    const onResize = () => scheduleMapMeasure();
-    window.addEventListener("resize", onResize);
-    return () => {
-      window.removeEventListener("resize", onResize);
-      if (mapRafRef.current !== null) {
-        window.cancelAnimationFrame(mapRafRef.current);
-        mapRafRef.current = null;
-      }
-    };
-  }, [scheduleMapMeasure]);
-
-  const jumpToMessage = (index: number) => {
-    const scroller = scrollRef.current;
-    if (!scroller) return;
-    const row = scroller.querySelector<HTMLElement>(`[data-chat-row-index="${index}"]`);
-    if (!row) return;
-    stickRef.current = false;
-    const scrollerRect = scroller.getBoundingClientRect();
-    const rowRect = row.getBoundingClientRect();
-    const target = Math.max(
-      0,
-      scroller.scrollTop + (rowRect.top - scrollerRect.top) - 16
-    );
+  const scrollToLatest = () => {
+    const node = scrollRef.current;
+    if (!node) return;
+    stickRef.current = true;
+    setAtBottom(true);
     try {
-      scroller.scrollTo({ top: target, behavior: "smooth" });
+      node.scrollTo({ top: node.scrollHeight, behavior: "smooth" });
     } catch {
-      scroller.scrollTop = target;
+      node.scrollTop = node.scrollHeight;
     }
-  };
-
-  const handleScroll = () => {
-    onScroll();
-    scheduleMapMeasure();
   };
 
   const providerLabel = provider?.label || t("chat.providerLoading");
@@ -1180,9 +1125,9 @@ function ChatBody({
         <div className="cx-conversation">
           <main
             ref={scrollRef}
-            className="cx-messages"
+            className="cx-messages scrollbar-themed"
             data-testid="chat-messages"
-            onScroll={handleScroll}
+            onScroll={onScroll}
             aria-live="polite"
           >
           {loadError ? (
@@ -1197,23 +1142,16 @@ function ChatBody({
             </div>
           ) : (
             <div className="cx-thread">
-              {messages.map((message, messageIndex) => {
+              {messages.map((message) => {
                 const isUser = message.role === "user";
                 const canCopy =
                   !isUser && !message.streaming && message.content.trim().length > 0;
-                const mapLabel = `${isUser ? t("chat.you") : "Lexora"}: ${
-                  message.content.trim().replace(/\s+/g, " ").slice(0, 32) ||
-                  (message.images?.length ? t("chat.imageShort") : "…")
-                }`;
                 return (
                   <article
                     key={message.id}
                     className={cn("cx-msg-row", isUser ? "is-user" : "is-assistant")}
                     data-testid={isUser ? "chat-user-message" : "chat-assistant-message"}
                     data-streaming={message.streaming ? "true" : "false"}
-                    data-chat-row-index={messageIndex}
-                    data-role={isUser ? "user" : "assistant"}
-                    data-map-label={mapLabel}
                   >
                     <span className={cn("cx-avatar", isUser ? "is-user" : "is-assistant")} aria-hidden="true">
                       {isUser ? <UserRound size={15} /> : <BrandMark size={32} />}
@@ -1314,38 +1252,16 @@ function ChatBody({
             </div>
           )}
           </main>
-          {messages.length > 0 ? (
-            <nav
-              className="cx-chat-map"
-              aria-label={t("chat.mapNavigator")}
-              data-testid="chat-map"
+          {messages.length > 0 && !atBottom ? (
+            <button
+              type="button"
+              className="cx-scroll-latest"
+              data-testid="chat-scroll-bottom"
+              aria-label={t("chat.scrollToBottom")}
+              onClick={scrollToLatest}
             >
-              <div className="cx-chat-map-track">
-                <span
-                  className="cx-chat-map-viewport"
-                  style={{
-                    top: `${mapViewport.top}%`,
-                    height: `${mapViewport.height}%`,
-                  }}
-                  aria-hidden="true"
-                />
-                {mapMarks.map((mark) => (
-                  <button
-                    key={mark.index}
-                    type="button"
-                    className={cn(
-                      "cx-chat-map-mark",
-                      mark.role === "user" ? "is-user" : "is-assistant"
-                    )}
-                    style={{ top: `${mark.top}%` }}
-                    data-testid="chat-map-mark"
-                    data-label={mark.label}
-                    aria-label={t("chat.mapJump", { preview: mark.label })}
-                    onClick={() => jumpToMessage(mark.index)}
-                  />
-                ))}
-              </div>
-            </nav>
+              <ArrowDown size={15} aria-hidden="true" />
+            </button>
           ) : null}
         </div>
 

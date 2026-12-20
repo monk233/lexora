@@ -265,8 +265,8 @@ describe("ChatWindow", () => {
     expect(textarea().value).toBe("");
     await waitFor(() => expect(screen.getByTestId("chat-user-message")).toHaveTextContent("你好"));
     expect(sendButton()).toHaveAttribute("data-state", "stop");
-    await waitFor(() => expect(screen.getByTestId("chat-map")).toBeInTheDocument());
-    expect(screen.getAllByTestId("chat-map-mark")).toHaveLength(2);
+    expect(screen.getByTestId("chat-messages")).toHaveClass("scrollbar-themed");
+    expect(document.querySelector(".cx-chat-map")).toBeNull();
 
     emit({ requestId, type: "chunk", text: "你好，**世界**。" });
     await waitFor(() =>
@@ -525,6 +525,16 @@ describe("ChatWindow", () => {
     );
     expect(api.send).not.toHaveBeenCalled();
     expect(screen.queryByTestId("chat-slash-menu")).not.toBeInTheDocument();
+    fireEvent.keyDown(textarea(), { key: "Backspace", code: "Backspace" });
+    await waitFor(() => expect(screen.queryByTestId("chat-active-instruction")).not.toBeInTheDocument());
+    expect(textarea().value).toBe("");
+
+    fireEvent.change(textarea(), { target: { value: "/" } });
+    textarea().setSelectionRange(1, 1);
+    fireEvent.select(textarea());
+    await waitFor(() => expect(screen.getByTestId("chat-slash-option-translate")).toBeInTheDocument());
+    fireEvent.keyDown(textarea(), { key: "Enter", code: "Enter" });
+    await waitFor(() => expect(screen.getByTestId("chat-active-instruction")).toBeInTheDocument());
     fireEvent.click(screen.getByTestId("chat-clear-instruction"));
     expect(screen.queryByTestId("chat-active-instruction")).not.toBeInTheDocument();
 

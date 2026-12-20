@@ -377,6 +377,7 @@ html body .cx-icon-btn.is-active {
 /* ---- Conversation ------------------------------------------------------ */
 
 .cx-conversation {
+  position: relative;
   display: flex;
   min-height: 0;
   flex: 1 1 auto;
@@ -391,11 +392,59 @@ html body .cx-icon-btn.is-active {
   overflow-y: auto;
   padding: 14px 14px 10px;
   background: var(--lx-bg);
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--lx-border-strong) transparent;
 }
 
 .cx-messages::-webkit-scrollbar {
-  display: none;
+  width: 8px;
+}
+
+.cx-messages::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.cx-messages::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--lx-border-strong);
+  background-clip: padding-box;
+}
+
+.cx-messages:hover::-webkit-scrollbar-thumb {
+  background: var(--lx-ink-muted);
+  background-clip: padding-box;
+}
+
+.cx-scroll-latest {
+  position: absolute;
+  right: 18px;
+  bottom: 12px;
+  z-index: 12;
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--lx-border);
+  background: var(--lx-surface);
+  color: var(--lx-ink-secondary);
+  box-shadow: 0 8px 18px -12px color-mix(in srgb, var(--lx-ink) 55%, transparent);
+  cursor: pointer;
+  animation: cx-msg-in 150ms var(--lx-out, ease-out) backwards;
+  transition:
+    color 140ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 140ms var(--lx-spring, ease);
+}
+
+.cx-scroll-latest:hover {
+  border-color: color-mix(in srgb, var(--lx-accent) 42%, var(--lx-border));
+  background: var(--lx-accent-soft);
+  color: var(--lx-accent);
+  transform: translateY(-1px) scale(1.05);
 }
 
 .cx-chat-map {

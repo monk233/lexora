@@ -443,8 +443,8 @@ async function main() {
       "发送后消息未显示指令标记或输入框未清除指令图标"
     );
     assert(
-      (await evalPage(`(() => { const marks = document.querySelectorAll('[data-testid="chat-map-mark"]').length; const rows = document.querySelectorAll('[data-testid="chat-user-message"], [data-testid="chat-assistant-message"]').length; return !!document.querySelector('[data-testid="chat-map"]') && marks > 0 && marks === rows; })()`)) === true,
-      "对话地图导航未渲染或标记数量不等于消息数"
+      (await evalPage(`(() => { const main = document.querySelector('[data-testid="chat-messages"]'); return main?.classList.contains('scrollbar-themed') && !document.querySelector('.cx-chat-map') && getComputedStyle(main).scrollbarWidth !== 'none'; })()`)) === true,
+      "聊天消息区未切换为 Rare 主题滚动条或仍残留旧地图导航"
     );
   });
 
