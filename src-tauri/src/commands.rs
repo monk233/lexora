@@ -203,10 +203,16 @@ pub fn update_settings(
     {
         sync_quick_hotkey(&app, &settings);
     }
+    if settings.chat.hotkey != previous.chat.hotkey
+        || settings.chat.enabled != previous.chat.enabled
+    {
+        crate::chat::sync_hotkey(&app, &settings);
+    }
     // The panel lives outside the settings window: push the resolved language
     // when the patch actually switched it (raw `system` may resolve the same).
     if previous_language != settings.effective_language() {
         notify_quick_locale(&app, settings.effective_language());
+        notify_chat_locale(&app, settings.effective_language());
     }
     // Switching the local model restarts a running engine automatically so the
     // new weights are loaded without asking the user to press 重启.
@@ -272,8 +278,14 @@ pub fn reset_settings(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result
     {
         sync_quick_hotkey(&app, &settings);
     }
+    if settings.chat.hotkey != previous.chat.hotkey
+        || settings.chat.enabled != previous.chat.enabled
+    {
+        crate::chat::sync_hotkey(&app, &settings);
+    }
     if previous_language != settings.effective_language() {
         notify_quick_locale(&app, settings.effective_language());
+        notify_chat_locale(&app, settings.effective_language());
     }
     crate::tray::refresh(&app);
     broadcast_state(&app, &state);
@@ -330,6 +342,14 @@ fn notify_quick_locale(app: &AppHandle, locale: &str) {
     let _ = app.emit_to(
         crate::quicktranslate::QUICK_LABEL,
         crate::quicktranslate::EVENT_LOCALE,
+        json!({ "locale": locale }),
+    );
+}
+
+fn notify_chat_locale(app: &AppHandle, locale: &str) {
+    let _ = app.emit_to(
+        crate::chat::CHAT_LABEL,
+        crate::chat::EVENT_LOCALE,
         json!({ "locale": locale }),
     );
 }
@@ -1891,6 +1911,227 @@ fn resolve_quick_source(text: &str, requested: &str, remembered: &str) -> &'stat
 /// now includes `sourceLang` / `wordLookupPrompt`) plus the built-in English
 /// paragraph default prompt (`promptDefault`, with its `{source}` / `{target}`
 /// placeholders) so the panel can show/reset it.
+#[tauri::command]
+pub fn chat_ready(state: State<'_, Arc<AppState>>) -> Value {
+    let settings = state.settings.get();
+    let status = state.engine.status();
+    json!({
+        "ok": true,
+        "settings": {
+            "enabled": settings.chat.enabled,
+            "hotkey": settings.chat.hotkey,
+            "systemPrompt": settings.chat.system_prompt,
+        },
+        "locale": settings.effective_language(),
+        "messages": state.chat_store.messages(),
+        "provider": {
+            "mode": status.mode,
+            "label": status.provider_label,
+            "ready": status.ready,
+            "localState": status.local_state,
+            "hint": status.hint,
+            "onlineConfigured": status.online_configured,
+        },
+    })
+}
+
+#[tauri::command]
+pub fn chat_open(app: AppHandle) -> Value {
+    crate::chat::show(&app);
+    json!({ "ok": true })
+}
+
+#[tauri::command]
+pub fn chat_hide(app: AppHandle) -> Value {
+    crate::chat::hide(&app);
+    json!({ "ok": true })
+}
+
+#[tauri::command]
+pub fn chat_drag_panel(app: AppHandle, dx: f64, dy: f64) -> Value {
+    let ok = crate::chat::drag_panel(&app, dx, dy);
+    json!({ "ok": ok })
+}
+
+/// Normalizes + re-registers the quick-chat hotkey and persists the canonical
+/// value. A conflict keeps the previous shortcut and returns an error + hint.
+#[tauri::command]
+pub fn chat_set_hotkey(app: AppHandle, shortcut: String) -> Value {
+    match crate::chat::set_hotkey(&app, &shortcut) {
+        crate::chat::SetHotkeyOutcome::Applied { shortcut, warning } => match warning {
+            Some(warning) => json!({ "ok": true, "shortcut": shortcut, "hint": warning }),
+            None => json!({ "ok": true, "shortcut": shortcut }),
+        },
+        crate::chat::SetHotkeyOutcome::Failed {
+            shortcut,
+            error,
+            hint,
+        } => json!({
+            "ok": false,
+            "shortcut": shortcut,
+            "error": error,
+            "hint": hint,
+        }),
+    }
+}
+
+#[tauri::command]
+pub fn chat_open_settings(app: AppHandle) -> Value {
+    crate::windows::show_settings(&app);
+    json!({ "ok": true })
+}
+
+#[tauri::command]
+pub fn chat_copy(app: AppHandle, text: String) -> Value {
+    match app.clipboard().write_text(text) {
+        Ok(()) => json!({ "ok": true }),
+        Err(error) => json!({
+            "ok": false,
+            "error": format!("复制到剪贴板失败：{error}"),
+        }),
+    }
+}
+
+#[tauri::command]
+pub fn chat_save_session(
+    state: State<'_, Arc<AppState>>,
+    messages: Vec<crate::chat::ChatMessage>,
+) -> Value {
+    match state.chat_store.save(&messages) {
+        Ok(saved) => json!({ "ok": true, "messages": saved }),
+        Err(error) => json!({ "ok": false, "error": error }),
+    }
+}
+
+#[tauri::command]
+pub fn chat_clear_session(state: State<'_, Arc<AppState>>) -> Value {
+    match state.chat_store.clear() {
+        Ok(()) => json!({ "ok": true }),
+        Err(error) => json!({ "ok": false, "error": error }),
+    }
+}
+
+/// Starts one streaming quick-chat reply. Chunks/done/errors are pushed to the
+/// chat window as `chat-event`; the renderer persists the final turn itself.
+#[tauri::command]
+pub fn chat_send(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    request_id: String,
+    messages: Vec<crate::chat::ChatMessage>,
+) -> Value {
+    let cleaned = crate::chat::sanitize_messages(&messages);
+    let Some(last) = cleaned.last() else {
+        return json!({
+            "ok": false,
+            "error": "没有可发送的消息。",
+            "hint": "请输入内容后再发送。",
+        });
+    };
+    if last.role != "user" {
+        return json!({
+            "ok": false,
+            "error": "最后一条消息必须是用户消息。",
+            "hint": "请重新输入后再发送。",
+        });
+    }
+    let request_id = request_id.trim().to_string();
+    if request_id.is_empty() {
+        return json!({
+            "ok": false,
+            "error": "缺少请求标识。",
+            "hint": "请重试。",
+        });
+    }
+    state.abort_chat();
+    let engine = state.engine.clone();
+    let task_state = state.inner().clone();
+    let task_app = app.clone();
+    let rid = request_id.clone();
+    let handle = tauri::async_runtime::spawn(async move {
+        let emit = |payload: Value| {
+            let _ = task_app.emit_to(
+                crate::chat::CHAT_LABEL,
+                crate::chat::EVENT_STREAM,
+                payload,
+            );
+        };
+        let started = std::time::Instant::now();
+        let mut answer = String::new();
+        match engine.chat_stream(&cleaned).await {
+            Ok(mut stream) => {
+                while let Some(item) = stream.next().await {
+                    match item {
+                        Ok(chunk) => {
+                            if chunk.is_empty() {
+                                continue;
+                            }
+                            answer.push_str(&chunk);
+                            emit(json!({
+                                "requestId": rid.clone(),
+                                "type": "chunk",
+                                "text": chunk,
+                            }));
+                        }
+                        Err(error) => {
+                            task_state.log.warn(&format!(
+                                "chat stream failed: request={rid} error={}",
+                                error.message
+                            ));
+                            emit(json!({
+                                "requestId": rid.clone(),
+                                "type": "error",
+                                "message": error.message,
+                                "hint": error.hint,
+                            }));
+                            return;
+                        }
+                    }
+                }
+                let elapsed_ms = started.elapsed().as_millis() as u64;
+                task_state.log.info(&format!(
+                    "chat stream done: request={rid} chars={} elapsed_ms={elapsed_ms}",
+                    answer.chars().count()
+                ));
+                emit(json!({
+                    "requestId": rid,
+                    "type": "done",
+                    "elapsedMs": elapsed_ms,
+                }));
+            }
+            Err(error) => {
+                task_state.log.warn(&format!(
+                    "chat stream failed: request={rid} error={}",
+                    error.message
+                ));
+                emit(json!({
+                    "requestId": rid,
+                    "type": "error",
+                    "message": error.message,
+                    "hint": error.hint,
+                }));
+            }
+        }
+    });
+    *lock(&state.chat_task) = Some(TranslateTask { request_id, handle });
+    json!({ "ok": true })
+}
+
+#[tauri::command]
+pub fn chat_abort(state: State<'_, Arc<AppState>>, request_id: String) -> Value {
+    let mut guard = lock(&state.chat_task);
+    let matches_current = guard
+        .as_ref()
+        .map(|task| task.request_id == request_id)
+        .unwrap_or(false);
+    if matches_current {
+        if let Some(task) = guard.take() {
+            task.handle.abort();
+        }
+    }
+    json!({ "ok": true })
+}
+
 #[tauri::command]
 pub fn quick_ready(state: State<'_, Arc<AppState>>) -> Value {
     let settings = state.settings.get();

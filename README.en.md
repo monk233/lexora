@@ -75,7 +75,8 @@ Lexora is a desktop AI translation and understanding tool for Windows. Select te
   | Preset | Default endpoint |
   | --- | --- |
   | DeepSeek | `https://api.deepseek.com` |
-  | OpenAI | `https://api.openai.com/v1` |
+  | ChatGPT (OpenAI) | `https://api.openai.com/v1` |
+  | Gemini (OpenAI-compatible endpoint) | `https://generativelanguage.googleapis.com/v1beta/openai` |
   | Moonshot Kimi (China site) | `https://api.moonshot.cn/v1` |
   | Zhipu GLM | `https://open.bigmodel.cn/api/paas/v4` |
   | OpenCode Go | `https://opencode.ai/inference/go/openai/v1` (models: `https://opencode.ai/inference/go/v1`) |
@@ -106,6 +107,12 @@ Lexora is a desktop AI translation and understanding tool for Windows. Select te
 - History keeps the latest 500 translations with search, single-item delete, confirmed clear and click-to-refill. Window height adapts smoothly, and the window hides on blur unless pinned.
 - UI language changes apply immediately, with complete Chinese and English interface copy.
 
+### Quick chat mini window (first R4 release)
+
+- Press **Ctrl+Alt+Space** (remappable in Settings → Keyboard shortcuts) to open a frameless, always-on-top Taste-styled chat mini window. Drag to move, `Esc` to hide, and reopen to resume the conversation.
+- Uses the current model service: **DeepSeek, ChatGPT (OpenAI), Gemini** and the other compatible presets online, or Qwen3.5 locally (CPU / Vulkan GPU with Performance mode and idle unload). Click the service indicator in the header to open Model service settings.
+- Multi-turn streaming Markdown, send/stop, copy answer, read aloud, new chat/clear; context is trimmed to the latest 20 messages / 8,000 characters; the conversation persists in `data/chat-session.json`.
+
 ### Screenshot, annotation and AI image skills
 
 - Press **Win+Shift+X** (configurable) to start a region capture. Each monitor shows a frozen screenshot overlay; drag to select, move the selection, resize with eight handles and inspect colors with the magnifier.
@@ -132,7 +139,7 @@ Lexora is a desktop AI translation and understanding tool for Windows. Select te
 
 - Interface language: Follow system / 简体中文 / English. First launch picks a language from the Windows region and time zone; switching applies immediately without restart and covers Quick translate, Picker, capture, Pin, long screenshot, Settings and hints. A small number of low-level Rust diagnostic messages remain Chinese.
 - **One portable executable**: about 13 MB in 0.4.3, no installer or extra runtime bundles. Starts silently in the system tray as a single instance, with optional launch at login, and can be exited from Settings.
-- Data defaults to the `data/` folder beside the executable (restricted directories fall back to the application data folder). Engines, models, logs, settings and history stay local. Settings schema is **14**; older configurations normalize and migrate automatically while preserving custom skills.
+- Data defaults to the `data/` folder beside the executable (restricted directories fall back to the application data folder). Engines, models, logs, settings, chat sessions and history stay local. Settings schema is **15**; older configurations normalize and migrate automatically while preserving custom skills.
 
 ### Automatic updates and release channels
 
@@ -225,9 +232,10 @@ Core stack: **Tauri v2 / Rust** (`rdev`, Windows UI Automation, `xcap` WGC, `nat
 
 ## Settings and data
 
-- Settings file: `<data directory>/settings.json`, schema version **14**. Values are normalized, clamped and migrated on load/save; invalid fields fall back to defaults.
+- Settings file: `<data directory>/settings.json`, schema version **15**. Values are normalized, clamped and migrated on load/save; invalid fields fall back to defaults.
 - Key switches: `app.animations` (interface motion, default `true`), `app.updateChannel` (`stable` by default / `preview`), `app.language` (`system` / `zh` / `en`), `picker.panelMode` (`auto` by default; legacy `scroll` remains compatible).
 - Local inference: `provider.local.device` (`cpu` by default / `gpu` Vulkan), `provider.local.lowResource` (`true` by default: no startup preload, wake on demand), `provider.local.idleTimeoutMinutes` (`0` never unload, or `1/5/10/30/60`, default `5`).
+- Quick chat: `chat.enabled` (default `true`), `chat.hotkey` (default `Ctrl+Alt+Space`), `chat.systemPrompt` (optional override; empty uses the built-in default).
 - Screenshot skills: `picker.captureSkills` stores enabled entries in toolbar order; the current default includes `longshot` and excludes `number`. Image custom skills are enabled in the screenshot toolbar list, text custom skills in the text toolbar list.
 - Update-channel resolution runs in the Rust backend; manual checks, update installation and the background auto-check read the same persisted setting. Switching channels clears old check results and ignores stale background events.
 - Documentation: build and release process in [docs/building.md](docs/building.md), architecture in [docs/architecture.md](docs/architecture.md), behavior contracts in [docs/contracts.md](docs/contracts.md), and the user guide in [docs/user-guide.md](docs/user-guide.md).

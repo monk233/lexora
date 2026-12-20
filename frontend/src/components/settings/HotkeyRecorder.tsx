@@ -24,7 +24,7 @@ import {
 } from "@/lib/settings/hotkeys";
 import { cn } from "@/lib/utils";
 
-export type HotkeyTarget = "capture" | "quick";
+export type HotkeyTarget = "capture" | "quick" | "chat";
 
 export interface HotkeySaveResult {
   ok: boolean;
@@ -78,6 +78,11 @@ export const HOTKEY_DOM_IDS: Record<
     button: "quick-hotkey",
     restore: "quick-hotkey-restore",
     error: "quick-hotkey-error",
+  },
+  chat: {
+    button: "chat-hotkey",
+    restore: "chat-hotkey-restore",
+    error: "chat-hotkey-error",
   },
 };
 
@@ -148,7 +153,9 @@ export function HotkeyRecorder({
         current.current.t(
           current.current.target === "quick"
             ? "settings.toast.quickHotkeySaved"
-            : "settings.toast.hotkeySaved"
+            : current.current.target === "chat"
+              ? "settings.toast.chatHotkeySaved"
+              : "settings.toast.hotkeySaved"
         )
       );
       return;

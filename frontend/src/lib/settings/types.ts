@@ -119,6 +119,12 @@ export interface QuickSettings {
   pinned: boolean;
 }
 
+export interface ChatSettings {
+  enabled: boolean;
+  hotkey: string;
+  systemPrompt: string;
+}
+
 export interface Settings {
   version: number;
   picker: PickerSettings;
@@ -130,6 +136,7 @@ export interface Settings {
   app: AppSettings;
   capture: { regionShortcut: string };
   quick: QuickSettings;
+  chat: ChatSettings;
 }
 
 export interface AppInfo {

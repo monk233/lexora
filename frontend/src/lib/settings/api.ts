@@ -72,6 +72,7 @@ export interface SettingsApi {
   setStartAtLogin(enabled: boolean): Promise<ApiResult>;
   setCaptureHotkey(shortcut: string): Promise<HotkeyResult>;
   setQuickHotkey(shortcut: string): Promise<HotkeyResult>;
+  setChatHotkey(shortcut: string): Promise<HotkeyResult>;
   clearQuickHistory(): Promise<ApiResult>;
   checkUpdate(): Promise<UpdateCheckResult>;
   installUpdate(): Promise<ApiResult>;
@@ -180,6 +181,11 @@ const api: SettingsApi = {
 
   setQuickHotkey: (shortcut) =>
     invokeSafe("quick_set_hotkey", {
+      shortcut: String(shortcut ?? ""),
+    }) as Promise<HotkeyResult>,
+
+  setChatHotkey: (shortcut) =>
+    invokeSafe("chat_set_hotkey", {
       shortcut: String(shortcut ?? ""),
     }) as Promise<HotkeyResult>,
 

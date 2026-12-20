@@ -1703,6 +1703,48 @@ impl EngineService {
         .await
     }
 
+    /// Streams one quick-chat turn. The caller supplies the user/assistant
+    /// history; the system prompt and language instruction are built here and
+    /// the online/local provider comes from the user's model-service settings.
+    pub async fn chat_stream(
+        &self,
+        history: &[crate::chat::ChatMessage],
+    ) -> Result<BoxStream<'static, Result<String, EngineError>>, EngineError> {
+        let settings = self.settings.get();
+        let cleaned = crate::chat::sanitize_messages(history);
+        if cleaned.is_empty() {
+            return Err(EngineError::new(
+                "没有可发送的消息。",
+                "请输入内容后再发送。",
+            ));
+        }
+        let system = prompts::chat_system_prompt(
+            &settings.chat.system_prompt,
+            settings.effective_language(),
+        );
+        let mut messages = vec![json!({"role": "system", "content": system})];
+        for message in &cleaned {
+            messages.push(json!({"role": message.role, "content": message.content}));
+        }
+        let config = self.chat_config(&settings, LocalRole::General).await?;
+        let total_chars: usize = cleaned
+            .iter()
+            .map(|message| message.content.chars().count())
+            .sum();
+        self.logged_stream(
+            "chat",
+            &config,
+            format!(
+                "messages={} input_chars={} {}",
+                cleaned.len(),
+                total_chars,
+                prompt_log_detail("chat", "default")
+            ),
+            messages,
+        )
+        .await
+    }
+
     pub async fn assist(&self, action: &str, text: &str) -> Result<String, EngineError> {
         let settings = self.settings.get();
         let cleaned = text.trim();

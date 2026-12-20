@@ -12,7 +12,9 @@ use std::sync::{Arc, RwLock};
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 14;
+pub const SETTINGS_VERSION: u32 = 15;
+/// Default global shortcut that toggles the quick-chat window.
+pub const DEFAULT_CHAT_SHORTCUT: &str = "Ctrl+Alt+Space";
 /// Explicit local inference devices. `gpu` maps to the Vulkan llama.cpp build.
 pub const LOCAL_DEVICES: [&str; 2] = ["cpu", "gpu"];
 /// Idle-unload choices in minutes; `0` keeps the local server resident.
@@ -217,6 +219,9 @@ pub struct Settings {
     /// Quick-translate panel preferences (`v9`).
     #[serde(default)]
     pub quick: QuickSettings,
+    /// Quick-chat mini window preferences (`v15`).
+    #[serde(default)]
+    pub chat: ChatSettings,
 }
 
 /// Screenshot settings. `region_shortcut` is stored in canonical form (see
@@ -269,6 +274,27 @@ impl Default for QuickSettings {
             prompt: String::new(),
             word_lookup_prompt: String::new(),
             pinned: false,
+        }
+    }
+}
+
+/// Quick-chat mini window preferences (schema `v15`). `hotkey` uses the same
+/// canonical shortcut form as the other global hotkeys.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ChatSettings {
+    pub enabled: bool,
+    pub hotkey: String,
+    /// Optional system prompt override; empty uses the built-in assistant prompt.
+    pub system_prompt: String,
+}
+
+impl Default for ChatSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            hotkey: DEFAULT_CHAT_SHORTCUT.to_string(),
+            system_prompt: String::new(),
         }
     }
 }
@@ -461,6 +487,7 @@ impl Default for Settings {
             app: AppSettings::default(),
             capture: CaptureSettings::default(),
             quick: QuickSettings::default(),
+            chat: ChatSettings::default(),
         }
     }
 }
@@ -865,6 +892,8 @@ impl Settings {
         };
         self.quick.word_lookup_prompt =
             truncate(&self.quick.word_lookup_prompt, PROMPT_MAX_CHARS);
+        self.chat.hotkey = normalize_chat_shortcut(&self.chat.hotkey);
+        self.chat.system_prompt = truncate(&self.chat.system_prompt, PROMPT_MAX_CHARS);
         self.version = SETTINGS_VERSION;
         self
     }
@@ -1089,6 +1118,13 @@ pub fn normalize_quick_shortcut(raw: &str) -> String {
     parse_shortcut(raw)
         .map(|shortcut| shortcut.label())
         .unwrap_or_else(|| DEFAULT_QUICK_SHORTCUT.to_string())
+}
+
+/// Normalizes the quick-chat hotkey; invalid values fall back to `Ctrl+Alt+Space`.
+pub fn normalize_chat_shortcut(raw: &str) -> String {
+    parse_shortcut(raw)
+        .map(|shortcut| shortcut.label())
+        .unwrap_or_else(|| DEFAULT_CHAT_SHORTCUT.to_string())
 }
 
 /// Thread-safe settings holder with atomic persistence.
@@ -1381,10 +1417,36 @@ mod tests {
     }
 
     #[test]
+    fn chat_defaults_and_hotkey_normalize_and_roundtrip() {
+        let defaults = Settings::default();
+        assert!(defaults.chat.enabled);
+        assert_eq!(defaults.chat.hotkey, "Ctrl+Alt+Space");
+        assert!(defaults.chat.system_prompt.is_empty());
+
+        let (store, _dir) = store();
+        let updated = store
+            .update_json(json!({
+                "chat": {
+                    "enabled": false,
+                    "hotkey": "Ctrl+Shift+F8",
+                    "systemPrompt": "  Be brief.  "
+                }
+            }))
+            .unwrap();
+        assert!(!updated.chat.enabled);
+        assert_eq!(updated.chat.hotkey, "Ctrl+Shift+F8");
+        assert_eq!(updated.chat.system_prompt, "Be brief.");
+        let normalized = store
+            .update_json(json!({"chat": {"hotkey": "not-a-shortcut"}}))
+            .unwrap();
+        assert_eq!(normalized.chat.hotkey, "Ctrl+Alt+Space");
+    }
+
+    #[test]
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 14);
+        assert_eq!(SETTINGS_VERSION, 15);
         let expected = vec![
             "translate",
             "summarize",

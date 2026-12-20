@@ -9,6 +9,7 @@ import type { SettingsPatch } from "./types";
 export type PresetId =
   | "deepseek"
   | "openai"
+  | "gemini"
   | "moonshot"
   | "zhipu"
   | "opencode-go"
@@ -28,6 +29,7 @@ export const PRESETS: ProviderPreset[] = [
   // transport still normalizes a bare host to `/v1` for compatibility.
   { id: "deepseek", baseUrl: "https://api.deepseek.com", modelsBaseUrl: "", needsKey: true },
   { id: "openai", baseUrl: "https://api.openai.com/v1", modelsBaseUrl: "", needsKey: true },
+  { id: "gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", modelsBaseUrl: "", needsKey: true },
   { id: "moonshot", baseUrl: "https://api.moonshot.cn/v1", modelsBaseUrl: "", needsKey: true },
   { id: "zhipu", baseUrl: "https://open.bigmodel.cn/api/paas/v4", modelsBaseUrl: "", needsKey: true },
   {

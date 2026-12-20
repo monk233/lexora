@@ -229,6 +229,7 @@ describe("provider presets and base URL validation", () => {
     expect(PRESETS.map((p) => p.id)).toEqual([
       "deepseek",
       "openai",
+      "gemini",
       "moonshot",
       "zhipu",
       "opencode-go",
@@ -247,6 +248,17 @@ describe("provider presets and base URL validation", () => {
         online: {
           preset: "deepseek",
         baseUrl: "https://api.deepseek.com",
+          modelsBaseUrl: "",
+          apiKey: "",
+          model: "",
+        },
+      },
+    });
+    expect(presetPatch("gemini")).toEqual({
+      provider: {
+        online: {
+          preset: "gemini",
+          baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
           modelsBaseUrl: "",
           apiKey: "",
           model: "",

@@ -48,7 +48,7 @@ export interface FakeSettingsApiOptions {
     state: StatePayload
   ) => { ok: boolean; error?: string } | undefined;
   hotkeyHook?: (
-    target: "capture" | "quick",
+    target: "capture" | "quick" | "chat",
     shortcut: string
   ) => HotkeyResult | undefined;
   checkUpdateResult?: UpdateCheckResult;
@@ -264,6 +264,11 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
         prompt: "",
         wordLookupPrompt: "",
         pinned: false,
+      },
+      chat: {
+        enabled: true,
+        hotkey: "Ctrl+Alt+Space",
+        systemPrompt: "",
       },
     },
     engine: {
@@ -513,6 +518,16 @@ export function createFakeSettingsApi(options: FakeSettingsApiOptions = {}): Fak
       if (hook && hook.ok === false) return hook;
       const saved = hook?.shortcut || shortcut;
       current.settings.quick.hotkey = saved;
+      for (const listener of Array.from(listeners.state)) listener(clone(current));
+      return { ok: true, shortcut: saved };
+    },
+
+    async setChatHotkey(shortcut): Promise<HotkeyResult> {
+      record("chat_set_hotkey", { shortcut });
+      const hook = options.hotkeyHook?.("chat", shortcut);
+      if (hook && hook.ok === false) return hook;
+      const saved = hook?.shortcut || shortcut;
+      current.settings.chat.hotkey = saved;
       for (const listener of Array.from(listeners.state)) listener(clone(current));
       return { ok: true, shortcut: saved };
     },

@@ -13,6 +13,7 @@
 mod autostart;
 mod capture;
 mod capture_hover;
+mod chat;
 mod commands;
 mod engine;
 mod locale;
@@ -101,6 +102,7 @@ fn main() {
             state.selection.start(app.handle().clone());
             crate::capture::start_hotkey_listener(app.handle().clone());
             crate::quicktranslate::start_hotkey_listener(app.handle().clone());
+            crate::chat::start_hotkey_listener(app.handle().clone());
             crate::updater::start_automatic_update_checker(app.handle().clone());
 
             // The picker/settings windows are shown and hidden all the time; a
@@ -112,6 +114,7 @@ fn main() {
                 windows::PICKER_LABEL,
                 windows::PICKER_TOOLBAR_LABEL,
                 crate::quicktranslate::QUICK_LABEL,
+                crate::chat::CHAT_LABEL,
             ] {
                 if let Some(window) = app.get_webview_window(label) {
                     if !crate::win32::disable_transitions(&window) {
@@ -196,6 +199,10 @@ fn main() {
                     api.prevent_close();
                     crate::quicktranslate::hide(window.app_handle());
                 }
+                crate::chat::CHAT_LABEL => {
+                    api.prevent_close();
+                    crate::chat::hide(window.app_handle());
+                }
                 label if label.starts_with(crate::pin::PIN_PREFIX) => {
                     // A pinned window is closed through `pin_close` (buttons,
                     // double click, Esc, Alt+F4) so the registry is cleaned up.
@@ -238,6 +245,9 @@ fn main() {
                     // Never leave a quick-translate stream running behind a
                     // destroyed panel.
                     crate::quicktranslate::handle_destroyed(window.app_handle());
+                }
+                if window.label() == crate::chat::CHAT_LABEL {
+                    crate::chat::handle_destroyed(window.app_handle());
                 }
                 if let Some(id) = crate::pin::pin_id_from_label(window.label()) {
                     crate::pin::forget(id);
@@ -344,6 +354,17 @@ fn main() {
             commands::quick_set_target_lang,
             commands::quick_translate,
             commands::quick_abort_translate,
+            commands::chat_ready,
+            commands::chat_open,
+            commands::chat_hide,
+            commands::chat_drag_panel,
+            commands::chat_set_hotkey,
+            commands::chat_open_settings,
+            commands::chat_copy,
+            commands::chat_save_session,
+            commands::chat_clear_session,
+            commands::chat_send,
+            commands::chat_abort,
             commands::quick_history_list,
             commands::quick_history_delete,
             commands::quick_history_clear,
@@ -493,6 +514,7 @@ fn cleanup(app: &AppHandle) {
     state.log.info("shutdown: cleanup started");
     state.set_quitting();
     state.abort_translate();
+    state.abort_chat();
     state.selection.set_picker_visible(false);
     let pinned = crate::pin::pin_count();
     if pinned > 0 {

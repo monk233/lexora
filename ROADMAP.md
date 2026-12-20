@@ -2,7 +2,7 @@
 
 本文档列出计划中的方向，不是承诺时间表。优先级会随反馈与真实使用情况调整，已发布内容以 [CHANGELOG](CHANGELOG.md) 为准。
 
-当前版本：**0.4.2**（2026-11-02）。
+当前版本：**0.4.4-rc1**（2026-12-20）。
 
 ## 规划总览
 
@@ -11,7 +11,7 @@
 | R1 | 多语言支持、时区自动识别与本地语言输出 | 已实现（`feature/r1-localization`，[实施计划](docs/superpowers/plans/2026-10-29-r1-localization.md)） | — |
 | R2 | 使用 Rare UI 重新设计工具面板 | 已完成：React + Rare UI/shadcn/ui 渐进替换，全部 8 个窗口切流，旧 `web/` 已删除（[规格](docs/superpowers/specs/2026-12-19-r2-react-redesign-design.md) · [P0 计划](docs/superpowers/plans/2026-12-19-r2-p0-foundation.md) · [P1 计划](docs/superpowers/plans/2026-12-19-r2-p1-quicktranslate.md) · [P2 计划](docs/superpowers/plans/2026-12-19-r2-p2-pin.md) · [P4 计划](docs/superpowers/plans/2026-12-19-r2-p4-settings.md) · [P6 计划](docs/superpowers/plans/2026-12-19-r2-p6-longshot.md)） | 已选 Vite + React + Rare UI + shadcn/ui |
 | R3 | 历史记录 | 计划中（0.4.2 快捷翻译自带的历史不覆盖本项） | R1（多语言文案）可并行 |
-| R4 | 快速聊天（快捷键呼出） | 计划中 | R1、R3 |
+| R4 | 快速聊天（快捷键呼出） | 进行中：首个可用版本已落地（单会话持久化、多轮流式聊天、在线/本地模型服务）；会话列表待 R3、划词发送待后续 | R1、R3 |
 | R5 | 网页翻译（浏览器扩展） | 计划中 | R1、本地 HTTP 服务 |
 
 建议顺序：R1 → R3 → R4；R2、R5 涉及架构调整（前端构建链、本地服务与浏览器扩展），分别单独评估后再排期。
@@ -126,6 +126,20 @@
 ---
 
 ## R4 快速聊天（快捷键呼出）
+
+### 已实现（2026-12-20 首个可用版本）
+
+- `chat` 小窗：Taste 2.6 风格的无边框置顶浮窗，可拖动，`Esc` 或关闭按钮隐藏，再次呼出保留会话；标题栏服务指示可打开「模型服务」设置切换服务。
+- 全局快捷键：默认 **`Ctrl+Alt+Space`**，可在「设置 → 快捷键」中录制与恢复默认；独立热键线程支持运行时重注册，失败保持原快捷键并返回冲突提示；设置 `chat.enabled=false` 时注销热键并隐藏窗口。
+- 模型服务支持：在线渠道新增 **Gemini** OpenAI 兼容预设（`https://generativelanguage.googleapis.com/v1beta/openai`），**DeepSeek** 与 **ChatGPT（OpenAI）** 继续使用原预设/自定义接口；本地使用已配置的 Qwen3.5（CPU 或 GPU/Vulkan，按性能模式与闲置卸载策略管理）。
+- 多轮聊天：流式 Markdown（复用 `StreamingMarkdown` 增量渲染）、发送/停止、复制回答、系统语音朗读、清空/新对话；上下文按最近 20 条、8000 字符上限裁剪；会话持久化到 `<data>/chat-session.json`。
+- 设置 schema 升至 **15**，新增 `chat: { enabled, hotkey, systemPrompt }`；中英文界面文案同步。
+
+### 尚未包含
+
+- 多会话列表与收藏（与 R3 历史记录打通）
+- 把划词/结果面板内容直接「发送到聊天」、引用最近选区
+- 系统提示词设置界面（后端字段 `chat.systemPrompt` 已预留）
 
 ### 目标
 

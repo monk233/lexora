@@ -75,7 +75,8 @@ Lexora 是一款面向 Windows 的桌面 AI 翻译与理解工具。在浏览器
   | 预设 | 默认服务地址 |
   | --- | --- |
   | DeepSeek | `https://api.deepseek.com` |
-  | OpenAI | `https://api.openai.com/v1` |
+  | ChatGPT（OpenAI） | `https://api.openai.com/v1` |
+  | Gemini（OpenAI 兼容接口） | `https://generativelanguage.googleapis.com/v1beta/openai` |
   | Moonshot Kimi（中国站） | `https://api.moonshot.cn/v1` |
   | 智谱 GLM | `https://open.bigmodel.cn/api/paas/v4` |
   | OpenCode Go | `https://opencode.ai/inference/go/openai/v1`（模型列表 `https://opencode.ai/inference/go/v1`） |
@@ -106,6 +107,12 @@ Lexora 是一款面向 Windows 的桌面 AI 翻译与理解工具。在浏览器
 - 翻译历史保留最近 500 条，支持搜索、单条删除、二次确认清空与点击回填；高度随内容平滑自适应，失焦自动隐藏（Pin 置顶时保持显示）。
 - 界面语言切换即时生效，中英文双语文案完整。
 
+### 快速聊天小窗（R4 首个版本）
+
+- 全局快捷键 **Ctrl+Alt+Space**（可在「设置 → 快捷键」录制/恢复）呼出无边框置顶的 Taste 风格聊天小窗；可拖动、`Esc` 关闭、再次呼出恢复会话。
+- 使用当前模型服务对话：在线可选 **DeepSeek、ChatGPT（OpenAI）、Gemini** 及原有兼容预设，本地使用 Qwen3.5（CPU / GPU Vulkan，遵循性能模式与闲置卸载）；点击标题栏服务指示可打开模型服务设置。
+- 多轮流式 Markdown、发送/停止、复制回答、朗读、新对话/清空；上下文按最近 20 条、8000 字符裁剪；会话持久化到 `data/chat-session.json`。
+
 ### 截图、标注与 AI 图片技能
 
 - 默认快捷键 **Win+Shift+X** 启动区域截图；多显示器各自显示冻结截图叠加层，支持拖动框选、移动选区、8 个锚点缩放与放大镜取色。
@@ -132,7 +139,7 @@ Lexora 是一款面向 Windows 的桌面 AI 翻译与理解工具。在浏览器
 
 - 界面语言：跟随系统 / 简体中文 / English；首次启动按 Windows 区域与时区判断，切换立即生效无需重启。快捷翻译、Picker、截图、Pin、长截图、设置与提示文案均已覆盖；极少数 Rust 后端诊断文案仍为中文。
 - **单个便携 exe**：当前版本约 13 MB，免安装、无依赖安装器；启动后静默驻留系统托盘、单实例运行，可选开机自启；可在设置里退出程序。
-- 数据默认保存在程序旁的 `data/` 目录（受限目录会自动回退到应用数据目录）；引擎、模型、日志、设置和截图历史都在本地。设置 schema 当前为 **14**，旧版本配置会自动规范化迁移并保留自定义技能。
+- 数据默认保存在程序旁的 `data/` 目录（受限目录会自动回退到应用数据目录）；引擎、模型、日志、设置、聊天会话和截图历史都在本地。设置 schema 当前为 **15**，旧版本配置会自动规范化迁移并保留自定义技能。
 
 ### 自动更新与发布渠道
 
@@ -225,9 +232,10 @@ docs/              架构、契约、构建与使用文档；docs/images 为 REA
 
 ## 设置与数据
 
-- 设置文件：`<数据目录>/settings.json`，schema 版本 **14**；启动和每次保存时自动规范化、截断与迁移旧字段，字段非法时回退默认值。
+- 设置文件：`<数据目录>/settings.json`，schema 版本 **15**；启动和每次保存时自动规范化、截断与迁移旧字段，字段非法时回退默认值。
 - 关键开关：`app.animations`（界面动画，默认 `true`）、`app.updateChannel`（`stable` 默认 / `preview`）、`app.language`（`system` / `zh` / `en`）、`picker.panelMode`（`auto` 默认；兼容旧 `scroll` 手动模式）。
 - 本地推理：`provider.local.device`（`cpu` 默认 / `gpu` Vulkan）、`provider.local.lowResource`（默认 `true`，启动不预加载、首次请求按需唤醒）、`provider.local.idleTimeoutMinutes`（`0` 不自动卸载，或 `1/5/10/30/60`，默认 `5`）。
+- 快速聊天：`chat.enabled`（默认 `true`）、`chat.hotkey`（默认 `Ctrl+Alt+Space`）、`chat.systemPrompt`（可选系统提示词覆盖，空使用内置默认）。
 - 截图技能：`picker.captureSkills` 按工具栏顺序保存启用项；当前默认包含 `longshot`，不包含 `number`。图片类自定义技能与文字类自定义技能分别在截图工具栏和文字工具栏启用。
 - 更新渠道解析在 Rust 后端完成，手动检查、安装更新和后台自动检查都读取同一份持久化设置；切换渠道会清除旧检查结果并忽略过期后台事件。
 - 文档索引：构建与发布流程见 [docs/building.md](docs/building.md)，架构见 [docs/architecture.md](docs/architecture.md)，行为契约见 [docs/contracts.md](docs/contracts.md)，用户使用指南见 [docs/user-guide.md](docs/user-guide.md)。

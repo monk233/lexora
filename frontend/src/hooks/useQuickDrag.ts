@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 
-import type { QuickApi } from "@/lib/quick/model";
+export interface DraggableWindowApi {
+  dragPanel(dx: number, dy: number): Promise<{ ok?: boolean }>;
+}
 
 const DRAG_EXCLUDE = "button, select, input, textarea, a, label, [contenteditable], [role='button']";
 
@@ -29,7 +31,7 @@ function isExcluded(target: EventTarget | null): boolean {
  * Top-bar window drag: batches mousemove screen-coordinate deltas into one
  * shell call per animation frame. Interactive header controls are excluded.
  */
-export function useQuickDrag(api: QuickApi) {
+export function useQuickDrag(api: DraggableWindowApi) {
   const [dragging, setDragging] = useState(false);
   const stateRef = useRef<DragState>({
     active: false,

@@ -13,7 +13,7 @@ import { Field, PanelCard } from "@/components/settings/ui";
 import { HotkeyRecorder, type HotkeyTarget } from "@/components/settings/HotkeyRecorder";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useI18n } from "@/lib/i18n";
-import { CAPTURE_FALLBACK, QUICK_FALLBACK } from "@/lib/settings/hotkeys";
+import { CAPTURE_FALLBACK, CHAT_FALLBACK, QUICK_FALLBACK } from "@/lib/settings/hotkeys";
 
 export function HotkeyPanel({ hidden }: { hidden?: boolean }) {
   const form = useSettingsForm();
@@ -26,9 +26,13 @@ export function HotkeyPanel({ hidden }: { hidden?: boolean }) {
   const quickRecordingChange = useCallback((active: boolean) => {
     setRecording((current) => (active ? "quick" : current === "quick" ? null : current));
   }, []);
+  const chatRecordingChange = useCallback((active: boolean) => {
+    setRecording((current) => (active ? "chat" : current === "chat" ? null : current));
+  }, []);
 
   const captureValue = form.settings?.capture?.regionShortcut ?? "";
   const quickValue = form.settings?.quick?.hotkey ?? "";
+  const chatValue = form.settings?.chat?.hotkey ?? "";
 
   return (
     <div
@@ -66,6 +70,22 @@ export function HotkeyPanel({ hidden }: { hidden?: boolean }) {
             blocked={recording !== null && recording !== "quick"}
             onRecordingChange={quickRecordingChange}
             onSave={(shortcut) => form.api.setQuickHotkey(shortcut)}
+            onSaved={() => undefined}
+          />
+        </Field>
+
+        <Field
+          label={t("settings.field.chatHotkey")}
+          hint={t("settings.hint.chatHotkey")}
+        >
+          <HotkeyRecorder
+            target="chat"
+            labelKey="settings.hotkey.chatLabel"
+            value={chatValue}
+            fallback={CHAT_FALLBACK}
+            blocked={recording !== null && recording !== "chat"}
+            onRecordingChange={chatRecordingChange}
+            onSave={(shortcut) => form.api.setChatHotkey(shortcut)}
             onSaved={() => undefined}
           />
         </Field>

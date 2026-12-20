@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### R4 快速聊天小窗（首个可用版本）
+
+- 新增无边框置顶聊天小窗 `chat`（Taste 2.6 设计，可拖动、`Esc`/关闭按钮隐藏，透明窗口内绘制浮层卡片）；全局快捷键默认 **`Ctrl+Alt+Space`**，设置 → 快捷键新增录制/恢复默认，独立热键线程支持运行时重注册与冲突回滚。
+- 支持当前模型服务：在线新增 **Gemini** OpenAI 兼容预设（`https://generativelanguage.googleapis.com/v1beta/openai`），**ChatGPT（OpenAI）**、**DeepSeek** 及其他预设沿用现有配置；本地使用 Qwen3.5（CPU/GPU、性能模式与闲置卸载规则不变）。聊天窗服务指示点击可打开模型服务设置。
+- 多轮流式 Markdown（复用 `StreamingMarkdown` 增量渲染）、发送/停止、复制、系统语音朗读、新建/清空对话；上下文按最近 20 条 / 8000 字符裁剪；会话持久化到 `<data>/chat-session.json`。
+- 设置 schema 升至 **15**，新增 `chat: { enabled, hotkey, systemPrompt }`；中英文文案、快捷键设置与文档同步。R4 尚未包含：多会话列表（待 R3）、划词/结果发送到聊天、系统提示词设置 UI。
+
 ## [0.4.4-rc1] - 2026-12-20
 
 ### 本地推理引擎与性能模式

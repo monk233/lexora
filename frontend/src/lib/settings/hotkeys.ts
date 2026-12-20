@@ -49,6 +49,7 @@ export const HOTKEY_MODIFIER_KEYS: Record<string, true> = {
 
 export const CAPTURE_FALLBACK = "Win+Shift+X";
 export const QUICK_FALLBACK = "Alt+Space";
+export const CHAT_FALLBACK = "Ctrl+Alt+Space";
 
 export type HotkeyEvent = Pick<
   KeyboardEvent,

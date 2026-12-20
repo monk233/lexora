@@ -45,6 +45,26 @@ pub const DEFAULT_QUICK_TRANSLATE_PROMPT: &str = "You are a professional transla
 /// language pair the user selected.
 pub const DEFAULT_QUICK_WORD_TRANSLATE_PROMPT: &str = "You are a careful dictionary assistant. The input is a single word or a short fixed term in {source}. Answer in compact Markdown in {target} with: the headword, its pronunciation (IPA for alphabetic languages, Hanyu Pinyin with tone marks for Chinese, kana reading for Japanese), its part of speech and at most 3 common meanings, plus optionally one short example in {target}. Never invent a meaning or a pronunciation. If the word looks misspelled, first say it may be misspelled and ask whether the user meant a correct spelling. Do not translate the whole input as a sentence and do not add background or usage essays.";
 
+/// Default system prompt for the R4 quick-chat mini window. The answer
+/// language reply instruction is appended at request time.
+pub const DEFAULT_CHAT_PROMPT: &str =
+    "You are Lexora, a concise and helpful AI assistant in a small desktop chat window. Use Markdown when it helps readability, answer the user's current question directly, and ask a brief clarifying question only when the request is truly ambiguous. Do not invent facts, commands, links or results.";
+
+/// Builds the quick-chat system prompt: optional user override, otherwise the
+/// built-in default, followed by the local response language.
+pub fn chat_system_prompt(custom: &str, locale: &str) -> String {
+    let base = if custom.trim().is_empty() {
+        DEFAULT_CHAT_PROMPT
+    } else {
+        custom.trim()
+    };
+    format!(
+        "{}\n\nWrite your response in {}.",
+        base,
+        language_name(locale)
+    )
+}
+
 /// System prompt for a single word or short term routed to dictionary lookup.
 /// The input is already classified by the application; this prompt only has to
 /// produce a compact entry in the target language.

@@ -731,9 +731,13 @@ async function main() {
       "hotkey panel visible and enabled",
       `!document.querySelector('[data-panel="hotkey"]')?.hidden && document.querySelector('#capture-hotkey')?.disabled === false`
     );
-    const initialCapture = await readSettings("r.settings.capture.regionShortcut");
-    const initialQuick = await readSettings("r.settings.quick.hotkey");
-    assert(initialCapture === "Win+Shift+X" && initialQuick === "Alt+Space", `快捷键初始值异常: ${initialCapture}/${initialQuick}`);
+const initialCapture = await readSettings("r.settings.capture.regionShortcut");
+const initialQuick = await readSettings("r.settings.quick.hotkey");
+assert(initialCapture === "Win+Shift+X" && initialQuick === "Alt+Space", `快捷键初始值异常: ${initialCapture}/${initialQuick}`);
+await waitFor(
+"chat hotkey recorder rendered",
+`document.querySelector('#chat-hotkey')?.textContent.includes('Ctrl + Alt + Space')`
+);
 
     /* 开始录制 → 仅按修饰键继续等待 → 无修饰键报错 → Esc 取消保留旧值 */
     await click("#capture-hotkey");

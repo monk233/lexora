@@ -4,12 +4,12 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
-const entries = ["index", "picker", "quicktranslate", "capture", "longshot", "longshot-bar", "pin"];
+const entries = ["index", "picker", "quicktranslate", "chat", "capture", "longshot", "longshot-bar", "pin"];
 
 export default defineConfig(({ command }) => {
   const input: Record<string, string> = {};
   // The smoke page only exists in the dev server; production builds ship the
-  // seven real window entries.
+  // real window entries.
   if (command === "serve") input.smoke = path.resolve(root, "smoke.html");
   for (const entry of entries) input[entry] = path.resolve(root, `${entry}.html`);
 
