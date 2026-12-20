@@ -376,24 +376,121 @@ html body .cx-icon-btn.is-active {
 
 /* ---- Conversation ------------------------------------------------------ */
 
+.cx-conversation {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
 .cx-messages {
   display: flex;
   min-height: 0;
+  min-width: 0;
   flex: 1 1 auto;
   flex-direction: column;
   overflow-y: auto;
   padding: 14px 14px 10px;
   background: var(--lx-bg);
-  scrollbar-width: thin;
-  scrollbar-color: var(--lx-border-strong) transparent;
+  scrollbar-width: none;
 }
 
 .cx-messages::-webkit-scrollbar {
-  width: 5px;
+  display: none;
 }
 
-.cx-messages::-webkit-scrollbar-thumb {
-  background: var(--lx-border-strong);
+.cx-chat-map {
+  position: relative;
+  width: 30px;
+  flex: 0 0 30px;
+  padding: 14px 0;
+  border-left: 1px solid var(--lx-border);
+  background: var(--lx-bg);
+  user-select: none;
+}
+
+.cx-chat-map-track {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 40px;
+}
+
+.cx-chat-map-viewport {
+  position: absolute;
+  right: 7px;
+  left: 7px;
+  z-index: 0;
+  border-left: 2px solid var(--lx-accent);
+  background: color-mix(in srgb, var(--lx-accent) 8%, transparent);
+  pointer-events: none;
+  transition:
+    top 80ms linear,
+    height 80ms linear;
+}
+
+.cx-chat-map-mark {
+  position: absolute;
+  left: 50%;
+  z-index: 1;
+  display: block;
+  width: 10px;
+  height: 3px;
+  padding: 0;
+  border: 0 !important;
+  background: var(--lx-border-strong) !important;
+  cursor: pointer;
+  opacity: 0.72;
+  transform: translate(-50%, -50%);
+  transition:
+    width 130ms ease,
+    opacity 130ms ease,
+    background-color 130ms ease;
+}
+
+.cx-chat-map-mark.is-user {
+  width: 6px;
+}
+
+.cx-chat-map-mark.is-assistant {
+  width: 11px;
+  background: var(--lx-ink-muted) !important;
+}
+
+.cx-chat-map-mark:hover,
+.cx-chat-map-mark:focus-visible {
+  width: 14px;
+  background: var(--lx-accent) !important;
+  opacity: 1;
+  outline: none !important;
+}
+
+.cx-chat-map-mark::after {
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  z-index: 30;
+  max-width: 220px;
+  padding: 4px 8px;
+  overflow: hidden;
+  border: 1px solid var(--lx-border);
+  background: var(--lx-surface);
+  box-shadow: 0 8px 20px -14px color-mix(in srgb, var(--lx-ink) 55%, transparent);
+  color: var(--lx-ink);
+  content: attr(data-label);
+  font-family: var(--taste-font-text, var(--lx-font-ui));
+  font-size: 10.5px;
+  line-height: 1.5;
+  opacity: 0;
+  pointer-events: none;
+  text-overflow: ellipsis;
+  transform: translateY(-50%);
+  transition: opacity 120ms ease;
+  white-space: nowrap;
+}
+
+.cx-chat-map-mark:hover::after,
+.cx-chat-map-mark:focus-visible::after {
+  opacity: 1;
 }
 
 .cx-notice {
@@ -768,6 +865,20 @@ html body .cx-icon-btn.is-active {
     transform 140ms var(--lx-spring, ease);
 }
 
+.cx-msg-instruction {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 7px;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--lx-accent) 24%, var(--lx-border));
+  background: var(--lx-bg);
+  color: var(--lx-accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
 .cx-msg-row:hover .cx-msg-actions,
 .cx-msg-row:focus-within .cx-msg-actions,
 .cx-msg-actions:has([aria-pressed="true"]) {
@@ -1009,7 +1120,8 @@ html body .cx-attachment-remove:hover {
 
 html body .cx-input {
   display: block;
-  width: 100%;
+  width: auto;
+  flex: 1 1 auto;
   min-width: 0;
   height: 24px;
   max-height: 112px;
@@ -1026,6 +1138,49 @@ html body .cx-input {
   line-height: 1.65;
   box-shadow: none !important;
   scrollbar-width: thin;
+}
+
+.cx-composer-input-row {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.cx-instruction-chip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 1px;
+  margin-top: 0;
+  padding: 1px 2px 1px 4px;
+  border: 1px solid color-mix(in srgb, var(--lx-accent) 28%, var(--lx-border));
+  background: var(--lx-accent-soft);
+  color: var(--lx-accent);
+  animation: cx-msg-in 140ms var(--lx-out, ease-out) backwards;
+}
+
+html body .cx-instruction-clear {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--lx-accent) !important;
+  cursor: pointer;
+  box-shadow: none !important;
+  opacity: 0.7;
+  transition:
+    opacity 120ms ease,
+    background-color 120ms ease;
+}
+
+html body .cx-instruction-clear:hover {
+  background: color-mix(in srgb, var(--lx-accent) 14%, transparent) !important;
+  opacity: 1;
 }
 
 html body .cx-input::placeholder {

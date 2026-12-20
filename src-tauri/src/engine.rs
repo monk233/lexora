@@ -1724,13 +1724,23 @@ impl EngineService {
         );
         let mut messages = vec![json!({"role": "system", "content": system})];
         for message in &cleaned {
+            let text_content = match message
+                .instruction
+                .as_ref()
+                .map(|instruction| instruction.prompt.trim())
+                .filter(|prompt| !prompt.is_empty())
+            {
+                Some(prompt) if message.content.trim().is_empty() => prompt.to_string(),
+                Some(prompt) => format!("{prompt}\n{}", message.content),
+                None => message.content.clone(),
+            };
             if message.images.is_empty() {
-                messages.push(json!({"role": message.role, "content": message.content}));
+                messages.push(json!({"role": message.role, "content": text_content}));
                 continue;
             }
             let mut parts: Vec<Value> = Vec::new();
-            if !message.content.trim().is_empty() {
-                parts.push(json!({"type": "text", "text": message.content}));
+            if !text_content.trim().is_empty() {
+                parts.push(json!({"type": "text", "text": text_content}));
             } else if message.role == "user" {
                 // Some local/vision chat templates require a text part next to
                 // image_url even for an image-only turn.

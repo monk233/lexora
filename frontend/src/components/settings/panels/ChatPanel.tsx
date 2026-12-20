@@ -1,14 +1,16 @@
 /* Quick-chat settings: enable switch, system prompt override and the
  * slash-command instruction list (built-in presets + custom commands). */
 import { useEffect, useRef, useState } from "react";
-import { Switch } from "@rare-ui/core";
-import { Plus, Trash2 } from "lucide-react";
+import { InputArea, Switch } from "@rare-ui/core";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 
+import { InstructionIcon } from "@/components/chat/InstructionIcon";
 import { Button } from "@/components/ui/button";
 import { Field, PanelCard } from "@/components/settings/ui";
 import { PromptEditor } from "@/components/settings/picker/PromptEditor";
-import { useSettingsForm } from "@/hooks/useSettingsForm";
+import { useSettingsForm, useSettingsTextField } from "@/hooks/useSettingsForm";
 import type { ChatInstruction } from "@/lib/settings/types";
+import { normalizePrompt } from "@/lib/settings/skills";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -28,7 +30,9 @@ function InstructionRow({
   resetPrompt: (id: string) => void;
 }) {
   const { t } = useI18n();
+  const form = useSettingsForm();
   const [name, setName] = useState(instruction.name);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     setName(instruction.name);
   }, [instruction.name]);
@@ -38,6 +42,20 @@ function InstructionRow({
   const defaultPrompt = instruction.builtin
     ? t(`chat.instruction.${instruction.id}.prompt`)
     : "";
+  const draftId = `chat:instruction:${instruction.id}:prompt`;
+  const field = useSettingsTextField({
+    id: draftId,
+    value: instruction.prompt || defaultPrompt,
+    build: (raw) => ({
+      chat: {
+        instructions: buildPromptPatch(
+          instruction.id,
+          normalizePrompt(raw, defaultPrompt)
+        ),
+      },
+    }),
+    multiline: true,
+  });
   const commitName = () => {
     const next = name.trim();
     if (next === instruction.name) {
@@ -45,6 +63,14 @@ function InstructionRow({
       return;
     }
     onRename(instruction.id, next);
+  };
+  const toggleEditor = () => {
+    if (open) form.flushDraft(draftId);
+    setOpen((previous) => !previous);
+  };
+  const reset = () => {
+    form.cancelDraft(draftId);
+    resetPrompt(instruction.id);
   };
 
   return (
@@ -54,6 +80,9 @@ function InstructionRow({
     >
       <div className="st-chat-instruction-head">
         <div className="st-chat-instruction-title">
+          <span className="st-chat-instruction-icon" aria-hidden="true">
+            <InstructionIcon id={instruction.id} size={15} />
+          </span>
           {instruction.builtin ? (
             <span className="st-chat-instruction-name">{title}</span>
           ) : (
@@ -75,9 +104,18 @@ function InstructionRow({
               }}
             />
           )}
-          <span className="st-hint st-chat-instruction-slash">/{title}</span>
         </div>
         <div className="st-chat-instruction-actions">
+          <button
+            type="button"
+            className="st-icon-btn st-chat-instruction-edit"
+            data-testid={`chat-instruction-edit-${instruction.id}`}
+            aria-label={t("settings.chat.editInstruction")}
+            aria-expanded={open}
+            onClick={toggleEditor}
+          >
+            <Pencil size={14} aria-hidden="true" />
+          </button>
           <Switch
             id={`chat-instruction-enabled-${instruction.id}`}
             size="sm"
@@ -98,23 +136,34 @@ function InstructionRow({
           ) : null}
         </div>
       </div>
-      <PromptEditor
-        title={t("settings.chat.instructionPrompt")}
-        draftId={`chat:instruction:${instruction.id}:prompt`}
-        textareaId={`chat-instruction-prompt-${instruction.id}`}
-        resetButtonId={`chat-instruction-prompt-reset-${instruction.id}`}
-        hint={t("settings.chat.instructionPlaceholder")}
-        placeholder={t("settings.chat.instructionPlaceholder")}
-        value={instruction.prompt || ""}
-        defaultPrompt={defaultPrompt}
-        buildPatch={(normalized) => ({
-          chat: { instructions: buildPromptPatch(instruction.id, normalized) },
-        })}
-        onReset={() => resetPrompt(instruction.id)}
-        resetLabel={t("settings.chat.resetInstructionPrompt")}
-        collapsible
-        testId={`chat-instruction-prompt-editor-${instruction.id}`}
-      />
+      {open ? (
+        <div className="st-chat-instruction-editor">
+          <InputArea
+            {...field}
+            id={`chat-instruction-prompt-${instruction.id}`}
+            className="st-textarea"
+            rows={4}
+            maxLength={2000}
+            spellCheck={false}
+            placeholder={t("settings.chat.instructionPlaceholder")}
+            aria-label={title}
+          />
+          {instruction.builtin ? (
+            <div className="st-chat-instruction-editor-foot">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                id={`chat-instruction-prompt-reset-${instruction.id}`}
+                data-testid={`chat-instruction-reset-${instruction.id}`}
+                onClick={reset}
+              >
+                {t("settings.chat.resetInstructionPrompt")}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

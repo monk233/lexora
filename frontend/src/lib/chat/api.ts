@@ -13,6 +13,13 @@ export interface ChatWireMessage {
   role: ChatRole;
   content: string;
   images?: ChatImage[];
+  instruction?: ChatInstructionUse;
+}
+
+export interface ChatInstructionUse {
+  id: string;
+  name: string;
+  prompt: string;
 }
 
 export interface ChatProviderInfo {
@@ -119,6 +126,15 @@ function wire(messages: ChatWireMessage[]): ChatWireMessage[] {
     content: message.content,
     ...(message.images && message.images.length > 0
       ? { images: message.images.map((image) => ({ mime: image.mime, data: image.data })) }
+      : {}),
+    ...(message.instruction
+      ? {
+          instruction: {
+            id: message.instruction.id,
+            name: message.instruction.name,
+            prompt: message.instruction.prompt,
+          },
+        }
       : {}),
   }));
 }

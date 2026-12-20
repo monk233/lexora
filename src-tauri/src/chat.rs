@@ -56,6 +56,8 @@ const MAX_STORED_MESSAGE_CHARS: usize = 40_000;
 const MAX_STORED_IMAGES: usize = 24;
 const MAX_TITLE_CHARS: usize = 36;
 const MAX_PREVIEW_CHARS: usize = 72;
+const MAX_CHAT_INSTRUCTION_NAME_CHARS: usize = 20;
+const MAX_CHAT_INSTRUCTION_PROMPT_CHARS: usize = 2000;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct ChatMessage {
@@ -65,6 +67,10 @@ pub struct ChatMessage {
     /// Images attached to a user turn as validated base64 data (no data URL).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<ChatImage>,
+    /// Optional slash command attached to a user turn; its prompt is applied
+    /// to the model request without being shown in the message text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instruction: Option<ChatInstructionUse>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -72,6 +78,14 @@ pub struct ChatMessage {
 pub struct ChatImage {
     pub mime: String,
     pub data: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatInstructionUse {
+    pub id: String,
+    pub name: String,
+    pub prompt: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -190,6 +204,23 @@ fn normalize_messages(
         } else {
             Vec::new()
         };
+        let instruction = if role == "user" {
+            message.instruction.as_ref().and_then(|instruction| {
+                let id = clean_text(&instruction.id, 48);
+                let prompt = clean_text(&instruction.prompt, MAX_CHAT_INSTRUCTION_PROMPT_CHARS);
+                if prompt.is_empty() {
+                    return None;
+                }
+                let name = clean_text(&instruction.name, MAX_CHAT_INSTRUCTION_NAME_CHARS);
+                Some(ChatInstructionUse {
+                    id: id.clone(),
+                    name: if name.is_empty() { id } else { name },
+                    prompt,
+                })
+            })
+        } else {
+            None
+        };
         if content.is_empty() && images.is_empty() {
             continue;
         }
@@ -197,6 +228,7 @@ fn normalize_messages(
             role: role.to_string(),
             content,
             images,
+            instruction,
         });
     }
     // Keep the newest messages within both limits. Always retain at least the
@@ -218,6 +250,12 @@ fn normalize_messages(
             0
         };
         let size = message.content.chars().count() + image_chars;
+        let size = size
+            + message
+                .instruction
+                .as_ref()
+                .map(|instruction| instruction.prompt.chars().count())
+                .unwrap_or(0);
         if !kept_reversed.is_empty()
             && (kept_reversed.len() >= max_messages || chars + size > max_chars)
         {
@@ -1105,6 +1143,7 @@ mod tests {
             role: role.into(),
             content: content.into(),
             images: Vec::new(),
+            instruction: None,
         }
     }
 
@@ -1142,12 +1181,41 @@ mod tests {
         assert!(out[1].images.is_empty());
         assert_eq!(out[1].role, "assistant");
 
+        let with_instruction = sanitize_messages(&[
+            ChatMessage {
+                role: "user".into(),
+                content: "hello".into(),
+                images: Vec::new(),
+                instruction: Some(ChatInstructionUse {
+                    id: "translate".into(),
+                    name: "翻译".into(),
+                    prompt: "Translate naturally:\n".into(),
+                }),
+            },
+            ChatMessage {
+                role: "assistant".into(),
+                content: "ok".into(),
+                images: Vec::new(),
+                instruction: Some(ChatInstructionUse {
+                    id: "translate".into(),
+                    name: "翻译".into(),
+                    prompt: "ignored on assistant".into(),
+                }),
+            },
+        ]);
+        assert_eq!(
+            with_instruction[0].instruction.as_ref().map(|item| item.prompt.as_str()),
+            Some("Translate naturally:")
+        );
+        assert!(with_instruction[1].instruction.is_none());
+
         // Image-only user turns are valid, and context keeps only the newest
         // `MAX_CONTEXT_IMAGES` images across older turns.
         let image_only = sanitize_messages(&[ChatMessage {
             role: "user".into(),
             content: String::new(),
             images: vec![image("image/png", "AA==")],
+            instruction: None,
         }]);
         assert_eq!(image_only.len(), 1);
         assert_eq!(image_only[0].images.len(), 1);
@@ -1157,6 +1225,7 @@ mod tests {
                 role: "user".into(),
                 content: format!("turn {index}"),
                 images: vec![image("image/png", "AA==")],
+                instruction: None,
             })
             .collect();
         image_turns.push(message("assistant", "ok"));
@@ -1187,6 +1256,7 @@ mod tests {
                     role: "user".into(),
                     content: format!("image {index}"),
                     images: vec![image("image/png", "AA==")],
+                    instruction: None,
                 })
                 .collect::<Vec<_>>(),
         );

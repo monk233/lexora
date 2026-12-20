@@ -996,6 +996,44 @@ await waitFor(
       "custom instruction row visible",
       `!!document.querySelector('[data-testid="chat-instruction-row-${customInstructionId}"]')`
     );
+    const customLayout = JSON.parse(
+      await evalPage(`(() => {
+        const row = document.querySelector('[data-testid="chat-instruction-row-${customInstructionId}"]');
+        const actions = row?.querySelector('.st-chat-instruction-actions');
+        const ids = Array.from(actions?.querySelectorAll('button, [role="switch"]') || []).map((el) => el.getAttribute('data-testid') || el.id);
+        return JSON.stringify({
+          ids,
+          icon: !!row?.querySelector('.st-chat-instruction-icon svg'),
+          hasPromptLabel: row?.textContent.includes('指令提示词') || false
+        });
+      })()`)
+    );
+    assert(
+      customLayout.ids.includes(`chat-instruction-edit-${customInstructionId}`) &&
+        customLayout.ids.includes(`chat-instruction-enabled-${customInstructionId}`) &&
+        customLayout.ids.includes(`chat-instruction-delete-${customInstructionId}`),
+      `自定义指令编辑/开关/删除未放在同一行: ${JSON.stringify(customLayout)}`
+    );
+    assert(customLayout.icon === true && customLayout.hasPromptLabel === false, `指令配置缺少图标或仍显示提示词标题: ${JSON.stringify(customLayout)}`);
+    await click(`[data-testid="chat-instruction-edit-${customInstructionId}"]`);
+    await waitFor(
+      "custom prompt editor opened without reset",
+      `!!document.querySelector('#chat-instruction-prompt-${customInstructionId}') && !document.querySelector('[data-testid="chat-instruction-reset-${customInstructionId}"]')`
+    );
+    const customPromptValue = await evalPage(`document.querySelector('#chat-instruction-prompt-${customInstructionId}')?.value || ""`);
+    assert(customPromptValue.includes("Please handle the following content"), `自定义指令默认提示词应为英文: ${customPromptValue}`);
+    await setInput(`#chat-instruction-prompt-${customInstructionId}`, "Custom English prompt");
+    await evalPage(`document.querySelector('#chat-instruction-prompt-${customInstructionId}')?.blur()`);
+    await waitSetting(
+      "custom instruction prompt saved",
+      `r.settings.chat.instructions.find((i) => i.id === "${customInstructionId}")?.prompt === "Custom English prompt"`
+    );
+    await click('[data-testid="chat-instruction-edit-translate"]');
+    await waitFor(
+      "builtin prompt editor shows default reset",
+      `!!document.querySelector('[data-testid="chat-instruction-reset-translate"]') && document.querySelector('#chat-instruction-prompt-translate')?.value.includes('Translate the following content')`
+    );
+    await click('[data-testid="chat-instruction-edit-translate"]');
     await click(`[data-testid="chat-instruction-delete-${customInstructionId}"]`);
     await waitSetting(
       "custom instruction deleted",

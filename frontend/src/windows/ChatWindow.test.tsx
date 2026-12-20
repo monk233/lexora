@@ -265,6 +265,8 @@ describe("ChatWindow", () => {
     expect(textarea().value).toBe("");
     await waitFor(() => expect(screen.getByTestId("chat-user-message")).toHaveTextContent("你好"));
     expect(sendButton()).toHaveAttribute("data-state", "stop");
+    await waitFor(() => expect(screen.getByTestId("chat-map")).toBeInTheDocument());
+    expect(screen.getAllByTestId("chat-map-mark")).toHaveLength(2);
 
     emit({ requestId, type: "chunk", text: "你好，**世界**。" });
     await waitFor(() =>
@@ -491,12 +493,14 @@ describe("ChatWindow", () => {
     expect(screen.getByTestId("chat-user-message")).toHaveTextContent("第一段对话");
   });
 
-  it("opens enabled slash instructions, filters custom commands and inserts the prompt", async () => {
+  it("opens slash instructions anywhere, shows the chosen command icon and sends its prompt separately", async () => {
     const { api } = makeChatApi();
     render(<ChatWindow api={api} initialLocale="zh" />);
     await waitFor(() => expect(screen.getByTestId("chat-empty")).toBeInTheDocument());
 
     fireEvent.change(textarea(), { target: { value: "/" } });
+    textarea().setSelectionRange(1, 1);
+    fireEvent.select(textarea());
     await waitFor(() => expect(screen.getByTestId("chat-slash-menu")).toBeInTheDocument());
     const ids = screen
       .getAllByRole("option")
@@ -511,27 +515,44 @@ describe("ChatWindow", () => {
     expect(screen.queryByTestId("chat-slash-option-polish")).not.toBeInTheDocument();
     expect(screen.getByTestId("chat-slash-option-custom-test")).toHaveTextContent("/测试指令");
 
-    // Enter on the highlighted first command inserts its prompt, not send.
+    // Enter selects the highlighted command: the token disappears, the icon
+    // stays in the input and no prompt text is inserted into the message.
     fireEvent.keyDown(textarea(), { key: "Enter", code: "Enter" });
-    await waitFor(() =>
-      expect(textarea().value).toBe("请将下面的内容翻译得自然准确：\n")
+    await waitFor(() => expect(textarea().value).toBe(""));
+    expect(screen.getByTestId("chat-active-instruction")).toHaveAttribute(
+      "data-instruction-id",
+      "translate"
     );
     expect(api.send).not.toHaveBeenCalled();
     expect(screen.queryByTestId("chat-slash-menu")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("chat-clear-instruction"));
+    expect(screen.queryByTestId("chat-active-instruction")).not.toBeInTheDocument();
 
-    // Filter by name and insert a custom instruction, then send with the text.
-    fireEvent.change(textarea(), { target: { value: "/测试" } });
+    // Commands can be invoked in the middle of an existing draft.
+    fireEvent.change(textarea(), { target: { value: "请帮我 /测试" } });
+    textarea().setSelectionRange("请帮我 /测试".length, "请帮我 /测试".length);
+    fireEvent.select(textarea());
     await waitFor(() => expect(screen.getByTestId("chat-slash-option-custom-test")).toBeInTheDocument());
     expect(screen.queryByTestId("chat-slash-option-translate")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("chat-slash-option-custom-test"));
-    await waitFor(() => expect(textarea().value).toBe("这是测试指令：\n"));
-    fireEvent.change(textarea(), { target: { value: "这是测试指令：\n你好" } });
+    await waitFor(() => expect(textarea().value).toBe("请帮我 "));
+    expect(screen.getByTestId("chat-active-instruction")).toHaveAttribute(
+      "data-instruction-id",
+      "custom-test"
+    );
+    fireEvent.change(textarea(), { target: { value: "请帮我 看一下" } });
     fireEvent.click(sendButton());
     await waitFor(() => expect(api.send).toHaveBeenCalledTimes(1));
     const [, wire] = (api.send as ReturnType<typeof vi.fn>).mock.calls[0] as [
       string,
       ChatWireMessage[],
     ];
-    expect(wire[0]).toEqual({ role: "user", content: "这是测试指令：\n你好" });
+    expect(wire[0]).toEqual({
+      role: "user",
+      content: "请帮我 看一下",
+      instruction: { id: "custom-test", name: "测试指令", prompt: "这是测试指令：" },
+    });
+    await waitFor(() => expect(screen.getByTestId("chat-message-instruction")).toHaveTextContent("测试指令"));
+    expect(screen.queryByTestId("chat-active-instruction")).not.toBeInTheDocument();
   });
 });

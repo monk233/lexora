@@ -113,6 +113,8 @@ async function setInput(testId, value) {
     const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     const setter = Object.getOwnPropertyDescriptor(proto, "value").set;
     setter.call(el, ${JSON.stringify(value)});
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
     el.dispatchEvent(new Event("input", { bubbles: true }));
     return true;
   })()`);
@@ -225,7 +227,7 @@ async function main() {
             {
               id: "custom-test",
               name: "测试指令",
-              prompt: "这是测试指令：\n",
+              prompt: "This is a test instruction:\n",
               builtin: false,
               enabled: true,
             },
@@ -400,7 +402,7 @@ async function main() {
     await click("chat-history-close");
   });
 
-  await check("C2 快捷指令：/ 调出预设与自定义指令、插入提示词并发送", async () => {
+  await check("C2 快捷指令：任意位置 / 调用、输入框显示图标并随消息发送提示词", async () => {
     const readyBefore = await invoke("chat_ready");
     assert(
       readyBefore.instructions.length === 6 &&
@@ -419,15 +421,31 @@ async function main() {
     );
     await delay(160);
     await screenshot("r4-chat-slash.png");
-    await setComposer("/测试");
+    await setComposer("请帮我 /测试");
     await waitFor("custom command filtered", `document.querySelectorAll('[data-testid="chat-slash-menu"] [role="option"]').length === 1 && !!document.querySelector('[data-testid="chat-slash-option-custom-test"]')`);
     await clickSelector('[data-testid="chat-slash-option-custom-test"]');
-    await waitFor("command prompt inserted", `document.querySelector('[data-testid="chat-input"]')?.value === "这是测试指令：\\n"`);
-    await setComposer("这是测试指令：\n请简短回复");
+    await waitFor("command token removed and icon shown", `document.querySelector('[data-testid="chat-input"]')?.value === "请帮我 " && document.querySelector('[data-testid="chat-active-instruction"]')?.getAttribute('data-instruction-id') === 'custom-test' && !document.querySelector('[data-testid="chat-input"]')?.value.includes('This is a test instruction')`);
+    await setComposer("请帮我 看一下");
+    await delay(160);
+    await screenshot("r4-chat-command-selected.png");
     await clickSelector(SEND_BUTTON);
     await waitFor("slash command answer done", `document.querySelectorAll('[data-testid="chat-assistant-message"]').length === 5 && document.querySelector('[data-testid="chat-send"]').getAttribute('data-state') === 'send'`, 15000);
     const lastUser = [...(await invoke("chat_ready")).messages].reverse().find((message) => message.role === "user");
-    assert(lastUser?.content === "这是测试指令：\n请简短回复", `指令提示词未作为消息发送: ${JSON.stringify(lastUser)}`);
+    assert(
+      lastUser?.content === "请帮我 看一下" &&
+        lastUser?.instruction?.id === "custom-test" &&
+        lastUser?.instruction?.name === "测试指令" &&
+        lastUser?.instruction?.prompt === "This is a test instruction:",
+      `指令未独立随消息发送: ${JSON.stringify(lastUser)}`
+    );
+    assert(
+      (await evalPage(`!!document.querySelector('[data-testid="chat-message-instruction"]') && !document.querySelector('[data-testid="chat-active-instruction"]')`)) === true,
+      "发送后消息未显示指令标记或输入框未清除指令图标"
+    );
+    assert(
+      (await evalPage(`(() => { const marks = document.querySelectorAll('[data-testid="chat-map-mark"]').length; const rows = document.querySelectorAll('[data-testid="chat-user-message"], [data-testid="chat-assistant-message"]').length; return !!document.querySelector('[data-testid="chat-map"]') && marks > 0 && marks === rows; })()`)) === true,
+      "对话地图导航未渲染或标记数量不等于消息数"
+    );
   });
 
   await check("D 模型下拉仅列已配置服务与本地模型、档案归档与设置入口", async () => {

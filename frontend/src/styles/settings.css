@@ -2587,6 +2587,40 @@ html body .st-btn-spinner {
   gap: 4px;
 }
 
+.st-chat-instruction-icon {
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--lx-border);
+  background: var(--lx-surface-muted);
+  color: var(--lx-accent);
+}
+
+.st-chat-instruction-editor {
+  margin-top: 8px;
+}
+
+.st-chat-instruction-editor .st-textarea {
+  width: 100%;
+  min-height: 84px;
+  padding: 8px 10px !important;
+  border: 1px solid var(--lx-border) !important;
+  background: var(--lx-surface-muted) !important;
+  color: var(--lx-ink) !important;
+  font-family: var(--lx-font-ui);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.st-chat-instruction-editor-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
 .st-chat-instruction .st-prompt {
   margin: 6px 0 0;
   padding: 0;
