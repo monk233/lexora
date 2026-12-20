@@ -1,4 +1,4 @@
-﻿# Lexora — download the llama.cpp engine used for local mode.
+# Lexora — download the llama.cpp engine used for local mode.
 #
 # The app expects the *contents* of the archive (llama-server.exe and its DLLs)
 # flattened into the engine directory, i.e.:
@@ -13,8 +13,10 @@
 #
 # Parameters:
 #   -Dest     Target engine directory (default: <repo>/data/engine).
-#   -Url      Archive URL (default: pinned llama.cpp Windows CPU x64 release,
+#   -Url      Archive URL (default: pinned llama.cpp b13526 Windows CPU x64 release,
 #             overridable with the LEXORA_LLAMA_URL environment variable).
+#   -Device   `cpu` (default, data/engine) or `gpu` (Vulkan build for
+#             data/engine-vulkan; overridable with LEXORA_LLAMA_GPU_URL).
 #   -FromDir  Copy a local llama.cpp directory instead of downloading.
 #
 # Exit code 0 on success, 1 on failure (with manual placement instructions).
@@ -23,7 +25,9 @@
 param(
     [string]$Dest,
     [string]$Url,
-    [string]$FromDir
+    [string]$FromDir,
+    [ValidateSet('cpu', 'gpu')]
+    [string]$Device = 'cpu'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,13 +36,17 @@ Set-StrictMode -Version Latest
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 
 if (-not $Dest) {
-    $Dest = Join-Path $RepoRoot 'data\engine'
+    $leaf = if ($Device -eq 'gpu') { 'engine-vulkan' } else { 'engine' }
+    $Dest = Join-Path $RepoRoot "data\$leaf"
 }
 if (-not $Url) {
-    if ($env:LEXORA_LLAMA_URL) {
-        $Url = $env:LEXORA_LLAMA_URL
+    $envName = if ($Device -eq 'gpu') { 'LEXORA_LLAMA_GPU_URL' } else { 'LEXORA_LLAMA_URL' }
+    if ([Environment]::GetEnvironmentVariable($envName)) {
+        $Url = [Environment]::GetEnvironmentVariable($envName)
+    } elseif ($Device -eq 'gpu') {
+        $Url = 'https://github.com/ggml-org/llama.cpp/releases/download/b13526/llama-b13526-bin-win-vulkan-x64.zip'
     } else {
-        $Url = 'https://github.com/ggml-org/llama.cpp/releases/download/b11851/llama-b11851-bin-win-cpu-x64.zip'
+        $Url = 'https://github.com/ggml-org/llama.cpp/releases/download/b13526/llama-b13526-bin-win-cpu-x64.zip'
     }
 }
 if ($FromDir) {

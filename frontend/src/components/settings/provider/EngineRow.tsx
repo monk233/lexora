@@ -14,24 +14,36 @@ import type { DownloadProgress, EngineStatus } from "@/lib/settings/types";
 
 export interface EngineRowProps {
   engine: EngineStatus;
+  device: "cpu" | "gpu";
   download?: DownloadProgress;
   busy: boolean;
   onDownload: () => void;
   onCancel: () => void;
 }
 
-export function EngineRow({ engine, download, busy, onDownload, onCancel }: EngineRowProps) {
+export function EngineRow({
+  engine,
+  device,
+  download,
+  busy,
+  onDownload,
+  onCancel,
+}: EngineRowProps) {
   const { t } = useI18n();
+  const gpu = device === "gpu";
   const tone: Tone = engine.engineAvailable ? "ok" : "warn";
 
-  let title = t("settings.engine.missing");
-  let sub = t("settings.engine.missingSub");
+  let title = gpu ? t("settings.engine.gpuMissing") : t("settings.engine.missing");
+  let sub = gpu ? t("settings.engine.gpuMissingSub") : t("settings.engine.missingSub");
   if (download) {
     title = t("settings.engine.downloading");
     sub = String(download.filename ?? "");
+  } else if (engine.engineAvailable && engine.engineOutdated) {
+    title = t("settings.engine.updateTitle");
+    sub = t("settings.engine.updateSub", { size: gpu ? "30" : "26" });
   } else if (engine.engineAvailable) {
-    title = t("settings.engine.installed");
-    sub = t("settings.engine.installedSub");
+    title = gpu ? t("settings.engine.gpuInstalled") : t("settings.engine.installed");
+    sub = gpu ? t("settings.engine.gpuInstalledSub") : t("settings.engine.installedSub");
   }
 
   return (
@@ -62,7 +74,7 @@ export function EngineRow({ engine, download, busy, onDownload, onCancel }: Engi
             >
               {t("common.cancel")}
             </Button>
-          ) : engine.engineAvailable ? null : (
+          ) : !engine.engineAvailable ? (
             <RareButton
               id="download-engine"
               hierarchy="secondary-gray"
@@ -70,9 +82,21 @@ export function EngineRow({ engine, download, busy, onDownload, onCancel }: Engi
               disabled={busy}
               onClick={onDownload}
             >
-              {t("settings.action.downloadEngine")}
+              {gpu
+                ? t("settings.action.downloadGpuEngine")
+                : t("settings.action.downloadEngine")}
             </RareButton>
-          )}
+          ) : engine.engineOutdated ? (
+            <RareButton
+              id="download-engine"
+              hierarchy="secondary-gray"
+              size="sm"
+              disabled={busy}
+              onClick={onDownload}
+            >
+              {t("settings.action.updateEngine")}
+            </RareButton>
+          ) : null}
         </div>
       </div>
       {download ? (

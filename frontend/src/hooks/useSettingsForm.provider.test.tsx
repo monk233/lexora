@@ -34,6 +34,7 @@ function engine(partial: Partial<EngineStatus>): EngineStatus {
     localModelName: "",
     localError: "",
     engineAvailable: false,
+    engineOutdated: false,
     ...partial,
   };
 }
@@ -717,5 +718,49 @@ describe("local model provider panel", () => {
     fireEvent.click(byId("start-local"));
     await waitFor(() => expect(byId("local-error")).toHaveAttribute("hidden"));
     expect(screen.getByTestId("local-state-hint")).toHaveTextContent(zh("settings.hint.idleStopped"));
+  });
+
+  it("lets the user choose CPU/GPU, low-resource mode and idle unload", async () => {
+    const { api } = await setupLocal();
+    expect(byId("local-device-cpu")).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(byId("local-device-gpu"));
+    await waitFor(() => {
+      const calls = api.callsOf("update_settings");
+      expect(calls[calls.length - 1].args).toEqual({
+        patch: { provider: { local: { device: "gpu" } } },
+      });
+    });
+    mutateState(api, (state) => {
+      state.settings.provider.local.device = "gpu";
+      state.engine.engineAvailable = false;
+      state.engine.engineOutdated = false;
+    });
+    expect(screen.getByTestId("engine-title")).toHaveTextContent(zh("settings.engine.gpuMissing"));
+    expect(byId("download-engine")).toHaveTextContent(zh("settings.action.downloadGpuEngine"));
+    mutateState(api, (state) => {
+      state.engine.engineAvailable = true;
+      state.engine.engineOutdated = true;
+    });
+    expect(byId("engine-title")).toHaveTextContent(zh("settings.engine.updateTitle"));
+    expect(byId("download-engine")).toHaveTextContent(zh("settings.action.updateEngine"));
+
+    fireEvent.click(screen.getByTestId("local-low-resource"));
+    await waitFor(() => {
+      const calls = api.callsOf("update_settings");
+      expect(calls[calls.length - 1].args).toEqual({
+        patch: { provider: { local: { lowResource: false } } },
+      });
+    });
+
+    const idle = byId<HTMLSelectElement>("local-idle-timeout");
+    expect(idle.value).toBe("5");
+    fireEvent.change(idle, { target: { value: "30" } });
+    await waitFor(() => {
+      const calls = api.callsOf("update_settings");
+      expect(calls[calls.length - 1].args).toEqual({
+        patch: { provider: { local: { idleTimeoutMinutes: 30 } } },
+      });
+    });
   });
 });

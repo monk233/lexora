@@ -85,7 +85,7 @@ Lexora is a desktop AI translation and understanding tool for Windows. Select te
 
   OpenCode Go requests automatically include a stable `x-opencode-session` header. OpenCode's free tier is restricted to the official OpenCode client and rejects third-party clients, so an “OpenCode Free” preset is not offered; external clients should use paid models or an OpenCode Go subscription.
 - Fetch available models from `/models` or enter a model name manually; test the connection from Settings; 38 translation target languages are available.
-- **Local llama.cpp**: install the engine in the app and download or import GGUF models. Bundled **Qwen3.5 0.8B / 2B / 4B** variants (`Q4_K_M` and `Q3_K_M`, with vision projectors) share one manually selected model for every local AI task. Download progress, hardware recommendation labels and manual GGUF import are included.
+- **Local llama.cpp**: install the engine in the app and download or import GGUF models. Bundled **Qwen3.5 0.8B / 2B / 4B** variants (`Q4_K_M` and `Q3_K_M`, with vision projectors) share one manually selected model for every local AI task. Download progress, hardware recommendation labels and manual GGUF import are included. Pick **CPU** or **GPU (Vulkan)** manually; **low-resource mode** (on by default) skips preloading at startup, wakes on the first request and unloads after an idle timeout of Never / 1 / 5 / 10 / 30 / 60 minutes (default 5) to release RAM and VRAM.
 - API keys and settings stay on your machine; data is sent only to the provider you configure or to the local engine.
 
 ### Selection capture and the AI result panel
@@ -132,7 +132,7 @@ Lexora is a desktop AI translation and understanding tool for Windows. Select te
 
 - Interface language: Follow system / 简体中文 / English. First launch picks a language from the Windows region and time zone; switching applies immediately without restart and covers Quick translate, Picker, capture, Pin, long screenshot, Settings and hints. A small number of low-level Rust diagnostic messages remain Chinese.
 - **One portable executable**: about 13 MB in 0.4.3, no installer or extra runtime bundles. Starts silently in the system tray as a single instance, with optional launch at login, and can be exited from Settings.
-- Data defaults to the `data/` folder beside the executable (restricted directories fall back to the application data folder). Engines, models, logs, settings and history stay local. Settings schema is **13**; older configurations normalize and migrate automatically while preserving custom skills.
+- Data defaults to the `data/` folder beside the executable (restricted directories fall back to the application data folder). Engines, models, logs, settings and history stay local. Settings schema is **14**; older configurations normalize and migrate automatically while preserving custom skills.
 
 ### Automatic updates and release channels
 
@@ -225,8 +225,9 @@ Core stack: **Tauri v2 / Rust** (`rdev`, Windows UI Automation, `xcap` WGC, `nat
 
 ## Settings and data
 
-- Settings file: `<data directory>/settings.json`, schema version **13**. Values are normalized, clamped and migrated on load/save; invalid fields fall back to defaults.
+- Settings file: `<data directory>/settings.json`, schema version **14**. Values are normalized, clamped and migrated on load/save; invalid fields fall back to defaults.
 - Key switches: `app.animations` (interface motion, default `true`), `app.updateChannel` (`stable` by default / `preview`), `app.language` (`system` / `zh` / `en`), `picker.panelMode` (`auto` by default; legacy `scroll` remains compatible).
+- Local inference: `provider.local.device` (`cpu` by default / `gpu` Vulkan), `provider.local.lowResource` (`true` by default: no startup preload, wake on demand), `provider.local.idleTimeoutMinutes` (`0` never unload, or `1/5/10/30/60`, default `5`).
 - Screenshot skills: `picker.captureSkills` stores enabled entries in toolbar order; the current default includes `longshot` and excludes `number`. Image custom skills are enabled in the screenshot toolbar list, text custom skills in the text toolbar list.
 - Update-channel resolution runs in the Rust backend; manual checks, update installation and the background auto-check read the same persisted setting. Switching channels clears old check results and ignores stale background events.
 - Documentation: build and release process in [docs/building.md](docs/building.md), architecture in [docs/architecture.md](docs/architecture.md), behavior contracts in [docs/contracts.md](docs/contracts.md), and the user guide in [docs/user-guide.md](docs/user-guide.md).

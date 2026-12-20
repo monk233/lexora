@@ -133,6 +133,7 @@ mod tests {
             settings_file: root.join("settings.json"),
             models_dir: root.join("models"),
             engine_dir: root.join("engine"),
+            gpu_engine_dir: root.join("engine-vulkan"),
             logs_dir: root.join("logs"),
             cache_dir: root.join("cache"),
         }

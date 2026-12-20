@@ -102,7 +102,8 @@ lexora/
     "mode": "online",                     // online | local
       "online": { "preset": "deepseek", "baseUrl": "https://api.deepseek.com", "apiKey": "", "model": "deepseek-chat",
                 "timeoutMs": 60000, "temperature": 0.2, "maxTokens": 1024 },
-    "local": { "selectedModel": "", "contextSize": 4096, "threads": 0, "gpuLayers": 0, "autoStart": true, "keepRunning": false }
+    "local": { "selectedModel": "", "device": "cpu", "lowResource": true, "idleTimeoutMinutes": 5,
+               "contextSize": 4096, "threads": 0, "gpuLayers": 0, "autoStart": true, "keepRunning": false }
   },
   "app": { "closeToTray": true, "startAtLogin": true, "theme": "system",
            "language": "system" },        // 界面语言：system | zh | en；system 启动时按 Windows 区域/时区解析
@@ -121,7 +122,7 @@ lexora/
 }
 ```
 
-本地模型选择字段：`settings.provider.local.selectedModel`（序列化路径为 `provider.local.selectedModel`）保存唯一本地模型选择；默认空字符串，v6→v7 迁移不自动填入模型。切换选择时，运行中的引擎自动重启加载新模型（capture 下拉选择后立即生效）。空闲自动停止固定为 10 分钟，不提供配置字段：超过 10 分钟无请求时停止 llama-server 释放内存，保留 `keepRunning` 记忆与「启动」状态，下次请求或点「启动」重新加载。硬件检测只提供推荐标签和理由，不自动选择。推荐梯度：显存 ≥10GB 且内存 ≥16GB、线程 ≥8，或内存 ≥32GB 且线程 ≥12 时为 4B Q4；内存 ≥24GB、线程 ≥8 为 4B Q3；内存 ≥16GB 按线程为 2B Q4（≥8）/Q3（≥6）；内存 ≥8GB、线程 ≥6 为 0.8B Q4；其余为 0.8B Q3。显存只作展示与升档参考，内置引擎为 CPU 版。
+本地模型选择字段：`settings.provider.local.selectedModel`（序列化路径为 `provider.local.selectedModel`）保存唯一本地模型选择；默认空字符串，v6→v7 迁移不自动填入模型。schema 14 新增本地设备与资源字段：`device` 为 `cpu`（默认，约 26MB CPU 引擎）或 `gpu`（约 30MB Vulkan 引擎，`-ngl 99`），非法值回退 `cpu`；`lowResource` 默认 `true`，应用启动时不预加载引擎，`keepRunning=true` 时首个本地请求自动按需加载；`idleTimeoutMinutes` 取 `0|1|5|10|30|60`（0 不卸载，默认 5），非法值回退 5。切换 `selectedModel` 或 `device` 时，运行/加载中的引擎自动重启；切换到未安装引擎的设备会停止旧引擎并清除 `keepRunning`。硬件检测只提供推荐标签和理由，不自动选择。
 
 新配置和恢复默认采用上述开关与内置技能默认值（自定义技能仍保留定义与启用状态）；已保存的显式选择及顺序不变。旧配置缺失 skills/captureSkills 时沿用历史完整技能集合，缺失 compact/startAtLogin 时仍为 false；历史版本迁移保持原策略，不因新默认重新开启已关闭技能。
 
@@ -293,10 +294,10 @@ impl EngineService {
   - 用户手动选择唯一本地模型并持久化；硬件检测仅显示推荐标签和理由，不替用户选择。切换选择后需重启本地引擎。
   - 「停止」后 `local_desired=false`，后续请求**绝不自动启动**引擎，只返回「本地模型未启动」错误提示。所有本地 AI 任务复用用户手动选择的同一 Qwen3.5，不再按翻译与通用角色切换模型。
 - 运行状态记忆：用户点「启动」成功后持久化 provider.local.keepRunning=true；点「停止」置 false；应用退出只停 llama-server，不改 keepRunning。下次启动若为 true 且引擎/模型已安装，后台自动恢复引擎（日志 `restoring local engine`）并通过 state-changed 刷新设置页与托盘。
-  - 未安装引擎 → 错误提示「下载 llama.cpp 引擎」；未安装模型 → 「下载/导入 GGUF」；启动前选空闲端口（TcpListener 127.0.0.1:0），启动参数 `llama-server.exe -m <model> --host 127.0.0.1 --port <p> -c <ctxSize> -t <threads> -ngl <gpuLayers> -np 1 -b 512 -ub 256 --no-warmup --no-webui`；视觉请求额外追加 `--mmproj <path>` 且 `-c` 至少 8192。轮询 `/health` 最长 90s，stderr 写 `logs/llama.log`。文字任务启动/复用不带视觉投影器的 server（省 0.2–0.7GB），首次视觉请求重启并加载投影器；之后文字请求复用该 server，不反复重启。
-  - 空闲自动停止（固定 10 分钟，不提供配置）：到期且无请求时停止 llama-server 释放全部模型内存；保留 keepRunning 与「启动」记忆，下次请求或点「启动」重新加载。请求开始与流式分块都会刷新空闲计时，长时间生成不会被误停。
+  - 未安装当前设备引擎 → 错误提示下载对应 CPU/GPU 引擎；未安装模型 → 「下载/导入 GGUF」；启动前选空闲端口（TcpListener 127.0.0.1:0），设备来自 `provider.local.device`：CPU 用 `engine/llama-server.exe` + `-ngl 0`，GPU 用 `engine-vulkan/llama-server.exe` + `-ngl 99`；启动参数 `llama-server.exe -m <model> --host 127.0.0.1 --port <p> -c <ctxSize> -t <threads> -ngl <0|99> -np 1 -b 512 -ub 256 --no-warmup --no-webui`；视觉请求额外追加 `--mmproj <path>` 且 `-c` 至少 8192。轮询 `/health` 最长 90s，stderr 写 `logs/llama.log`。文字任务启动/复用不带视觉投影器的 server，首次视觉请求重启并加载投影器；之后文字请求复用该 server，不反复重启。
+  - 低占用与空闲卸载：`provider.local.lowResource=true` 时启动不恢复后台引擎；`keepRunning=true` 的首个本地请求自动唤醒（`local_desired=true` 并记录活动时间）。`idleTimeoutMinutes` 到期且无请求时停止 llama-server 释放全部模型内存/显存；`0` 表示不自动卸载；保留 keepRunning 与「启动」记忆，下次请求或点「启动」重新加载。请求开始与流式分块都会刷新空闲计时，长时间生成不会被误停。
   - 模型切换：`provider.local.selectedModel` 改变后，若本地引擎处于运行/加载状态（`keepRunning` 且 state 为 starting/ready），后台自动 restart_local 加载新模型并广播 state-changed；引擎已空闲停止或未启动时只清除已捕获的模型选择，下次请求用新模型加载。设置页提示「已切换模型，正在重启本地引擎」。
-  - 孤儿进程与句柄：spawn 后把 PID 写入 `<data>/llama-server.pid`，并把子进程加入 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` 的 Job Object，应用崩溃/被强杀时由系统回收；下次启动读取 PID 文件，仅当进程镜像路径与本应用 `engine/llama-server.exe` 一致才 TerminateProcess，之后删除文件。正常停止、启动失败与超时路径都会 kill + wait 回收句柄并删除 PID 文件。
+  - 孤儿进程与句柄：spawn 后把 PID 写入 `<data>/llama-server.pid`，并把子进程加入 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` 的 Job Object，应用崩溃/被强杀时由系统回收；下次启动读取 PID 文件，仅当进程镜像路径与本应用 `engine/llama-server.exe` 或 `engine-vulkan/llama-server.exe` 一致才 TerminateProcess，之后删除文件。正常停止、启动失败与超时路径都会 kill + wait 回收句柄并删除 PID 文件。
 - 提示词（系统默认值为英文，用户可在设置里逐个技能自定义，空字符串表示用默认）：
   - 翻译 system（普通任务）：`You are a professional translator. Translate the user's text into {target}. Write the entire translation in {target}. Output only the translation: no explanations, labels, notes or source text. Preserve paragraphs, lists, Markdown structure, code and placeholders; leave code and placeholders unchanged.`；单词/短语使用 `picker.prompts.wordLookup`，默认 `You are a careful dictionary assistant. ...`（词头、英文 IPA / 中文拼音、词性、至多 3 个义项、可选例句，释义使用目标语言）；算法按输入形态自动切换。`{target}`/`{language}` 替换为英文语言名（38 种翻译目标语言，如 Simplified Chinese / Traditional Chinese / Portuguese / Uyghur），自定义提示词若不含占位符则在末尾追加 `Target language: <name>.`。目标语言为 `auto` 时按原文语言互补解析（中文→英文、其他→中文），**与界面语言无关**（英文界面下英文原文仍译为中文）。
   - 总结 system：`You are a concise writing assistant. Summarize the user's text in {answer} in 3-5 key points. Preserve the central meaning without adding unsupported facts or repeating points.`
@@ -307,7 +308,7 @@ impl EngineService {
   - 文本截断：翻译取前 `picker.maxChars`；总结/解释取前 8000 字符；自定义提示词归一化后最多 4000 字符。
   - 自定义技能：从 `picker.customSkills` 按 id 查找（不存在/未启用返回明确错误），`prompts::render_custom_prompt` 把 `{text}`（选中文本）、`{target}`/`{language}`（目标语言英文名）、`{program}`/`{app}`（当前应用名，空为「未知应用」）替换进提示词；未知 `{...}` 原样保留；system 为渲染后的提示词，user 为选中文本；本地模型角色使用 General；流式事件与翻译一致。
   - 内置润色：`prompts::polish_messages(text, custom)` 优先使用 `picker.prompts.polish`，空则用 `DEFAULT_POLISH_PROMPT`（英文）；截断 `picker.maxChars`；General 角色；流式事件与翻译一致。
-- 引擎下载：默认 URL `https://github.com/ggml-org/llama.cpp/releases/download/b11851/llama-b11851-bin-win-cpu-x64.zip`（23.1MB，已验证存在），可用 `LEXORA_LLAMA_URL` 覆盖；下载到 cache，zip 解压后把包含 `llama-server.exe` 的目录内容平铺到 `engine/`；进度事件 `app.emit("download-progress", ...)`。失败文案给出手动放置说明（解压到 engine 目录）。
+- 引擎下载：固定 `b13526`；CPU URL `https://github.com/ggml-org/llama.cpp/releases/download/b13526/llama-b13526-bin-win-cpu-x64.zip`（约 26MB，可用 `LEXORA_LLAMA_URL` 覆盖，解压到 `engine/`）；GPU（Vulkan）URL `https://github.com/ggml-org/llama.cpp/releases/download/b13526/llama-b13526-bin-win-vulkan-x64.zip`（约 30MB，可用 `LEXORA_LLAMA_GPU_URL` 覆盖，解压到 `engine-vulkan/`）。下载到 cache，zip 解压后把包含 `llama-server.exe` 的目录内容平铺到对应目录并写入 `.lexora-engine-tag`；旧引擎目录（b11851 或无标记）仍可运行，设置页提示更新。进度事件 `app.emit("download-progress", ...)`。
 - 模型目录（仅六种 Qwen3.5，均使用 ModelScope）：
   | 模型 | 量化 | 能力 | 配套文件 |
   | --- | --- | --- | --- |

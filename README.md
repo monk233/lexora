@@ -85,7 +85,7 @@ Lexora 是一款面向 Windows 的桌面 AI 翻译与理解工具。在浏览器
 
   OpenCode Go 请求自动附带稳定的 `x-opencode-session` 会话头。官方免费档（OpenCode Free）仅允许 OpenCode 客户端访问，第三方客户端会被拒绝，因此不提供该预设；外部客户端请使用付费模型或 OpenCode Go 订阅。
 - 可从服务端 `/models` 拉取模型列表，也可手动填写模型名；支持「测试连接」与 38 种翻译目标语言。
-- **本地 llama.cpp**：应用内安装引擎并下载/导入 GGUF 模型。内置 **Qwen3.5 0.8B / 2B / 4B**（各含 `Q4_K_M`、`Q3_K_M`，带视觉投影器），所有本地 AI 任务共用用户手动选择的同一个模型；支持下载进度、硬件推荐标签与 GGUF 手动导入。
+- **本地 llama.cpp**：应用内安装引擎并下载/导入 GGUF 模型。内置 **Qwen3.5 0.8B / 2B / 4B**（各含 `Q4_K_M`、`Q3_K_M`，带视觉投影器），所有本地 AI 任务共用用户手动选择的同一个模型；支持下载进度、硬件推荐标签与 GGUF 手动导入。可手动选择 **CPU** 或 **GPU（Vulkan）** 推理设备；**低占用模式**（默认开启）启动时不预加载模型、首次请求按需唤醒，闲置自动卸载可选不自动/1/5/10/30/60 分钟（默认 5 分钟）以释放内存与显存。
 - API Key 与设置仅保存在本机；数据只发送到用户选择的在线服务或本地引擎。
 
 ### 划词与 AI 结果面板
@@ -132,7 +132,7 @@ Lexora 是一款面向 Windows 的桌面 AI 翻译与理解工具。在浏览器
 
 - 界面语言：跟随系统 / 简体中文 / English；首次启动按 Windows 区域与时区判断，切换立即生效无需重启。快捷翻译、Picker、截图、Pin、长截图、设置与提示文案均已覆盖；极少数 Rust 后端诊断文案仍为中文。
 - **单个便携 exe**：当前版本约 13 MB，免安装、无依赖安装器；启动后静默驻留系统托盘、单实例运行，可选开机自启；可在设置里退出程序。
-- 数据默认保存在程序旁的 `data/` 目录（受限目录会自动回退到应用数据目录）；引擎、模型、日志、设置和截图历史都在本地。设置 schema 当前为 **13**，旧版本配置会自动规范化迁移并保留自定义技能。
+- 数据默认保存在程序旁的 `data/` 目录（受限目录会自动回退到应用数据目录）；引擎、模型、日志、设置和截图历史都在本地。设置 schema 当前为 **14**，旧版本配置会自动规范化迁移并保留自定义技能。
 
 ### 自动更新与发布渠道
 
@@ -225,8 +225,9 @@ docs/              架构、契约、构建与使用文档；docs/images 为 REA
 
 ## 设置与数据
 
-- 设置文件：`<数据目录>/settings.json`，schema 版本 **13**；启动和每次保存时自动规范化、截断与迁移旧字段，字段非法时回退默认值。
+- 设置文件：`<数据目录>/settings.json`，schema 版本 **14**；启动和每次保存时自动规范化、截断与迁移旧字段，字段非法时回退默认值。
 - 关键开关：`app.animations`（界面动画，默认 `true`）、`app.updateChannel`（`stable` 默认 / `preview`）、`app.language`（`system` / `zh` / `en`）、`picker.panelMode`（`auto` 默认；兼容旧 `scroll` 手动模式）。
+- 本地推理：`provider.local.device`（`cpu` 默认 / `gpu` Vulkan）、`provider.local.lowResource`（默认 `true`，启动不预加载、首次请求按需唤醒）、`provider.local.idleTimeoutMinutes`（`0` 不自动卸载，或 `1/5/10/30/60`，默认 `5`）。
 - 截图技能：`picker.captureSkills` 按工具栏顺序保存启用项；当前默认包含 `longshot`，不包含 `number`。图片类自定义技能与文字类自定义技能分别在截图工具栏和文字工具栏启用。
 - 更新渠道解析在 Rust 后端完成，手动检查、安装更新和后台自动检查都读取同一份持久化设置；切换渠道会清除旧检查结果并忽略过期后台事件。
 - 文档索引：构建与发布流程见 [docs/building.md](docs/building.md)，架构见 [docs/architecture.md](docs/architecture.md)，行为契约见 [docs/contracts.md](docs/contracts.md)，用户使用指南见 [docs/user-guide.md](docs/user-guide.md)。

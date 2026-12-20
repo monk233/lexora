@@ -12,7 +12,13 @@ use std::sync::{Arc, RwLock};
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 13;
+pub const SETTINGS_VERSION: u32 = 14;
+/// Explicit local inference devices. `gpu` maps to the Vulkan llama.cpp build.
+pub const LOCAL_DEVICES: [&str; 2] = ["cpu", "gpu"];
+/// Idle-unload choices in minutes; `0` keeps the local server resident.
+pub const LOCAL_IDLE_TIMEOUT_OPTIONS: [u32; 6] = [0, 1, 5, 10, 30, 60];
+/// Stop an idle local server after five minutes by default to release RAM/VRAM.
+pub const DEFAULT_LOCAL_IDLE_TIMEOUT_MINUTES: u32 = 5;
 /// Default global shortcut that starts a region screenshot.
 pub const DEFAULT_REGION_SHORTCUT: &str = "Win+Shift+X";
 /// Default global shortcut that opens the quick-translate panel.
@@ -410,6 +416,14 @@ pub struct OnlineSettings {
 pub struct LocalSettings {
     /// Explicit catalog selection for general and vision tasks; empty disables them.
     pub selected_model: String,
+    /// User-selected inference device: `cpu` (default) or `gpu` (Vulkan).
+    pub device: String,
+    /// Low-resource mode: do not preload at startup; wake on the first local
+    /// request and keep using idle unload afterwards.
+    pub low_resource: bool,
+    /// Minutes without a local request before the server is stopped to free
+    /// RAM/VRAM; `0` disables idle unload.
+    pub idle_timeout_minutes: u32,
     pub context_size: u32,
     pub threads: u32,
     pub gpu_layers: u32,
@@ -513,6 +527,9 @@ impl Default for LocalSettings {
     fn default() -> Self {
         Self {
             selected_model: String::new(),
+            device: "cpu".to_string(),
+            low_resource: true,
+            idle_timeout_minutes: DEFAULT_LOCAL_IDLE_TIMEOUT_MINUTES,
             context_size: 4096,
             threads: 0,
             gpu_layers: 0,
@@ -792,6 +809,15 @@ impl Settings {
         } else {
             String::new()
         };
+        let device = self.provider.local.device.trim().to_ascii_lowercase();
+        self.provider.local.device = if LOCAL_DEVICES.contains(&device.as_str()) {
+            device
+        } else {
+            "cpu".to_string()
+        };
+        if !LOCAL_IDLE_TIMEOUT_OPTIONS.contains(&self.provider.local.idle_timeout_minutes) {
+            self.provider.local.idle_timeout_minutes = DEFAULT_LOCAL_IDLE_TIMEOUT_MINUTES;
+        }
         self.provider.local.context_size = self.provider.local.context_size.clamp(1024, 32_768);
         self.provider.local.threads = self.provider.local.threads.min(128);
         self.provider.local.gpu_layers = self.provider.local.gpu_layers.min(200);
@@ -1301,10 +1327,64 @@ mod tests {
     }
 
     #[test]
+    fn local_device_and_resource_defaults_normalize_and_roundtrip() {
+        let defaults = Settings::default();
+        assert_eq!(defaults.provider.local.device, "cpu");
+        assert!(defaults.provider.local.low_resource);
+        assert_eq!(
+            defaults.provider.local.idle_timeout_minutes,
+            DEFAULT_LOCAL_IDLE_TIMEOUT_MINUTES
+        );
+
+        let (store, _dir) = store();
+        let updated = store
+            .update_json(json!({
+                "provider": {
+                    "local": {
+                        "device": "GPU",
+                        "lowResource": false,
+                        "idleTimeoutMinutes": 30
+                    }
+                }
+            }))
+            .unwrap();
+        assert_eq!(updated.provider.local.device, "gpu");
+        assert!(!updated.provider.local.low_resource);
+        assert_eq!(updated.provider.local.idle_timeout_minutes, 30);
+        let reloaded = store.get().clone();
+        assert_eq!(reloaded.provider.local.device, "gpu");
+        assert!(!reloaded.provider.local.low_resource);
+        assert_eq!(reloaded.provider.local.idle_timeout_minutes, 30);
+
+        let normalized = store
+            .update_json(json!({
+                "provider": {
+                    "local": {
+                        "device": "tpu",
+                        "idleTimeoutMinutes": 7
+                    }
+                }
+            }))
+            .unwrap();
+        assert_eq!(normalized.provider.local.device, "cpu");
+        assert_eq!(
+            normalized.provider.local.idle_timeout_minutes,
+            DEFAULT_LOCAL_IDLE_TIMEOUT_MINUTES
+        );
+
+        for minutes in [0, 1, 5, 10, 30, 60] {
+            let settings = store
+                .update_json(json!({"provider": {"local": {"idleTimeoutMinutes": minutes}}}))
+                .unwrap();
+            assert_eq!(settings.provider.local.idle_timeout_minutes, minutes);
+        }
+    }
+
+    #[test]
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 13);
+        assert_eq!(SETTINGS_VERSION, 14);
         let expected = vec![
             "translate",
             "summarize",

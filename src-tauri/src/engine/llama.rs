@@ -95,6 +95,7 @@ struct Runtime {
     child: Option<Child>,
     state: LocalState,
     port: u16,
+    device: String,
     model_file: String,
     model_name: String,
     mmproj_file: String,
@@ -108,6 +109,7 @@ impl Runtime {
             child: None,
             state: LocalState::Stopped,
             port: 0,
+            device: String::new(),
             model_file: String::new(),
             model_name: String::new(),
             mmproj_file: String::new(),
@@ -173,9 +175,18 @@ impl LocalServer {
     /// `true` when the ready server can serve `model_file` without a restart.
     /// Text requests reuse a server that already loaded a projector (loading it
     /// again would only cost memory), while vision requests require one.
+    #[cfg(test)]
     pub fn is_running_for(&self, model_file: &str, need_vision: bool) -> bool {
         let runtime = self.lock();
         runtime.state == LocalState::Ready
+            && runtime.model_file.eq_ignore_ascii_case(model_file.trim())
+            && (!need_vision || !runtime.mmproj_file.trim().is_empty())
+    }
+
+    fn is_running_for_device(&self, device: &str, model_file: &str, need_vision: bool) -> bool {
+        let runtime = self.lock();
+        runtime.state == LocalState::Ready
+            && runtime.device.eq_ignore_ascii_case(device)
             && runtime.model_file.eq_ignore_ascii_case(model_file.trim())
             && (!need_vision || !runtime.mmproj_file.trim().is_empty())
     }
@@ -240,17 +251,31 @@ impl LocalServer {
         }
 
         let snapshot = self.snapshot();
-        if self.is_running_for(&model_file, need_vision) {
+        let local = &settings.provider.local;
+        let gpu = crate::paths::is_gpu_device(&local.device);
+        let device = if gpu { "gpu" } else { "cpu" };
+        if self.is_running_for_device(device, &model_file, need_vision) {
             if let Some(url) = self.base_url() {
                 return Ok(url);
             }
         }
 
-        let binary = paths.llama_binary();
+        let binary = paths.llama_binary_for(device);
         if !binary.is_file() {
+            let (message, hint) = if gpu {
+                (
+                    "尚未安装 GPU 推理引擎（Vulkan llama-server.exe）。",
+                    "请在「设置 → 模型服务 → 本地模型」下载 GPU 引擎，或将推理设备切换为 CPU。",
+                )
+            } else {
+                (
+                    "尚未安装 CPU 推理引擎（llama-server.exe）。",
+                    "请在「设置 → 模型服务 → 本地模型」下载 CPU 引擎，或切换到在线模式。",
+                )
+            };
             return Err(EngineError::new(
-                "尚未安装本地引擎（llama-server.exe）。",
-                "请在「设置 → 翻译服务 → 本地模型」中下载引擎，或切换到在线模式。",
+                message,
+                hint,
             ));
         }
 
@@ -297,7 +322,6 @@ impl LocalServer {
         // Drop a stale process (crashed, errored, or another configuration) first.
         self.stop(Some(logger));
 
-        let local = &settings.provider.local;
         let port = free_port()?;
         let context_size = effective_context_size(local.context_size, need_vision);
         if need_vision && context_size != local.context_size.clamp(1024, 32_768) {
@@ -307,9 +331,12 @@ impl LocalServer {
             ));
         }
         let threads = resolve_threads(local.threads);
-        let gpu_layers = local.gpu_layers.min(200);
+        // Manual device selection is authoritative. CPU uses the CPU-only
+        // engine (no offload); GPU uses the Vulkan engine with every layer
+        // offloaded (the 0.8B–4B models fit comfortably in VRAM).
+        let gpu_layers = if gpu { 99 } else { 0 };
         logger.info(&format!(
-            "starting llama-server: model={model_file} mmproj={} port={port} ctx={context_size} threads={threads} ngl={gpu_layers}",
+            "starting llama-server: device={device} model={model_file} mmproj={} port={port} ctx={context_size} threads={threads} ngl={gpu_layers}",
             mmproj_file.as_deref().unwrap_or("-")
         ));
         let child = spawn_server(
@@ -324,9 +351,13 @@ impl LocalServer {
         )
         .map_err(|error| {
             self.fail(
-                "无法启动本地引擎（llama-server.exe）。",
+                if gpu {
+                    "无法启动 GPU 推理引擎（Vulkan llama-server.exe）。"
+                } else {
+                    "无法启动本地引擎（llama-server.exe）。"
+                },
                 format!(
-                    "请确认引擎文件完整且未被拦截；可停止后重试或重新下载引擎。系统错误：{error}"
+                    "请确认引擎文件完整且未被拦截；GPU 模式还需要可用的 Vulkan 显卡驱动，可重试或切回 CPU。系统错误：{error}"
                 ),
             )
         })?;
@@ -337,6 +368,7 @@ impl LocalServer {
             runtime.child = Some(child);
             runtime.state = LocalState::Starting;
             runtime.port = port;
+            runtime.device = device.to_string();
             runtime.model_file = model_file.clone();
             runtime.model_name = model_display_name(&model_file);
             runtime.mmproj_file = mmproj_file.clone().unwrap_or_default();
@@ -486,7 +518,11 @@ pub fn cleanup_stale_server(paths: &AppPaths, logger: &Logger) -> Option<u32> {
         .ok()
         .and_then(|raw| raw.trim().parse::<u32>().ok());
     let killed = match pid {
-        Some(pid) => kill_stale_process(pid, &paths.llama_binary(), logger),
+        Some(pid) => {
+            let cpu_binary = paths.llama_binary();
+            let gpu_binary = paths.gpu_llama_binary();
+            kill_stale_process_any(pid, &[cpu_binary.as_path(), gpu_binary.as_path()], logger)
+        }
         None => false,
     };
     let _ = std::fs::remove_file(&pid_file);
@@ -498,7 +534,7 @@ pub fn cleanup_stale_server(paths: &AppPaths, logger: &Logger) -> Option<u32> {
 }
 
 #[cfg(windows)]
-fn kill_stale_process(pid: u32, binary: &Path, logger: &Logger) -> bool {
+fn kill_stale_process_any(pid: u32, binaries: &[&Path], logger: &Logger) -> bool {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Threading::{
         OpenProcess, QueryFullProcessImageNameW, TerminateProcess, PROCESS_NAME_WIN32,
@@ -524,10 +560,12 @@ fn kill_stale_process(pid: u32, binary: &Path, logger: &Logger) -> bool {
             &mut size,
         )
         .is_ok()
-            && same_binary(
-                Path::new(&String::from_utf16_lossy(&buffer[..size as usize])),
-                binary,
-            );
+            && binaries.iter().any(|binary| {
+                same_binary(
+                    Path::new(&String::from_utf16_lossy(&buffer[..size as usize])),
+                    binary,
+                )
+            });
         let killed = image_matches && TerminateProcess(process, 1).is_ok();
         let _ = CloseHandle(process);
         if killed {
@@ -540,7 +578,7 @@ fn kill_stale_process(pid: u32, binary: &Path, logger: &Logger) -> bool {
 }
 
 #[cfg(not(windows))]
-fn kill_stale_process(_pid: u32, _binary: &Path, _logger: &Logger) -> bool {
+fn kill_stale_process_any(_pid: u32, _binaries: &[&Path], _logger: &Logger) -> bool {
     false
 }
 
@@ -927,6 +965,7 @@ mod tests {
             settings_file: temp.path().join("settings.json"),
             models_dir: temp.path().join("models"),
             engine_dir: temp.path().join("engine"),
+            gpu_engine_dir: temp.path().join("engine-vulkan"),
             logs_dir: temp.path().join("logs"),
             cache_dir: temp.path().join("cache"),
         };

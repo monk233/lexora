@@ -235,9 +235,12 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
           temperature: 0.2,
           maxTokens: 1024,
         },
-        local: {
-          selectedModel: "",
-          contextSize: 4096,
+      local: {
+        selectedModel: "",
+        device: "cpu",
+        lowResource: true,
+        idleTimeoutMinutes: 5,
+        contextSize: 4096,
           threads: 0,
           gpuLayers: 0,
           autoStart: true,
@@ -274,6 +277,7 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
       localModelName: "",
       localError: "",
       engineAvailable: false,
+      engineOutdated: false,
     },
     models: [],
     catalog: clone(CATALOG),

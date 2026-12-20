@@ -185,6 +185,7 @@ pub fn update_settings(
     let previous = state.settings.get();
     let previous_language = previous.effective_language();
     let previous_shortcut = previous.capture.region_shortcut;
+    let previous_device = previous.provider.local.device.clone();
     let settings = state.settings.update_json(patch)?;
     if settings.app.animations != previous.app.animations {
         notify_animations(&app, settings.app.animations);
@@ -211,15 +212,31 @@ pub fn update_settings(
     // new weights are loaded without asking the user to press 重启.
     let selected_model_changed =
         previous.provider.local.selected_model != settings.provider.local.selected_model;
-    if selected_model_changed {
-        state.log.info(&format!(
-            "local model selection changed: '{}' -> '{}'",
-            previous.provider.local.selected_model, settings.provider.local.selected_model
-        ));
+    let device_changed = previous_device != settings.provider.local.device;
+    if selected_model_changed || device_changed {
+        if selected_model_changed {
+            state.log.info(&format!(
+                "local model selection changed: '{}' -> '{}'",
+                previous.provider.local.selected_model, settings.provider.local.selected_model
+            ));
+        }
+        if device_changed {
+            state.log.info(&format!(
+                "local inference device changed: '{}' -> '{}'",
+                previous_device, settings.provider.local.device
+            ));
+        }
         let engine = state.engine.clone();
         let app_handle = app.clone();
+        let previous_device_for_task = previous_device.clone();
         tauri::async_runtime::spawn(async move {
-            engine.on_selected_model_changed().await;
+            if device_changed {
+                engine
+                    .on_local_runtime_changed(&previous_device_for_task)
+                    .await;
+            } else {
+                engine.on_selected_model_changed().await;
+            }
             if let Some(app_state) = app_handle.try_state::<Arc<AppState>>() {
                 crate::tray::refresh(&app_handle);
                 broadcast_state(&app_handle, &app_state);
@@ -353,7 +370,7 @@ pub async fn list_online_models(
 /// by the engine through `download-progress` events.
 #[tauri::command]
 pub fn download_engine(app: AppHandle, state: State<'_, Arc<AppState>>) -> Value {
-    if state.engine.engine_installed() {
+    if state.engine.engine_installed() && !state.engine.engine_outdated() {
         return json!({ "ok": true, "installed": true });
     }
     // The engine has its own download slot; models can download in parallel.
@@ -362,17 +379,22 @@ pub fn download_engine(app: AppHandle, state: State<'_, Arc<AppState>>) -> Value
     }
     let engine = state.engine.clone();
     let task_app = app.clone();
+    let device = state.settings.get().provider.local.device;
     tauri::async_runtime::spawn(async move {
         if let Some(state) = task_app.try_state::<Arc<AppState>>() {
             state.log.info("engine download started");
         }
         notify_changed(&task_app);
-        match engine.install_engine(task_app.clone()).await {
+        match engine.install_engine(task_app.clone(), &device).await {
             Ok(()) => {
                 toast(
                     &task_app,
                     "success",
-                    "llama.cpp 引擎安装完成，可以下载并启动本地模型了。",
+                    if device == "gpu" {
+                        "GPU 推理引擎（Vulkan）安装完成，可以启动本地模型了。"
+                    } else {
+                        "CPU 推理引擎（llama.cpp）安装完成，可以启动本地模型了。"
+                    },
                 );
             }
             Err(error) => {
@@ -553,7 +575,10 @@ pub fn open_dir(
     let path = match which.trim() {
         "models" => state.paths.models_dir.clone(),
         "logs" => state.paths.logs_dir.clone(),
-        "engine" => state.paths.engine_dir.clone(),
+        "engine" => state
+            .paths
+            .engine_dir_for(&state.settings.get().provider.local.device)
+            .to_path_buf(),
         _ => state.paths.data_dir.clone(),
     };
     let _ = std::fs::create_dir_all(&path);

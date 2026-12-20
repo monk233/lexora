@@ -86,6 +86,9 @@ export interface OnlineSettings {
 
 export interface LocalSettings {
   selectedModel: string;
+  device: "cpu" | "gpu";
+  lowResource: boolean;
+  idleTimeoutMinutes: number;
   contextSize: number;
   threads: number;
   gpuLayers: number;
@@ -157,6 +160,7 @@ export interface EngineStatus {
   localModelName: string;
   localError: string;
   engineAvailable: boolean;
+  engineOutdated: boolean;
 }
 
 export interface ModelInfo {

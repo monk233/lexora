@@ -916,6 +916,26 @@ async function main() {
     const catalogIds = await evalPage(`Array.from(document.querySelectorAll('#catalog-list .st-catalog-row')).map(r => r.getAttribute('data-catalog-id'))`);
     assert(catalogIds.every((id) => /^qwen3\.5-/.test(id)), `目录条目异常: ${catalogIds.join(",")}`);
     await click("#toggle-catalog");
+    // Manual inference device: GPU needs its own Vulkan engine package; CPU
+    // keeps the legacy-compatible download. Defaults come from the low-resource UX.
+    const initialLocal = JSON.parse(await evalPage(`JSON.stringify({ device: document.querySelector('#local-device-cpu')?.getAttribute('aria-pressed'), idle: document.getElementById('local-idle-timeout')?.value, low: document.querySelector('#local-low-resource')?.getAttribute('aria-checked'), title: document.getElementById('engine-title')?.textContent.trim() })`));
+    assert(initialLocal.device === "true" && initialLocal.idle === "5" && initialLocal.low === "true", `本地推理默认值错误: ${JSON.stringify(initialLocal)}`);
+    assert(initialLocal.title.includes("CPU"), `CPU 引擎状态文案错误: ${JSON.stringify(initialLocal)}`);
+    await click("#local-device-gpu");
+    await waitSetting("inference device gpu", `r.settings.provider.local.device === 'gpu'`);
+    await waitFor("GPU engine advertised", `document.getElementById('engine-title')?.textContent.includes('GPU') && document.getElementById('download-engine')?.textContent.includes('GPU')`);
+    const gpuDownloadLabel = await evalPage(`document.getElementById('download-engine').textContent.trim()`);
+    assert(gpuDownloadLabel.length > 0, "缺少 GPU 引擎下载按钮文案");
+    await click("#local-device-cpu");
+    await waitSetting("inference device cpu", `r.settings.provider.local.device === 'cpu'`);
+    await waitFor("CPU engine advertised again", `document.getElementById('engine-title')?.textContent.includes('CPU')`);
+    await click("#local-low-resource");
+    await waitSetting("low resource off", `r.settings.provider.local.lowResource === false`);
+    await click("#local-low-resource");
+    await waitSetting("low resource on", `r.settings.provider.local.lowResource === true`);
+    const idleChanged = await evalPage(`(() => { const el = document.getElementById('local-idle-timeout'); const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; setter.call(el, '30'); el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+    assert(idleChanged === true, "无法修改闲置卸载时长");
+    await waitSetting("idle unload 30 minutes", `r.settings.provider.local.idleTimeoutMinutes === 30`);
     await click("#mode-online");
     await waitSetting("provider mode online", `r.settings.provider.mode === "online"`);
     await waitFor("online panel visible again", `!document.querySelector('#provider-online').hidden && !!document.querySelector('[data-testid="provider-badge"]')`);

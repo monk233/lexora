@@ -410,7 +410,15 @@ fn spawn_idle_engine_watchdog(app: AppHandle) {
 /// startup must not pop an error box).
 fn restore_local_engine(app: &AppHandle, state: &Arc<AppState>) {
     let settings = state.settings.get();
-    if !should_restore_local(settings.provider.local.keep_running) {
+    if !should_restore_local(
+        settings.provider.local.keep_running,
+        settings.provider.local.low_resource,
+    ) {
+        if settings.provider.local.keep_running {
+            state.log.info(
+                "local engine restore deferred: low-resource mode loads on first request",
+            );
+        }
         return;
     }
     if !state.engine.engine_installed() {
@@ -454,8 +462,10 @@ fn restore_local_engine(app: &AppHandle, state: &Arc<AppState>) {
 }
 
 /// Pure gate for [`restore_local_engine`] (kept testable without an app).
-fn should_restore_local(keep_running: bool) -> bool {
-    keep_running
+/// Low-resource mode never preloads the engine at launch; the remembered
+/// started state wakes it lazily in `EngineService::chat_config`.
+fn should_restore_local(keep_running: bool, low_resource: bool) -> bool {
+    keep_running && !low_resource
 }
 
 /// Stops the local llama.cpp server and drops UI state before the process exits.
@@ -548,8 +558,10 @@ mod tests {
 
     #[test]
     fn local_engine_restore_follows_the_last_running_state() {
-        assert!(!should_restore_local(false));
-        assert!(should_restore_local(true));
+        assert!(!should_restore_local(false, false));
+        assert!(should_restore_local(true, false));
+        assert!(!should_restore_local(false, true));
+        assert!(!should_restore_local(true, true));
     }
 
     #[test]

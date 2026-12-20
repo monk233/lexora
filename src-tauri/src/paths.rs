@@ -13,12 +13,15 @@ pub const ENV_DATA_DIR: &str = "LEXORA_DATA_DIR";
 pub const ENV_MODEL_DIR: &str = "LEXORA_MODEL_DIR";
 /// Environment override for the llama.cpp engine directory.
 pub const ENV_LLAMA_DIR: &str = "LEXORA_LLAMA_DIR";
+/// Environment override for the Vulkan (GPU) llama.cpp engine directory.
+pub const ENV_LLAMA_GPU_DIR: &str = "LEXORA_LLAMA_GPU_DIR";
 
 #[derive(Debug, Clone)]
 pub struct AppPaths {
     pub data_dir: PathBuf,
     pub models_dir: PathBuf,
     pub engine_dir: PathBuf,
+    pub gpu_engine_dir: PathBuf,
     pub logs_dir: PathBuf,
     pub cache_dir: PathBuf,
     pub settings_file: PathBuf,
@@ -34,6 +37,9 @@ impl AppPaths {
         let engine_dir = std::env::var_os(ENV_LLAMA_DIR)
             .map(PathBuf::from)
             .unwrap_or_else(|| data_dir.join("engine"));
+        let gpu_engine_dir = std::env::var_os(ENV_LLAMA_GPU_DIR)
+            .map(PathBuf::from)
+            .unwrap_or_else(|| data_dir.join("engine-vulkan"));
         let logs_dir = data_dir.join("logs");
         let cache_dir = data_dir.join("cache");
 
@@ -42,6 +48,7 @@ impl AppPaths {
             data_dir,
             models_dir,
             engine_dir,
+            gpu_engine_dir,
             logs_dir,
             cache_dir,
         };
@@ -54,6 +61,7 @@ impl AppPaths {
             &self.data_dir,
             &self.models_dir,
             &self.engine_dir,
+            &self.gpu_engine_dir,
             &self.logs_dir,
             &self.cache_dir,
         ] {
@@ -65,9 +73,35 @@ impl AppPaths {
         self.engine_dir.join("llama-server.exe")
     }
 
+    pub fn gpu_llama_binary(&self) -> PathBuf {
+        self.gpu_engine_dir.join("llama-server.exe")
+    }
+
+    /// Directory of the installed engine package for `cpu` or `gpu`.
+    pub fn engine_dir_for(&self, device: &str) -> &Path {
+        if is_gpu_device(device) {
+            &self.gpu_engine_dir
+        } else {
+            &self.engine_dir
+        }
+    }
+
+    pub fn llama_binary_for(&self, device: &str) -> PathBuf {
+        self.engine_dir_for(device).join("llama-server.exe")
+    }
+
     pub fn engine_installed(&self) -> bool {
         self.llama_binary().is_file()
     }
+
+    pub fn engine_installed_for(&self, device: &str) -> bool {
+        self.llama_binary_for(device).is_file()
+    }
+}
+
+/// Only the two explicit inference devices are part of the public contract.
+pub fn is_gpu_device(device: &str) -> bool {
+    device.trim().eq_ignore_ascii_case("gpu")
 }
 
 fn resolve_data_dir() -> PathBuf {

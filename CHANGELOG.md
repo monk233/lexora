@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### 本地推理引擎与低占用模式
+
+- 升级内置 llama.cpp 引擎：Windows 托管包由 `b11851` 升至 **`b13526`**，CPU x64 约 26 MB；新增轻量 **Vulkan GPU x64** 引擎包（约 30 MB，统一覆盖支持 Vulkan 的 NVIDIA / AMD / Intel 显卡，避免捆绑数百 MB 的 CUDA/ROCm 运行时）。旧引擎目录（无版本标记或标记不同）保留可运行，但设置页会提示「更新引擎」，下载后写入 `.lexora-engine-tag` 标记。
+- 新增手动 **推理设备**：本地模型面板可选 **CPU**（默认，兼容性最好）或 **GPU（Vulkan）**。GPU 模式使用独立 `engine-vulkan/` 目录与 `-ngl 99` 全层卸载；CPU 模式使用 `engine/` 与 `-ngl 0`。切换设备时运行中的引擎自动重启到新设备；目标设备引擎未安装时停止旧引擎并提示下载对应包。
+- 新增 **低占用模式**（默认开启）：启动应用时不后台预加载/恢复本地引擎；若上次已启用本地模型，首次本地请求按需唤醒，之后继续由闲置卸载管理；启动/停止语义仍保留，点击「停止」后不会自动唤醒。
+- 闲置自动卸载改为可配置：`provider.local.idleTimeoutMinutes` 支持不自动卸载 / 1 / 5 / 10 / 30 / 60 分钟，默认 **5 分钟**（原固定 10 分钟）；到期后停止 `llama-server` 释放内存与显存，下次请求或点「启动」重新加载。设置结构文档同步为 schema **14**（`device`、`lowResource`、`idleTimeoutMinutes`）。
+- 引擎目录/版本/状态与清理适配双设备：`AppPaths` 增加 `engine-vulkan`，陈旧进程清理同时核对 CPU/GPU 两个二进制路径；`EngineStatus` 增加 `engineOutdated`，设置页按当前设备显示安装/更新/下载文案。
+
 ## [0.4.3] - 2026-12-19
 
 ### Taste 2.6 主题系统

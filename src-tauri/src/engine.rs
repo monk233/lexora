@@ -45,13 +45,21 @@ pub use prompts::{
     DEFAULT_OCR_PROMPT, DEFAULT_QUICK_TRANSLATE_PROMPT, QUICK_MAX_TEXT_CHARS,
 };
 
-/// Pinned llama.cpp Windows CPU release used when the user installs the engine.
-/// Verified to exist and to contain `llama-server.exe`; the archive is ~23 MB.
-pub const ENGINE_DOWNLOAD_URL: &str =
-    "https://github.com/ggml-org/llama.cpp/releases/download/b11851/llama-b11851-bin-win-cpu-x64.zip";
+/// Pinned llama.cpp release for both managed engines (CPU and Vulkan GPU).
+pub const ENGINE_RELEASE_TAG: &str = "b13526";
+/// CPU x64 archive (~26 MB).
+pub const ENGINE_CPU_URL: &str =
+    "https://github.com/ggml-org/llama.cpp/releases/download/b13526/llama-b13526-bin-win-cpu-x64.zip";
+/// Vulkan x64 archive (~30 MB): one GPU backend covers NVIDIA, AMD and Intel
+/// graphics drivers without shipping hundreds of MB of CUDA/ROCm runtimes.
+pub const ENGINE_GPU_URL: &str =
+    "https://github.com/ggml-org/llama.cpp/releases/download/b13526/llama-b13526-bin-win-vulkan-x64.zip";
+/// Marker written into each managed engine directory after extraction.
+pub const ENGINE_TAG_FILE: &str = ".lexora-engine-tag";
 
-/// Optional environment override for the engine archive URL.
+/// Optional environment overrides for the engine archive URLs.
 pub const ENV_LLAMA_URL: &str = "LEXORA_LLAMA_URL";
+pub const ENV_LLAMA_GPU_URL: &str = "LEXORA_LLAMA_GPU_URL";
 /// Optional runtime override for the online API key (§4 of the contract).
 pub const ENV_API_KEY: &str = "LEXORA_API_KEY";
 
@@ -66,9 +74,18 @@ const DOWNLOAD_READ_TIMEOUT: Duration = Duration::from_secs(120);
 /// Local requests have no total timeout (model prefill can be slow on CPUs), so
 /// only the "waiting for headers" phase is bounded.
 const LOCAL_HEADER_TIMEOUT_MS: u64 = 300_000;
-/// Idle auto-stop: stop `llama-server` after this many minutes without a
-/// request and release its memory. Not user-configurable on purpose.
-pub const LOCAL_IDLE_TIMEOUT_MINUTES: u32 = 10;
+/// Download URL for the managed engine of `cpu` or `gpu`, honouring the
+/// developer overrides used by tests and offline mirrors.
+pub fn engine_download_url(device: &str) -> String {
+    let gpu = crate::paths::is_gpu_device(device);
+    let env_name = if gpu { ENV_LLAMA_GPU_URL } else { ENV_LLAMA_URL };
+    let fallback = if gpu { ENGINE_GPU_URL } else { ENGINE_CPU_URL };
+    std::env::var(env_name)
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| fallback.to_string())
+}
 
 /// Request-only limits: never raise the user's limit or persist a task budget.
 fn effective_max_tokens(user_max_tokens: u32, mode: &str, prompt_source: &str) -> u32 {
@@ -178,6 +195,8 @@ pub struct EngineStatus {
     pub local_model_name: String,
     pub local_error: String,
     pub engine_available: bool,
+    /// Installed binary is older than the managed release (or has no marker).
+    pub engine_outdated: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -809,7 +828,9 @@ impl EngineService {
     pub fn status(&self) -> EngineStatus {
         let settings = self.settings.get();
         let local = self.local.snapshot();
-        let engine_available = self.paths.engine_installed();
+        let device = settings.provider.local.device.as_str();
+        let engine_available = self.paths.engine_installed_for(device);
+        let engine_outdated = engine_available && self.engine_outdated_for(device);
         let online_configured = settings.online_configured();
         let has_models = self.default_local_model().is_some();
 
@@ -833,11 +854,12 @@ impl EngineService {
                 }
                 LocalState::Stopped => {
                     if !engine_available {
-                        (
-                            false,
-                            "本地引擎尚未安装。请在「设置 → 本地模型」中下载 llama.cpp 引擎，或切换到在线模式。"
-                                .to_string(),
-                        )
+                        let message = if crate::paths::is_gpu_device(device) {
+                            "GPU 推理引擎（Vulkan）尚未安装。请在「设置 → 模型服务 → 本地模型」下载 GPU 引擎，或将推理设备切换为 CPU。"
+                        } else {
+                            "CPU 推理引擎（llama.cpp）尚未安装。请在「设置 → 模型服务 → 本地模型」下载引擎，或切换到在线模式。"
+                        };
+                        (false, message.to_string())
                     } else if !has_models {
                         (
                             false,
@@ -882,6 +904,7 @@ impl EngineService {
             local_model_name,
             local_error: local.error,
             engine_available,
+            engine_outdated,
         }
     }
 
@@ -1681,10 +1704,25 @@ impl EngineService {
         if settings.is_local_mode() {
             let _lifecycle = self.local_lifecycle.lock().await;
             if !self.local_desired.load(Ordering::Acquire) {
-                return Err(EngineError::new(
-                    "本地模型未启动。",
-                    "请在「设置 → 翻译服务 → 本地模型」点击「启动」，或切换到在线 API。",
-                ));
+                // Low-resource mode: after an app restart the remembered
+                // "started" state stays armed but no process is preloaded;
+                // the first local request wakes it on demand.
+                let local = &settings.provider.local;
+                if local.low_resource && local.keep_running {
+                    self.local_desired.store(true, Ordering::Release);
+                    *self
+                        .active_selection
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner()) = Some(local.selected_model.clone());
+                    self.note_activity();
+                    self.logger
+                        .info("low-resource mode: waking local engine on demand");
+                } else {
+                    return Err(EngineError::new(
+                        "本地模型未启动。",
+                        "请在「设置 → 模型服务 → 本地模型」点击「启动」，或切换到在线 API。",
+                    ));
+                }
             }
             let need_vision = role == LocalRole::Vision;
             let Some(model_file) = self.model_for_role(role) else {
@@ -1958,7 +1996,29 @@ impl EngineService {
     }
 
     pub fn engine_installed(&self) -> bool {
-        self.paths.engine_installed()
+        let device = self.settings.get().provider.local.device;
+        self.paths.engine_installed_for(&device)
+    }
+
+    pub fn engine_installed_for(&self, device: &str) -> bool {
+        self.paths.engine_installed_for(device)
+    }
+
+    /// True when the selected device's binary exists but was not installed by
+    /// this managed release (legacy b11851 dirs, manual copies, or a marker
+    /// from an older Lexora). It still runs, but the UI offers an update.
+    pub fn engine_outdated(&self) -> bool {
+        let device = self.settings.get().provider.local.device;
+        self.engine_outdated_for(&device)
+    }
+
+    fn engine_outdated_for(&self, device: &str) -> bool {
+        if !self.paths.engine_installed_for(device) {
+            return false;
+        }
+        let dir = self.paths.engine_dir_for(device);
+        let tag = std::fs::read_to_string(dir.join(ENGINE_TAG_FILE)).unwrap_or_default();
+        tag.trim() != ENGINE_RELEASE_TAG
     }
 
     pub async fn download_model(
@@ -2186,16 +2246,29 @@ impl EngineService {
         Ok(())
     }
 
-    pub async fn install_engine(&self, app: tauri::AppHandle) -> Result<(), EngineError> {
-        let url = std::env::var(ENV_LLAMA_URL)
-            .ok()
-            .map(|value| value.trim().to_string())
-            .filter(|value| !value.is_empty())
-            .unwrap_or_else(|| ENGINE_DOWNLOAD_URL.to_string());
+    pub async fn install_engine(
+        &self,
+        app: tauri::AppHandle,
+        device: &str,
+    ) -> Result<(), EngineError> {
+        let device = if crate::paths::is_gpu_device(device) {
+            "gpu"
+        } else {
+            "cpu"
+        };
+        let engine_dir = self.paths.engine_dir_for(device).to_path_buf();
+        let url = engine_download_url(device);
         if !url.starts_with("http://") && !url.starts_with("https://") {
             return Err(EngineError::new(
                 "引擎下载地址无效。",
-                format!("LEXORA_LLAMA_URL 必须是 http(s) 地址；当前值：{url}"),
+                format!(
+                    "{} 必须是 http(s) 地址；当前值：{url}",
+                    if device == "gpu" {
+                        ENV_LLAMA_GPU_URL
+                    } else {
+                        ENV_LLAMA_URL
+                    }
+                ),
             ));
         }
         let filename = url
@@ -2213,7 +2286,7 @@ impl EngineService {
         let mut reporter =
             DownloadReporter::begin(&app, &self.download, "engine", "", &filename, 0)?;
         self.logger
-            .info(&format!("downloading llama.cpp engine from {url}"));
+            .info(&format!("downloading llama.cpp {device} engine from {url}"));
         let attempt = self
             .download_to_file(&url, &part, &mut reporter, None)
             .await;
@@ -2232,7 +2305,7 @@ impl EngineService {
                     "{} 也可手动下载 {}，解压后把 llama-server.exe 所在目录的全部文件复制到 {}。",
                     error.hint,
                     url,
-                    self.paths.engine_dir.display()
+                    engine_dir.display()
                 ),
             ));
         }
@@ -2251,7 +2324,7 @@ impl EngineService {
                 format!(
                     "下载可能被中断。可重试，或手动下载 {} 并解压到 {}。",
                     url,
-                    self.paths.engine_dir.display()
+                    engine_dir.display()
                 ),
             );
             reporter.fail(&format!("{} {}", error.message, error.hint));
@@ -2262,13 +2335,22 @@ impl EngineService {
         // A running llama-server locks llama-server.exe / DLLs; stop it before
         // overwriting the engine directory.
         self.local.stop(Some(&self.logger));
-        let extracted = extract_engine_zip(&part, &self.paths.engine_dir);
+        let extracted = extract_engine_zip(&part, &engine_dir);
         let _ = std::fs::remove_file(&part);
         match extracted {
             Ok(()) => {
+                if let Err(error) =
+                    std::fs::write(engine_dir.join(ENGINE_TAG_FILE), ENGINE_RELEASE_TAG)
+                {
+                    self.logger.warn(&format!(
+                        "could not write engine version marker: {error}"
+                    ));
+                }
                 reporter.succeed();
                 self.logger
-                    .info("llama.cpp engine installed into engine directory");
+                    .info(&format!(
+                        "llama.cpp {device} engine ({ENGINE_RELEASE_TAG}) installed into engine directory"
+                    ));
                 Ok(())
             }
             Err(error) => {
@@ -2279,7 +2361,7 @@ impl EngineService {
                         "{} 手动方式：下载 {} 并解压，把 llama-server.exe 所在目录的全部文件复制到 {}。",
                         error.hint,
                         url,
-                        self.paths.engine_dir.display()
+                        engine_dir.display()
                     ),
                 ))
             }
@@ -2474,12 +2556,21 @@ impl EngineService {
         }
     }
 
-    /// Stops the local server after [`LOCAL_IDLE_TIMEOUT_MINUTES`] without a
-    /// request and releases its memory. The remembered "started" state stays,
-    /// so the next request (or 启动) reloads the engine. Returns `true` when a
-    /// server was stopped.
+    /// Stops the local server after the configured `idleTimeoutMinutes` without
+    /// a request and releases its memory/VRAM. A value of `0` disables idle
+    /// unload. The remembered "started" state stays, so the next request (or
+    /// 启动) reloads the engine. Returns `true` when a server was stopped.
     pub async fn stop_idle_local(&self) -> bool {
         if !self.local_desired.load(Ordering::Acquire) {
+            return false;
+        }
+        let idle_minutes = self
+            .settings
+            .get()
+            .provider
+            .local
+            .idle_timeout_minutes;
+        if idle_minutes == 0 {
             return false;
         }
         // Never race a start/stop or a request that is preparing the engine.
@@ -2491,7 +2582,7 @@ impl EngineService {
             .lock()
             .map(|last| last.elapsed())
             .unwrap_or_default();
-        if idle < Duration::from_secs(u64::from(LOCAL_IDLE_TIMEOUT_MINUTES) * 60) {
+        if idle < Duration::from_secs(u64::from(idle_minutes) * 60) {
             return false;
         }
         if self.local.snapshot().state == LocalState::Stopped {
@@ -2499,7 +2590,7 @@ impl EngineService {
         }
         self.local.stop(Some(&self.logger));
         self.logger.info(&format!(
-            "llama-server stopped after {LOCAL_IDLE_TIMEOUT_MINUTES} min without requests (idle timeout)"
+            "llama-server stopped after {idle_minutes} min without requests (idle timeout)"
         ));
         true
     }
@@ -2555,6 +2646,49 @@ impl EngineService {
             Err(error) => {
                 self.logger.warn(&format!(
                     "local engine restart after model switch failed: {} ({})",
+                    error.message, error.hint
+                ));
+                false
+            }
+        }
+    }
+
+    /// Applies a `provider.local.device` change: an active engine is stopped
+    /// and restarted with the newly selected backend. If the target backend is
+    /// not installed yet the engine stays stopped (and `keepRunning` clears) so
+    /// the UI can offer the matching engine download. Device selection is read
+    /// again from settings, so callers only pass the previous value to detect
+    /// an actual change.
+    pub async fn on_local_runtime_changed(&self, previous_device: &str) -> bool {
+        let settings = self.settings.get();
+        let next_device = settings.provider.local.device.clone();
+        if previous_device.eq_ignore_ascii_case(&next_device) {
+            return false;
+        }
+        let active = self.local_engine_active();
+        self.clear_local_selection();
+        self.local.stop(Some(&self.logger));
+        if !active {
+            return false;
+        }
+        if !self.engine_installed_for(&next_device) {
+            self.set_keep_running(false);
+            self.logger.warn(&format!(
+                "local engine stopped after device switch: {next_device} engine is not installed"
+            ));
+            return false;
+        }
+        self.logger
+            .info(&format!("restarting local engine after device switch -> {next_device}"));
+        match self.restart_local().await {
+            Ok(()) => {
+                self.logger
+                    .info("local engine restarted after device switch");
+                true
+            }
+            Err(error) => {
+                self.logger.warn(&format!(
+                    "local engine restart after device switch failed: {} ({})",
                     error.message, error.hint
                 ));
                 false
@@ -3364,6 +3498,7 @@ mod tests {
             data_dir: data.clone(),
             models_dir: data.join("models"),
             engine_dir: data.join("engine"),
+            gpu_engine_dir: data.join("engine-vulkan"),
             logs_dir: data.join("logs"),
             cache_dir: data.join("cache"),
             settings_file: data.join("settings.json"),
@@ -3878,6 +4013,7 @@ mod tests {
             "localModelName",
             "localError",
             "engineAvailable",
+            "engineOutdated",
         ] {
             assert!(value.get(key).is_some(), "missing status field {key}");
         }
@@ -4775,6 +4911,84 @@ mod tests {
     }
 
     #[test]
+    fn engine_status_tracks_selected_device_and_release_marker() {
+        let env = test_env();
+        std::fs::write(env.paths.llama_binary(), b"cpu-stub").unwrap();
+        assert!(env.service.engine_installed());
+        assert!(env.service.engine_outdated());
+        assert!(env.service.status().engine_outdated);
+
+        std::fs::write(
+            env.paths.engine_dir.join(ENGINE_TAG_FILE),
+            ENGINE_RELEASE_TAG,
+        )
+        .unwrap();
+        assert!(!env.service.engine_outdated());
+
+        env.store
+            .update_json(json!({
+                "provider": {"mode": "local", "local": {"device": "gpu"}}
+            }))
+            .unwrap();
+        assert!(!env.service.engine_installed());
+        let status = env.service.status();
+        assert!(!status.engine_available);
+        assert!(!status.engine_outdated);
+        assert!(status.hint.contains("GPU"), "hint: {}", status.hint);
+
+        std::fs::create_dir_all(&env.paths.gpu_engine_dir).unwrap();
+        std::fs::write(env.paths.gpu_llama_binary(), b"gpu-stub").unwrap();
+        std::fs::write(
+            env.paths.gpu_engine_dir.join(ENGINE_TAG_FILE),
+            ENGINE_RELEASE_TAG,
+        )
+        .unwrap();
+        assert!(env.service.engine_installed());
+        assert!(!env.service.engine_outdated());
+        let status = env.service.status();
+        assert!(status.engine_available);
+        assert!(!status.engine_outdated);
+    }
+
+    #[test]
+    fn idle_unload_honours_configured_minutes() {
+        let env = test_env();
+        env.store
+            .update_json(json!({"provider": {"local": {"idleTimeoutMinutes": 1}}}))
+            .unwrap();
+        env.service.local_desired.store(true, Ordering::Release);
+        env.service.local.set_test_loading_files("model.gguf", "");
+        *env.service.last_activity.lock().unwrap() = Instant::now() - Duration::from_secs(61);
+        assert!(block_on(env.service.stop_idle_local()));
+        assert_eq!(env.service.local.snapshot().state, LocalState::Stopped);
+
+        env.store
+            .update_json(json!({"provider": {"local": {"idleTimeoutMinutes": 0}}}))
+            .unwrap();
+        env.service.local_desired.store(true, Ordering::Release);
+        env.service.local.set_test_loading_files("model.gguf", "");
+        *env.service.last_activity.lock().unwrap() = Instant::now() - Duration::from_secs(3600);
+        assert!(!block_on(env.service.stop_idle_local()));
+        assert_ne!(env.service.local.snapshot().state, LocalState::Stopped);
+    }
+
+    #[test]
+    fn device_switch_stops_active_engine_when_target_engine_is_missing() {
+        let env = test_env();
+        env.store
+            .update_json(json!({"provider": {"local": {"keepRunning": true}}}))
+            .unwrap();
+        env.service.local_desired.store(true, Ordering::Release);
+        env.service.local.set_test_loading_files("model.gguf", "");
+        env.store
+            .update_json(json!({"provider": {"local": {"device": "gpu"}}}))
+            .unwrap();
+        assert!(!block_on(env.service.on_local_runtime_changed("cpu")));
+        assert_eq!(env.service.local.snapshot().state, LocalState::Stopped);
+        assert!(!env.store.get().provider.local.keep_running);
+    }
+
+    #[test]
     fn progress_percent_is_clamped_and_rounded() {
         assert_eq!(percent(0, 0), 0.0);
         assert_eq!(percent(50, 100), 50.0);
@@ -4868,6 +5082,7 @@ mod tests {
             data_dir: data.clone(),
             models_dir: PathBuf::from(models_dir),
             engine_dir: PathBuf::from(engine_dir),
+            gpu_engine_dir: data.join("engine-vulkan"),
             logs_dir: data.join("logs"),
             cache_dir: data.join("cache"),
             settings_file: data.join("settings.json"),

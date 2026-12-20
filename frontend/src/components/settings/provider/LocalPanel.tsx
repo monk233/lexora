@@ -9,8 +9,16 @@
  * text drafts.
  */
 import { useRef, useState } from "react";
+import { Switch } from "@rare-ui/core";
 
-import { Field, InfoBadge, noticeText, type Tone } from "@/components/settings/ui";
+import {
+  Field,
+  InfoBadge,
+  SegmentedControl,
+  SelectControl,
+  noticeText,
+  type Tone,
+} from "@/components/settings/ui";
 import { Button } from "@/components/ui/button";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useI18n } from "@/lib/i18n";
@@ -63,6 +71,12 @@ export function LocalPanel() {
 
   const selectedModel = form.settings?.provider.local.selectedModel ?? "";
   const keepRunning = form.settings?.provider.local.keepRunning === true;
+  const device =
+    form.settings?.provider.local.device === "gpu"
+      ? ("gpu" as const)
+      : ("cpu" as const);
+  const lowResource = form.settings?.provider.local.lowResource !== false;
+  const idleTimeout = String(form.settings?.provider.local.idleTimeoutMinutes ?? 5);
   const downloads = form.downloads;
   const engineDownload = activeDownloadFor(downloads, "engine");
 
@@ -186,6 +200,22 @@ export function LocalPanel() {
     }
   };
 
+  const handleDeviceChange = (value: "cpu" | "gpu") => {
+    if (value === device || engineDownload) return;
+    if (running || starting) {
+      form.notify("info", t("settings.toast.deviceSwitched"));
+    }
+    form.save({ provider: { local: { device: value } } });
+  };
+
+  const idleOptions = [0, 1, 5, 10, 30, 60].map((minutes) => ({
+    value: String(minutes),
+    label:
+      minutes === 0
+        ? t("settings.local.idle.never")
+        : t("settings.local.idle.minutes", { minutes }),
+  }));
+
   const runLocalAction = async (
     action: "start" | "stop",
     invoke: () => Promise<ApiResult>,
@@ -298,8 +328,38 @@ export function LocalPanel() {
 
   return (
     <div data-testid="provider-local" className="st-panel-stack">
+      <Field
+        label={t("settings.local.device")}
+        hint={t("settings.local.deviceHint")}
+      >
+        <SegmentedControl
+          id="local-device"
+          value={device}
+          options={[
+            {
+              value: "cpu",
+              label: t("settings.local.deviceCpu"),
+              id: "local-device-cpu",
+              testId: "local-device-cpu",
+              ariaLabel: t("settings.local.deviceCpu"),
+            },
+            {
+              value: "gpu",
+              label: t("settings.local.deviceGpu"),
+              id: "local-device-gpu",
+              testId: "local-device-gpu",
+              ariaLabel: t("settings.local.deviceGpu"),
+            },
+          ]}
+          onChange={(value) => handleDeviceChange(value)}
+          ariaLabel={t("settings.local.device")}
+          disabled={localBusy || starting || engineDownload !== undefined}
+        />
+      </Field>
+
       <EngineRow
         engine={engine}
+        device={device}
         download={engineDownload}
         busy={engineBusy}
         onDownload={() => {
@@ -377,6 +437,46 @@ export function LocalPanel() {
             </Button>
           }
         />
+      </Field>
+
+      <Field
+        label={t("settings.local.lowResource")}
+        hint={t("settings.local.lowResourceHint")}
+        action={
+          <Switch
+            id="local-low-resource"
+            data-testid="local-low-resource"
+            size="sm"
+            checked={lowResource}
+            aria-label={t("settings.local.lowResource")}
+            onCheckedChange={(checked) => {
+              form.save({
+                provider: { local: { lowResource: checked === true } },
+              });
+            }}
+          />
+        }
+      />
+
+      <Field
+        label={t("settings.local.idleTimeout")}
+        htmlFor="local-idle-timeout"
+        hint={t("settings.local.idleTimeoutHint")}
+      >
+        <div className="st-narrow">
+          <SelectControl
+            id="local-idle-timeout"
+            value={idleTimeout}
+            options={idleOptions}
+            onChange={(value) => {
+              form.save({
+                provider: { local: { idleTimeoutMinutes: Number(value) } },
+              });
+            }}
+            ariaLabel={t("settings.local.idleTimeout")}
+            data-testid="local-idle-timeout"
+          />
+        </div>
       </Field>
 
       <Field label={t("settings.field.runtime")} hint={t("settings.hint.runtime")}>
