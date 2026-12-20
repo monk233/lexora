@@ -5,8 +5,9 @@
 //! (`label = "chat"`). It is toggled by a dedicated Windows hotkey thread
 //! (default `Ctrl+Alt+Space`), by `chat_open` / `chat_hide`, or by the
 //! renderer's close button. Hiding only hides the webview and aborts any
-//! running chat stream; the conversation itself is persisted as
-//! `<data>/chat-session.json`.
+//! running chat stream; conversations are persisted as
+//! `<data>/chat-sessions.json` (the legacy `<data>/chat-session.json` is
+//! imported once during upgrade).
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -31,41 +32,133 @@ pub const EVENT_SHOW: &str = "chat-show";
 pub const EVENT_LOCALE: &str = "chat-locale";
 /// Streaming event emitted to the chat window only: `chunk | done | error`.
 pub const EVENT_STREAM: &str = "chat-event";
-/// Conversation file inside `<data>/`.
+/// Event pushed when a selection/result is attached as a pending quote.
+pub const EVENT_CONTEXT: &str = "chat-context";
+/// Maximum characters accepted for an attached selection/result quote.
+pub const MAX_CHAT_CONTEXT_CHARS: usize = 6_000;
+/// Multi-conversation file inside `<data>/`.
+pub const SESSIONS_FILE_NAME: &str = "chat-sessions.json";
+/// Legacy single-conversation file, imported once on upgrade.
 pub const SESSION_FILE_NAME: &str = "chat-session.json";
-const SESSION_VERSION: u32 = 1;
+const SESSION_VERSION: u32 = 2;
 /// Context sent to the model: recent messages and a bounded character budget.
 pub const MAX_CHAT_MESSAGES: usize = 20;
 pub const MAX_CHAT_CHARS: usize = 8_000;
 pub const MAX_CHAT_MESSAGE_CHARS: usize = 4_000;
+pub const MAX_CHAT_QUOTE_CHARS: usize = 6_000;
+/// Limits for the persisted conversation history (the model context is still
+/// trimmed to `MAX_CHAT_MESSAGES` / `MAX_CHAT_CHARS` on each request).
+const MAX_STORED_MESSAGES: usize = 200;
+const MAX_STORED_CHARS: usize = 200_000;
+const MAX_STORED_MESSAGE_CHARS: usize = 40_000;
+const MAX_TITLE_CHARS: usize = 36;
+const MAX_PREVIEW_CHARS: usize = 72;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct ChatMessage {
     pub role: String,
     pub content: String,
+    /// Optional quoted selection/result attached to a user turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quote: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(default)]
-struct SessionFile {
+struct LegacySessionFile {
     version: u32,
     messages: Vec<ChatMessage>,
     updated_at: u64,
 }
 
-impl Default for SessionFile {
+impl Default for LegacySessionFile {
     fn default() -> Self {
         Self {
-            version: SESSION_VERSION,
+            version: 1,
             messages: Vec::new(),
             updated_at: 0,
         }
     }
 }
 
-/// Keeps only user/assistant messages, trims content and retains the newest
-/// complete turns within both the message-count and character budgets.
-pub fn sanitize_messages(messages: &[ChatMessage]) -> Vec<ChatMessage> {
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatSession {
+    pub id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub created_at: u64,
+    #[serde(default)]
+    pub updated_at: u64,
+    #[serde(default)]
+    pub messages: Vec<ChatMessage>,
+}
+
+impl ChatSession {
+    fn new(id: String) -> Self {
+        let now = now_millis();
+        Self {
+            id,
+            title: String::new(),
+            created_at: now,
+            updated_at: now,
+            messages: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatSessionSummary {
+    pub id: String,
+    pub title: String,
+    pub preview: String,
+    pub updated_at: u64,
+    pub message_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatStoreView {
+    pub active_id: String,
+    pub sessions: Vec<ChatSessionSummary>,
+    pub messages: Vec<ChatMessage>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct SessionsFile {
+    version: u32,
+    active_id: String,
+    sessions: Vec<ChatSession>,
+}
+
+impl Default for SessionsFile {
+    fn default() -> Self {
+        Self {
+            version: SESSION_VERSION,
+            active_id: String::new(),
+            sessions: Vec::new(),
+        }
+    }
+}
+
+fn clean_text(raw: &str, max_chars: usize) -> String {
+    raw.trim()
+        .chars()
+        .take(max_chars)
+        .collect::<String>()
+        .trim_end()
+        .to_string()
+}
+
+fn normalize_messages(
+    messages: &[ChatMessage],
+    max_messages: usize,
+    max_chars: usize,
+    max_message_chars: usize,
+) -> Vec<ChatMessage> {
     let mut cleaned: Vec<ChatMessage> = Vec::new();
     for message in messages {
         let role = match message.role.trim().to_ascii_lowercase().as_str() {
@@ -73,18 +166,19 @@ pub fn sanitize_messages(messages: &[ChatMessage]) -> Vec<ChatMessage> {
             "assistant" => "assistant",
             _ => continue,
         };
-        let content: String = message
-            .content
-            .trim()
-            .chars()
-            .take(MAX_CHAT_MESSAGE_CHARS)
-            .collect();
+        let content = clean_text(&message.content, max_message_chars);
         if content.is_empty() {
             continue;
         }
+        let quote = message
+            .quote
+            .as_deref()
+            .map(|value| clean_text(value, MAX_CHAT_QUOTE_CHARS))
+            .filter(|value| !value.is_empty());
         cleaned.push(ChatMessage {
             role: role.to_string(),
             content,
+            quote,
         });
     }
     // Keep the newest messages within both limits. Always retain at least the
@@ -92,9 +186,10 @@ pub fn sanitize_messages(messages: &[ChatMessage]) -> Vec<ChatMessage> {
     let mut kept_reversed: Vec<ChatMessage> = Vec::new();
     let mut chars = 0usize;
     for message in cleaned.into_iter().rev() {
-        let size = message.content.chars().count();
+        let size = message.content.chars().count()
+            + message.quote.as_deref().map(str::chars).map(|value| value.count()).unwrap_or(0);
         if !kept_reversed.is_empty()
-            && (kept_reversed.len() >= MAX_CHAT_MESSAGES || chars + size > MAX_CHAT_CHARS)
+            && (kept_reversed.len() >= max_messages || chars + size > max_chars)
         {
             break;
         }
@@ -105,36 +200,226 @@ pub fn sanitize_messages(messages: &[ChatMessage]) -> Vec<ChatMessage> {
     kept_reversed
 }
 
+/// Keeps only user/assistant messages, trims content and retains the newest
+/// complete turns within both the message-count and character budgets sent to
+/// the model, plus the optional quoted selection.
+pub fn sanitize_messages(messages: &[ChatMessage]) -> Vec<ChatMessage> {
+    normalize_messages(
+        messages,
+        MAX_CHAT_MESSAGES,
+        MAX_CHAT_CHARS,
+        MAX_CHAT_MESSAGE_CHARS,
+    )
+}
+
+/// Sanitizes a persisted conversation. Storage keeps more history than the
+/// model context; individual long answers are preserved up to 40k characters.
+pub fn sanitize_stored_messages(messages: &[ChatMessage]) -> Vec<ChatMessage> {
+    normalize_messages(
+        messages,
+        MAX_STORED_MESSAGES,
+        MAX_STORED_CHARS,
+        MAX_STORED_MESSAGE_CHARS,
+    )
+}
+
+fn title_from_messages(messages: &[ChatMessage]) -> String {
+    let Some(first) = messages.iter().find(|message| message.role == "user") else {
+        return String::new();
+    };
+    let single_line = first
+        .content
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    clean_text(&single_line, MAX_TITLE_CHARS)
+}
+
+fn preview_from_messages(messages: &[ChatMessage]) -> String {
+    let Some(last) = messages.last() else {
+        return String::new();
+    };
+    let single_line = last
+        .content
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    clean_text(&single_line, MAX_PREVIEW_CHARS)
+}
+
+fn summary_of(session: &ChatSession) -> ChatSessionSummary {
+    ChatSessionSummary {
+        id: session.id.clone(),
+        title: if session.title.trim().is_empty() {
+            title_from_messages(&session.messages)
+        } else {
+            session.title.clone()
+        },
+        preview: preview_from_messages(&session.messages),
+        updated_at: session.updated_at,
+        message_count: session.messages.len(),
+    }
+}
+
+fn state_view(state: &StoreState) -> ChatStoreView {
+    let mut sessions: Vec<ChatSessionSummary> =
+        state.sessions.iter().map(summary_of).collect();
+    sessions.sort_by(|left, right| right.updated_at.cmp(&left.updated_at));
+    let messages = state
+        .sessions
+        .iter()
+        .find(|session| session.id == state.active_id)
+        .map(|session| session.messages.clone())
+        .unwrap_or_default();
+    ChatStoreView {
+        active_id: state.active_id.clone(),
+        sessions,
+        messages,
+    }
+}
+
+struct StoreState {
+    active_id: String,
+    sessions: Vec<ChatSession>,
+}
+
+static SESSION_SEQ: AtomicU32 = AtomicU32::new(0);
+
+fn new_session_id() -> String {
+    format!(
+        "chat-{:x}-{:x}",
+        now_millis(),
+        SESSION_SEQ.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
 pub struct ChatStore {
     path: PathBuf,
-    messages: Mutex<Vec<ChatMessage>>,
+    legacy_path: PathBuf,
+    state: Mutex<StoreState>,
 }
 
 impl ChatStore {
-    pub fn load(path: PathBuf) -> Self {
-        let messages = std::fs::read_to_string(&path)
+    pub fn load(path: PathBuf, legacy_path: PathBuf) -> Self {
+        let loaded = std::fs::read_to_string(&path)
             .ok()
-            .and_then(|text| serde_json::from_str::<SessionFile>(&text).ok())
-            .map(|file| sanitize_messages(&file.messages))
-            .unwrap_or_default();
-        Self {
-            path,
-            messages: Mutex::new(messages),
+            .and_then(|text| serde_json::from_str::<SessionsFile>(&text).ok());
+        let mut migrated = false;
+        let mut state = if let Some(file) = loaded {
+            let mut seen: Vec<String> = Vec::new();
+            let sessions: Vec<ChatSession> = file
+                .sessions
+                .into_iter()
+                .filter_map(|mut session| {
+                    session.id = session.id.trim().to_string();
+                    if session.id.is_empty() || seen.contains(&session.id) {
+                        return None;
+                    }
+                    seen.push(session.id.clone());
+                    session.messages = sanitize_stored_messages(&session.messages);
+                    if session.title.trim().is_empty() {
+                        session.title = title_from_messages(&session.messages);
+                    }
+                    if session.created_at == 0 {
+                        session.created_at = session.updated_at;
+                    }
+                    if session.updated_at == 0 {
+                        session.updated_at = session.created_at;
+                    }
+                    Some(session)
+                })
+                .collect();
+            let mut sessions = sessions;
+            let active_id = if sessions.iter().any(|session| session.id == file.active_id) {
+                file.active_id
+            } else if let Some(first) = sessions.first() {
+                first.id.clone()
+            } else {
+                String::new()
+            };
+            if sessions.is_empty() {
+                let id = new_session_id();
+                sessions.push(ChatSession::new(id.clone()));
+                StoreState {
+                    active_id: id,
+                    sessions,
+                }
+            } else {
+                StoreState {
+                    active_id,
+                    sessions,
+                }
+            }
+        } else {
+            // Import the legacy single conversation once, if present.
+            let legacy = std::fs::read_to_string(&legacy_path)
+                .ok()
+                .and_then(|text| serde_json::from_str::<LegacySessionFile>(&text).ok())
+                .map(|file| sanitize_stored_messages(&file.messages))
+                .unwrap_or_default();
+            if legacy.is_empty() {
+                let id = new_session_id();
+                StoreState {
+                    active_id: id.clone(),
+                    sessions: vec![ChatSession::new(id)],
+                }
+            } else {
+                migrated = true;
+                let id = new_session_id();
+                let now = now_millis();
+                let title = title_from_messages(&legacy);
+                let session = ChatSession {
+                    id: id.clone(),
+                    title,
+                    created_at: now,
+                    updated_at: now,
+                    messages: legacy,
+                };
+                StoreState {
+                    active_id: id,
+                    sessions: vec![session],
+                }
+            }
+        };
+        // Keep an active session invariant at all times.
+        if !state.sessions.iter().any(|session| session.id == state.active_id) {
+            if let Some(first) = state.sessions.first() {
+                state.active_id = first.id.clone();
+            }
         }
+        let store = Self {
+            path,
+            legacy_path,
+            state: Mutex::new(state),
+        };
+        if migrated {
+            let state = lock(&store.state);
+            if store.persist_locked(&state).is_ok() {
+                let _ = std::fs::remove_file(&store.legacy_path);
+            }
+        }
+        store
     }
 
     pub fn messages(&self) -> Vec<ChatMessage> {
-        lock(&self.messages).clone()
+        let state = lock(&self.state);
+        state
+            .sessions
+            .iter()
+            .find(|session| session.id == state.active_id)
+            .map(|session| session.messages.clone())
+            .unwrap_or_default()
     }
 
-    /// Sanitizes and persists a conversation atomically, returning the version
-    /// that is actually stored.
-    pub fn save(&self, messages: &[ChatMessage]) -> Result<Vec<ChatMessage>, String> {
-        let sanitized = sanitize_messages(messages);
-        let file = SessionFile {
+    pub fn view(&self) -> ChatStoreView {
+        state_view(&lock(&self.state))
+    }
+
+    fn persist_locked(&self, state: &StoreState) -> Result<(), String> {
+        let file = SessionsFile {
             version: SESSION_VERSION,
-            messages: sanitized.clone(),
-            updated_at: now_millis(),
+            active_id: state.active_id.clone(),
+            sessions: state.sessions.clone(),
         };
         if let Some(parent) = self.path.parent() {
             let _ = std::fs::create_dir_all(parent);
@@ -147,17 +432,123 @@ impl ChatStore {
             std::fs::rename(&tmp, &self.path)
                 .map_err(|second| format!("{error}; retry failed: {second}"))?;
         }
-        *lock(&self.messages) = sanitized.clone();
-        Ok(sanitized)
+        Ok(())
     }
 
-    pub fn clear(&self) -> Result<(), String> {
-        *lock(&self.messages) = Vec::new();
-        match std::fs::remove_file(&self.path) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(error.to_string()),
+    /// Saves a conversation into `session_id` (or the active session), creating
+    /// it when needed. Returns the full store view so the renderer can refresh
+    /// summaries, auto-title and the active id in one round trip.
+    pub fn save(
+        &self,
+        session_id: Option<&str>,
+        messages: &[ChatMessage],
+    ) -> Result<ChatStoreView, String> {
+        let sanitized = sanitize_stored_messages(messages);
+        let mut state = lock(&self.state);
+        let target_id = session_id
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| state.active_id.clone());
+        let now = now_millis();
+        if let Some(session) = state
+            .sessions
+            .iter_mut()
+            .find(|session| session.id == target_id)
+        {
+            session.messages = sanitized;
+            session.updated_at = now;
+            if session.title.trim().is_empty() {
+                let title = title_from_messages(&session.messages);
+                if !title.is_empty() {
+                    session.title = title;
+                }
+            }
+        } else {
+            let title = title_from_messages(&sanitized);
+            state.sessions.push(ChatSession {
+                id: target_id.clone(),
+                title,
+                created_at: now,
+                updated_at: now,
+                messages: sanitized,
+            });
         }
+        state.active_id = target_id;
+        self.persist_locked(&state)?;
+        Ok(state_view(&state))
+    }
+
+    /// Creates (or reuses) an empty conversation and makes it active.
+    pub fn new_session(&self) -> Result<ChatStoreView, String> {
+        let mut state = lock(&self.state);
+        let active_is_empty = state
+            .sessions
+            .iter()
+            .find(|session| session.id == state.active_id)
+            .map(|session| session.messages.is_empty())
+            .unwrap_or(false);
+        if !active_is_empty {
+            state.sessions.retain(|session| !session.messages.is_empty());
+            let id = new_session_id();
+            state.sessions.push(ChatSession::new(id.clone()));
+            state.active_id = id;
+        }
+        self.persist_locked(&state)?;
+        Ok(state_view(&state))
+    }
+
+    /// Clears only the active conversation's messages.
+    pub fn clear_active(&self) -> Result<ChatStoreView, String> {
+        let mut state = lock(&self.state);
+        let active_id = state.active_id.clone();
+        if let Some(session) = state
+            .sessions
+            .iter_mut()
+            .find(|session| session.id == active_id)
+        {
+            session.messages.clear();
+            session.title.clear();
+            session.updated_at = now_millis();
+        }
+        self.persist_locked(&state)?;
+        Ok(state_view(&state))
+
+    }
+
+    pub fn select(&self, id: &str) -> Result<ChatStoreView, String> {
+        let mut state = lock(&self.state);
+        let id = id.trim();
+        if !state.sessions.iter().any(|session| session.id == id) {
+            return Err("对话不存在。".to_string());
+        }
+        state.active_id = id.to_string();
+        self.persist_locked(&state)?;
+        Ok(state_view(&state))
+    }
+
+    pub fn delete(&self, id: &str) -> Result<ChatStoreView, String> {
+        let mut state = lock(&self.state);
+        let id = id.trim();
+        let Some(index) = state.sessions.iter().position(|session| session.id == id) else {
+            return Err("对话不存在。".to_string());
+        };
+        let was_active = state.active_id == id;
+        state.sessions.remove(index);
+        if state.sessions.is_empty() {
+            let id = new_session_id();
+            state.sessions.push(ChatSession::new(id.clone()));
+            state.active_id = id;
+        } else if was_active {
+            state.active_id = state
+                .sessions
+                .iter()
+                .max_by_key(|session| session.updated_at)
+                .map(|session| session.id.clone())
+                .unwrap_or_default();
+        }
+        self.persist_locked(&state)?;
+        Ok(state_view(&state))
     }
 }
 
@@ -636,6 +1027,11 @@ pub fn start_hotkey_listener(app: AppHandle) {
 
 /// Chat window helper used by tests / commands to read the persisted session.
 pub fn session_path(data_dir: &Path) -> PathBuf {
+    data_dir.join(SESSIONS_FILE_NAME)
+}
+
+/// Legacy single-conversation file (migrated on first load).
+pub fn legacy_session_path(data_dir: &Path) -> PathBuf {
     data_dir.join(SESSION_FILE_NAME)
 }
 
@@ -643,46 +1039,135 @@ pub fn session_path(data_dir: &Path) -> PathBuf {
 mod tests {
     use super::*;
 
+    fn message(role: &str, content: &str) -> ChatMessage {
+        ChatMessage {
+            role: role.into(),
+            content: content.into(),
+            quote: None,
+        }
+    }
+
     #[test]
-    fn sanitize_keeps_roles_trims_and_bounds_context() {
+    fn sanitize_keeps_roles_trims_quote_and_bounds_context() {
         let input = vec![
-            ChatMessage { role: "system".into(), content: "ignored".into() },
-            ChatMessage { role: "user".into(), content: "  hello  ".into() },
-            ChatMessage { role: "assistant".into(), content: "   ".into() },
-            ChatMessage { role: "tool".into(), content: "ignored".into() },
-            ChatMessage { role: "assistant".into(), content: "hi".into() },
+            message("system", "ignored"),
+            ChatMessage {
+                quote: Some("  quoted text  ".into()),
+                ..message("user", "  hello  ")
+            },
+            message("assistant", "   "),
+            message("tool", "ignored"),
+            message("assistant", "hi"),
         ];
         let out = sanitize_messages(&input);
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].content, "hello");
+        assert_eq!(out[0].quote.as_deref(), Some("quoted text"));
+        assert_eq!(out[1].quote, None);
         assert_eq!(out[1].role, "assistant");
 
         let many: Vec<ChatMessage> = (0..30)
-            .map(|index| ChatMessage {
-                role: if index % 2 == 0 { "user".into() } else { "assistant".into() },
-                content: format!("message {index}"),
+            .map(|index| {
+                message(
+                    if index % 2 == 0 { "user" } else { "assistant" },
+                    &format!("message {index}"),
+                )
             })
             .collect();
         let bounded = sanitize_messages(&many);
         assert_eq!(bounded.len(), MAX_CHAT_MESSAGES);
         assert_eq!(bounded.last().unwrap().content, "message 29");
         assert_eq!(bounded.first().unwrap().content, "message 10");
+
+        let long = "x".repeat(MAX_STORED_MESSAGE_CHARS + 100);
+        let stored = sanitize_stored_messages(&[message("user", &long)]);
+        assert_eq!(stored[0].content.chars().count(), MAX_STORED_MESSAGE_CHARS);
     }
 
     #[test]
-    fn store_roundtrips_save_clear() {
+    fn store_roundtrips_sessions_save_select_delete_and_clear() {
         let dir = tempfile::tempdir().unwrap();
         let path = session_path(dir.path());
-        let store = ChatStore::load(path.clone());
+        let legacy = legacy_session_path(dir.path());
+        let store = ChatStore::load(path.clone(), legacy.clone());
         assert!(store.messages().is_empty());
+        let initial_id = store.view().active_id;
         let saved = store
-            .save(&[ChatMessage { role: "user".into(), content: "Hi".into() }])
+            .save(
+                Some(&initial_id),
+                &[
+                    message("user", "  First question  "),
+                    message("assistant", "First answer"),
+                ],
+            )
             .unwrap();
-        assert_eq!(saved.len(), 1);
-        let reloaded = ChatStore::load(path.clone());
-        assert_eq!(reloaded.messages(), saved);
-        reloaded.clear().unwrap();
-        assert!(!path.exists());
-        assert!(ChatStore::load(path).messages().is_empty());
+        assert_eq!(saved.messages.len(), 2);
+        assert_eq!(saved.sessions[0].title, "First question");
+        assert_eq!(saved.sessions[0].preview, "First answer");
+        assert_eq!(saved.sessions[0].message_count, 2);
+
+        let reloaded = ChatStore::load(path.clone(), legacy.clone());
+        assert_eq!(reloaded.view(), saved);
+
+        let created = reloaded.new_session().unwrap();
+        assert_eq!(created.sessions.len(), 2);
+        let second_id = created.active_id.clone();
+        assert!(created.messages.is_empty());
+        let second = reloaded
+            .save(
+                Some(&second_id),
+                &[ChatMessage {
+                    quote: Some("selected source".into()),
+                    ..message("user", "Second question")
+                }],
+            )
+            .unwrap();
+        assert_eq!(second.messages[0].quote.as_deref(), Some("selected source"));
+        assert_eq!(second.sessions.len(), 2);
+
+        let switched = reloaded.select(&initial_id).unwrap();
+        assert_eq!(switched.active_id, initial_id);
+        assert_eq!(switched.messages.len(), 2);
+        let deleted = reloaded.delete(&initial_id).unwrap();
+        assert_eq!(deleted.active_id, second_id);
+        assert_eq!(deleted.sessions.len(), 1);
+
+        let cleared = reloaded.clear_active().unwrap();
+        assert!(cleared.messages.is_empty());
+        assert_eq!(cleared.sessions[0].message_count, 0);
+        assert!(path.exists());
+        assert!(ChatStore::load(path, legacy).messages().is_empty());
+        assert!(reloaded.select("missing").is_err());
+        assert!(reloaded.delete("missing").is_err());
+    }
+
+    #[test]
+    fn store_imports_legacy_single_session_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = session_path(dir.path());
+        let legacy = legacy_session_path(dir.path());
+        let old = LegacySessionFile {
+            version: 1,
+            messages: vec![
+                message("user", "Old question"),
+                message("assistant", "Old answer"),
+            ],
+            updated_at: 123,
+        };
+        std::fs::write(&legacy, serde_json::to_string_pretty(&old).unwrap()).unwrap();
+        let store = ChatStore::load(path.clone(), legacy.clone());
+        let view = store.view();
+        assert_eq!(view.messages.len(), 2);
+        assert_eq!(view.sessions.len(), 1);
+        assert_eq!(view.sessions[0].title, "Old question");
+        assert_eq!(view.sessions[0].preview, "Old answer");
+        assert!(path.exists());
+        assert!(!legacy.exists(), "legacy file should be removed after import");
+
+        // A new session reuses the empty default but never duplicates legacy data.
+        let fresh = store.new_session().unwrap();
+        assert_eq!(fresh.sessions.len(), 2);
+        assert!(fresh.messages.is_empty());
+        assert_ne!(fresh.active_id, view.active_id);
     }
 }

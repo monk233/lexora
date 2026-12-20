@@ -112,7 +112,9 @@ Lexora is a desktop AI translation and understanding tool for Windows. Select te
 - Press **Alt+Space** (remappable in Settings → Keyboard shortcuts) to open a frameless Taste-styled chat mini window. The header Pin keeps it pinned on top (pinned by default; when unpinned it hides on blur); drag to move, `Esc` to hide, and reopen to resume the conversation.
 - Bubbles and the composer follow **Rare UI**'s Chat language: avatar + sender + bubble rows, hover-revealed copy/read icon actions, the built-in `ChatInput` with auto-grow, focus border, springy send/stop buttons and loading indicator. Colours, fonts and radii follow the selected Taste theme instead of hard-coded rounded corners.
 - Uses the current model service: **DeepSeek, ChatGPT (OpenAI), Gemini** and the other compatible presets online, or Qwen3.5 locally (CPU / Vulkan GPU with Performance mode and idle unload). Click the service indicator in the header to open Model service settings.
-- Multi-turn streaming Markdown, send/stop, copy answer, read aloud, new chat/clear; context is trimmed to the latest 20 messages / 8,000 characters; the conversation persists in `data/chat-session.json`.
+- Multi-turn streaming Markdown, send/stop, copy answer, read aloud, new chat; model context is trimmed to the latest 20 messages / 8,000 characters; multiple conversations persist in `data/chat-sessions.json` with a history drawer (switch, auto-title from the first question, preview, delete, new conversation) and one-time import of the legacy single-session file.
+- Send selection results to chat: the result panel's footer button carries the source text, current AI answer and follow-ups as quoted context; the chat composer shows a removable quote bar that is persisted with the user turn and passed to the model. The chat input also has a Quote selection button for the most recent captured selection.
+- Settings → Quick chat: enable switch and system-prompt editor (built-in default restorable, response language follows the interface language automatically).
 
 ### Screenshot, annotation and AI image skills
 

@@ -1724,12 +1724,26 @@ impl EngineService {
         );
         let mut messages = vec![json!({"role": "system", "content": system})];
         for message in &cleaned {
-            messages.push(json!({"role": message.role, "content": message.content}));
+            let content = match message.quote.as_deref().filter(|quote| !quote.trim().is_empty()) {
+                Some(quote) => format!(
+                    "The user attached this quoted selection/result as context for the message below:\n<quote>\n{quote}\n</quote>\n\n{}",
+                    message.content
+                ),
+                None => message.content.clone(),
+            };
+            messages.push(json!({"role": message.role, "content": content}));
         }
         let config = self.chat_config(&settings, LocalRole::General).await?;
         let total_chars: usize = cleaned
             .iter()
-            .map(|message| message.content.chars().count())
+            .map(|message| {
+                message.content.chars().count()
+                    + message
+                        .quote
+                        .as_deref()
+                        .map(|quote| quote.chars().count())
+                        .unwrap_or(0)
+            })
             .sum();
         self.logged_stream(
             "chat",

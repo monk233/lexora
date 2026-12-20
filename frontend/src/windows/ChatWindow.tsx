@@ -10,9 +10,13 @@ import {
   Check,
   ChevronDown,
   Copy,
+  History,
   MessageSquarePlus,
   Pin,
+  Plus,
+  Quote,
   Sparkles,
+  Trash2,
   UserRound,
   Volume2,
   X,
@@ -20,7 +24,14 @@ import {
 
 import { StreamingMarkdown } from "@/components/ui/StreamingMarkdown";
 import { useQuickDrag } from "@/hooks/useQuickDrag";
-import { chatAPI, type ChatApi, type ChatProviderInfo, type ChatWireMessage } from "@/lib/chat/api";
+import {
+  chatAPI,
+  type ChatApi,
+  type ChatProviderInfo,
+  type ChatSessionSummary,
+  type ChatSessionResult,
+  type ChatWireMessage,
+} from "@/lib/chat/api";
 import { I18nProvider, useI18n, type Locale } from "@/lib/i18n";
 import { formatShortcut } from "@/lib/settings/hotkeys";
 import { cn } from "@/lib/utils";
@@ -29,6 +40,7 @@ export interface ChatUiMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+  quote?: string;
   streaming?: boolean;
   stopped?: boolean;
   elapsedMs?: number;
@@ -68,7 +80,11 @@ function makeId(prefix: string): string {
 function wireOf(messages: ChatUiMessage[]): ChatWireMessage[] {
   return messages
     .filter((message) => message.content.trim().length > 0)
-    .map((message) => ({ role: message.role, content: message.content }));
+    .map((message) => ({
+      role: message.role,
+      content: message.content,
+      ...(message.quote?.trim() ? { quote: message.quote } : {}),
+    }));
 }
 
 function fromWire(messages: ChatWireMessage[] | undefined): ChatUiMessage[] {
@@ -77,9 +93,30 @@ function fromWire(messages: ChatWireMessage[] | undefined): ChatUiMessage[] {
   for (const message of messages) {
     if (!message || (message.role !== "user" && message.role !== "assistant")) continue;
     if (typeof message.content !== "string" || !message.content.trim()) continue;
-    out.push({ id: makeId(message.role), role: message.role, content: message.content });
+    out.push({
+      id: makeId(message.role),
+      role: message.role,
+      content: message.content,
+      ...(typeof message.quote === "string" && message.quote.trim()
+        ? { quote: message.quote }
+        : {}),
+    });
   }
   return out;
+}
+
+function formatSessionTime(timestamp: number, locale: Locale): string {
+  if (!timestamp) return "";
+  try {
+    return new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : "en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(timestamp));
+  } catch {
+    return "";
+  }
 }
 
 function BrandMark({ size = 28 }: { size?: number }) {
@@ -151,6 +188,15 @@ function ChatBody({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const stickRef = useRef(true);
   const drag = useQuickDrag(api);
+  const [sessions, setSessions] = useState<ChatSessionSummary[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const activeSessionRef = useRef<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [contextText, setContextText] = useState<string | null>(null);
+  const [contextError, setContextError] = useState<string | null>(null);
+  const contextRef = useRef<string | null>(null);
+  contextRef.current = contextText;
 
   const focusComposer = () => {
     const input = document.querySelector<HTMLTextAreaElement>(
@@ -165,13 +211,27 @@ function ChatBody({
     setMessages(next);
   }, []);
 
+  const applySessionMeta = useCallback((result: ChatSessionResult) => {
+    if (Array.isArray(result.sessions)) setSessions(result.sessions);
+    if (typeof result.activeId === "string" && result.activeId) {
+      activeSessionRef.current = result.activeId;
+      setActiveSessionId(result.activeId);
+    }
+  }, []);
+
   const persistNow = useCallback(
-    (list: ChatUiMessage[]) => {
-      void api.saveSession(wireOf(list)).catch((error) => {
-        console.warn("[chat] save session failed:", error);
-      });
+    (list: ChatUiMessage[], sessionId?: string | null) => {
+      const target = sessionId ?? activeSessionRef.current;
+      void api
+        .saveSession(target, wireOf(list))
+        .then((result) => {
+          if (result && result.ok) applySessionMeta(result);
+        })
+        .catch((error) => {
+          console.warn("[chat] save session failed:", error);
+        });
     },
-    [api]
+    [api, applySessionMeta]
   );
 
   const setActive = useCallback((value: ActiveRequest | null) => {
@@ -194,6 +254,10 @@ function ChatBody({
         }
         if (result.provider) setProvider(result.provider);
         if (result.locale) onLocale(normalizeLocale(result.locale));
+        applySessionMeta(result);
+        if (typeof result.pendingContext === "string" && result.pendingContext.trim()) {
+          setContextText(result.pendingContext);
+        }
         if (reloadMessages && !activeRef.current && Array.isArray(result.messages)) {
           const parsed = fromWire(result.messages);
           messagesRef.current = parsed;
@@ -204,7 +268,7 @@ function ChatBody({
         setLoadError(true);
       }
     },
-    [api, onLocale]
+    [api, applySessionMeta, onLocale]
   );
 
   useEffect(() => {
@@ -229,14 +293,18 @@ function ChatBody({
     const offLocale = api.onLocale((raw) => {
       onLocale(normalizeLocale(raw));
     });
+    const offContext = api.onContext((text) => {
+      setContextText(text);
+      setContextError(null);
+      window.setTimeout(focusComposer, 30);
+    });
     return () => {
       offShow();
       offLocale();
+      offContext();
     };
   }, [api, onLocale, persistNow, refresh, setActive, setMessagesBoth]);
 
-  // Hiding an unpinned window on blur matches the quick-translate panel; a
-  // pinned chat stays on top while the user works in other applications.
   useEffect(() => {
     if (pinned) return;
     const onBlur = () => {
@@ -352,7 +420,13 @@ function ChatBody({
       const text = raw.trim();
       if (!text || activeRef.current) return;
       stickRef.current = true;
-      const userMessage: ChatUiMessage = { id: makeId("user"), role: "user", content: text };
+      const quote = contextRef.current?.trim() || undefined;
+      const userMessage: ChatUiMessage = {
+        id: makeId("user"),
+        role: "user",
+        content: text,
+        ...(quote ? { quote } : {}),
+      };
       const assistantId = makeId("assistant");
       const history: ChatUiMessage[] = [...messagesRef.current, userMessage];
       const wire = wireOf(history);
@@ -362,6 +436,11 @@ function ChatBody({
       ]);
       const active: ActiveRequest = { requestId: makeId("chat"), assistantId };
       setActive(active);
+      if (quote) {
+        setContextText(null);
+        setContextError(null);
+        void api.clearContext().catch(() => undefined);
+      }
       persistNow(history);
       try {
         const result = await api.send(active.requestId, wire);
@@ -395,17 +474,97 @@ function ChatBody({
     persistNow(messagesRef.current);
   }, [api, persistNow, setActive, setMessagesBoth]);
 
-  const newChat = useCallback(() => {
+  const newChat = useCallback(async () => {
     if (activeRef.current) {
       const active = activeRef.current;
       void api.abort(active.requestId).catch(() => undefined);
       setActive(null);
     }
-    setMessagesBoth(() => []);
+    setHistoryError(null);
+    try {
+      const result = await api.newSession();
+      if (result && result.ok) {
+        applySessionMeta(result);
+        const parsed = fromWire(result.messages);
+        messagesRef.current = parsed;
+        setMessages(parsed);
+      } else {
+        setMessagesBoth(() => []);
+      }
+    } catch (error) {
+      console.warn("[chat] new session failed:", error);
+      setMessagesBoth(() => []);
+    }
     stickRef.current = true;
-    void api.clearSession().catch(() => undefined);
-    window.setTimeout(focusComposer, 20);
-  }, [api, setActive, setMessagesBoth]);
+    setContextText(null);
+    setContextError(null);
+    setHistoryOpen(false);
+    window.setTimeout(focusComposer, 30);
+  }, [api, applySessionMeta, setActive, setMessagesBoth]);
+
+  const selectSession = useCallback(
+    async (id: string) => {
+      if (id === activeSessionRef.current) {
+        setHistoryOpen(false);
+        return;
+      }
+      if (activeRef.current) {
+        const active = activeRef.current;
+        void api.abort(active.requestId).catch(() => undefined);
+        setActive(null);
+      }
+      setHistoryError(null);
+      setContextText(null);
+      setContextError(null);
+      try {
+        const result = await api.selectSession(id);
+        if (result && result.ok) {
+          applySessionMeta(result);
+          const parsed = fromWire(result.messages);
+          messagesRef.current = parsed;
+          setMessages(parsed);
+          stickRef.current = true;
+          setHistoryOpen(false);
+          window.setTimeout(focusComposer, 30);
+        } else {
+          setHistoryError(result?.error || t("chat.sessionError"));
+        }
+      } catch (error) {
+        setHistoryError(String(error));
+      }
+    },
+    [api, applySessionMeta, setActive, t]
+  );
+
+  const deleteSession = useCallback(
+    async (id: string) => {
+      const deletingActive = id === activeSessionRef.current;
+      if (deletingActive && activeRef.current) {
+        const active = activeRef.current;
+        void api.abort(active.requestId).catch(() => undefined);
+        setActive(null);
+      }
+      setHistoryError(null);
+      try {
+        const result = await api.deleteSession(id);
+        if (result && result.ok) {
+          if (Array.isArray(result.sessions)) setSessions(result.sessions);
+          if (deletingActive) {
+            applySessionMeta(result);
+            const parsed = fromWire(result.messages);
+            messagesRef.current = parsed;
+            setMessages(parsed);
+            stickRef.current = true;
+          }
+        } else {
+          setHistoryError(result?.error || t("chat.sessionError"));
+        }
+      } catch (error) {
+        setHistoryError(String(error));
+      }
+    },
+    [api, applySessionMeta, setActive, t]
+  );
 
   const switchProvider = async () => {
     try {
@@ -427,6 +586,24 @@ function ChatBody({
     } catch (error) {
       console.warn("[chat] pin toggle failed:", error);
     }
+  };
+
+  const attachLastSelection = async () => {
+    setContextError(null);
+    try {
+      const result = await api.attachLastSelection();
+      if (result && result.ok === false) {
+        setContextError(result.error || t("chat.contextError"));
+      }
+    } catch (error) {
+      setContextError(String(error));
+    }
+  };
+
+  const dismissContext = () => {
+    setContextText(null);
+    setContextError(null);
+    void api.clearContext().catch(() => undefined);
   };
 
   const copyMessage = async (message: ChatUiMessage) => {
@@ -505,6 +682,19 @@ function ChatBody({
           <div className="cx-header-actions">
             <button
               type="button"
+              className={cn("cx-icon-btn", historyOpen && "is-active")}
+              data-testid="chat-history-open"
+              aria-label={t("chat.historyTitle")}
+              aria-expanded={historyOpen}
+              onClick={() => {
+                setHistoryError(null);
+                setHistoryOpen((open) => !open);
+              }}
+            >
+              <History size={16} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
               className={cn("cx-icon-btn", pinned && "is-active")}
               data-testid="chat-pin"
               aria-label={pinned ? t("chat.unpin") : t("chat.pin")}
@@ -518,7 +708,7 @@ function ChatBody({
               className="cx-icon-btn"
               data-testid="chat-new"
               aria-label={t("chat.newChat")}
-              onClick={newChat}
+              onClick={() => void newChat()}
             >
               <MessageSquarePlus size={16} aria-hidden="true" />
             </button>
@@ -595,6 +785,12 @@ function ChatBody({
                         ) : null}
                       </div>
                       <div className={cn("cx-bubble", isUser ? "is-user" : "is-assistant")}>
+                        {message.quote ? (
+                          <blockquote className="cx-msg-quote" data-testid="chat-message-quote">
+                            <Quote size={12} aria-hidden="true" />
+                            <p>{message.quote}</p>
+                          </blockquote>
+                        ) : null}
                         {isUser ? (
                           <p className="cx-user-text">{message.content}</p>
                         ) : message.content ? (
@@ -660,6 +856,29 @@ function ChatBody({
         </main>
 
         <footer className="cx-composer-wrap">
+          {contextError ? (
+            <div className="cx-context-error" role="alert" data-testid="chat-context-error">
+              {contextError}
+            </div>
+          ) : null}
+          {contextText ? (
+            <div className="cx-context-bar" data-testid="chat-context">
+              <Quote size={14} aria-hidden="true" />
+              <div className="cx-context-body">
+                <span className="cx-context-label">{t("chat.contextLabel")}</span>
+                <p className="cx-context-text">{contextText}</p>
+              </div>
+              <button
+                type="button"
+                className="cx-context-clear"
+                data-testid="chat-context-clear"
+                aria-label={t("chat.contextClear")}
+                onClick={dismissContext}
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
           <div className="cx-rare-input-wrap" onKeyDownCapture={guardImeSubmit}>
             <RareChatInput
               placeholder={t("chat.inputPlaceholder")}
@@ -676,6 +895,17 @@ function ChatBody({
               data-testid="chat-composer"
               toolbarSlot={
                 <span className="cx-input-meta">
+                  <button
+                    type="button"
+                    className="cx-quote-btn"
+                    data-testid="chat-quote-last"
+                    aria-label={t("chat.quoteLast")}
+                    disabled={streaming}
+                    onClick={() => void attachLastSelection()}
+                  >
+                    <Quote size={12} aria-hidden="true" />
+                    <span>{t("chat.quoteLastShort")}</span>
+                  </button>
                   <span className="cx-hint">
                     {streaming ? t("chat.streamingHint") : t("chat.composerHint")}
                   </span>
@@ -687,6 +917,101 @@ function ChatBody({
             />
           </div>
         </footer>
+
+        {historyOpen ? (
+          <div
+            className="cx-history-layer"
+            data-testid="chat-history"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setHistoryOpen(false);
+            }}
+          >
+            <aside
+              className="cx-history-panel"
+              role="dialog"
+              aria-modal="false"
+              aria-label={t("chat.historyTitle")}
+            >
+              <header className="cx-history-head">
+                <div className="cx-history-heading">
+                  <h2>{t("chat.historyTitle")}</h2>
+                  <p>{t("chat.historySubtitle")}</p>
+                </div>
+                <button
+                  type="button"
+                  className="cx-icon-btn"
+                  data-testid="chat-history-close"
+                  aria-label={t("chat.historyClose")}
+                  onClick={() => setHistoryOpen(false)}
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </header>
+              {historyError ? (
+                <div className="cx-notice" role="alert">
+                  {historyError}
+                </div>
+              ) : null}
+              <div className="cx-history-list">
+                {sessions.length === 0 ? (
+                  <p className="cx-history-empty">{t("chat.historyEmpty")}</p>
+                ) : (
+                  sessions.map((session) => {
+                    const isActive = session.id === activeSessionId;
+                    return (
+                      <div
+                        key={session.id}
+                        className={cn("cx-history-item", isActive && "is-active")}
+                        data-testid="chat-history-item"
+                        data-session-id={session.id}
+                      >
+                        <button
+                          type="button"
+                          className="cx-history-open"
+                          aria-current={isActive ? "true" : undefined}
+                          onClick={() => void selectSession(session.id)}
+                        >
+                          <span className="cx-history-title">
+                            {session.title || t("chat.untitled")}
+                          </span>
+                          <span className="cx-history-meta">
+                            {formatSessionTime(session.updatedAt, locale)}
+                            {session.messageCount > 0
+                              ? ` · ${t("chat.messageCount", { count: session.messageCount })}`
+                              : ""}
+                          </span>
+                          {session.preview ? (
+                            <span className="cx-history-preview">{session.preview}</span>
+                          ) : null}
+                        </button>
+                        <button
+                          type="button"
+                          className="cx-history-delete"
+                          data-testid="chat-history-delete"
+                          aria-label={t("chat.deleteSession")}
+                          onClick={() => void deleteSession(session.id)}
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+              <footer className="cx-history-foot">
+                <button
+                  type="button"
+                  className="cx-history-new"
+                  data-testid="chat-history-new"
+                  onClick={() => void newChat()}
+                >
+                  <Plus size={15} aria-hidden="true" />
+                  {t("chat.newChat")}
+                </button>
+              </footer>
+            </aside>
+          </div>
+        ) : null}
       </div>
     </div>
   );

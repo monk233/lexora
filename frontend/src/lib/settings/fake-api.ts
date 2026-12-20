@@ -175,6 +175,8 @@ export const FAKE_PROMPT_DEFAULTS: Record<string, string> = {
     "You are a professional translator. Translate the user's text from {source} into {target}. Output only the translation.",
   quickTranslateWordLookup:
     "You are a careful dictionary assistant. Explain the word or phrase from {source} in {target}.",
+  chatSystem:
+    "You are Lexora, a concise and helpful AI assistant in a small desktop chat window. Use Markdown when it helps readability, answer the user's current question directly, and ask a brief clarifying question only when the request is truly ambiguous. Do not invent facts, commands, links or results.",
 };
 
 export function createDefaultState(locale: Locale = "zh"): StatePayload {

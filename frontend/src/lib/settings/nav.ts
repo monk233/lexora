@@ -5,12 +5,21 @@
  * `settings.page.subtitle`, the other sections use their legacy card titles and
  * descriptions.
  */
-export type SectionId = "overview" | "provider" | "picker" | "quick" | "hotkey" | "app" | "about";
+export type SectionId =
+  | "overview"
+  | "provider"
+  | "picker"
+  | "quick"
+  | "chat"
+  | "hotkey"
+  | "app"
+  | "about";
 
 export const SECTION_IDS: SectionId[] = [
   "overview",
   "provider",
   "quick",
+  "chat",
   "picker",
   "hotkey",
   "app",
@@ -45,20 +54,25 @@ export const SECTION_META: Record<SectionId, SectionMeta> = {
     descriptionKey: "settings.quick.desc",
     index: "03",
   },
+  chat: {
+    titleKey: "settings.chat.title",
+    descriptionKey: "settings.chat.desc",
+    index: "04",
+  },
   hotkey: {
     titleKey: "settings.card.shortcuts.title",
     descriptionKey: "settings.card.shortcuts.desc",
-    index: "04",
+    index: "05",
   },
   app: {
     titleKey: "settings.card.app.title",
     descriptionKey: "settings.card.app.desc",
-    index: "05",
+    index: "06",
   },
   about: {
     titleKey: "settings.card.about.title",
     descriptionKey: "settings.card.about.desc",
-    index: "06",
+    index: "07",
   },
 };
 

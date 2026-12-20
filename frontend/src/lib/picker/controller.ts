@@ -2828,6 +2828,35 @@ export class PickerController {
     this.copyToClipboard(text, this.t("picker.toast.copiedResult"), false);
   }
 
+  /** Sends the captured source and current AI answer to the quick-chat window
+   * as a quoted context. The Rust command hides the picker and shows chat. */
+  sendToChat(): Promise<boolean> {
+    const state = this.state;
+    const parts: string[] = [];
+    const source =
+      state.main.kind === "stream" ? state.main.source?.text ?? state.text : state.text;
+    if (source.trim()) parts.push(`用户选中的原文：\n${source.trim()}`);
+    if (state.main.kind === "stream" && state.main.raw.trim()) {
+      parts.push(`AI 的当前回答：\n${state.main.raw.trim()}`);
+    }
+    for (const block of state.followups) {
+      const question = block.question.trim();
+      const answer = block.raw.trim();
+      if (question || answer) parts.push(`追问：${question}\n回答：${answer}`);
+    }
+    const text = parts.join("\n\n").slice(0, 6000).trim();
+    if (!text || !this.api || typeof this.api.sendToChat !== "function") {
+      return Promise.resolve(false);
+    }
+    try {
+      return Promise.resolve(this.api.sendToChat(text))
+        .then((result) => result?.ok !== false)
+        .catch(() => false);
+    } catch {
+      return Promise.resolve(false);
+    }
+  }
+
   private panelBodyText(): string {
     const state = this.state;
     const main = state.main;

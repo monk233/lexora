@@ -572,6 +572,33 @@ html body .cx-starter:disabled {
   margin-top: 5px;
 }
 
+.cx-msg-quote {
+  display: flex;
+  max-height: 88px;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  overflow: hidden;
+  border-left: 2px solid var(--lx-accent);
+  background: color-mix(in srgb, var(--lx-bg) 62%, transparent);
+  color: var(--lx-ink-secondary);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.cx-msg-quote svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--lx-accent);
+}
+
+.cx-msg-quote p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 /* Rare ChatMessage actions: hover-revealed, compact icon buttons with
  * hover/tap spring scaling. */
 .cx-msg-actions {
@@ -643,6 +670,82 @@ html body .cx-action-btn[aria-pressed="true"] {
   background: var(--lx-bg);
 }
 
+.cx-context-error {
+  margin: 0 16px 6px;
+  color: var(--lx-danger);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.cx-context-bar {
+  display: flex;
+  max-height: 112px;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 14px 8px;
+  padding: 8px 9px 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--lx-accent) 24%, var(--lx-border));
+  background: var(--lx-accent-soft);
+  color: var(--lx-ink);
+  font-size: 11.5px;
+  line-height: 1.55;
+  animation: cx-msg-in 170ms var(--lx-out, ease-out) backwards;
+}
+
+.cx-context-bar > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--lx-accent);
+}
+
+.cx-context-body {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.cx-context-label {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--lx-accent);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+}
+
+.cx-context-text {
+  max-height: 56px;
+  margin: 0;
+  overflow: hidden;
+  color: var(--lx-ink-secondary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+html body .cx-context-clear {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--lx-ink-muted) !important;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition:
+    color 140ms ease,
+    background-color 140ms ease,
+    transform 140ms var(--lx-spring, ease);
+}
+
+html body .cx-context-clear:hover {
+  background: color-mix(in srgb, var(--lx-accent) 12%, transparent) !important;
+  color: var(--lx-ink) !important;
+  transform: scale(1.08);
+}
+
 html body .cx-rare-input {
   padding: 10px 14px 12px !important;
   border-top: 1px solid var(--lx-border) !important;
@@ -691,6 +794,47 @@ html body .cx-rare-input > div:focus-within {
   gap: 8px;
 }
 
+html body .cx-quote-btn {
+  display: inline-flex;
+  height: 24px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--rare-text-muted, var(--lx-ink-muted)) !important;
+  font-family: var(--taste-font-text, var(--lx-font-ui));
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition:
+    color 140ms ease,
+    background-color 140ms ease,
+    transform 140ms var(--lx-spring, ease);
+}
+
+html body .cx-quote-btn:hover:not(:disabled) {
+  background: var(--rare-bg-hover, var(--lx-surface-muted)) !important;
+  color: var(--lx-accent) !important;
+  transform: scale(1.04);
+}
+
+html body .cx-quote-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+html body .cx-quote-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.cx-input-meta .cx-hint {
+  flex: 1 1 auto;
+}
+
 .cx-composer-wrap .cx-hint {
   min-width: 0;
   overflow: hidden;
@@ -712,6 +856,238 @@ html body .cx-rare-input > div:focus-within {
   font-weight: 500;
   line-height: 1.55;
   white-space: nowrap;
+}
+
+/* ---- Conversation history drawer -------------------------------------- */
+
+.cx-shell {
+  position: relative;
+}
+
+.cx-history-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: flex-end;
+  background: color-mix(in srgb, var(--lx-ink) 22%, transparent);
+  backdrop-filter: blur(2px);
+  animation: cx-fade 140ms ease backwards;
+}
+
+.cx-history-panel {
+  display: flex;
+  width: min(84%, 360px);
+  height: 100%;
+  flex-direction: column;
+  border-left: 1px solid var(--lx-border);
+  background: var(--lx-bg);
+  color: var(--lx-ink);
+  box-shadow: -20px 0 38px -30px color-mix(in srgb, var(--lx-ink) 55%, transparent);
+  animation: cx-history-in 210ms var(--lx-out, ease-out) backwards;
+}
+
+.cx-history-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 15px 10px 10px 16px;
+  border-bottom: 1px solid var(--lx-border);
+}
+
+.cx-history-heading {
+  min-width: 0;
+}
+
+.cx-history-heading h2 {
+  margin: 0;
+  color: var(--lx-ink);
+  font-family: var(--taste-font-display, var(--lx-font-display));
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+
+.cx-history-heading p {
+  margin: 4px 0 0;
+  color: var(--rare-text-muted, var(--lx-ink-muted));
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.cx-history-panel > .cx-notice {
+  margin: 8px 12px 0;
+}
+
+.cx-history-list {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+  gap: 3px;
+  overflow-y: auto;
+  padding: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--lx-border-strong) transparent;
+}
+
+.cx-history-list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.cx-history-list::-webkit-scrollbar-thumb {
+  background: var(--lx-border-strong);
+}
+
+.cx-history-empty {
+  margin: 30px 12px;
+  color: var(--rare-text-muted, var(--lx-ink-muted));
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.cx-history-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  border: 1px solid transparent;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.cx-history-item:hover {
+  background: var(--rare-bg-hover, var(--lx-surface-muted));
+}
+
+.cx-history-item.is-active {
+  border-color: color-mix(in srgb, var(--lx-accent) 24%, var(--lx-border));
+  background: var(--lx-accent-soft);
+}
+
+html body .cx-history-open {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 9px;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--lx-ink) !important;
+  font-family: var(--taste-font-text, var(--lx-font-ui));
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+html body .cx-history-open:active {
+  transform: none !important;
+}
+
+.cx-history-title {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--lx-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-history-meta {
+  color: var(--rare-text-muted, var(--lx-ink-muted));
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.cx-history-preview {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--lx-ink-secondary);
+  font-size: 11px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html body .cx-history-delete {
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  align-items: center;
+  justify-content: center;
+  margin: 5px 5px 0 0;
+  padding: 0;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--rare-text-muted, var(--lx-ink-muted)) !important;
+  cursor: pointer;
+  opacity: 0;
+  box-shadow: none !important;
+  transition:
+    opacity 140ms ease,
+    color 140ms ease,
+    background-color 140ms ease,
+    transform 140ms var(--lx-spring, ease);
+}
+
+.cx-history-item:hover .cx-history-delete,
+.cx-history-item:focus-within .cx-history-delete {
+  opacity: 1;
+}
+
+html body .cx-history-delete:hover {
+  background: var(--lx-danger-soft) !important;
+  color: var(--lx-danger) !important;
+  transform: scale(1.08);
+}
+
+.cx-history-foot {
+  flex: 0 0 auto;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--lx-border);
+}
+
+html body .cx-history-new {
+  display: inline-flex;
+  width: 100%;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--lx-border) !important;
+  background: var(--rare-bg-secondary, var(--lx-surface-muted)) !important;
+  color: var(--lx-ink) !important;
+  font-family: var(--taste-font-text, var(--lx-font-ui));
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    transform 150ms var(--lx-spring, ease);
+}
+
+html body .cx-history-new:hover {
+  border-color: color-mix(in srgb, var(--lx-accent) 42%, var(--lx-border)) !important;
+  background: var(--lx-accent-soft) !important;
+  transform: translateY(-1px);
+}
+
+html body .cx-history-new:active {
+  transform: scale(0.985);
 }
 
 @keyframes cx-caret {
@@ -747,14 +1123,38 @@ html body .cx-rare-input > div:focus-within {
   }
 }
 
+@keyframes cx-history-in {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes cx-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cx-empty,
-  .cx-msg-row {
+  .cx-msg-row,
+  .cx-history-panel,
+  .cx-history-layer {
     animation: none;
   }
   html body .cx-icon-btn,
   html body .cx-starter,
   html body .cx-action-btn,
+  html body .cx-quote-btn,
+  html body .cx-context-clear,
   .cx-msg-actions {
     transition: none !important;
   }
@@ -762,6 +1162,9 @@ html body .cx-rare-input > div:focus-within {
 
 html[data-animations="off"] .cx-empty,
 html[data-animations="off"] .cx-msg-row,
+html[data-animations="off"] .cx-context-bar,
+html[data-animations="off"] .cx-history-panel,
+html[data-animations="off"] .cx-history-layer,
 html[data-animations="off"] .cx-markdown[data-streaming="true"] > :last-child::after {
   animation: none !important;
 }

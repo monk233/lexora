@@ -1915,6 +1915,7 @@ fn resolve_quick_source(text: &str, requested: &str, remembered: &str) -> &'stat
 pub fn chat_ready(state: State<'_, Arc<AppState>>) -> Value {
     let settings = state.settings.get();
     let status = state.engine.status();
+    let view = state.chat_store.view();
     json!({
         "ok": true,
         "settings": {
@@ -1924,7 +1925,10 @@ pub fn chat_ready(state: State<'_, Arc<AppState>>) -> Value {
             "pinned": settings.chat.pinned,
         },
         "locale": settings.effective_language(),
-        "messages": state.chat_store.messages(),
+        "messages": view.messages,
+        "activeId": view.active_id,
+        "sessions": view.sessions,
+        "pendingContext": state.chat_context(),
         "provider": {
             "mode": status.mode,
             "label": status.provider_label,
@@ -2005,20 +2009,119 @@ pub fn chat_copy(app: AppHandle, text: String) -> Value {
 #[tauri::command]
 pub fn chat_save_session(
     state: State<'_, Arc<AppState>>,
+    session_id: Option<String>,
     messages: Vec<crate::chat::ChatMessage>,
 ) -> Value {
-    match state.chat_store.save(&messages) {
-        Ok(saved) => json!({ "ok": true, "messages": saved }),
+    match state.chat_store.save(session_id.as_deref(), &messages) {
+        Ok(view) => chat_store_view_json(view),
         Err(error) => json!({ "ok": false, "error": error }),
     }
 }
 
 #[tauri::command]
 pub fn chat_clear_session(state: State<'_, Arc<AppState>>) -> Value {
-    match state.chat_store.clear() {
-        Ok(()) => json!({ "ok": true }),
+    match state.chat_store.clear_active() {
+        Ok(view) => chat_store_view_json(view),
         Err(error) => json!({ "ok": false, "error": error }),
     }
+}
+
+#[tauri::command]
+pub fn chat_new_session(state: State<'_, Arc<AppState>>) -> Value {
+    state.abort_chat();
+    state.clear_chat_context();
+    match state.chat_store.new_session() {
+        Ok(view) => chat_store_view_json(view),
+        Err(error) => json!({ "ok": false, "error": error }),
+    }
+}
+
+#[tauri::command]
+pub fn chat_select_session(state: State<'_, Arc<AppState>>, id: String) -> Value {
+    state.abort_chat();
+    state.clear_chat_context();
+    match state.chat_store.select(&id) {
+        Ok(view) => chat_store_view_json(view),
+        Err(error) => json!({ "ok": false, "error": error }),
+    }
+}
+
+#[tauri::command]
+pub fn chat_delete_session(state: State<'_, Arc<AppState>>, id: String) -> Value {
+    if state.chat_store.view().active_id == id.trim() {
+        state.abort_chat();
+        state.clear_chat_context();
+    }
+    match state.chat_store.delete(&id) {
+        Ok(view) => chat_store_view_json(view),
+        Err(error) => json!({ "ok": false, "error": error }),
+    }
+}
+
+fn chat_store_view_json(view: crate::chat::ChatStoreView) -> Value {
+    json!({
+        "ok": true,
+        "activeId": view.active_id,
+        "sessions": view.sessions,
+        "messages": view.messages,
+    })
+}
+
+fn attach_chat_context(app: &AppHandle, state: &Arc<AppState>, raw: &str) -> Value {
+    let text: String = raw
+        .trim()
+        .chars()
+        .take(crate::chat::MAX_CHAT_CONTEXT_CHARS)
+        .collect();
+    let text = text.trim().to_string();
+    if text.is_empty() {
+        return json!({
+            "ok": false,
+            "error": "没有可引用的内容。",
+            "hint": "请先选中一段文字或等待 AI 回答完成。",
+        });
+    }
+    state.set_chat_context(text.clone());
+    crate::windows::hide_picker(app);
+    crate::windows::hide_toolbar(app);
+    crate::chat::show(app);
+    let _ = app.emit_to(
+        crate::chat::CHAT_LABEL,
+        crate::chat::EVENT_CONTEXT,
+        json!({ "text": text }),
+    );
+    json!({ "ok": true })
+}
+
+/// Attaches a selection/AI result excerpt to the next quick-chat message and
+/// brings the chat window forward.
+#[tauri::command]
+pub fn chat_attach_context(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    text: String,
+) -> Value {
+    attach_chat_context(&app, state.inner(), &text)
+}
+
+/// Quotes the most recent captured text selection.
+#[tauri::command]
+pub fn chat_attach_last_selection(app: AppHandle, state: State<'_, Arc<AppState>>) -> Value {
+    let Some(payload) = state.selection.last_selection() else {
+        return json!({
+            "ok": false,
+            "error": "没有最近一次划词内容。",
+            "hint": "请先在任意应用中选中一段文字，再回来引用。",
+        });
+    };
+    let text = format!("用户选中的原文：\n{}", payload.text.trim());
+    attach_chat_context(&app, state.inner(), &text)
+}
+
+#[tauri::command]
+pub fn chat_clear_context(state: State<'_, Arc<AppState>>) -> Value {
+    state.clear_chat_context();
+    json!({ "ok": true })
 }
 
 /// Starts one streaming quick-chat reply. Chunks/done/errors are pushed to the

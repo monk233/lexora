@@ -36,6 +36,8 @@ pub struct AppState {
     pub quick_history: HistoryStore,
     /// Quick-chat persisted conversation (`<data>/chat-session.json`).
     pub chat_store: crate::chat::ChatStore,
+    /// Pending quoted selection/result attached to the next chat message.
+    pub chat_context: Mutex<Option<String>>,
     pub translate_task: Mutex<Option<TranslateTask>>,
     pub chat_task: Mutex<Option<TranslateTask>>,
     pub started_at: std::time::Instant,
@@ -69,7 +71,10 @@ impl AppState {
         let selection = SelectionService::new(settings.clone(), log.clone());
         let quick_history =
             HistoryStore::load(paths.data_dir.join(crate::quicktranslate::HISTORY_FILE_NAME));
-        let chat_store = crate::chat::ChatStore::load(crate::chat::session_path(&paths.data_dir));
+        let chat_store = crate::chat::ChatStore::load(
+            crate::chat::session_path(&paths.data_dir),
+            crate::chat::legacy_session_path(&paths.data_dir),
+        );
         Arc::new(Self {
             paths,
             log,
@@ -79,6 +84,7 @@ impl AppState {
             capture: CaptureService::new(),
             quick_history,
             chat_store,
+            chat_context: Mutex::new(None),
             translate_task: Mutex::new(None),
             chat_task: Mutex::new(None),
             started_at: std::time::Instant::now(),
@@ -123,6 +129,18 @@ impl AppState {
                 task.request_id
             ));
         }
+    }
+
+    pub fn set_chat_context(&self, text: String) {
+        *lock(&self.chat_context) = Some(text);
+    }
+
+    pub fn chat_context(&self) -> Option<String> {
+        lock(&self.chat_context).clone()
+    }
+
+    pub fn clear_chat_context(&self) -> Option<String> {
+        lock(&self.chat_context).take()
     }
 
     pub fn is_quitting(&self) -> bool {

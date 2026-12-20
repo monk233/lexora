@@ -849,6 +849,8 @@ pub fn default_prompts() -> serde_json::Value {
         // Quick-translate panel (contract §4 `promptDefault`).
         "quickTranslate": DEFAULT_QUICK_TRANSLATE_PROMPT,
         "quickTranslateWordLookup": DEFAULT_QUICK_WORD_TRANSLATE_PROMPT,
+        // Quick-chat mini window system prompt (chat.systemPrompt).
+        "chatSystem": DEFAULT_CHAT_PROMPT,
     })
 }
 
@@ -1008,7 +1010,8 @@ mod tests {
             defaults["quickTranslateWordLookup"],
             DEFAULT_QUICK_WORD_TRANSLATE_PROMPT
         );
-        assert_eq!(defaults.as_object().unwrap().len(), 10);
+        assert_eq!(defaults["chatSystem"], DEFAULT_CHAT_PROMPT);
+        assert_eq!(defaults.as_object().unwrap().len(), 11);
     }
 
     #[test]

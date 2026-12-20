@@ -302,13 +302,14 @@ async function main() {
     await waitFor("second answer done", `document.querySelectorAll('[data-testid="chat-assistant-message"]').length === 2 && !!document.querySelector(${JSON.stringify(SEND_BUTTON)}) && document.querySelectorAll('[data-testid="chat-copy"]').length === 2`, 15000);
     const ready2 = await invoke("chat_ready");
     assert(ready2.messages.length === 4 && ready2.messages[2].content === "Second question", `多轮历史未持久化: ${JSON.stringify(ready2.messages)}`);
-    const sessionPath = path.join(dataDir, "chat-session.json");
-    assert(existsSync(sessionPath), "chat-session.json 未写入");
+    assert(ready2.sessions.length === 1 && ready2.sessions[0].messageCount === 4, `会话摘要错误: ${JSON.stringify(ready2.sessions)}`);
+    const sessionPath = path.join(dataDir, "chat-sessions.json");
+    assert(existsSync(sessionPath), "chat-sessions.json 未写入");
     const saved = JSON.parse(readFileSync(sessionPath, "utf8"));
-    assert(saved.messages.length === 4, `会话文件消息数错误: ${saved.messages.length}`);
+    assert(saved.sessions.length === 1 && saved.sessions[0].messages.length === 4, `会话文件消息数错误: ${JSON.stringify(saved.sessions.map((s) => s.messages.length))}`);
   });
 
-  await check("C 停止生成、新建对话与清空会话", async () => {
+  await check("C 多会话抽屉、停止生成与新建对话", async () => {
     await setComposer("Please stop this answer");
     // Slow the mock down only through a long prompt: click send and stop immediately.
     await clickSelector(SEND_BUTTON);
@@ -316,11 +317,52 @@ async function main() {
     await clickSelector(STOP_BUTTON);
     await waitFor("stopped state", `!!document.querySelector(${JSON.stringify(SEND_BUTTON)})`);
     await waitFor("stopped label", `document.querySelectorAll('[data-testid="chat-assistant-message"]').length === 3 && document.querySelectorAll('[data-testid="chat-assistant-message"]')[2]?.textContent.includes('已停止生成')`);
+
+    await click("chat-history-open");
+    await waitFor("history drawer", `!!document.querySelector('[data-testid="chat-history"]') && document.querySelectorAll('[data-testid="chat-history-item"]').length === 1`);
+    const historyTitle = await evalPage(`document.querySelector('[data-testid="chat-history-item"]')?.textContent || ""`);
+    assert(historyTitle.includes("Hello chat"), `历史标题未取自首条消息: ${historyTitle}`);
+    await delay(250);
+    await screenshot("r4-chat-history.png");
+    await click("chat-history-close");
+    await waitFor("history closed", `!document.querySelector('[data-testid="chat-history"]')`);
+
+    const beforeNew = await invoke("chat_ready");
     await click("chat-new");
     await waitFor("new chat empty", `!!document.querySelector('[data-testid="chat-empty"]') && document.querySelectorAll('[data-testid="chat-user-message"]').length === 0`);
     const ready = await invoke("chat_ready");
     assert(ready.messages.length === 0, `新对话未清空会话: ${JSON.stringify(ready.messages)}`);
-    assert(!existsSync(path.join(dataDir, "chat-session.json")), "清空后会话文件仍存在");
+    assert(ready.activeId !== beforeNew.activeId && ready.sessions.length === 2, `新对话未创建独立会话: ${JSON.stringify(ready.sessions)}`);
+    assert(existsSync(path.join(dataDir, "chat-sessions.json")), "多会话文件不存在");
+
+    await click("chat-history-open");
+    await waitFor("two history items", `document.querySelectorAll('[data-testid="chat-history-item"]').length === 2`);
+    const selectedOld = await evalPage(`(() => { const item = [...document.querySelectorAll('[data-testid="chat-history-item"]')].find((el) => el.textContent.includes('Hello chat')); const button = item?.querySelector('.cx-history-open'); if (!button) return false; button.click(); return true; })()`);
+    assert(selectedOld === true, "未能选择历史对话");
+    await waitFor("old conversation restored", `document.querySelectorAll('[data-testid="chat-user-message"]').length === 3 && document.querySelector('[data-testid="chat-user-message"]')?.textContent.includes('Hello chat')`);
+    assert((await invoke("chat_ready")).activeId === beforeNew.activeId, "切换历史对话后 activeId 未恢复");
+    await click("chat-history-open");
+    await waitFor("history reopened", `document.querySelectorAll('[data-testid="chat-history-item"]').length === 2`);
+    const deletedEmpty = await evalPage(`(() => { const item = [...document.querySelectorAll('[data-testid="chat-history-item"]')].find((el) => !el.textContent.includes('Hello chat')); const button = item?.querySelector('[data-testid="chat-history-delete"]'); if (!button) return false; button.click(); return true; })()`);
+    assert(deletedEmpty === true, "未能删除空对话");
+    await waitFor("empty conversation deleted", `document.querySelectorAll('[data-testid="chat-history-item"]').length === 1`);
+    await click("chat-history-close");
+  });
+
+  await check("C2 引用上下文：发送到聊天、随消息展示并送入模型", async () => {
+    const attached = await invoke("chat_attach_context", { text: "用户选中的原文：\n被引用的文字" });
+    assert(attached.ok === true, `chat_attach_context 失败: ${JSON.stringify(attached)}`);
+    await waitFor("context chip shown", `document.querySelector('[data-testid="chat-context"]')?.textContent.includes('被引用的文字')`);
+    await setComposer("请解释这句话");
+    await clickSelector(SEND_BUTTON);
+    await waitFor("quoted user message shown", `document.querySelectorAll('[data-testid="chat-user-message"]').length === 4 && document.querySelectorAll('[data-testid="chat-message-quote"]')[0]?.textContent.includes('被引用的文字')`);
+    await waitFor("quoted answer done", `document.querySelectorAll('[data-testid="chat-assistant-message"]').length >= 3 && !!document.querySelector(${JSON.stringify(SEND_BUTTON)})`, 15000);
+    const ready = await invoke("chat_ready");
+    const lastUser = [...ready.messages].reverse().find((message) => message.role === "user");
+    assert(lastUser && lastUser.content === "请解释这句话" && String(lastUser.quote || "").includes("被引用的文字"), `引用未随消息持久化: ${JSON.stringify(lastUser)}`);
+    assert((await evalPage(`!document.querySelector('[data-testid="chat-context"]')`)) === true, "发送后引用条未清除");
+    await delay(200);
+    await screenshot("r4-chat-quoted.png");
   });
 
   await check("D 置顶开关与服务指示打开模型服务设置", async () => {

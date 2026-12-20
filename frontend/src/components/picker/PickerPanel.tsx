@@ -11,6 +11,7 @@ import {
   ArrowRight,
   Copy,
   LoaderCircle,
+  MessageSquarePlus,
   MoreHorizontal,
   Pin,
   RotateCcw,
@@ -133,6 +134,7 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
   const mode = state.panelMode;
   const speakLabel = speech.speaking ? t("picker.action.stop") : t("picker.action.read");
   const copyDisabled = !controller.bodyHasText();
+  const chatDisabled = copyDisabled && !state.text.trim();
   const showRetry = typeof state.panelRetry === "function";
   const stopDisabled = !streaming;
   const stateAttr = resultState(controller, streaming);
@@ -522,6 +524,16 @@ export function PickerPanel({ controller, speech }: PickerPanelProps) {
           onClick={() => controller.copyResult()}
         >
           <Copy size={15} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="pk-foot-btn panel-foot-btn"
+          data-testid="picker-chat"
+          aria-label={t("picker.action.sendToChat")}
+          disabled={chatDisabled}
+          onClick={() => void controller.sendToChat()}
+        >
+          <MessageSquarePlus size={15} aria-hidden="true" />
         </button>
         <button
           type="button"

@@ -425,7 +425,7 @@ async function main() {
     assert(info.title.length > 0 && info.lang.startsWith("zh"), `标题或语言异常: ${info.title}/${info.lang}`);
     assert(info.shell === true, "settings shell 未填满窗口");
     assert(info.side >= 180 && info.main > info.side, `左右布局尺寸异常: ${JSON.stringify(info)}`);
-    assert(info.nav.join(",") === "overview,quick,picker,provider,hotkey,app,about", `导航项不完整: ${info.nav.join(",")}`);
+assert(info.nav.join(",") === "overview,quick,chat,picker,provider,hotkey,app,about", `导航项不完整: ${info.nav.join(",")}`);
     assert(info.groups.length >= 2, `分组导航缺少可见分组标签: ${info.groups.join(" / ")}`);
     assert(info.visiblePanels.join(",") === "overview", `初始应只显示 overview: ${info.visiblePanels.join(",")}`);
     assert(info.bodyBg !== "rgba(0, 0, 0, 0)" && info.bodyBg !== "transparent", `普通窗口背景透明异常: ${info.bodyBg}`);
@@ -953,6 +953,22 @@ await waitFor(
     await click("#mode-online");
     await waitSetting("provider mode online", `r.settings.provider.mode === "online"`);
     await waitFor("online panel visible again", `!document.querySelector('#provider-online').hidden && !!document.querySelector('[data-testid="provider-badge"]')`);
+  });
+
+  await check("H2 快速聊天：启用开关与系统提示词编辑器保存/恢复默认", async () => {
+    await click('[data-testid="nav-chat"]');
+    await waitFor(
+      "chat panel visible",
+      `!document.querySelector('[data-panel="chat"]')?.hidden && document.querySelector('#chat-enabled')?.getAttribute('aria-checked') === 'true' && !!document.querySelector('#chat-system-prompt')`
+    );
+    await setInput("#chat-system-prompt", "You are a terse assistant.");
+    await waitSetting("chat system prompt saved", `r.settings.chat.systemPrompt === "You are a terse assistant."`);
+    await click("#chat-system-prompt-reset");
+    await waitSetting("chat system prompt reset", `r.settings.chat.systemPrompt === ""`);
+    await click("#chat-enabled");
+    await waitSetting("chat disabled", `r.settings.chat.enabled === false`);
+    await click("#chat-enabled");
+    await waitSetting("chat enabled again", `r.settings.chat.enabled === true`);
   });
 
   await check("I 运行期间无未捕获异常/console.error", async () => {
