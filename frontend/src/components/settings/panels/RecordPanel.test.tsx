@@ -231,6 +231,7 @@ describe("RecordPanel — autosaved preferences and encoding", () => {
     expect(screen.getByTestId("record-focus-strength-standard")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("record-show-frame")).toHaveAttribute("aria-checked", "true");
     expect(screen.getByTestId("record-show-capsule")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("record-click-effects")).toHaveAttribute("aria-checked", "true");
     // The merged focus option is the single-row final preference (no old Switch/pair).
     expect(screen.queryByTestId("record-auto-focus")).not.toBeInTheDocument();
     const focusCard = screen.getByTestId("record-focus-card");
@@ -239,6 +240,12 @@ describe("RecordPanel — autosaved preferences and encoding", () => {
     );
     expect(focusButtons.map((button) => button.textContent)).toEqual(["关闭", "轻微", "标准", "较强"]);
     expect(focusCard.lastElementChild).toContainElement(focusButtons[2]);
+
+    fireEvent.click(screen.getByTestId("record-click-effects"));
+    await waitRecordPatch(settingsApi, { clickEffects: false });
+    expect(screen.getByTestId("record-click-effects")).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(screen.getByTestId("record-click-effects"));
+    await waitRecordPatch(settingsApi, { clickEffects: true });
 
     fireEvent.click(screen.getByTestId("record-focus-strength-off"));
     await waitRecordPatch(settingsApi, { autoFocus: false });

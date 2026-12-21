@@ -14,6 +14,7 @@ const entries = [
   "longshot-bar",
   "pin",
   "record-bar",
+  "record-click",
   "record-frame",
   "record-preview",
   "record-select",

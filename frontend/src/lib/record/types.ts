@@ -242,6 +242,7 @@ export const DEFAULT_RECORD_SETTINGS: RecordSettings = {
   showCursor: true,
   showRecordingFrame: true,
   showStatusCapsule: true,
+  clickEffects: true,
   autoFocus: true,
   focusStrength: "standard",
   countdownSecs: 3,
@@ -286,6 +287,7 @@ export function resolveRecordSettings(value: unknown): RecordSettings {
     "showStatusCapsule",
     DEFAULT_RECORD_SETTINGS.showStatusCapsule
   );
+  merged.clickEffects = bool("clickEffects", DEFAULT_RECORD_SETTINGS.clickEffects);
   merged.autoFocus = bool("autoFocus", DEFAULT_RECORD_SETTINGS.autoFocus);
   merged.focusStrength = asFocusStrength(
     source.focusStrength,

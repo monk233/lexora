@@ -216,7 +216,6 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
   const capsuleInnerRef = useRef<HTMLDivElement | null>(null);
   const focusTriggerRef = useRef<HTMLButtonElement | null>(null);
   const focusMenuRef = useRef<HTMLDivElement | null>(null);
-  const capsuleLockWidthRef = useRef<number | null>(null);
 
   /* A submission error or a failed initial load gets a compact pill above the
    * capsule; the native window grows just enough to show it. */
@@ -263,15 +262,6 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
       const menu = element.querySelector<HTMLElement>(".rst-menu");
       const pill = element.querySelector<HTMLElement>(".rst-error-pill");
       const capsuleWidth = Math.ceil(inner.getBoundingClientRect().width + chrome);
-      if (openMenu !== null) {
-        if (capsuleLockWidthRef.current === null) {
-          capsuleLockWidthRef.current = Math.max(1, Math.round(window.innerWidth));
-        }
-        element.style.setProperty("--rst-capsule-width", `${capsuleLockWidthRef.current}px`);
-      } else {
-        capsuleLockWidthRef.current = null;
-        element.style.removeProperty("--rst-capsule-width");
-      }
       const width = Math.ceil(
         Math.max(
           capsuleWidth,
@@ -280,6 +270,18 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
         )
       );
       if (width <= 0) return;
+      const hitRects = Array.from(
+        element.querySelectorAll<HTMLElement>(".rst-capsule, .rst-menu, .rst-error-pill")
+      )
+        .map((node) => node.getBoundingClientRect())
+        .filter((rect) => rect.width > 0 && rect.height > 0)
+        .map((rect) => ({
+          x: rect.left,
+          y: rect.top,
+          width: rect.width,
+          height: rect.height,
+        }));
+      void api.setHitRegions(hitRects).catch(() => undefined);
       if (openMenu === "focus" && focusTriggerRef.current && focusMenuRef.current) {
         const triggerRect = focusTriggerRef.current.getBoundingClientRect();
         const menuRect = focusMenuRef.current.getBoundingClientRect();
@@ -307,7 +309,7 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
     observer.observe(element);
     if (capsuleInnerRef.current) observer.observe(capsuleInnerRef.current);
     return () => observer.disconnect();
-  }, [layoutKey]);
+  }, [api, layoutKey]);
 
   // Two-phase reveal: first resize the transparent native window with the
   // menu occupying layout but invisible, then fade the card in after the

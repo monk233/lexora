@@ -406,6 +406,19 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
           }
         />
         <Field
+          label={t("settings.record.focus.clickEffectsLabel")}
+          action={
+            <Switch
+              id="record-click-effects"
+              data-testid="record-click-effects"
+              size="sm"
+              checked={record.clickEffects}
+              aria-label={t("settings.record.focus.clickEffectsLabel")}
+              onCheckedChange={(checked) => saveRecord({ clickEffects: checked === true })}
+            />
+          }
+        />
+        <Field
           label={t("settings.record.focus.autoLabel")}
           action={
             <SegmentedControl<FocusOptionValue>

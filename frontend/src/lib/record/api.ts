@@ -79,6 +79,7 @@ export interface RecordStartApi {
   close(): Promise<RecordActionResult>;
   /** Animate the floating start window to its content-fitted size (center/bottom anchored). */
   setHeight(height: number, width?: number, animate?: boolean): Promise<RecordActionResult>;
+  setHitRegions(regions: Array<{ x: number; y: number; width: number; height: number }>): Promise<RecordActionResult>;
   beginRegionSelect(): Promise<RecordActionResult>;
   onOpen(callback: () => void): Unsubscribe;
   onRegionSelected(callback: (info: RegionSelectionInfo) => void): Unsubscribe;
@@ -336,6 +337,12 @@ export function createRecordStartApi(): RecordStartApi {
       }
       if (typeof animate === "boolean") args.animate = animate;
       return actionResult(await invokeSafe("record_start_set_height", args));
+    },
+
+    async setHitRegions(
+      regions: Array<{ x: number; y: number; width: number; height: number }>
+    ): Promise<RecordActionResult> {
+      return actionResult(await invokeSafe("record_start_set_hit_regions", { regions }));
     },
 
     async beginRegionSelect(): Promise<RecordActionResult> {

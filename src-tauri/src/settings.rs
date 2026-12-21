@@ -543,6 +543,9 @@ pub struct RecordSettings {
     /// Show the countdown/recording/processing status capsule.
     #[serde(default = "default_true")]
     pub show_status_capsule: bool,
+    /// Add a circular theme-accent click ripple to focused recordings.
+    #[serde(default = "default_true")]
+    pub click_effects: bool,
     /// Re-encode with a smoothed zoom following the mouse after recording.
     pub auto_focus: bool,
     /// `subtle`, `standard` or `strong`.
@@ -572,6 +575,7 @@ impl Default for RecordSettings {
             show_cursor: true,
             show_recording_frame: true,
             show_status_capsule: true,
+            click_effects: true,
             auto_focus: true,
             focus_strength: "standard".to_string(),
             countdown_secs: 3,
@@ -4016,6 +4020,7 @@ mod tests {
         assert!(defaults.record.show_cursor);
         assert!(defaults.record.show_recording_frame);
         assert!(defaults.record.show_status_capsule);
+        assert!(defaults.record.click_effects);
         assert!(defaults.record.auto_focus);
         assert_eq!(defaults.record.focus_strength, "standard");
         assert_eq!(defaults.record.countdown_secs, 3);
@@ -4104,6 +4109,7 @@ mod tests {
             show_cursor: false,
             show_recording_frame: false,
             show_status_capsule: false,
+            click_effects: false,
             auto_focus: false,
             focus_strength: "STRONG".to_string(),
             countdown_secs: 99,
@@ -4125,6 +4131,7 @@ mod tests {
         assert!(!normalized.record.show_cursor);
         assert!(!normalized.record.show_recording_frame);
         assert!(!normalized.record.show_status_capsule);
+        assert!(!normalized.record.click_effects);
         assert!(!normalized.record.auto_focus);
         assert_eq!(normalized.record.focus_strength, "strong");
         assert_eq!(normalized.record.countdown_secs, 5);

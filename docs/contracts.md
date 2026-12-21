@@ -1036,3 +1036,9 @@ editor.renderToPng(rectCss) -> string|null
 - 下拉菜单 DOM 在 resize 阶段先隐藏（无 `.is-revealed`），两帧后显示并播放120ms动画；胶囊宽度/位置不变。
 - 硬件原始编码器须通过实际输出尺寸三帧验证，否则回退 libx264；启动320ms内硬件 FFmpeg 异常退出或无法启动时自动以 x264 重新开始采集。日志保持 `raw capture encoder=...` 与 `focus encoder=...`。
 - 自动聚焦开启且有鼠标轨迹时，点击反馈由前置 drawbox 链生成：白点0.95、青色0x00E5FF三环（透明度0.95/0.68/0.38），时窗0~430ms；超29k字符预算自动等间隔抽样。
+
+### R18：固定画布命中测试、R14编码回滚、圆形点击光圈开关
+
+- `record-start` 原生窗口固定逻辑660×540，`record_start_set_height` 不改变窗口几何。`record_start_set_hit_regions([{x,y,width,height}])` 接收窗口内相对逻辑坐标；只对这些区域及鼠标按下期间响应，其他透明区域穿透。
+- 原始录制恢复 libx264 veryfast+CRF+yuv420p；聚焦恢复 libx264 ultrafast+CRF/maxrate/bufsize；无硬件编码/低优先级/zerolatency/自适应选择；荧光边框恢复主题色发光。
+- RecordSettings 新增 `clickEffects: bool = true`（设置页「点击特效」/“Click effects”开关）。仅 autoFocus && clickEffects 时，鼠标左键点击触发 record-click 覆盖窗口：透明置顶点击穿透、可被录制、主题色两圈圆形扩散+中心点约0.5s，600ms隐藏。

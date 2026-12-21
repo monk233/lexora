@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+### R18 反馈：固定透明画布彻底消除下拉闪烁、性能优化整体回滚到 R14、主题色圆形点击光圈与开关（默认开启）
+
+- **不再 resize：固定 660×540 透明画布**：`record-start` 原生窗口配置/打开几何改为固定最大画布（逻辑660×540，150%下物理990×810），底部居中；胶囊、来源/画质/聚焦菜单都在这块画布内用 CSS/DOM 排布，打开/关闭下拉完全不调用 SetWindowPos 改尺寸。`record_start_set_height` 现在只记录胶囊拟合宽度并返回校验结果，不再驱动原生窗口动画或 resize；胶囊恢复 `width:fit-content` 居中固定在画布底部（E2E实测508.06×72，位于 y=468）。
+- **透明区域点击穿透**：新增 `record_start_set_hit_regions`，前端在布局测量时上报可见 `.rst-capsule/.rst-menu/.rst-error-pill` 的窗口相对矩形；后端 `lexora-start-hit-test` 线程约每16ms读取全局光标，光标不在可见区域时对画布 `set_ignore_cursor_events(true)`，进入胶囊/菜单立即恢复交互；鼠标左键按下期间保持交互以不打断原生拖动；窗口隐藏时重置为可交互。E2E实测拖动、菜单展开期间窗口框始终为 `990×810` 物理像素、位置不变（SOURCE_BOUNDS_LOG无新 bounds 请求），来源/画质/聚焦菜单仍独立浮层且胶囊不移动；真实系统级拖动通过。
+- **性能优化回滚到第一次优化前的 R14 行为**：
+  - 原始录制恢复 `gdigrab` + `libx264 -preset veryfast -crf <quality> -pix_fmt yuv420p -r fps -movflags +faststart`；移除 AMF/NVENC/QSV 探测/试编码/缓存、低延迟 CBR、自适应预设、zerolatency、目标分辨率启动验证、320ms看门狗、低于前台优先级、`raw capture encoder`日志，不再有启动硬件校验延迟。
+  - 自动聚焦恢复 `libx264 -preset ultrafast -crf/maxrate/bufsize`（R14 参数），移除 `-tune zerolatency`、`-filter_threads 0`、聚焦编码器基准选择/硬件编码分支/`focus encoder`日志。
+  - 恢复 R14 荧光边框（2px主题色边框 + inset 1px描边 + 18px内发光），不再使用 R16 的轻量欠发光替代。
+  - 保留与性能优化无关的 R16/R17 交互改动（更小录制条/条外错误、聚焦菜单锚定/内容自适应/放大强度1.30/1.50/1.85等）。R18 默认E2E（720p30）停录→成片约 **900–927ms**（回滚后的纯CPU路径）。
+- **点击特效重做为圆形主题色光圈**：移除 R17 的 FFmpeg `drawbox` 方形点击特效及滤镜预算逻辑。新增独立 `record-click` 透明、置顶、点击穿透、不抢焦点的 **可被录制** 覆盖窗口（160×160逻辑，位于光标中心）；鼠标遥测检测到左键点击后 `show_record_click_effect` 定位到全局光标、显示并发送 `record-click-effect`；`RecordClickWindow` 用 CSS 绘制白色/主题色中心点 + 两圈向外扩散的圆形光环（460/500ms，scale 0.45→3.4，延迟75ms，颜色 `var(--lx-accent)`，带主题色发光），600ms后隐藏，连续点击按 generation 重置隐藏定时。仅当 `autoFocus && clickEffects` 开启时触发；覆盖窗口会被原始采集直接录下，因此最终聚焦成片里光圈位于点击处并跟随聚焦裁剪。E2E用 PowerShell 真实系统点击设置窗口标题栏，保留成片副本并提取1.1s帧确认捕获到红色主题圆形光圈。
+- **录屏偏好新增「点击特效」开关**：`RecordSettings.clickEffects`（Rust/TS `clickEffects`，serde/default 与 `DEFAULT_RECORD_SETTINGS` 均为 `true`），设置页录屏偏好卡片在「录制状态胶囊」下方新增 Switch（`record-click-effects`），中文「点击特效」/English “Click effects”；单测验证默认开启与切换持久化 patch `{clickEffects:false/true}`。
+- **验证**：`typecheck:web` 通过；录屏相关 vitest **61/61**；`cargo test record::tests` **16 passed / 2 ignored**（移除已不存在的硬件/FFmpeg点击测试）；`settings::tests` **62 passed**；`record-e2e` 默认通过且真实点击光圈成片可见；设置页 E2E及release构建结果见本轮交付说明。
+
 ### R17 反馈：下拉两阶段显示消除闪烁、采集编码目标分辨率验证与失败回退、开启聚焦时鼠标点击特效
 
 - **下拉展开不再闪烁**：菜单打开改为两阶段显示：先以 `visibility:hidden` 的测量占位撑开布局，原生透明窗口完成一次性 resize；等两帧 `requestAnimationFrame` 让 WebView 在最终尺寸重绘完成后，才给菜单加 `.is-revealed` 并播放既定 120ms 轻动画。避免“可见菜单 + 透明窗口 resize”那一帧出现透明/重排闪烁；胶囊仍保持折叠宽度、不参与任何原生动画。来源/画质/聚焦三种菜单统一生效。

@@ -44,6 +44,7 @@ use crate::state::{lock, AppState};
 
 pub const RECORD_BAR_LABEL: &str = "record-bar";
 pub const RECORD_FRAME_LABEL: &str = "record-frame";
+pub const RECORD_CLICK_LABEL: &str = "record-click";
 pub const RECORD_PREVIEW_LABEL: &str = "record-preview";
 pub const RECORD_SELECT_LABEL: &str = "record-select";
 pub const RECORD_START_LABEL: &str = "record-start";
@@ -53,6 +54,7 @@ pub const EVENT_RECORD_STATE: &str = "record-state";
 pub const EVENT_RECORD_SESSION_READY: &str = "record-session-ready";
 pub const EVENT_RECORD_REGION_SELECTED: &str = "record-region-selected";
 pub const EVENT_RECORD_START_OPEN: &str = "record-start-open";
+pub const EVENT_RECORD_CLICK_EFFECT: &str = "record-click-effect";
 
 /// `CREATE_NO_WINDOW` for every console child (FFmpeg invocation).
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -68,10 +70,11 @@ static PENDING_HOTKEY: Mutex<Option<HotkeyRequest>> = Mutex::new(None);
 static SESSION_COUNTER: AtomicU64 = AtomicU64::new(0);
 static KILL_JOB: OnceLock<usize> = OnceLock::new();
 static RECORD_FRAME_GENERATION: AtomicU64 = AtomicU64::new(0);
+static RECORD_CLICK_GENERATION: AtomicU64 = AtomicU64::new(0);
 static RECORD_BAR_GENERATION: AtomicU64 = AtomicU64::new(0);
 static FFMPEG_INSTALLING: AtomicBool = AtomicBool::new(false);
-static H264_ENCODER_CACHE: OnceLock<Mutex<Option<(String, H264RawEncoder)>>> = OnceLock::new();
-static FOCUS_ENCODER_CACHE: OnceLock<Mutex<Option<(String, H264RawEncoder)>>> = OnceLock::new();
+static START_PANEL_HIT_TEST_STARTED: AtomicBool = AtomicBool::new(false);
+static START_PANEL_HIT_REGIONS: OnceLock<Mutex<Vec<StartHitRegion>>> = OnceLock::new();
 
 const MIN_REGION_SIDE: f64 = 64.0;
 const MAX_KEYFRAMES: usize = 300;
@@ -84,6 +87,8 @@ const START_PANEL_MIN_LOGICAL_WIDTH: f64 = 240.0;
 const START_PANEL_COLLAPSED_HEIGHT: f64 = 72.0;
 const START_PANEL_MIN_HEIGHT: f64 = 72.0;
 const START_PANEL_MAX_HEIGHT: f64 = 540.0;
+const START_PANEL_CANVAS_WIDTH: f64 = 660.0;
+const START_PANEL_CANVAS_HEIGHT: f64 = 540.0;
 const START_PANEL_BOTTOM_MARGIN_LOGICAL: f64 = 44.0;
 const START_PANEL_ANIMATION_MS: u64 = 220;
 /// Incremented by every new capsule layout target so older animation threads
@@ -490,6 +495,44 @@ fn hide_record_frame(app: &AppHandle) {
     }
 }
 
+/// Shows the theme-accent circular click ripple at the global cursor position.
+/// This window is intentionally NOT capture-excluded so the effect is recorded
+/// into the video while auto-focus click effects are enabled.
+fn show_record_click_effect(app: &AppHandle, x: i32, y: i32) {
+    let Some(window) = app.get_webview_window(RECORD_CLICK_LABEL) else {
+        return;
+    };
+    let size = window.outer_size().unwrap_or(PhysicalSize::new(240, 240));
+    let left = x - size.width as i32 / 2;
+    let top = y - size.height as i32 / 2;
+    let generation = RECORD_CLICK_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    let _ = window.set_ignore_cursor_events(true);
+    let _ = crate::win32::set_no_activate(&window);
+    let _ = window.set_always_on_top(true);
+    let _ = window.set_position(PhysicalPosition::new(left, top));
+    let _ = window.show();
+    let _ = app.emit_to(
+        RECORD_CLICK_LABEL,
+        EVENT_RECORD_CLICK_EFFECT,
+        json!({ "generation": generation }),
+    );
+    let _ = crate::win32::set_no_activate(&window);
+    let window_clone = window.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(600));
+        if RECORD_CLICK_GENERATION.load(Ordering::SeqCst) == generation {
+            let _ = window_clone.hide();
+        }
+    });
+}
+
+fn hide_record_click_effect(app: &AppHandle) {
+    RECORD_CLICK_GENERATION.fetch_add(1, Ordering::SeqCst);
+    if let Some(window) = app.get_webview_window(RECORD_CLICK_LABEL) {
+        let _ = window.hide();
+    }
+}
+
 /// Top-center of the selected source rectangle (monitor, window or free-region
 /// selection), inset by 24 logical px and clamped to the source's display.
 fn record_bar_position(
@@ -577,6 +620,7 @@ fn hide_record_bar(app: &AppHandle) {
         let _ = window.hide();
     }
     hide_record_frame(app);
+    hide_record_click_effect(app);
 }
 
 fn hide_record_select(app: &AppHandle) {
@@ -651,9 +695,14 @@ pub fn on_setup(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(RECORD_SELECT_LABEL) {
         let _ = crate::win32::set_capture_excluded(&window, true);
     }
+    if let Some(window) = app.get_webview_window(RECORD_CLICK_LABEL) {
+        let _ = crate::win32::set_no_activate(&window);
+        let _ = window.set_ignore_cursor_events(true);
+    }
     for label in [
         RECORD_BAR_LABEL,
         RECORD_FRAME_LABEL,
+        RECORD_CLICK_LABEL,
         RECORD_SELECT_LABEL,
         RECORD_PREVIEW_LABEL,
         RECORD_START_LABEL,
@@ -662,6 +711,7 @@ pub fn on_setup(app: &AppHandle) {
             let _ = crate::win32::disable_transitions(&window);
         }
     }
+    start_start_panel_hit_test(app);
     if let Some(state) = app.try_state::<Arc<AppState>>() {
         let record = state.settings.get().record;
         let dir = record_output_dir(&state.paths, &record);
@@ -687,6 +737,7 @@ pub fn is_record_window(label: &str) -> bool {
         label,
         RECORD_BAR_LABEL
             | RECORD_FRAME_LABEL
+            | RECORD_CLICK_LABEL
             | RECORD_PREVIEW_LABEL
             | RECORD_SELECT_LABEL
             | RECORD_START_LABEL
@@ -706,6 +757,7 @@ pub fn on_window_close(app: &AppHandle, label: &str) {
             }
         }
         RECORD_BAR_LABEL | RECORD_FRAME_LABEL => hide_record_bar(app),
+        RECORD_CLICK_LABEL => hide_record_click_effect(app),
         _ => {}
     }
 }
@@ -1081,6 +1133,14 @@ struct StartPanelGeometry {
     scale_factor: f64,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct StartHitRegion {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
 /// Returns `None` for non-finite heights; finite values are clamped to the
 /// capsule range 72..=540 logical pixels.
 fn normalize_start_panel_height(height: f64) -> Option<f64> {
@@ -1321,15 +1381,15 @@ pub fn open_start_panel(app: &AppHandle, state: &Arc<AppState>) -> Value {
             "hint": "请重启程序后重试。"
         });
     };
-    // Every open starts collapsed at the content-fitted width reported by the
-    // frontend (660 until the first measurement) × 72 logical on the primary
-    // monitor, centered horizontally with a 44-logical-px bottom margin.
-    let collapsed_width = lock(&state.record.slot).start_panel_width;
+    // Fixed maximum transparent canvas: menus open/close inside it without
+    // resizing the native window, eliminating resize-induced flicker. The
+    // frontend reports the visible capsule/menu hit regions; the backend
+    // passes clicks through everything else.
     if let Err(error) = apply_start_panel_geometry(
         app,
         &window,
-        collapsed_width,
-        START_PANEL_COLLAPSED_HEIGHT,
+        START_PANEL_CANVAS_WIDTH,
+        START_PANEL_CANVAS_HEIGHT,
     ) {
         state.log.warn(&format!(
             "record: opening start panel failed: {} ({})",
@@ -1357,22 +1417,100 @@ pub fn record_start_close(app: AppHandle) -> Value {
     json!({ "ok": true })
 }
 
+#[tauri::command]
+pub fn record_start_set_hit_regions(regions: Vec<StartHitRegion>) -> Value {
+    let cleaned: Vec<StartHitRegion> = regions
+        .into_iter()
+        .filter(|region| {
+            region.x.is_finite()
+                && region.y.is_finite()
+                && region.width.is_finite()
+                && region.height.is_finite()
+                && region.width > 0.0
+                && region.height > 0.0
+        })
+        .collect();
+    *lock(START_PANEL_HIT_REGIONS.get_or_init(|| Mutex::new(Vec::new()))) = cleaned;
+    json!({ "ok": true })
+}
+
+/// Polls the global cursor and makes the fixed-size transparent start canvas
+/// click-through everywhere except the visible capsule/menu rectangles. While
+/// a mouse button is held (e.g. native drag) it stays interactive so dragging
+/// never gets interrupted; hiding the panel resets it to interactive for the
+/// next show.
+fn start_start_panel_hit_test(app: &AppHandle) {
+    if START_PANEL_HIT_TEST_STARTED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    let _ = std::thread::Builder::new()
+        .name("lexora-start-hit-test".to_string())
+        .spawn(move || {
+            use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+            let mut ignored = false;
+            loop {
+                let Some(window) = app.get_webview_window(RECORD_START_LABEL) else {
+                    std::thread::sleep(Duration::from_millis(20));
+                    continue;
+                };
+                if !window.is_visible().unwrap_or(false) {
+                    if ignored {
+                        let _ = window.set_ignore_cursor_events(false);
+                        ignored = false;
+                    }
+                    std::thread::sleep(Duration::from_millis(24));
+                    continue;
+                }
+                let regions = lock(START_PANEL_HIT_REGIONS.get_or_init(|| Mutex::new(Vec::new()))).clone();
+                let inside = if regions.is_empty() {
+                    true
+                } else {
+                    let (cx, cy) = crate::win32::cursor_physical();
+                    let scale = window.scale_factor().unwrap_or(1.0);
+                    window
+                        .outer_position()
+                        .ok()
+                        .map(|pos| {
+                            regions.iter().any(|region| {
+                                let left = f64::from(pos.x) + region.x * scale;
+                                let top = f64::from(pos.y) + region.y * scale;
+                                let right = left + region.width * scale;
+                                let bottom = top + region.height * scale;
+                                f64::from(cx) >= left
+                                    && f64::from(cx) <= right
+                                    && f64::from(cy) >= top
+                                    && f64::from(cy) <= bottom
+                            })
+                        })
+                        .unwrap_or(true)
+                };
+                let left_down = unsafe {
+                    (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0
+                };
+                let should_ignore = !inside && !left_down;
+                if should_ignore != ignored {
+                    let _ = window.set_ignore_cursor_events(should_ignore);
+                    ignored = should_ignore;
+                }
+                std::thread::sleep(Duration::from_millis(16));
+            }
+        });
+}
+
 /// `record_start_set_height {height, width?}` — animates the capsule to the
 /// content-fitted width (240..=660 logical) and height (72..=540 logical)
 /// while keeping its horizontal center and bottom edge fixed. The collapsed
 /// width is remembered so the next open appears content-fitted immediately.
 #[tauri::command]
 pub fn record_start_set_height(
-    app: AppHandle,
+    _app: AppHandle,
     state: State<'_, Arc<AppState>>,
     height: f64,
     width: Option<f64>,
-    animate: Option<bool>,
+    _animate: Option<bool>,
 ) -> Value {
     let Some(applied) = normalize_start_panel_height(height) else {
-        state.log.warn(&format!(
-            "record: start panel height rejected (non-finite): {height}"
-        ));
         return failure(&RecordError::new(
             "录制面板高度无效。",
             "请提供 72 到 540 之间的有限数值。",
@@ -1382,9 +1520,6 @@ pub fn record_start_set_height(
         Some(value) => match normalize_start_panel_width(value) {
             Some(width) => width,
             None => {
-                state.log.warn(&format!(
-                    "record: start panel width rejected (non-finite): {value}"
-                ));
                 return failure(&RecordError::new(
                     "录制面板宽度无效。",
                     "请提供 240 到 660 之间的有限数值。",
@@ -1393,79 +1528,12 @@ pub fn record_start_set_height(
         },
         None => lock(&state.record.slot).start_panel_width,
     };
-    let Some(window) = app.get_webview_window(RECORD_START_LABEL) else {
-        return failure(&RecordError::new(
-            "录制面板尚未就绪。",
-            "请重启程序后重试。",
-        ));
-    };
+    // The native window is a fixed 660×540 transparent canvas; layout changes
+    // happen purely in CSS/DOM, so this command only records the fitted capsule
+    // width for the next open and never resizes the window (no resize flicker).
     if applied <= START_PANEL_COLLAPSED_HEIGHT + 0.01 {
         lock(&state.record.slot).start_panel_width = target_width;
     }
-    let monitor = match primary_recording_monitor() {
-        Ok(monitor) => monitor,
-        Err(error) => return failure(&error),
-    };
-    let mut geometry = match start_panel_geometry_with_width(&monitor, target_width, applied) {
-        Some(geometry) => geometry,
-        None => {
-            return failure(&RecordError::new(
-                "录制面板尺寸无效。",
-                "请提供有效的胶囊宽度与高度。",
-            ));
-        }
-    };
-    let _ = window.set_always_on_top(true);
-    let current = match (window.outer_position(), window.outer_size()) {
-        (Ok(position), Ok(size)) if size.width > 0 && size.height > 0 => Some(StartPanelGeometry {
-            x: position.x,
-            y: position.y,
-            width: size.width,
-            height: size.height,
-            logical_width: target_width,
-            logical_height: applied,
-            scale_factor: geometry.scale_factor,
-        }),
-        _ => None,
-    };
-    if let Some(current) = current {
-        let center_x = current.x as f64 + current.width as f64 / 2.0;
-        geometry.x = (center_x - geometry.width as f64 / 2.0).round() as i32;
-        geometry.y = current.y + current.height as i32 - geometry.height as i32;
-        let duplicate = animate != Some(false) && lock(start_panel_target_slot()).map_or(false, |previous| {
-            previous.x == geometry.x
-                && previous.y == geometry.y
-                && previous.width == geometry.width
-                && previous.height == geometry.height
-        });
-        if duplicate {
-            return json!({ "ok": true, "height": applied, "width": target_width });
-        }
-        if animate == Some(false) || !window.is_visible().unwrap_or(false) {
-            START_PANEL_ANIMATION_GENERATION.fetch_add(1, Ordering::SeqCst);
-            if let Err(error) = set_start_panel_bounds(&window, &geometry) {
-                return failure(&RecordError::new(
-                    "无法调整录制面板尺寸。",
-                    format!("请重试或重启程序（{error}）。"),
-                ));
-            }
-            remember_start_panel_target(geometry);
-        } else {
-            animate_start_panel_bounds(&window, current, geometry);
-        }
-    } else {
-        if let Err(error) = set_start_panel_bounds(&window, &geometry) {
-            return failure(&RecordError::new(
-                "无法调整录制面板尺寸。",
-                format!("请重试或重启程序（{error}）。"),
-            ));
-        }
-        remember_start_panel_target(geometry);
-    }
-    state.log.info(&format!(
-        "record: start panel bounds requested={:.1}x{height:.1} applied={:.1}x{applied:.1} logical ({}x{} physical px)",
-        target_width, target_width, geometry.width, geometry.height
-    ));
     json!({ "ok": true, "height": applied, "width": target_width })
 }
 
@@ -1666,7 +1734,6 @@ struct StartPlan {
     output_dir: PathBuf,
     width: u32,
     height: u32,
-    focus_encoder: H264RawEncoder,
 }
 
 fn start_recording(
@@ -1744,19 +1811,6 @@ fn start_recording(
             source.bounds.height,
             &effective.resolution,
         );
-        let focus_encoder = if effective.auto_focus {
-            select_focus_encoder(&tool, width, height, effective.fps, &effective.quality)
-        } else {
-            H264RawEncoder::X264
-        };
-        state.log.info(&format!(
-            "record: focus encoder={} target={}x{}@{} quality={}",
-            focus_encoder.codec(),
-            width,
-            height,
-            effective.fps,
-            effective.quality
-        ));
         let raw_output_dir = record_output_dir(&state.paths, &effective);
         fs::create_dir_all(&raw_output_dir).map_err(|error| {
             RecordError::new(
@@ -1782,7 +1836,6 @@ fn start_recording(
             output_dir,
             width,
             height,
-            focus_encoder,
         })
     };
 
@@ -2073,6 +2126,7 @@ fn finish_record_error(
 }
 
 fn start_capture_resources(
+    app: &AppHandle,
     plan: &StartPlan,
     child_slot: &Arc<Mutex<Option<Child>>>,
     log: &Logger,
@@ -2089,98 +2143,29 @@ fn start_capture_resources(
     })?;
     let raw_path = temp_dir.join("raw.mp4");
     let raw_log = temp_dir.join("ffmpeg.log");
-    let mut raw_encoder = detect_raw_h264_encoder(&plan.tool);
-    if raw_encoder != H264RawEncoder::X264
-        && !hardware_encoder_supports_target(
-            &plan.tool,
-            raw_encoder,
-            plan.width,
-            plan.height,
-            plan.settings.fps,
-            &plan.settings.quality,
-        )
-    {
-        log.warn(&format!(
-            "record: raw hardware encoder {} failed at {}x{}@{}; falling back to libx264",
-            raw_encoder.codec(),
-            plan.width,
-            plan.height,
-            plan.settings.fps
-        ));
-        raw_encoder = H264RawEncoder::X264;
-    }
-    let child = loop {
-        let args = raw_capture_args_with_encoder(
-            &plan.source.bounds,
-            plan.width,
-            plan.height,
-            &plan.settings,
-            &raw_path,
-            raw_encoder,
-        );
-        match spawn_ffmpeg(&plan.tool, &args, true, &raw_log) {
-            Ok(mut child) => {
-                lower_process_priority(child.id());
-                if raw_encoder != H264RawEncoder::X264 {
-                    // Catch an immediate driver/encoder startup failure and
-                    // transparently retry with the software encoder so the
-                    // first recording does not end in an error.
-                    let mut early_exit = false;
-                    for _ in 0..8 {
-                        std::thread::sleep(Duration::from_millis(40));
-                        match child.try_wait() {
-                            Ok(Some(status)) => {
-                                log.warn(&format!(
-                                    "record: raw hardware encoder {} exited during startup ({status}); retrying with libx264",
-                                    raw_encoder.codec()
-                                ));
-                                early_exit = true;
-                                break;
-                            }
-                            Ok(None) => {}
-                            Err(_) => {
-                                early_exit = true;
-                                break;
-                            }
-                        }
-                    }
-                    if early_exit {
-                        let _ = child.kill();
-                        let _ = child.wait();
-                        let _ = fs::remove_file(&raw_path);
-                        raw_encoder = H264RawEncoder::X264;
-                        continue;
-                    }
-                }
-                break child;
-            }
-            Err(error) => {
-                if raw_encoder != H264RawEncoder::X264 {
-                    log.warn(&format!(
-                        "record: raw hardware encoder {} could not start ({}); retrying with libx264",
-                        raw_encoder.codec(),
-                        error.error
-                    ));
-                    raw_encoder = H264RawEncoder::X264;
-                    continue;
-                }
-                cleanup_temp_dir(&temp_dir);
-                return Err(error);
-            }
-        }
-    };
-    log.info(&format!(
-        "record: raw capture encoder={} target={}x{}@{} quality={}",
-        raw_encoder.codec(),
+    let args = raw_capture_args(
+        &plan.source.bounds,
         plan.width,
         plan.height,
-        plan.settings.fps,
-        plan.settings.quality
-    ));
+        &plan.settings,
+        &raw_path,
+    );
+    let child = match spawn_ffmpeg(&plan.tool, &args, true, &raw_log) {
+        Ok(child) => child,
+        Err(error) => {
+            cleanup_temp_dir(&temp_dir);
+            return Err(error);
+        }
+    };
     *lock(child_slot) = Some(child);
     let recording_started = Instant::now();
     let created_at = now_epoch_ms();
-    let tracker = start_mouse_tracker(plan.source.bounds);
+    let click_overlay = if plan.settings.auto_focus && plan.settings.click_effects {
+        Some(app.clone())
+    } else {
+        None
+    };
+    let tracker = start_mouse_tracker(plan.source.bounds, click_overlay);
     log.info(&format!(
         "record: gdigrab started for session {} in {}",
         plan.session_id,
@@ -2275,9 +2260,10 @@ async fn run_pipeline(
     let started = {
         let plan_for_block = plan.clone();
         let child_for_block = child_slot.clone();
+        let app_for_block = app.clone();
         let log = state.log.clone();
         match tauri::async_runtime::spawn_blocking(move || {
-            start_capture_resources(&plan_for_block, &child_for_block, &log)
+            start_capture_resources(&app_for_block, &plan_for_block, &child_for_block, &log)
         })
         .await
         {
@@ -3018,7 +3004,7 @@ async fn run_pipeline(
         set_processing_progress(&app, &state, generation, 68);
         let zoom = focus_zoom(&plan.settings.focus_strength);
         let smoothed = smooth_telemetry(&telemetry, 6);
-        if let Some(mut filter) = build_focus_filter(
+        if let Some(filter) = build_focus_filter(
             &smoothed,
             video_elapsed_ms.max(1),
             zoom,
@@ -3026,17 +3012,12 @@ async fn run_pipeline(
             plan.height,
             plan.settings.fps,
         ) {
-            append_click_effects(&mut filter, &smoothed, plan.width, plan.height);
             let focused_path = temp_dir.join("focused.mp4");
-            let args = focus_args_with_encoder(
+            let args = focus_args(
                 &candidate_path,
                 &focused_path,
                 &filter,
                 &plan.settings.quality,
-                plan.focus_encoder,
-                plan.width,
-                plan.height,
-                plan.settings.fps,
             );
             match run_ffmpeg_async(
                 plan.tool.clone(),
@@ -4534,352 +4515,12 @@ fn push_args(args: &mut Vec<String>, values: &[&str]) {
 /// gdigrab captures a rectangle of the virtual desktop in physical pixels.
 /// `raw.mp4` is video-only H.264 (yuv420p) with `+faststart`; audio is muxed
 /// later so a failed audio device never blocks video recording.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum H264RawEncoder {
-    Amf,
-    Nvenc,
-    Qsv,
-    X264,
-}
-
-impl H264RawEncoder {
-    fn codec(self) -> &'static str {
-        match self {
-            Self::Amf => "h264_amf",
-            Self::Nvenc => "h264_nvenc",
-            Self::Qsv => "h264_qsv",
-            Self::X264 => "libx264",
-        }
-    }
-}
-
-fn append_hardware_h264_args(
-    args: &mut Vec<String>,
-    encoder: H264RawEncoder,
-    bitrate: &str,
-    maxrate: &str,
-    bufsize: &str,
-) {
-    let values: &[&str] = match encoder {
-        H264RawEncoder::Amf => &[
-            "-c:v",
-            "h264_amf",
-            "-quality",
-            "speed",
-            "-usage",
-            "lowlatency_high_quality",
-            "-rc",
-            "cbr",
-            "-b:v",
-            bitrate,
-            "-maxrate",
-            maxrate,
-            "-pix_fmt",
-            "nv12",
-        ],
-        H264RawEncoder::Nvenc => &[
-            "-c:v",
-            "h264_nvenc",
-            "-preset",
-            "p1",
-            "-tune",
-            "ll",
-            "-rc",
-            "cbr",
-            "-b:v",
-            bitrate,
-            "-maxrate",
-            maxrate,
-            "-bufsize",
-            bufsize,
-            "-zerolatency",
-            "1",
-            "-pix_fmt",
-            "yuv420p",
-        ],
-        H264RawEncoder::Qsv => &[
-            "-c:v",
-            "h264_qsv",
-            "-preset",
-            "veryfast",
-            "-look_ahead",
-            "0",
-            "-rc",
-            "cbr",
-            "-b:v",
-            bitrate,
-            "-maxrate",
-            maxrate,
-            "-bufsize",
-            bufsize,
-            "-pix_fmt",
-            "nv12",
-        ],
-        H264RawEncoder::X264 => &[],
-    };
-    for value in values {
-        args.push((*value).to_string());
-    }
-}
-
-fn hardware_encoder_works(tool: &FfmpegTool, encoder: H264RawEncoder) -> bool {
-    let mut args: Vec<String> = vec![
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-f",
-        "lavfi",
-        "-i",
-        "color=c=black:s=256x144:r=30",
-        "-frames:v",
-        "3",
-        "-an",
-    ]
-    .into_iter()
-    .map(str::to_string)
-    .collect();
-    append_hardware_h264_args(&mut args, encoder, "2M", "2M", "4M");
-    args.extend(["-f", "null", "-"].into_iter().map(str::to_string));
-    hidden_command(&tool.program)
-        .args(&args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map(|status| status.success())
-        .unwrap_or(false)
-}
-
-/// Some drivers list/succeed with h264_amf at tiny sizes but reject 4K.
-/// Validate the candidate at the actual capture size before selecting it.
-fn hardware_encoder_supports_target(
-    tool: &FfmpegTool,
-    encoder: H264RawEncoder,
-    width: u32,
-    height: u32,
-    fps: u32,
-    quality: &str,
-) -> bool {
-    let w = width.max(2) & !1;
-    let h = height.max(2) & !1;
-    let source = format!("color=c=black:s={w}x{h}:rate={fps}");
-    let mut args: Vec<String> = vec![
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-nostats",
-        "-f",
-        "lavfi",
-        "-i",
-        &source,
-        "-frames:v",
-        "3",
-        "-an",
-    ]
-    .into_iter()
-    .map(str::to_string)
-    .collect();
-    let (bitrate, maxrate, bufsize) = raw_hardware_bitrates(w, h, fps, quality);
-    append_hardware_h264_args(&mut args, encoder, &bitrate, &maxrate, &bufsize);
-    args.extend(["-f", "null", "-"].into_iter().map(str::to_string));
-    hidden_command(&tool.program)
-        .args(&args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map(|status| status.success())
-        .unwrap_or(false)
-}
-
-/// Pick a real-time-friendly hardware H.264 encoder for raw capture, verified
-/// with a tiny encode so merely being listed in `-encoders` is not enough.
-fn detect_raw_h264_encoder(tool: &FfmpegTool) -> H264RawEncoder {
-    if let Some((program, encoder)) = lock(H264_ENCODER_CACHE.get_or_init(|| Mutex::new(None))).clone() {
-        if program == tool.program {
-            return encoder;
-        }
-    }
-    let listed = hidden_command(&tool.program)
-        .args(["-hide_banner", "-encoders"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .output()
-        .ok()
-        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
-        .unwrap_or_default();
-    let has_codec = |codec: &str| {
-        listed
-            .lines()
-            .any(|line| line.split_whitespace().any(|token| token == codec))
-    };
-    let mut selected = H264RawEncoder::X264;
-    for candidate in [
-        H264RawEncoder::Amf,
-        H264RawEncoder::Nvenc,
-        H264RawEncoder::Qsv,
-    ] {
-        if has_codec(candidate.codec()) && hardware_encoder_works(tool, candidate) {
-            selected = candidate;
-            break;
-        }
-    }
-    *lock(H264_ENCODER_CACHE.get_or_init(|| Mutex::new(None))) =
-        Some((tool.program.clone(), selected));
-    selected
-}
-
-fn focus_profile(quality: &str) -> (&'static str, &'static str, &'static str) {
-    match quality.trim().to_ascii_lowercase().as_str() {
-        "high" => ("21", "12M", "24M"),
-        "compact" => ("25", "6M", "12M"),
-        _ => ("23", "8M", "16M"),
-    }
-}
-
-fn benchmark_focus_encoder(
-    tool: &FfmpegTool,
-    encoder: H264RawEncoder,
-    width: u32,
-    height: u32,
-    fps: u32,
-    quality: &str,
-) -> Option<Duration> {
-    let w = width.max(2) & !1;
-    let h = height.max(2) & !1;
-    let frames = fps.clamp(24, 60);
-    let source = format!("testsrc2=size={w}x{h}:rate={fps}");
-    let mut args: Vec<String> = vec![
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-nostats",
-        "-f",
-        "lavfi",
-        "-i",
-        &source,
-        "-frames:v",
-        &frames.to_string(),
-        "-an",
-    ]
-    .into_iter()
-    .map(str::to_string)
-    .collect();
-    if encoder == H264RawEncoder::X264 {
-        let (crf, maxrate, bufsize) = focus_profile(quality);
-        for value in [
-            "-c:v",
-            "libx264",
-            "-preset",
-            "ultrafast",
-            "-tune",
-            "zerolatency",
-            "-crf",
-            crf,
-            "-maxrate",
-            maxrate,
-            "-bufsize",
-            bufsize,
-            "-pix_fmt",
-            "yuv420p",
-        ] {
-            args.push(value.to_string());
-        }
-    } else {
-        let (bitrate, maxrate, bufsize) = raw_hardware_bitrates(w, h, fps, quality);
-        append_hardware_h264_args(&mut args, encoder, &bitrate, &maxrate, &bufsize);
-    }
-    args.extend(["-f", "null", "-"].into_iter().map(str::to_string));
-    let started = Instant::now();
-    let status = hidden_command(&tool.program)
-        .args(&args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .ok()?;
-    if !status.success() {
-        return None;
-    }
-    Some(started.elapsed())
-}
-
-/// For the post-recording focus pass, use a working hardware encoder only when
-/// a short real-size benchmark shows it is faster than CPU ultrafast. On fast
-/// CPUs this keeps CPU x264; on weaker laptops with a capable iGPU it avoids
-/// multi-second 4K re-encodes on the CPU.
-fn select_focus_encoder(
-    tool: &FfmpegTool,
-    width: u32,
-    height: u32,
-    fps: u32,
-    quality: &str,
-) -> H264RawEncoder {
-    let hardware = detect_raw_h264_encoder(tool);
-    if hardware == H264RawEncoder::X264 {
-        return H264RawEncoder::X264;
-    }
-    let key = format!("{}|{}x{}@{}|{}", tool.program, width, height, fps, quality);
-    if let Some((cached_key, encoder)) = lock(FOCUS_ENCODER_CACHE.get_or_init(|| Mutex::new(None))).clone() {
-        if cached_key == key {
-            return encoder;
-        }
-    }
-    let selected = match (
-        benchmark_focus_encoder(tool, H264RawEncoder::X264, width, height, fps, quality),
-        benchmark_focus_encoder(tool, hardware, width, height, fps, quality),
-    ) {
-        (Some(cpu), Some(hw)) if hw < cpu => hardware,
-        _ => H264RawEncoder::X264,
-    };
-    *lock(FOCUS_ENCODER_CACHE.get_or_init(|| Mutex::new(None))) = Some((key, selected));
-    selected
-}
-
-fn raw_hardware_bitrates(width: u32, height: u32, fps: u32, quality: &str) -> (String, String, String) {
-    let bits_per_pixel = match quality.trim().to_ascii_lowercase().as_str() {
-        "high" => 0.06,
-        "compact" => 0.025,
-        _ => 0.04,
-    };
-    let min_kbps = match quality.trim().to_ascii_lowercase().as_str() {
-        "high" => 4000.0,
-        "compact" => 1500.0,
-        _ => 2500.0,
-    };
-    let kbps = ((f64::from(width) * f64::from(height) * f64::from(fps) * bits_per_pixel) / 1000.0)
-        .max(min_kbps)
-        .round() as u64;
-    let bitrate = format!("{kbps}k");
-    let bufsize = format!("{}k", kbps.saturating_mul(2));
-    (bitrate.clone(), bitrate, bufsize)
-}
-
 fn raw_capture_args(
     bounds: &SourceBounds,
     output_width: u32,
     output_height: u32,
     settings: &RecordSettings,
     raw_path: &Path,
-) -> Vec<String> {
-    raw_capture_args_with_encoder(
-        bounds,
-        output_width,
-        output_height,
-        settings,
-        raw_path,
-        H264RawEncoder::X264,
-    )
-}
-
-fn raw_capture_args_with_encoder(
-    bounds: &SourceBounds,
-    output_width: u32,
-    output_height: u32,
-    settings: &RecordSettings,
-    raw_path: &Path,
-    encoder: H264RawEncoder,
 ) -> Vec<String> {
     let fps = settings.fps.to_string();
     let crf = quality_crf(&settings.quality).to_string();
@@ -4918,46 +4559,27 @@ fn raw_capture_args_with_encoder(
         let filter = format!("scale={target_w}:{target_h}:flags=lanczos");
         push_args(&mut args, &["-vf", &filter]);
     }
-    if encoder == H264RawEncoder::X264 {
-        let pixels = u64::from(target_w) * u64::from(target_h);
-        let preset = if pixels >= 3840 * 2160 && settings.fps >= 30 {
-            "ultrafast"
-        } else if pixels >= 1920 * 1080 && settings.fps >= 60 {
-            "superfast"
-        } else {
-            "veryfast"
-        };
-        push_args(
-            &mut args,
-            &[
-                "-c:v",
-                "libx264",
-                "-preset",
-                preset,
-                "-tune",
-                "zerolatency",
-                "-crf",
-                &crf,
-                "-pix_fmt",
-                "yuv420p",
-                "-r",
-                &fps,
-                "-movflags",
-                "+faststart",
-                &raw_path.to_string_lossy(),
-            ],
-        );
-    } else {
-        let (bitrate, maxrate, bufsize) =
-            raw_hardware_bitrates(target_w, target_h, settings.fps, &settings.quality);
-        append_hardware_h264_args(&mut args, encoder, &bitrate, &maxrate, &bufsize);
-        push_args(
-            &mut args,
-            &["-r", &fps, "-movflags", "+faststart", &raw_path.to_string_lossy()],
-        );
-    }
+    push_args(
+        &mut args,
+        &[
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            &crf,
+            "-pix_fmt",
+            "yuv420p",
+            "-r",
+            &fps,
+            "-movflags",
+            "+faststart",
+            &raw_path.to_string_lossy(),
+        ],
+    );
     args
 }
+
 
 /// Muxes the video-only raw MP4 with the WAV (AAC 160k). `audio_delay_ms` is
 /// the measured delay between gdigrab start and audio capture start; a positive
@@ -5105,8 +4727,6 @@ fn focus_args(
             "libx264",
             "-preset",
             "ultrafast",
-            "-tune",
-            "zerolatency",
             "-crf",
             crf,
             "-maxrate",
@@ -5125,54 +4745,6 @@ fn focus_args(
     args
 }
 
-fn focus_args_with_encoder(
-    input_path: &Path,
-    output_path: &Path,
-    filter: &str,
-    quality: &str,
-    encoder: H264RawEncoder,
-    width: u32,
-    height: u32,
-    fps: u32,
-) -> Vec<String> {
-    if encoder == H264RawEncoder::X264 {
-        return focus_args(input_path, output_path, filter, quality);
-    }
-    let (bitrate, maxrate, bufsize) = raw_hardware_bitrates(width, height, fps, quality);
-    let mut args: Vec<String> = vec![
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-nostats",
-        "-y",
-        "-filter_threads",
-        "0",
-        "-i",
-        &input_path.to_string_lossy(),
-        "-vf",
-        filter,
-        "-map",
-        "0:v:0",
-        "-map",
-        "0:a:0?",
-    ]
-    .into_iter()
-    .map(str::to_string)
-    .collect();
-    append_hardware_h264_args(&mut args, encoder, &bitrate, &maxrate, &bufsize);
-    args.extend(
-        [
-            "-c:a",
-            "copy",
-            "-movflags",
-            "+faststart",
-            &output_path.to_string_lossy(),
-        ]
-        .into_iter()
-        .map(str::to_string),
-    );
-    args
-}
 
 /// Accurate trim + re-encode: `-ss`/`-t` around the input, libx264
 /// veryfast/crf20/yuv420p, `+faststart`, AAC 160k when not muted, `-an` when
@@ -5307,21 +4879,6 @@ fn spawn_ffmpeg(
     })?;
     bind_child_to_kill_job(&child);
     Ok(child)
-}
-
-/// Keep live capture/encode below the foreground app so the desktop stays
-/// responsive while FFmpeg is recording.
-fn lower_process_priority(pid: u32) {
-    use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::System::Threading::{
-        OpenProcess, SetPriorityClass, BELOW_NORMAL_PRIORITY_CLASS, PROCESS_SET_INFORMATION,
-    };
-    unsafe {
-        if let Ok(handle) = OpenProcess(PROCESS_SET_INFORMATION, false, pid) {
-            let _ = SetPriorityClass(handle, BELOW_NORMAL_PRIORITY_CLASS);
-            let _ = CloseHandle(handle);
-        }
-    }
 }
 
 fn read_log_tail(path: &Path, max_chars: usize) -> String {
@@ -5598,7 +5155,7 @@ fn normalize_cursor(global_x: i32, global_y: i32, bounds: SourceBounds) -> (f64,
     (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0))
 }
 
-fn start_mouse_tracker(bounds: SourceBounds) -> MouseTracker {
+fn start_mouse_tracker(bounds: SourceBounds, click_overlay: Option<AppHandle>) -> MouseTracker {
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
     let stop = Arc::new(AtomicBool::new(false));
     let thread_stop = stop.clone();
@@ -5618,6 +5175,11 @@ fn start_mouse_tracker(bounds: SourceBounds) -> MouseTracker {
                 previous_down = down;
                 let (global_x, global_y) = crate::win32::cursor_physical();
                 let (x, y) = normalize_cursor(global_x, global_y, bounds);
+                if click {
+                    if let Some(app) = &click_overlay {
+                        show_record_click_effect(app, global_x, global_y);
+                    }
+                }
                 points.push(TelemetryPoint {
                     t_ms: started.elapsed().as_millis() as u64,
                     x,
@@ -5862,94 +5424,6 @@ fn build_focus_filter(
         }
         max_keyframes = (max_keyframes * 3 / 4).max(32);
     }
-}
-
-fn click_box_filter(
-    width: u32,
-    height: u32,
-    center_x: f64,
-    center_y: f64,
-    size: f64,
-    thickness: &str,
-    color: &str,
-    start_ms: u64,
-    end_ms: u64,
-) -> String {
-    let size = (size.round() as u32).min(width).min(height).max(2) & !1;
-    let max_x = width.saturating_sub(size) as i32;
-    let max_y = height.saturating_sub(size) as i32;
-    let x = ((center_x.clamp(0.0, 1.0) * f64::from(width)).round() as i32 - size as i32 / 2)
-        .clamp(0, max_x.max(0));
-    let y = ((center_y.clamp(0.0, 1.0) * f64::from(height)).round() as i32 - size as i32 / 2)
-        .clamp(0, max_y.max(0));
-    format!(
-        "drawbox=x={x}:y={y}:w={size}:h={size}:color={color}:t={thickness}:enable='between(t,{:.3},{:.3})'",
-        start_ms as f64 / 1000.0,
-        end_ms as f64 / 1000.0
-    )
-}
-
-/// Visual click feedback applied before the focus crop so the reticle follows
-/// the zoomed cursor. Each click expands through a small dot and three rings.
-fn build_click_effect_filters(
-    points: &[TelemetryPoint],
-    width: u32,
-    height: u32,
-) -> Vec<String> {
-    if width < 2 || height < 2 {
-        return Vec::new();
-    }
-    let scale = (f64::from(height) / 1080.0).clamp(0.5, 4.0);
-    let ring_thickness = |base: f64| format!("{}", (base * scale).round().max(1.0) as u32);
-    let mut effects = Vec::new();
-    let mut last_click_ms: Option<u64> = None;
-    for point in points.iter().filter(|point| point.click) {
-        if last_click_ms.is_some_and(|previous| point.t_ms.saturating_sub(previous) < 120) {
-            continue;
-        }
-        last_click_ms = Some(point.t_ms);
-        let t = point.t_ms;
-        let dot = click_box_filter(
-            width, height, point.x, point.y, 12.0 * scale, "fill", "white@0.95", t, t + 430,
-        );
-        let ring1 = click_box_filter(
-            width, height, point.x, point.y, 30.0 * scale, &ring_thickness(4.0), "0x00E5FF@0.95", t, t + 130,
-        );
-        let ring2 = click_box_filter(
-            width, height, point.x, point.y, 56.0 * scale, &ring_thickness(3.5), "0x00E5FF@0.68", t + 70, t + 260,
-        );
-        let ring3 = click_box_filter(
-            width, height, point.x, point.y, 88.0 * scale, &ring_thickness(3.0), "0x00E5FF@0.38", t + 140, t + 430,
-        );
-        effects.push(format!("{dot},{ring1},{ring2},{ring3}"));
-    }
-    effects
-}
-
-fn append_click_effects(filter: &mut String, points: &[TelemetryPoint], width: u32, height: u32) {
-    let effects = build_click_effect_filters(points, width, height);
-    if effects.is_empty() {
-        return;
-    }
-    let budget = MAX_FOCUS_FILTER_CHARS.saturating_sub(filter.len() + 32);
-    let mut selected = Vec::new();
-    let mut used = 0usize;
-    let stride = {
-        let total: usize = effects.iter().map(|effect| effect.len() + 1).sum();
-        if total <= budget { 1 } else { (total + budget.saturating_sub(1)) / budget.max(1) }
-    };
-    for effect in effects.iter().step_by(stride.max(1)) {
-        let needed = effect.len() + 1;
-        if used + needed > budget {
-            break;
-        }
-        used += needed;
-        selected.push(effect.as_str());
-    }
-    if selected.is_empty() {
-        return;
-    }
-    *filter = format!("{},{}", selected.join(","), filter);
 }
 
 // ---------------------------------------------------------------------------
@@ -7033,66 +6507,6 @@ mod tests {
             friendly_monitor_name(Some("Unknown Monitor 7"), None, 2),
             "显示器 3"
         );
-    }
-
-    #[test]
-    fn click_effects_add_bounded_reticle_to_focus_filter() {
-        let points = vec![
-            TelemetryPoint { t_ms: 500, x: 0.5, y: 0.5, click: true },
-            TelemetryPoint { t_ms: 560, x: 0.51, y: 0.51, click: true },
-            TelemetryPoint { t_ms: 900, x: 0.2, y: 0.2, click: false },
-            TelemetryPoint { t_ms: 1500, x: 0.999, y: 0.001, click: true },
-        ];
-        let effects = build_click_effect_filters(&points, 1920, 1080);
-        assert_eq!(effects.len(), 2);
-        assert!(effects[0].contains("drawbox="));
-        assert!(effects[0].contains("color=white@0.95"));
-        assert!(effects[0].contains("0x00E5FF@0.95"));
-        assert!(effects[0].contains("between(t,0.500,0.930)"));
-        assert!(effects[1].contains("between(t,1.500,1.930)"));
-        let mut filter = "crop=100:100:0:0,scale=1920:1080:flags=bicubic".to_string();
-        append_click_effects(&mut filter, &points, 1920, 1080);
-        assert!(filter.starts_with("drawbox="));
-        assert!(filter.ends_with("scale=1920:1080:flags=bicubic"));
-        assert!(filter.len() <= MAX_FOCUS_FILTER_CHARS);
-        let many: Vec<TelemetryPoint> = (0..240)
-            .map(|index| TelemetryPoint { t_ms: index as u64 * 180, x: 0.4, y: 0.6, click: true })
-            .collect();
-        let mut long = "crop=100:100:0:0,scale=1920:1080:flags=bicubic".to_string();
-        append_click_effects(&mut long, &many, 1920, 1080);
-        assert!(long.contains("drawbox="));
-        assert!(long.len() <= MAX_FOCUS_FILTER_CHARS);
-    }
-
-    #[test]
-    fn hardware_raw_args_are_low_latency_and_bitrate_scales_with_quality() {
-        let mut args = Vec::new();
-        append_hardware_h264_args(&mut args, H264RawEncoder::Amf, "12000k", "12000k", "24000k");
-        assert!(args.windows(2).any(|pair| pair == ["-c:v", "h264_amf"]));
-        assert!(args.windows(2).any(|pair| pair == ["-usage", "lowlatency_high_quality"]));
-        assert!(args.windows(2).any(|pair| pair == ["-rc", "cbr"]));
-        assert!(args.windows(2).any(|pair| pair == ["-pix_fmt", "nv12"]));
-        let mut nvenc = Vec::new();
-        append_hardware_h264_args(&mut nvenc, H264RawEncoder::Nvenc, "8000k", "8000k", "16000k");
-        assert!(nvenc.windows(2).any(|pair| pair == ["-c:v", "h264_nvenc"]));
-        assert!(nvenc.windows(2).any(|pair| pair == ["-zerolatency", "1"]));
-        let (high, maxrate, _) = raw_hardware_bitrates(3840, 2160, 60, "high");
-        assert_eq!(high, maxrate);
-        assert!(high.ends_with('k'));
-        assert!(high.trim_end_matches('k').parse::<u64>().unwrap() > 20_000);
-        let (compact, _, _) = raw_hardware_bitrates(1280, 720, 30, "compact");
-        assert_eq!(compact, "1500k");
-        let mut software = raw_capture_args(
-            &SourceBounds { x: 0, y: 0, width: 3840, height: 2160 },
-            3840,
-            2160,
-            &RecordSettings { fps: 60, quality: "high".to_string(), show_cursor: false, ..RecordSettings::default() },
-            Path::new("C:\\tmp\\raw.mp4"),
-        );
-        assert!(software.windows(2).any(|pair| pair == ["-preset", "ultrafast"]));
-        assert!(software.windows(2).any(|pair| pair == ["-tune", "zerolatency"]));
-        assert!(software.iter().all(|value| value != "veryfast"));
-        software.clear();
     }
 
     #[test]

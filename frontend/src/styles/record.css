@@ -526,7 +526,7 @@ html[data-window="record-start"] #root {
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: var(--rst-capsule-width, 100%);
+  width: fit-content;
   height: 72px;
   max-width: 100%;
   padding: 0 14px;
@@ -1389,6 +1389,8 @@ html[data-window="record-bar"],
 html[data-window="record-bar"] body,
 html[data-window="record-frame"],
 html[data-window="record-frame"] body,
+html[data-window="record-click"],
+html[data-window="record-click"] body,
 html[data-window="record-select"],
 html[data-window="record-select"] body {
   background: transparent !important;
@@ -1400,8 +1402,83 @@ html[data-window="record-select"] body {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  border: 3px solid var(--lx-accent);
-  box-shadow: none;
+  border: 2px solid var(--lx-accent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--lx-accent) 55%, transparent),
+    inset 0 0 18px color-mix(in srgb, var(--lx-accent) 50%, transparent);
+}
+
+/* Recorded circular click halo; colors come from the active theme accent. */
+.rec-click {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  background: transparent;
+}
+
+.rec-click-burst {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rec-click-ring {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  box-sizing: border-box;
+  border: 4px solid var(--lx-accent);
+  border-radius: 50% !important;
+  opacity: 0;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--lx-accent) 65%, transparent);
+  animation: rec-click-ripple 460ms cubic-bezier(0.16, 0.8, 0.32, 1) forwards;
+}
+
+.rec-click-ring-two {
+  border-width: 3px;
+  animation-delay: 75ms;
+  animation-duration: 500ms;
+}
+
+.rec-click-core {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50% !important;
+  background: var(--lx-accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--lx-accent) 75%, transparent);
+  animation: rec-click-core 430ms ease-out forwards;
+}
+
+@keyframes rec-click-ripple {
+  0% {
+    transform: scale(0.45);
+    opacity: 0.95;
+  }
+  65% {
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(3.4);
+    opacity: 0;
+  }
+}
+
+@keyframes rec-click-core {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
 }
 
 .rec-bar-stage {

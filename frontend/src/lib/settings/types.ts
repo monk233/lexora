@@ -165,6 +165,7 @@ export interface RecordSettings {
   showCursor: boolean;
   showRecordingFrame: boolean;
   showStatusCapsule: boolean;
+  clickEffects: boolean;
   autoFocus: boolean;
   focusStrength: "subtle" | "standard" | "strong";
   countdownSecs: number;

@@ -1,5 +1,5 @@
 import { spawn, spawnSync, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -71,6 +71,27 @@ function systemDrag(from, to) {
   const result = spawnSync('powershell.exe', ['-NoProfile', '-Command', lines.join('\n')], { encoding: 'utf8', timeout: 20000 });
   if (result.status !== 0) throw new Error('system drag failed: ' + (result.stderr || result.stdout || String(result.error)));
 }
+function systemClick(point) {
+  const lines = [
+    'Add-Type @"',
+    'using System;',
+    'using System.Runtime.InteropServices;',
+    'public static class LexoraMouseClick {',
+    '  [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);',
+    '  [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);',
+    '  [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);',
+    '}',
+    '"@',
+    '[LexoraMouseClick]::SetProcessDpiAwarenessContext([IntPtr](-4)) | Out-Null',
+    `[LexoraMouseClick]::SetCursorPos(${Math.round(point.x)}, ${Math.round(point.y)}) | Out-Null`,
+    'Start-Sleep -Milliseconds 120',
+    '[LexoraMouseClick]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)',
+    'Start-Sleep -Milliseconds 90',
+    '[LexoraMouseClick]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)',
+  ];
+  const result = spawnSync('powershell.exe', ['-NoProfile', '-Command', lines.join('\n')], { encoding: 'utf8', timeout: 20000 });
+  if (result.status !== 0) throw new Error('system click failed: ' + (result.stderr || result.stdout || String(result.error)));
+}
 try {
   const focusBench = process.env.FOCUS_BENCH === "1";
   const benchResId = focusBench ? "record-start-resolution-1080p" : "record-start-resolution-720p";
@@ -104,7 +125,7 @@ try {
   await settings.evaluate(`document.querySelector('[data-testid="nav-record"]').click(); true`);
   await waitFor(() => settings.evaluate(`!!document.querySelector('[data-testid="record-panel"]') && document.querySelector('[data-testid="record-panel"]').hidden === false`), "record panel visible");
   await delay(700);
-  await shot(settings, "r16-record-settings.png");
+  await shot(settings, "r18-record-settings.png");
   const panelInfo = JSON.parse(await settings.evaluate(`JSON.stringify({ hero: document.querySelector('[data-testid="record-hero"]')?.textContent.slice(0, 120), ffmpegBadge: document.querySelector('[data-testid="record-ffmpeg-badge"]')?.textContent, startDisabled: document.querySelector('[data-testid="record-start"]')?.disabled, hasStartButton: !!document.querySelector('[data-testid="record-start"]'), hotkeyChip: !!document.querySelector('[data-testid="record-hotkey-chip"]'), hotkeyCard: !!document.querySelector('[data-testid="record-hotkey-card"]'), legacySourceCards: document.querySelectorAll('[data-testid^="record-monitor-"], [data-testid^="record-window-"]').length })`));
   console.log("PANEL", JSON.stringify(panelInfo));
   if (!panelInfo.hasStartButton || panelInfo.startDisabled || panelInfo.hotkeyChip || panelInfo.hotkeyCard || panelInfo.legacySourceCards) throw new Error("record settings panel should be slim without shortcut hints/source controls");
@@ -122,7 +143,7 @@ try {
   if (ffmpegStyle.tag !== "CODE" || !ffmpegStyle.text.toLowerCase().endsWith("ffmpeg.exe") || ffmpegStyle.text !== status.ffmpegPath || ffmpegStyle.title !== ffmpegStyle.text || ffmpegStyle.infoBorder !== "0px" || ffmpegStyle.infoShadow !== "none" || ffmpegStyle.infoBackground !== "rgba(0, 0, 0, 0)" || ffmpegStyle.displayOutline !== "none" || ffmpegStyle.displayWhiteSpace !== "normal" || !ffmpegStyle.displayOverflowWrap.includes("anywhere") || ffmpegStyle.displayScrollWidth > ffmpegStyle.displayClientWidth + 1 || ffmpegStyle.displayScrollHeight > ffmpegStyle.displayClientHeight + 1 || ffmpegStyle.buttonBorder !== "0px" || ffmpegStyle.buttonBackground !== "rgba(0, 0, 0, 0)" || ffmpegStyle.hasStatusRow || ffmpegStyle.hasVersionCopy) throw new Error("FFmpeg settings should be untruncated plain text info without input styling or version status line: " + JSON.stringify(ffmpegStyle));
   const longFfmpegPath = "C:\\Users\\amazi\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-7.1-full_build\\bin\\ffmpeg.exe";
   const longPathWrap = JSON.parse(await settings.evaluate(`JSON.stringify((() => { const el = document.querySelector('[data-testid="record-ffmpeg-path"]'); const original = el.textContent; el.textContent = ${JSON.stringify(longFfmpegPath)}; const rect = el.getBoundingClientRect(); const cs = getComputedStyle(el); const result = { text: el.textContent, width: rect.width, height: rect.height, clientWidth: el.clientWidth, scrollWidth: el.scrollWidth, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, whiteSpace: cs.whiteSpace, wordBreak: cs.wordBreak, overflowWrap: cs.overflowWrap }; return result; })())`));
-  await shot(settings, "r16-record-settings-longpath.png");
+  await shot(settings, "r18-record-settings-longpath.png");
   await settings.evaluate(`document.querySelector('[data-testid="record-ffmpeg-path"]').textContent = ${JSON.stringify(status.ffmpegPath)}; true`);
   console.log("FFMPEG_LONG_PATH_WRAP", JSON.stringify({ ...longPathWrap, text: longPathWrap.text.length }));
   if (longPathWrap.text !== longFfmpegPath || longPathWrap.height < 30 || longPathWrap.scrollWidth > longPathWrap.clientWidth + 1 || longPathWrap.scrollHeight > longPathWrap.clientHeight + 1) throw new Error("a long FFmpeg path must wrap onto multiple lines without ellipsis or clipping: " + JSON.stringify(longPathWrap));
@@ -151,7 +172,7 @@ try {
   if (!startInfo.capsule || !startInfo.sourceTrigger || !startInfo.qualityTrigger || !startInfo.dragHandle || startInfo.micPressed !== "true" || startInfo.volumePressed !== "true" || startInfo.submitText !== "" || startInfo.hasOldAudioDropdown) throw new Error("start capsule controls not as expected");
   if (startInfo.autoFocusPressed !== "true" || startInfo.autoFocusText !== "") throw new Error("auto-focus capsule toggle should default on and be icon-only: " + JSON.stringify(startInfo));
   if (/DISPLAY\d/i.test(startInfo.sourceTitle) || startInfo.sourceTitle.includes("\\\\.\\")) throw new Error("capsule shows a raw display device name: " + startInfo.sourceTitle);
-  await shot(startPanel, "r16-record-start-capsule.png");
+  await shot(startPanel, "r18-record-start-capsule.png");
   const startTheme = JSON.parse(await startPanel.evaluate(`(() => {
     const root = getComputedStyle(document.documentElement);
     const radius = (sel) => getComputedStyle(document.querySelector(sel)).borderRadius;
@@ -177,8 +198,7 @@ try {
     return { innerWidth: window.innerWidth, innerHeight: window.innerHeight, cap: { x: cap.x, y: cap.y, width: cap.width, height: cap.height }, stack: { height: stack.height } };
   })())`));
   console.log("CAPSULE_LAYOUT", JSON.stringify(collapsedLayout));
-  if (collapsedLayout.innerHeight !== 72 || Math.abs(collapsedLayout.cap.width - collapsedLayout.innerWidth) > 2 || collapsedLayout.cap.height !== 72 || Math.abs(collapsedLayout.cap.x) > 1.5 || Math.abs(collapsedLayout.cap.y) > 0.5 || Math.abs(collapsedLayout.stack.height - collapsedLayout.innerHeight) > 1) throw new Error("collapsed capsule should fill the whole window without a transparent border");
-  if (collapsedLayout.innerWidth >= 660 || collapsedLayout.innerWidth < 320) throw new Error("collapsed capsule window should fit its content instead of staying 660px wide: " + collapsedLayout.innerWidth);
+  if (collapsedLayout.innerWidth !== 660 || collapsedLayout.innerHeight !== 540 || collapsedLayout.cap.height !== 72 || collapsedLayout.cap.width <= 320 || Math.abs(collapsedLayout.cap.x - (collapsedLayout.innerWidth - collapsedLayout.cap.width) / 2) > 1.5 || Math.abs(collapsedLayout.cap.y - (collapsedLayout.innerHeight - 72)) > 1 || collapsedLayout.stack.height !== 72) throw new Error("collapsed capsule should sit at the bottom center of the fixed 660×540 transparent canvas: " + JSON.stringify(collapsedLayout));
 
   const windowApi = JSON.parse(await startPanel.evaluate(`JSON.stringify((() => { const w = window.__TAURI__?.window?.getCurrentWindow?.(); return { startDragging: typeof w?.startDragging === 'function', minimize: typeof w?.minimize === 'function', toggleMaximize: typeof w?.toggleMaximize === 'function' }; })())`));
   console.log("CAPSULE_WINDOW_API", JSON.stringify(windowApi));
@@ -214,7 +234,7 @@ try {
   })()`));
   console.log("START_THEME_DARK", JSON.stringify(startDark));
   if (startDark.theme !== "dark" || startDark.capsuleBg === startTheme.capsuleBg || startDark.capsuleRadius !== startDark.tasteRadius) throw new Error("start capsule does not follow a dark Taste theme");
-  await shot(startPanel, "r16-record-start-dark.png");
+  await shot(startPanel, "r18-record-start-dark.png");
   await startPanel.evaluate(`localStorage.removeItem('lexora.taste.theme.v1'); location.reload(); true`);
   await waitFor(() => startPanel.evaluate(`document.querySelector('[data-testid="record-start-panel"]')?.getAttribute('data-ready') === 'true' && !!document.querySelector('[data-testid="record-start-capsule"]')`), "light start panel restored");
   await delay(850);
@@ -248,15 +268,15 @@ try {
   } catch {}
   console.log("SOURCE_MENU_LAYOUT", JSON.stringify({ sourceMenuLayout, afterSourceOpen }));
   console.log("SOURCE_ANIM_FRAMES", JSON.stringify(sourceAnimFrames.map((f) => `${f.width}x${f.height}@${Math.round(f.x + f.width / 2)},${f.y + f.height}`)));
-  if (Math.abs(sourceMenuLayout.stackHeight - sourceMenuLayout.rootHeight) > 1.5 || sourceMenuLayout.rootBg !== "rgba(0, 0, 0, 0)" || Math.abs(sourceMenuLayout.menu.width - sourceMenuLayout.innerWidth) > 1 || sourceMenuLayout.cap.width > sourceMenuLayout.innerWidth - 50 || Math.abs(sourceMenuLayout.menu.bottom + 8 - sourceMenuLayout.cap.top) > 1 || sourceMenuLayout.menu.shadow !== "none" || sourceMenuLayout.menu.radius !== sourceMenuLayout.themeRadius || sourceMenuLayout.menu.marginBottom !== "8px") throw new Error("source menu should be an independent rounded popover above the fitted capsule, not a full-width merged sheet: " + JSON.stringify(sourceMenuLayout));
-  if (Math.abs(afterSourceOpen.x + afterSourceOpen.width / 2 - anchorCenter) > 2 || Math.abs(afterSourceOpen.y + afterSourceOpen.height - anchorBottom) > 1 || afterSourceOpen.height <= beforeSourceOpen.height) throw new Error("opening the source menu should grow upward from the dragged capsule anchor: " + JSON.stringify({ beforeSourceOpen, afterSourceOpen }));
-  if (afterSourceOpen.width <= beforeSourceOpen.width) throw new Error("source menu window should be wider than the collapsed capsule");
+  if (sourceMenuLayout.rootHeight !== sourceMenuLayout.innerHeight || Math.abs(sourceMenuLayout.stackHeight - (sourceMenuLayout.menu.height + 8 + sourceMenuLayout.cap.height)) > 1.5 || sourceMenuLayout.rootBg !== "rgba(0, 0, 0, 0)" || sourceMenuLayout.menu.width < 600 || sourceMenuLayout.menu.width >= sourceMenuLayout.innerWidth || sourceMenuLayout.menu.x <= 0 || sourceMenuLayout.menu.x + sourceMenuLayout.menu.width >= sourceMenuLayout.innerWidth || sourceMenuLayout.cap.width > sourceMenuLayout.innerWidth - 100 || Math.abs(sourceMenuLayout.menu.bottom + 8 - sourceMenuLayout.cap.top) > 1 || sourceMenuLayout.menu.shadow !== "none" || sourceMenuLayout.menu.radius !== sourceMenuLayout.themeRadius || sourceMenuLayout.menu.marginBottom !== "8px") throw new Error("source menu should be an independent rounded popover above the fitted capsule inside the fixed transparent canvas: " + JSON.stringify(sourceMenuLayout));
+  if (Math.abs(afterSourceOpen.x + afterSourceOpen.width / 2 - anchorCenter) > 2 || Math.abs(afterSourceOpen.y + afterSourceOpen.height - anchorBottom) > 1) throw new Error("opening the source menu should keep the dragged capsule anchor fixed: " + JSON.stringify({ beforeSourceOpen, afterSourceOpen }));
+  if (["x", "y", "width", "height"].some((key) => Math.abs(afterSourceOpen[key] - beforeSourceOpen[key]) > 1)) throw new Error("source menu must open inside the fixed native canvas without resizing it: " + JSON.stringify({ beforeSourceOpen, afterSourceOpen }));
   if (new Set(sourceAnimFrames.map((f) => f.height)).size > 2) throw new Error("native capsule bounds should snap, not animate through intermediate heights: " + JSON.stringify(sourceAnimFrames.map((f) => f.height)));
   if (sourceMenuLayout.menu.animationDuration !== "0.12s" || sourceMenuLayout.menu.animationName === "none") throw new Error("only the dropdown card should carry the light 120ms entrance animation: " + JSON.stringify(sourceMenuLayout.menu));
   const capsuleAbsBefore = beforeSourceOpen.x + capsuleBeforeOpen.x * capsuleDpr;
   const capsuleAbsAfter = afterSourceOpen.x + sourceMenuLayout.cap.x * capsuleDpr;
   if (Math.abs(sourceMenuLayout.cap.width - capsuleBeforeOpen.width) > 1.5 || Math.abs(capsuleAbsAfter - capsuleAbsBefore) > 2) throw new Error("floating capsule itself must not move or resize when the source popover opens: " + JSON.stringify({ capsuleBeforeOpen, capAfter: sourceMenuLayout.cap, beforeSourceOpen, afterSourceOpen }));
-  await shot(startPanel, "r16-record-start-source.png");
+  await shot(startPanel, "r18-record-start-source.png");
   await startPanel.evaluate(`document.querySelector('[data-testid="record-start-source-trigger"]').click(); true`);
   await waitFor(() => startPanel.evaluate(`!document.querySelector('[data-testid="record-start-source-menu"]')`), "source menu closed");
   await delay(250);
@@ -271,13 +291,14 @@ try {
   const qualityLayout = JSON.parse(await startPanel.evaluate(`JSON.stringify((() => { const stack = document.querySelector('.rst-stack').getBoundingClientRect(); const menuEl = document.querySelector('[data-testid="record-start-quality-menu"]'); const menu = menuEl.getBoundingClientRect(); const cap = document.querySelector('[data-testid="record-start-capsule"]').getBoundingClientRect(); const rootEl = document.querySelector('[data-testid="record-start-panel"]'); const root = rootEl.getBoundingClientRect(); const ms = getComputedStyle(menuEl); return { innerWidth: window.innerWidth, innerHeight: window.innerHeight, rootHeight: root.height, rootBg: getComputedStyle(rootEl).backgroundColor, stackHeight: stack.height, menuBg: ms.backgroundColor, menuWidth: menu.width, menuBottom: menu.bottom, menuShadow: ms.boxShadow, menuRadius: ms.borderRadius, menuMarginBottom: ms.marginBottom, themeRadius: getComputedStyle(document.documentElement).getPropertyValue('--taste-radius').trim(), capTop: cap.top, capWidth: cap.width }; })())`));
   const afterQualityOpen = await windowFrame(startPanel);
   console.log("QUALITY_MENU_LAYOUT", JSON.stringify({ qualityLayout, afterQualityOpen }));
-  if (Math.abs(qualityLayout.stackHeight - qualityLayout.rootHeight) > 3 || qualityLayout.rootBg !== "rgba(0, 0, 0, 0)" || Math.abs(qualityLayout.menuWidth - qualityLayout.innerWidth) > 1 || qualityLayout.capWidth > qualityLayout.innerWidth - 2 || Math.abs(qualityLayout.menuBottom + 8 - qualityLayout.capTop) > 1 || qualityLayout.menuShadow !== "none" || qualityLayout.menuRadius !== qualityLayout.themeRadius || qualityLayout.menuMarginBottom !== "8px") throw new Error("quality menu should be an independent rounded popover above the fitted capsule, not a full-width merged sheet: " + JSON.stringify(qualityLayout));
-  if (Math.abs(afterQualityOpen.x + afterQualityOpen.width / 2 - anchorCenter) > 2 || Math.abs(afterQualityOpen.y + afterQualityOpen.height - anchorBottom) > 1 || afterQualityOpen.height <= beforeSourceOpen.height) throw new Error("opening the quality menu should grow upward from the dragged capsule anchor: " + JSON.stringify({ beforeSourceOpen, afterQualityOpen }));
+  if (qualityLayout.rootHeight !== qualityLayout.innerHeight || qualityLayout.rootBg !== "rgba(0, 0, 0, 0)" || qualityLayout.menuWidth < 500 || qualityLayout.menuWidth >= qualityLayout.innerWidth || qualityLayout.capWidth > qualityLayout.innerWidth - 100 || Math.abs(qualityLayout.menuBottom + 8 - qualityLayout.capTop) > 1 || qualityLayout.menuShadow !== "none" || qualityLayout.menuRadius !== qualityLayout.themeRadius || qualityLayout.menuMarginBottom !== "8px") throw new Error("quality menu should be an independent rounded popover above the fitted capsule inside the fixed transparent canvas: " + JSON.stringify(qualityLayout));
+  if (Math.abs(afterQualityOpen.x + afterQualityOpen.width / 2 - anchorCenter) > 2 || Math.abs(afterQualityOpen.y + afterQualityOpen.height - anchorBottom) > 1) throw new Error("opening the quality menu should keep the dragged capsule anchor fixed: " + JSON.stringify({ beforeSourceOpen, afterQualityOpen }));
+  if (["x", "y", "width", "height"].some((key) => Math.abs(afterQualityOpen[key] - beforeSourceOpen[key]) > 1)) throw new Error("quality menu must open inside the fixed native canvas without resizing it: " + JSON.stringify({ beforeSourceOpen, afterQualityOpen }));
   for (const id of [benchResId, benchQualityId, "record-start-countdown-0", benchFpsId]) {
     await startPanel.evaluate(`document.querySelector('[data-testid="${id}"]').click(); true`);
     await delay(120);
   }
-  await shot(startPanel, "r16-record-start-quality.png");
+  await shot(startPanel, "r18-record-start-quality.png");
   await startPanel.evaluate(`document.querySelector('[data-testid="record-start-quality-trigger"]').click(); true`);
   await waitFor(() => startPanel.evaluate(`!document.querySelector('[data-testid="record-start-quality-menu"]')`), "quality menu closed");
   await delay(250);
@@ -296,7 +317,7 @@ try {
   const regionPaneFrame = await windowFrame(startPanel);
   console.log("REGION_PANE", JSON.stringify({ regionPaneFrame }));
   if (Math.abs(regionPaneFrame.x + regionPaneFrame.width / 2 - anchorCenter) > 2 || Math.abs(regionPaneFrame.y + regionPaneFrame.height - anchorBottom) > 1) throw new Error("switching to the region tab should keep the capsule anchored: " + JSON.stringify({ beforeSourceOpen, regionPaneFrame }));
-  await shot(startPanel, "r16-record-start-region.png");
+  await shot(startPanel, "r18-record-start-region.png");
   const regionContext = await invoke(regionSelect, "record_region_context");
   const regionView = JSON.parse(await regionSelect.evaluate(`JSON.stringify({ innerWidth: window.innerWidth, innerHeight: window.innerHeight, dpr: window.devicePixelRatio })`));
   console.log("REGION_CONTEXT", JSON.stringify({ regionContext, regionView }));
@@ -314,7 +335,7 @@ try {
   const dragGuides = await regionSelect.evaluate(`document.querySelectorAll('.rsel-cross-v, .rsel-cross-h').length`);
   console.log("REGION_DRAG_GUIDES", dragGuides);
   if (dragGuides !== 0) throw new Error("region drag should not show crosshair guides");
-  await shot(regionSelect, "r16-record-select-drag.png");
+  await shot(regionSelect, "r18-record-select-drag.png");
   await regionSelect.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 460, y: 420, button: "left", buttons: 0, clickCount: 1 });
   await waitFor(() => regionSelect.evaluate(`document.querySelector('[data-testid="record-select-layer"]')?.getAttribute('data-selected') === 'true'`), "free drag selection committed");
   const barBeforeMove = JSON.parse(await regionSelect.evaluate(`JSON.stringify((() => { const b = document.querySelector('[data-testid="record-select-box"]').getBoundingClientRect(); const bar = document.querySelector('[data-testid="record-select-actions"]'); const r = bar.getBoundingClientRect(); return { box: { x: b.x, y: b.y, width: b.width, height: b.height, right: b.right, bottom: b.bottom }, bar: { left: r.left, right: r.right, top: r.top, bottom: r.bottom }, buttons: Array.from(bar.querySelectorAll('button')).map((btn) => ({ text: btn.textContent.trim(), label: btn.getAttribute('aria-label') })) }; })())`));
@@ -349,7 +370,7 @@ try {
   console.log("REGION_RESIZE", JSON.stringify(resizeInfo));
   if (Math.abs(resizeInfo.box.x - barAfterMove.box.x) > 1 || Math.abs(resizeInfo.box.y - barAfterMove.box.y) > 1 || Math.abs(resizeInfo.box.width - barAfterMove.box.width - 40) > 2 || Math.abs(resizeInfo.box.height - barAfterMove.box.height - 30) > 2) throw new Error("dragging the bottom-right handle should resize the selection: " + JSON.stringify({ before: barAfterMove.box, after: resizeInfo.box }));
   if (resizeInfo.handles.length !== 8 || Math.abs(resizeInfo.bar.right - resizeInfo.box.right) > 1 || resizeInfo.bar.top < resizeInfo.box.bottom - 1 || resizeInfo.bar.top - resizeInfo.box.bottom > 12) throw new Error("resize should expose 8 handles and keep the icon bar at bottom-right: " + JSON.stringify(resizeInfo));
-  await shot(regionSelect, "r16-record-select-resize.png");
+  await shot(regionSelect, "r18-record-select-resize.png");
   await regionSelect.evaluate(`document.querySelector('[data-testid="record-select-cancel"]').click(); true`);
   await waitFor(() => startPanel.evaluate(`document.querySelector('[data-testid="record-start-panel"]')?.getAttribute('data-ready') === 'true'`), "start panel after region cancel");
   await delay(250);
@@ -390,7 +411,7 @@ try {
   const expectedHoverW = snapRect.width / regionDpr;
   const expectedHoverH = snapRect.height / regionDpr;
   if (!hoverInfo.text.includes(String(Math.round(snapRect.width))) || Math.abs(hoverInfo.width - expectedHoverW) > 2 || Math.abs(hoverInfo.height - expectedHoverH) > 2) throw new Error("hover highlight does not match the snapped window rect: " + JSON.stringify({ hoverInfo, snapRect, regionDpr }));
-  await shot(regionSelect, "r16-record-select-hover.png");
+  await shot(regionSelect, "r18-record-select-hover.png");
 
   // Click without dragging adopts the snapped window.
   await regionSelect.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: snapLocal.x, y: snapLocal.y, button: "left", buttons: 1, clickCount: 1 });
@@ -400,7 +421,7 @@ try {
   const snapSizeText = await regionSelect.evaluate(`document.querySelector('[data-testid="record-select-size"]')?.textContent.trim() || ''`);
   console.log("REGION_SNAPPED_SIZE", snapSizeText);
   if (snapSizeText !== `${Math.round(snapRect.width)} × ${Math.round(snapRect.height)}`) throw new Error("snapped selection size label mismatch: " + snapSizeText + " vs " + JSON.stringify(snapRect));
-  await shot(regionSelect, "r16-record-select-snap.png");
+  await shot(regionSelect, "r18-record-select-snap.png");
   await regionSelect.evaluate(`document.querySelector('[data-testid="record-select-confirm"]').click(); true`);
   await waitFor(() => startPanel.evaluate(`document.querySelector('[data-testid="record-start-panel"]')?.getAttribute('data-expanded') === 'none' && (document.querySelector('[data-testid="record-start-source-trigger"]')?.getAttribute('title') || '').includes('框选区域')`), "region selection adopted by start panel");
   console.log("REGION_ADOPTED", await startPanel.evaluate(`document.querySelector('[data-testid="record-start-source-trigger"]')?.getAttribute('title') || ''`));
@@ -416,7 +437,7 @@ try {
   // Mic and volume toggles default on; toggle off/on and confirm icons change via aria-pressed.
   await startPanel.evaluate(`document.querySelector('[data-testid="record-start-mic"]').click(); document.querySelector('[data-testid="record-start-volume"]').click(); true`);
   await waitFor(() => startPanel.evaluate(`document.querySelector('[data-testid="record-start-mic"]')?.getAttribute('aria-pressed') === 'false' && document.querySelector('[data-testid="record-start-volume"]')?.getAttribute('aria-pressed') === 'false'`), "mic/volume off");
-  await shot(startPanel, "r16-record-start-muted.png");
+  await shot(startPanel, "r18-record-start-muted.png");
   await startPanel.evaluate(`document.querySelector('[data-testid="record-start-mic"]').click(); document.querySelector('[data-testid="record-start-volume"]').click(); true`);
   await waitFor(() => startPanel.evaluate(`document.querySelector('[data-testid="record-start-mic"]')?.getAttribute('aria-pressed') === 'true' && document.querySelector('[data-testid="record-start-volume"]')?.getAttribute('aria-pressed') === 'true'`), "mic/volume on");
   const expectedFocusMode = focusBench ? "strong" : "standard";
@@ -436,7 +457,7 @@ try {
   console.log("FOCUS_MENU_FRAME", JSON.stringify(focusMenuFrame));
   if (focusMenuFrame.height <= 120) throw new Error("focus dropdown should expand the native window upward");
   if (focusMenuFrame.width > collapsedFrame.width + 3) throw new Error("compact focus dropdown should not widen the capsule window");
-  await shot(startPanel, "r16-record-start-focus-menu.png");
+  await shot(startPanel, "r18-record-start-focus-menu.png");
   // Pick strong: menu closes, mode + graded icon update locally.
   await startPanel.evaluate(`document.querySelector('[data-testid="record-start-focus-strong"]').click(); true`);
   await waitFor(() => startPanel.evaluate(`!document.querySelector('[data-testid="record-start-focus-menu"]') && document.querySelector('[data-testid="record-start-autofocus"]')?.getAttribute('data-focus-mode') === 'strong' && document.querySelector('[data-testid="record-start-autofocus"] svg')?.getAttribute('stroke-width') === '2.7'`), "strong focus selected");
@@ -455,14 +476,12 @@ try {
   const recState = await waitFor(async () => { const r = await invoke(settings, "record_state"); return r.state?.status === "recording" ? r.state : (r.state?.status === "error" ? Promise.reject(new Error(JSON.stringify(r.state))) : null); }, "recording state", 30000);
   console.log("RECORDING", JSON.stringify(recState));
   await delay(180);
-  try {
-    const mainLog = readFileSync(path.join(dataDir, "logs", "main.log"), "utf8");
-    const encoderLine = mainLog.split("\n").filter((line) => line.includes("raw capture encoder=") || line.includes("focus encoder=")).slice(-2).join(" | ");
-    console.log("RAW_CAPTURE_ENCODER", encoderLine.trim());
-    if (!encoderLine) throw new Error("missing raw capture encoder log");
-  } catch (error) {
-    if (error?.message === "missing raw capture encoder log") throw error;
-  }
+  // A real OS-level left click on the settings title bar while recording:
+  // exercises GetAsyncKeyState click detection, the record-click overlay
+  // window and its theme-colored circular ripple captured into the video.
+  const clickPoint = { x: settingsFrame.x + settingsFrame.width * 0.42, y: settingsFrame.y + settingsFrame.height * 0.035 };
+  systemClick(clickPoint);
+  console.log("CLICK_EFFECT_POINT", JSON.stringify(clickPoint));
   const recordFrame = await connect((p) => p === "/record-frame.html", "record-frame", 15000);
   await waitFor(() => recordFrame.evaluate(`!!document.querySelector('[data-testid="record-frame"]')`), "record frame rendered");
   const recordingMonitor = sources.monitors.find((m) => m.id === "monitor-0") || sources.monitors[0];
@@ -476,8 +495,8 @@ try {
   })())`));
   console.log("RECORD_FRAME", JSON.stringify({ frameWindow, frameStyle, recordingMonitor }));
   if (frameWindow.x !== recordingMonitor.x || frameWindow.y !== recordingMonitor.y || frameWindow.width !== recordingMonitor.width || frameWindow.height !== recordingMonitor.height) throw new Error("fluorescent frame should cover the selected recording source bounds");
-  if (parseFloat(frameStyle.borderWidth) < 2.5 || frameStyle.borderColor !== frameStyle.accent || frameStyle.boxShadow !== "none") throw new Error("recording frame should be a lightweight solid theme-accent border without full-screen glow: " + JSON.stringify(frameStyle));
-  await shot(recordFrame, "r16-record-frame.png");
+  if (parseFloat(frameStyle.borderWidth) < 1.5 || frameStyle.borderColor !== frameStyle.accent || frameStyle.boxShadow === "none") throw new Error("recording frame should restore the R14 theme-accent fluorescent border/glow: " + JSON.stringify(frameStyle));
+  await shot(recordFrame, "r18-record-frame.png");
   // Move the real cursor around a bit using Win32 Add-Type? PowerShell not available in node; use CDP real mouse on settings window (which moves cursor over app).
   for (let i = 0; i < 6; i++) { await settings.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 480 + i * 40, y: 380 + (i % 2) * 80 }); await delay(180); }
   await delay(1600);
@@ -493,7 +512,7 @@ try {
   const expectedBarX = recordingMonitor.x + Math.round((recordingMonitor.width - barWindow.width) / 2);
   const expectedBarY = recordingMonitor.y + Math.round(24 * (recordingMonitor.scaleFactor || 1));
   if (Math.abs(barWindow.x - expectedBarX) > 2 || Math.abs(barWindow.y - expectedBarY) > 2) throw new Error("recording bar should sit at the top center of the selected display: " + JSON.stringify({ barWindow, recordingMonitor, expectedBarX, expectedBarY }));
-  await shot(bar, "r16-record-bar.png");
+  await shot(bar, "r18-record-bar.png");
   const stopStartedAt = performance.now();
   await bar.evaluate(`document.querySelector('[data-testid="record-stop"]').click(); true`);
   const preview = await connect((p) => p === "/record-preview.html", "record-preview", 10000);
@@ -508,7 +527,7 @@ try {
   }
   console.log("PROCESSING_PREVIEW", JSON.stringify(processingPreview));
   if (!processingPreview || !processingPreview.text.includes("正在生成视频") || processingPreview.hasVideo || !processingPreview.value) throw new Error("preview should open immediately and host the rendering progress instead of the old video");
-  await shot(preview, "r16-record-preview-processing.png");
+  await shot(preview, "r18-record-preview-processing.png");
   let overlaysDuringProcessing = { barVisible: true, frameVisible: true };
   await waitFor(async () => {
     overlaysDuringProcessing = { barVisible: await bar.evaluate(`window.__TAURI__.window.getCurrentWindow().isVisible()`), frameVisible: await recordFrame.evaluate(`window.__TAURI__.window.getCurrentWindow().isVisible()`) };
@@ -525,6 +544,7 @@ try {
   const session = last.session;
   console.log("SESSION", JSON.stringify(session));
   if (!session?.path || !existsSync(session.path)) throw new Error("no output file");
+  copyFileSync(session.path, path.join(root, ".tmp-ui", "r18-recorded-with-click.mp4"));
   const frameProbePath = path.join(root, ".tmp-ui", "r16-recorded-frame.png");
   const frameShot = spawnSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-ss", "0.8", "-i", session.path, "-frames:v", "1", frameProbePath], { encoding: "utf8" });
   console.log("RECORDED_FRAME_SHOT", JSON.stringify({ path: frameProbePath, status: frameShot.status, error: (frameShot.stderr || "").slice(-200) }));
@@ -569,7 +589,7 @@ try {
   if (previewInfo.hasWarning || previewInfo.windowShadow !== "none") throw new Error("preview should have no warning banner or outer shadow/border");
   if (previewInfo.hasMaximizeButton) throw new Error("preview fullscreen/maximize button should be removed");
   if (!previewInfo.tasteRadius || previewInfo.stageRadius !== previewInfo.tasteRadius || previewInfo.openFolderRadius !== previewInfo.tasteRadius || previewInfo.transportRadius !== previewInfo.tasteRadius || previewInfo.closeRadius !== previewInfo.tasteRadius) throw new Error("preview surfaces do not follow the active Taste radius");
-  await shot(preview, "r16-record-preview.png");
+  await shot(preview, "r18-record-preview.png");
 
   // Real mouse click on the large play overlay (hover transition included).
   const bigPlayRect = JSON.parse(await preview.evaluate(`JSON.stringify((() => { const el = document.querySelector('[data-testid="record-big-play"]'); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })())`));
@@ -613,7 +633,7 @@ try {
   const previewDark = JSON.parse(await preview.evaluate(previewMetricsExpr));
   console.log("PREVIEW_DARK", JSON.stringify({ theme: previewDark.theme, windowBg: previewDark.windowBg, stageBg: previewDark.stageBg, tasteRadius: previewDark.tasteRadius, stageRadius: previewDark.stageRadius }));
   if (previewDark.theme !== "dark" || previewDark.windowBg === previewInfo.windowBg || previewDark.stageBg === previewInfo.stageBg || previewDark.stageRadius !== previewDark.tasteRadius || previewDark.hasExport || previewDark.hasTrim) throw new Error("preview does not follow a dark Taste theme");
-  await shot(preview, "r16-record-preview-dark.png");
+  await shot(preview, "r18-record-preview-dark.png");
 
   // Restore the default light theme, then verify real playback still works.
   await preview.evaluate(`localStorage.removeItem('lexora.taste.theme.v1'); location.reload(); true`);
@@ -634,7 +654,7 @@ try {
   await preview.evaluate(`document.querySelector('[data-testid="record-delete"]').click(); true`);
   await waitFor(() => preview.evaluate(`document.querySelector('[data-testid="record-delete"]')?.textContent.trim() === "确认删除"`), "delete confirmation");
   if (!existsSync(session.path)) throw new Error("first delete click must not remove the file before confirmation");
-  await shot(preview, "r16-record-preview-delete-confirm.png");
+  await shot(preview, "r18-record-preview-delete-confirm.png");
   await waitFor(() => preview.evaluate(`document.querySelector('[data-testid="record-delete"]')?.textContent.trim() === "删除"`), "delete confirmation auto-cancel", 6000);
 
   // Frameless window controls: minimize via a real click; the fullscreen/maximize button is gone.

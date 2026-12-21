@@ -29,9 +29,9 @@ function Probe() {
 describe("message catalogs", () => {
   it("have the same key set in zh and en", () => {
     expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort());
-    // 839 ported keys + 3 pin colour-picker keys + 25 Taste theme keys + overview + nav groups + 2 motion keys + 4 update-channel keys + 3 skill-switch keys + 150 screen-recording keys (focus modes, overlay toggles, preview rendering progress and delete copy added; obsolete input/version/strength copy removed).
-    expect(Object.keys(zh)).toHaveLength(1238);
-    expect(Object.keys(en)).toHaveLength(1238);
+    // 839 ported keys + 3 pin colour-picker keys + 25 Taste theme keys + overview + nav groups + 2 motion keys + 4 update-channel keys + 3 skill-switch keys + 151 screen-recording keys (focus modes, overlay toggles, click effects, preview rendering progress and delete copy added; obsolete input/version/strength copy removed).
+    expect(Object.keys(zh)).toHaveLength(1239);
+    expect(Object.keys(en)).toHaveLength(1239);
     expect(MESSAGES.zh).toBe(zh);
     expect(MESSAGES.en).toBe(en);
   });
