@@ -1408,75 +1408,71 @@ html[data-window="record-select"] body {
     inset 0 0 18px color-mix(in srgb, var(--lx-accent) 50%, transparent);
 }
 
-/* Recorded circular click halo; colors come from the active theme accent. */
+/* Recorded circular click halo; colors come from the active theme accent.
+ * Crisp stroke-only rings: no glow, blur, rectangular backdrop or center dot.
+ * Animating width/height instead of scaling keeps the circle sharp and avoids
+ * promoting a composited layer that can leave a rectangular blur on WebView2. */
+.rec-click,
+.rec-click-burst {
+  background: transparent !important;
+  box-shadow: none !important;
+  filter: none !important;
+  backdrop-filter: none !important;
+  pointer-events: none;
+}
+
 .rec-click {
   position: fixed;
   inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  background: transparent;
 }
 
 .rec-click-burst {
   position: relative;
   width: 100%;
   height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  overflow: hidden;
 }
 
 .rec-click-ring {
   position: absolute;
-  width: 32px;
-  height: 32px;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  margin-top: -7px;
   box-sizing: border-box;
-  border: 4px solid var(--lx-accent);
+  border: 3px solid var(--lx-accent);
   border-radius: 50% !important;
+  background: transparent;
+  box-shadow: none;
+  filter: none;
   opacity: 0;
-  box-shadow: 0 0 12px color-mix(in srgb, var(--lx-accent) 65%, transparent);
   animation: rec-click-ripple 460ms cubic-bezier(0.16, 0.8, 0.32, 1) forwards;
 }
 
 .rec-click-ring-two {
-  border-width: 3px;
+  border-width: 2px;
   animation-delay: 75ms;
   animation-duration: 500ms;
 }
 
-.rec-click-core {
-  position: absolute;
-  width: 12px;
-  height: 12px;
-  border-radius: 50% !important;
-  background: var(--lx-accent);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--lx-accent) 75%, transparent);
-  animation: rec-click-core 430ms ease-out forwards;
-}
-
 @keyframes rec-click-ripple {
   0% {
-    transform: scale(0.45);
+    width: 14px;
+    height: 14px;
+    margin-left: -7px;
+    margin-top: -7px;
     opacity: 0.95;
   }
   65% {
     opacity: 0.6;
   }
   100% {
-    transform: scale(3.4);
-    opacity: 0;
-  }
-}
-
-@keyframes rec-click-core {
-  0% {
-    transform: scale(1);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1.6);
+    width: 112px;
+    height: 112px;
+    margin-left: -56px;
+    margin-top: -56px;
     opacity: 0;
   }
 }
@@ -2596,36 +2592,6 @@ html[data-window="record-select"] body {
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   box-shadow: var(--lx-shadow-float);
-}
-
-.rsel-hint {
-  position: fixed;
-  z-index: 5;
-  top: 20px;
-  left: 50%;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: calc(100vw - 32px);
-  padding: 8px 14px;
-  transform: translateX(-50%);
-  border: 1px solid var(--lx-border);
-  border-radius: 18px !important;
-  background: color-mix(in srgb, var(--lx-surface) 94%, transparent);
-  color: var(--lx-ink);
-  font-size: 12px;
-  font-weight: 550;
-  line-height: 1.5;
-  text-align: center;
-  box-shadow: var(--lx-shadow-float);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  pointer-events: none;
-}
-
-.rsel-hint svg {
-  flex: 0 0 auto;
-  color: var(--lx-accent);
 }
 
 .rsel-toast {

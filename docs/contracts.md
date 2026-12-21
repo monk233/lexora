@@ -1042,3 +1042,10 @@ editor.renderToPng(rectCss) -> string|null
 - `record-start` 原生窗口固定逻辑660×540，`record_start_set_height` 不改变窗口几何。`record_start_set_hit_regions([{x,y,width,height}])` 接收窗口内相对逻辑坐标；只对这些区域及鼠标按下期间响应，其他透明区域穿透。
 - 原始录制恢复 libx264 veryfast+CRF+yuv420p；聚焦恢复 libx264 ultrafast+CRF/maxrate/bufsize；无硬件编码/低优先级/zerolatency/自适应选择；荧光边框恢复主题色发光。
 - RecordSettings 新增 `clickEffects: bool = true`（设置页「点击特效」/“Click effects”开关）。仅 autoFocus && clickEffects 时，鼠标左键点击触发 record-click 覆盖窗口：透明置顶点击穿透、可被录制、主题色两圈圆形扩散+中心点约0.5s，600ms隐藏。
+
+### R19：框选无顶部提示、仅圆形描边光圈、停止预览时序、高画质参数
+
+- 自由框选 overlay 不再渲染顶部文字提示；其余吸附/框选/手柄/操作条/Esc/Enter 不变。
+- record-click 仅两圈主题色圆形描边（14→112px，3/2px，460/500ms，延迟75ms），无中心点、无box-shadow/背景/模糊。
+- 停止录屏：预览窗在原始 gdigrab/FFmpeg 子进程退出前保持隐藏；bar/frame capture-excluded可继续显示直到raw退出；停止命令不提前显示预览。
+- quality_crf high16 balanced19 compact24；focus_args high CRF16 maxrate100M buf200M、balanced19/50M/100M、compact24/20M/40M。

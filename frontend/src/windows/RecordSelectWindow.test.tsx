@@ -56,8 +56,9 @@ describe("RecordSelectWindow", () => {
     expect(screen.queryByTestId("record-select-confirm")).not.toBeInTheDocument();
     expect(screen.queryByTestId("record-select-cancel")).not.toBeInTheDocument();
     expect(
-      screen.getByText("点击窗口吸附 · 拖动自由框选 · Enter 确认 · Esc 取消")
-    ).toBeInTheDocument();
+      screen.queryByText("点击窗口吸附 · 拖动自由框选 · Enter 确认 · Esc 取消")
+    ).not.toBeInTheDocument();
+    expect(document.querySelector(".rsel-hint")).toBeNull();
     expect(screen.queryByTestId("record-select-size")).not.toBeInTheDocument();
 
     await drag(100, 50, 300, 200);

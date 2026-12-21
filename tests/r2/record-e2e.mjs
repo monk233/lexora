@@ -536,6 +536,10 @@ try {
   console.log("PROCESSING_OVERLAYS", JSON.stringify(overlaysDuringProcessing));
   const finished = await waitFor(async () => { const r = await invoke(settings, "record_state"); return r.state?.status === "finished" ? r.state : (r.state?.status === "error" ? Promise.reject(new Error(JSON.stringify(r.state))) : null); }, "finished state", 90000);
   console.log("FINISHED", JSON.stringify(finished));
+  try {
+    const stopLog = readFileSync(path.join(dataDir, "logs", "main.log"), "utf8").split("\n").filter((line) => line.includes("raw capture stopped after")).at(-1) || "";
+    console.log("RAW_STOP_PREVIEW_ORDER", stopLog.trim());
+  } catch {}
   console.log("STOP_TO_FINISHED_MS", Math.round(performance.now() - stopStartedAt));
   const overlaysAfterFinish = JSON.parse(JSON.stringify({ barVisible: await bar.evaluate(`window.__TAURI__.window.getCurrentWindow().isVisible()`), frameVisible: await recordFrame.evaluate(`window.__TAURI__.window.getCurrentWindow().isVisible()`) }));
   console.log("OVERLAYS_AFTER_FINISH", JSON.stringify(overlaysAfterFinish));

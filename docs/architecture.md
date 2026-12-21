@@ -336,3 +336,11 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - **性能回滚**：恢复 R14 raw_capture_args（libx264 veryfast/crf/pix_fmt yuv420p/r/movflags）、focus_args（libx264 ultrafast/crf/maxrate/bufsize/pix_fmt yuv420p/a copy/movflags），删除 H264RawEncoder、hardware detect/args/caches、focus encoder benchmark/cache、lower priority、启动硬件验证与 watch dog 与相应测试；frame CSS 恢复 R14 2px accent + inset 1px + 18px glow。保留 R16 聚焦 zoom 1.30/1.50/1.85 与 R18 固定画布/220×36条等非性能回滚改动。
 - **点击光圈**：新窗口记录 record-click（160×160透明置顶不删捕获、click-through/noactivate）；`RecordClickWindow` 订阅 record-click-effect、CSS two rings+core var(--lx-accent)；`show_record_click_effect` 按光标定位/显示/emit/generation 600ms隐藏；`hide_record_click_effect` 并入 hide_record_bar；`start_mouse_tracker(bounds, Option<AppHandle>)` 在检测到 click 后触发，仅 `plan.settings.auto_focus && click_effects` 时传入 AppHandle；`click_effects` 默认 true 存 RecordSettings；RecordPanel Switch。
 - **验证**：E2E真实系统点击成片1.1s帧可见红色主题圆形光圈；固定画布拖动/菜单全程990×810物理不变；vitest61、record tests16/2 ignored、settings tests62等。
+
+### R19：框选去提示、点击光圈精简、停止先停采集后开预览、质量码率提升
+
+- **自由框选**：删除 RecordSelectWindow .rsel-hint/MousePointer2 与 record.select.hint 双语言 keys、CSS。
+- **点击光圈**：RecordClickWindow 仅两个 .rec-click-ring；CSS 移除 core/box-shadow/filter/backdrop-filter，transparent 强制；keyframes 动画 width/height+margin 而非 transform scale，保持2px/3px crisp描边。
+- **停止时序**：LoopExit::Stop 初始只 hide_record_click_effect，保持 capture-excluded bar/frame；child wait 退出后若 generation 匹配，log `raw capture stopped after … ms; preview revealed after FFmpeg exit`，再 hide_record_bar + show_record_preview；stop_and_wait StopAction::Wait 不再立刻 show_preview/hide_bar，仅隐藏 click；之后音频收尾/mux/focus 继续向预览发进度。
+- **质量**：quality_crf high16/balanced19/compact24；focus_args high(crf16,maxrate100M,buf200M)/balanced(19,50M,100M)/compact(24,20M,40M)，preset ultrafast 不变；raw preset veryfast 不变。测试更新。
+- **验证**：typecheck、vitest61、record tests16/2 ignored、默认E2E（stop→finished约898ms、RAW_STOP_PREVIEW_ORDER日志、实际点击帧两圈无点/无底）、4K60高质量强聚焦探针187帧。

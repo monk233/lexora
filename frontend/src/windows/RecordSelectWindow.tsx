@@ -22,7 +22,6 @@ import {
 import {
   Check,
   LoaderCircle,
-  MousePointer2,
   RefreshCw,
   TriangleAlert,
   X,
@@ -679,11 +678,6 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
           {sizeLabel}
         </div>
       ) : null}
-
-      <div className="rsel-hint" data-rec-ui onMouseDown={(event) => event.stopPropagation()}>
-        <MousePointer2 size={14} aria-hidden="true" />
-        <span>{t("record.select.hint")}</span>
-      </div>
 
       {contextLoading ? (
         <div

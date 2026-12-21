@@ -26,7 +26,6 @@ export function RecordClickWindow() {
         <div key={frame} className="rec-click-burst" aria-hidden="true">
           <span className="rec-click-ring rec-click-ring-one" />
           <span className="rec-click-ring rec-click-ring-two" />
-          <span className="rec-click-core" />
         </div>
       ) : null}
     </div>

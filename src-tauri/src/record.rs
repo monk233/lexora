@@ -2547,10 +2547,11 @@ async fn run_pipeline(
         };
         if let Some(snapshot) = snapshot {
             emit_record_state(&app, &snapshot);
-            // Stop immediately reveals the preview; rendering progress lives
-            // inside that panel while the status capsule/border retire.
-            show_record_preview(&app);
-            hide_record_bar(&app);
+            // Keep the capture-excluded status capsule/border on screen while
+            // gdigrab and the encoder drain. Showing the preview before the
+            // raw capture process exits would record the preview panel itself
+            // into the tail of the video.
+            hide_record_click_effect(&app);
         }
         let wrote = {
             let mut guard = lock(&child_slot);
@@ -2605,6 +2606,21 @@ async fn run_pipeline(
         } else {
             // Another owner (exit/reset) killed and took the process.
             ffmpeg_graceful = Some(false);
+        }
+        let raw_capture_stopped = {
+            let slot = lock(&state.record.slot);
+            slot.generation == generation
+        };
+        if raw_capture_stopped {
+            // Raw capture has fully exited at this point. Retire the
+            // capture-excluded overlays first, then show the preview while
+            // audio/mux/focus encoding continues.
+            state.log.info(&format!(
+                "record: raw capture stopped after {} ms; preview revealed after FFmpeg exit",
+                recording_started.elapsed().as_millis()
+            ));
+            hide_record_bar(&app);
+            show_record_preview(&app);
         }
     } else {
         // Early exit already reaped; abort paths may or may not have. Ensure no
@@ -3225,9 +3241,11 @@ async fn stop_and_wait(
             Ok(None)
         }
         StopAction::Wait(session_id) => {
-            // React immediately: the preview hosts the rendering progress.
-            hide_record_bar(app);
-            show_record_preview(app);
+            // Hide the click ripple at once so the stop click cannot leak into
+            // the draining capture. The status capsule/border are
+            // capture-excluded and stay until FFmpeg has exited; the pipeline
+            // then opens the preview before audio/mux/focus rendering.
+            hide_record_click_effect(app);
             let deadline = Instant::now() + Duration::from_secs(180);
             loop {
                 tokio::time::sleep(Duration::from_millis(50)).await;
@@ -4468,9 +4486,9 @@ pub async fn record_install_ffmpeg(state: State<'_, Arc<AppState>>) -> Result<Va
 
 fn quality_crf(quality: &str) -> u8 {
     match quality.trim().to_ascii_lowercase().as_str() {
-        "high" => 18,
-        "compact" => 26,
-        _ => 22,
+        "high" => 16,
+        "compact" => 24,
+        _ => 19,
     }
 }
 
@@ -4702,9 +4720,9 @@ fn focus_args(
     quality: &str,
 ) -> Vec<String> {
     let (crf, maxrate, bufsize) = match quality {
-        "high" => ("21", "12M", "24M"),
-        "compact" => ("25", "6M", "12M"),
-        _ => ("23", "8M", "16M"),
+        "high" => ("16", "100M", "200M"),
+        "compact" => ("24", "20M", "40M"),
+        _ => ("19", "50M", "100M"),
     };
     let mut args = Vec::new();
     push_args(
@@ -6031,10 +6049,10 @@ mod tests {
 
     #[test]
     fn ffmpeg_quality_resolution_and_argument_builders_match_the_contract() {
-        assert_eq!(quality_crf("high"), 18);
-        assert_eq!(quality_crf("balanced"), 22);
-        assert_eq!(quality_crf("compact"), 26);
-        assert_eq!(quality_crf("unknown"), 22);
+        assert_eq!(quality_crf("high"), 16);
+        assert_eq!(quality_crf("balanced"), 19);
+        assert_eq!(quality_crf("compact"), 24);
+        assert_eq!(quality_crf("unknown"), 19);
         assert_eq!(focus_zoom("subtle"), 1.30);
         assert_eq!(focus_zoom("standard"), 1.50);
         assert_eq!(focus_zoom("strong"), 1.85);
@@ -6071,7 +6089,7 @@ mod tests {
         assert_eq!(arg_after(&raw, "-vf"), "scale=1280:720:flags=lanczos");
         assert_eq!(arg_after(&raw, "-c:v"), "libx264");
         assert_eq!(arg_after(&raw, "-preset"), "veryfast");
-        assert_eq!(arg_after(&raw, "-crf"), "18");
+        assert_eq!(arg_after(&raw, "-crf"), "16");
         assert_eq!(arg_after(&raw, "-pix_fmt"), "yuv420p");
         assert_eq!(arg_after(&raw, "-r"), "60");
         assert_eq!(arg_after(&raw, "-movflags"), "+faststart");
@@ -6117,18 +6135,18 @@ mod tests {
         );
         assert_eq!(arg_after(&focus, "-vf"), "crop=test");
         assert_eq!(arg_after(&focus, "-preset"), "ultrafast");
-        assert_eq!(arg_after(&focus, "-crf"), "23");
-        assert_eq!(arg_after(&focus, "-maxrate"), "8M");
-        assert_eq!(arg_after(&focus, "-bufsize"), "16M");
+        assert_eq!(arg_after(&focus, "-crf"), "19");
+        assert_eq!(arg_after(&focus, "-maxrate"), "50M");
+        assert_eq!(arg_after(&focus, "-bufsize"), "100M");
         assert_eq!(arg_after(&focus, "-c:a"), "copy");
         assert_eq!(arg_after(&focus, "-movflags"), "+faststart");
         assert_eq!(
             arg_after(&focus_args(Path::new("a.mp4"), Path::new("b.mp4"), "crop=test", "high"), "-crf"),
-            "21"
+            "16"
         );
         assert_eq!(
             arg_after(&focus_args(Path::new("a.mp4"), Path::new("b.mp4"), "crop=test", "compact"), "-crf"),
-            "25"
+            "24"
         );
 
         // Native-size capture skips the identity scale filter.

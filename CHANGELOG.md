@@ -2,6 +2,18 @@
 
 本项目遵循 [Semantic Versioning](https://semver.org/) 与 [Keep a Changelog](https://keepachangelog.com/) 风格。
 
+## [Unreleased]
+
+### R19：框选去除顶部提示、点击光圈去底点/去光晕、停止后先停采集再显示预览、高画质码率提升
+
+- **自由框选移除屏幕顶部提示**：不再渲染 `.rsel-hint`（「点击窗口吸附 · 拖动自由框选 · Enter 确认 · Esc 取消」）及 `MousePointer2` 图标，删除对应 CSS 与中英文 `record.select.hint` 词条；框选高亮、吸附、拖拽/缩放、操作条与 Esc/Enter 行为不变。
+- **点击特效只保留清晰圆形光圈**：移除中心圆点 `.rec-click-core`、所有 `box-shadow` 发光/模糊与透明层特效；两圈主题色描边圆环改为直接动画 `width/height`（14px→112px，3px/2px 描边，460/500ms、75ms错开），不缩放合成层，避免 WebView2 矩形模糊背景；窗口/容器保持 `background:transparent!important`、`box-shadow:none`、`filter:none`、`backdrop-filter:none`。
+- **停止录屏不再把预览面板录进成片**：停止时保持被排除采集的状态胶囊/边框，仅立即隐藏可录制的点击光圈；等待 gdigrab/FFmpeg 真正退出后（日志 `raw capture stopped after … ms; preview revealed after FFmpeg exit`）才先隐藏覆盖层再显示预览，随后继续音频/封装/聚焦编码与进度展示。E2E验证预览处理面板仍出现、停止→成片约898ms，日志显示预览在原始采集退出后才揭示；修复了之前提前显示预览使成片尾部多出1–2秒预览画面的问题。
+- **高画质码率/质量提升（解决4K60花屏模糊）**：定位到自动聚焦最终重编码在高质量下 `-crf 21 -maxrate 12M -bufsize 24M`（preset ultrafast）对4K60码率上限过低，且原始录制 high CRF18 也偏高。调整为：
+  - 原始录制 `quality_crf`：high 18→**16**、balanced 22→**19**、compact 26→**24**（保持 libx264 veryfast）。
+  - 自动聚焦 `focus_args`：high → **ultrafast / CRF16 / maxrate 100M / bufsize 200M**；balanced → **CRF19 / 50M / 100M**；compact → **CRF24 / 20M / 40M**。4K60高运动合成画面3s对比旧高质量参数约7.0MB、新参数约36.0MB（≈5倍码率预算）；本机真实4K60高质量+强聚焦探针仍输出3840×2160@60、187帧，停录→成片约1.94s。单测已更新质量/参数断言。
+- **验证**：`typecheck:web` 通过；录屏/框选相关 vitest **61/61**；`record::tests` **16 passed / 2 ignored**；`record-e2e` 默认通过（含真实点击光圈抽帧无中心点/无模糊底、框选提示已移除、停止后预览时序）；4K60强聚焦探针通过。
+
 ## [0.4.5] - 2026-12-21
 
 ### 快速录屏（正式发布）
