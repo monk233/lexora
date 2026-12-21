@@ -18,10 +18,10 @@ const MAX_CONTEXT_CHARS: usize = 16_000;
 const MAX_PAGE_CHARS: usize = 5_000;
 const MAX_TTS_CHARS: usize = 4_500;
 const USER_AGENT: &str =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Lexora/0.4.4";
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Lexora/0.4.5";
 /// Wikimedia blocks browser-like user agents that lack full browser client
 /// hints; its API policy accepts this descriptive, identifiable agent.
-const WIKIPEDIA_USER_AGENT: &str = "Lexora/0.4.4 (https://github.com/monk233/lexora)";
+const WIKIPEDIA_USER_AGENT: &str = "Lexora/0.4.5 (https://github.com/monk233/lexora)";
 
 fn api_base() -> String {
     std::env::var("LEXORA_TOOLS_API_BASE")

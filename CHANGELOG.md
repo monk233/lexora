@@ -2,125 +2,28 @@
 
 本项目遵循 [Semantic Versioning](https://semver.org/) 与 [Keep a Changelog](https://keepachangelog.com/) 风格。
 
-## [Unreleased]
+## [0.4.5] - 2026-12-21
 
-### R18 反馈：固定透明画布彻底消除下拉闪烁、性能优化整体回滚到 R14、主题色圆形点击光圈与开关（默认开启）
+### 快速录屏（正式发布）
 
-- **不再 resize：固定 660×540 透明画布**：`record-start` 原生窗口配置/打开几何改为固定最大画布（逻辑660×540，150%下物理990×810），底部居中；胶囊、来源/画质/聚焦菜单都在这块画布内用 CSS/DOM 排布，打开/关闭下拉完全不调用 SetWindowPos 改尺寸。`record_start_set_height` 现在只记录胶囊拟合宽度并返回校验结果，不再驱动原生窗口动画或 resize；胶囊恢复 `width:fit-content` 居中固定在画布底部（E2E实测508.06×72，位于 y=468）。
-- **透明区域点击穿透**：新增 `record_start_set_hit_regions`，前端在布局测量时上报可见 `.rst-capsule/.rst-menu/.rst-error-pill` 的窗口相对矩形；后端 `lexora-start-hit-test` 线程约每16ms读取全局光标，光标不在可见区域时对画布 `set_ignore_cursor_events(true)`，进入胶囊/菜单立即恢复交互；鼠标左键按下期间保持交互以不打断原生拖动；窗口隐藏时重置为可交互。E2E实测拖动、菜单展开期间窗口框始终为 `990×810` 物理像素、位置不变（SOURCE_BOUNDS_LOG无新 bounds 请求），来源/画质/聚焦菜单仍独立浮层且胶囊不移动；真实系统级拖动通过。
-- **性能优化回滚到第一次优化前的 R14 行为**：
-  - 原始录制恢复 `gdigrab` + `libx264 -preset veryfast -crf <quality> -pix_fmt yuv420p -r fps -movflags +faststart`；移除 AMF/NVENC/QSV 探测/试编码/缓存、低延迟 CBR、自适应预设、zerolatency、目标分辨率启动验证、320ms看门狗、低于前台优先级、`raw capture encoder`日志，不再有启动硬件校验延迟。
-  - 自动聚焦恢复 `libx264 -preset ultrafast -crf/maxrate/bufsize`（R14 参数），移除 `-tune zerolatency`、`-filter_threads 0`、聚焦编码器基准选择/硬件编码分支/`focus encoder`日志。
-  - 恢复 R14 荧光边框（2px主题色边框 + inset 1px描边 + 18px内发光），不再使用 R16 的轻量欠发光替代。
-  - 保留与性能优化无关的 R16/R17 交互改动（更小录制条/条外错误、聚焦菜单锚定/内容自适应/放大强度1.30/1.50/1.85等）。R18 默认E2E（720p30）停录→成片约 **900–927ms**（回滚后的纯CPU路径）。
-- **点击特效重做为圆形主题色光圈**：移除 R17 的 FFmpeg `drawbox` 方形点击特效及滤镜预算逻辑。新增独立 `record-click` 透明、置顶、点击穿透、不抢焦点的 **可被录制** 覆盖窗口（160×160逻辑，位于光标中心）；鼠标遥测检测到左键点击后 `show_record_click_effect` 定位到全局光标、显示并发送 `record-click-effect`；`RecordClickWindow` 用 CSS 绘制白色/主题色中心点 + 两圈向外扩散的圆形光环（460/500ms，scale 0.45→3.4，延迟75ms，颜色 `var(--lx-accent)`，带主题色发光），600ms后隐藏，连续点击按 generation 重置隐藏定时。仅当 `autoFocus && clickEffects` 开启时触发；覆盖窗口会被原始采集直接录下，因此最终聚焦成片里光圈位于点击处并跟随聚焦裁剪。E2E用 PowerShell 真实系统点击设置窗口标题栏，保留成片副本并提取1.1s帧确认捕获到红色主题圆形光圈。
-- **录屏偏好新增「点击特效」开关**：`RecordSettings.clickEffects`（Rust/TS `clickEffects`，serde/default 与 `DEFAULT_RECORD_SETTINGS` 均为 `true`），设置页录屏偏好卡片在「录制状态胶囊」下方新增 Switch（`record-click-effects`），中文「点击特效」/English “Click effects”；单测验证默认开启与切换持久化 patch `{clickEffects:false/true}`。
-- **验证**：`typecheck:web` 通过；录屏相关 vitest **61/61**；`cargo test record::tests` **16 passed / 2 ignored**（移除已不存在的硬件/FFmpeg点击测试）；`settings::tests` **62 passed**；`record-e2e` 默认通过且真实点击光圈成片可见；设置页 E2E及release构建结果见本轮交付说明。
+- 设置 → 快捷助手新增「快速录屏」，默认快捷键 **Alt+Q**；开始面板提供来源（显示器 / 窗口与浏览器标签页 / 自由框选）、画质（原始/1080p/720p/480p、24/30/60 fps、高清/均衡/小体积、关闭/3/5秒倒计时）与麦克风/系统声音独立开关，支持两路混音。
+- 无边框纯播放录制预览：停止后立即打开并显示生成进度/加载效果，完成自动切到成片；支持最小化/关闭、播放暂停、进度定位、打开所在文件夹与二次确认删除（删除后直接关闭预览），不提供剪辑功能。
+- 自由框选覆盖全部显示器：悬停高亮窗口/单击吸附、自由拖拽与 8 手柄缩放、右下角仅图标操作条随选框移动并在空间不足时翻转；Esc 取消、Enter 确认。
+- **悬浮胶囊与下拉**：Taste 主题圆角/配色/字体；来源、画质、聚焦下拉为独立圆角浮卡，与胶囊间隔 8px；聚焦下拉内容自适应约108px并锚定在聚焦按钮正上方，仅菜单卡片做120ms轻动画。开始面板采用固定 **660×540 透明画布**，胶囊底部居中；透明区域动态点击穿透，打开/关闭菜单不再 resize 原生窗口，消除展开闪烁与面板抖动。
+- **自动聚焦**：四档 关闭/轻微/标准/较强（默认标准），统一的 Focus 图标以描边粗细/淡填充区分强度、关闭加斜杠；三档放大提升为 **1.30 / 1.50 / 1.85**。使用 crop/scale 平移 + libx264 ultrafast 与码率上限，全部基于 R14 纯 CPU 编码路径。
+- **点击特效（默认开启）**：开启自动聚焦且开启「点击特效」时，每次真实鼠标左键点击在成片对应位置显示跟随主题强调色的圆形扩散光圈（中心点 + 两圈圆形光环，约0.5秒淡出）；可录制覆盖窗点击穿透、不抢焦点，录制成片随聚焦裁剪同步放大。录屏偏好新增「点击特效」开关，可随时关闭。
+- **录制控制条与边框**：录制时显示不参与录制的主题色发光荧光边框；顶部状态胶囊缩小到 **220×36 logical**，按所选显示器/窗口/选区顶部居中，主题填充、无透明外圈；错误提示不再显示在录制条内，由预览/设置页承载。可在录制偏好分别关闭光标、荧光边框、录制状态胶囊。
+- **录制偏好**：显示鼠标光标、荧光边框、录制状态胶囊、点击特效四个开关 + 单行四档自动聚焦；输出目录可选/打开。设置 schema 升至 **26**。
+- **FFmpeg**：本机 PATH/环境变量/设置路径自动检测；缺失时一键下载并解压安装到数据目录；配置页纯文本显示完整 ffmpeg.exe 路径（超长路径自动换行不截断）与轻量「重新检测」。
 
-### R17 反馈：下拉两阶段显示消除闪烁、采集编码目标分辨率验证与失败回退、开启聚焦时鼠标点击特效
+### 编码与验证
 
-- **下拉展开不再闪烁**：菜单打开改为两阶段显示：先以 `visibility:hidden` 的测量占位撑开布局，原生透明窗口完成一次性 resize；等两帧 `requestAnimationFrame` 让 WebView 在最终尺寸重绘完成后，才给菜单加 `.is-revealed` 并播放既定 120ms 轻动画。避免“可见菜单 + 透明窗口 resize”那一帧出现透明/重排闪烁；胶囊仍保持折叠宽度、不参与任何原生动画。来源/画质/聚焦三种菜单统一生效。
-- **首次录制失败/硬件编码稳健性**：在原有“小尺寸试编码”外，新增 `hardware_encoder_supports_target`：按实际输出分辨率/帧率/画质/码率再试编码三帧，若驱动只在低分辨率可用而在4K失败，立即记录警告并回退 libx264；真实启动原始 FFmpeg 后额外观察最多320ms，硬件编码器在启动阶段异常退出或无法启动时会自动改以软件 x264 重试同一录制，不再让第一次录制直接以“FFmpeg 录制进程异常退出或未生成有效视频”失败；实际采用编码器仍记录在 `raw capture encoder=` 日志。R17 默认 E2E 停录→成片约 **651ms**；4K60 高质量+较强聚焦实测 `raw=h264_amf`、`focus=libx264`，3.117s 成片187帧无缺帧，停录→成片约 **1308ms**，约0.85MB。
-- **开启聚焦时的鼠标点击特效**：复用鼠标遥测中已采集的 `click` 标记，在自动聚焦重编码滤镜链前插入 `drawbox` 点击反馈：每次按下鼠标在原始/缩放后坐标处显示白色中心点（430ms）及三阶段向外扩散的 **青色 0x00E5FF** 方环（30/56/88px@1080p 随输出高度等比缩放、透明度.95/.68/.38、持续约130/260/430ms），120ms 内重复标记去重；效果位于 crop 之前，因此会跟随聚焦放大裁剪区域。每点击约多条 drawbox，按29k命令行预算自动抽样限流并保留基础聚焦滤镜完整；仅在 `autoFocus` 开启且有轨迹时应用。新增单测验证滤镜生成/时间窗口/边界/长度上限，FFmpeg 实际滤镜链试跑通过。
-- **验证**：`typecheck:web` 通过；录屏相关 vitest **61/61**；`cargo check` / `record::tests` **18 passed / 2 ignored**；`record-e2e` 默认与 `FOCUS_BENCH`、`settings-e2e` **13/13** 均通过（默认 E2E 重跑确认两阶段菜单、长路径两行、220×36条、删除关闭流程无回归）。
+- 原始录制：libx264 veryfast + 画质 CRF + yuv420p + 目标帧率；自动聚焦：libx264 ultrafast + crop/scale + 码率上限。R15–R17 引入的硬件 H.264 探测/自适应编码、低优先级采集、zerolatency 与编码器基准选择均已回滚，保持 R14 行为。
+- 录屏相关前端单测 61/61、Rust record 16 passed / 2 ignored、settings 62 passed；默认与强聚焦录制 E2E、设置页 E2E 13/13、真实系统点击圆形光圈成片抽帧验证通过。
 
-### R16 反馈：聚焦浮层锚定按钮与更轻动画、胶囊稳定不抖动、FFmpeg 强制换行、更小录制条、错误移出录制条、增强聚焦放大、弱核显性能优化
+### 既有能力
 
-- **下拉动画与面板稳定**：`record_start_set_height` 增加 `animate: Option<bool>`；`RecordStartWindow` 所有布局更新传 `animate=false`，原生窗口立即切换高度/宽度，胶囊本身不做补间动画。菜单改为独立 CSS 入场 `rst-menu-in`（仅 120ms 淡入 + 3px 轻微上移，强度明显降低）；关闭/切换菜单只重绘菜单卡片。胶囊宽度在展开菜单期间锁定为折叠时窗口宽度（用 `--rst-capsule-width` 固定并在关闭时移除），同时 `ResizeObserver` 观察 `.rst-capsule-inner`，主题重载/字体变化后不会锁到旧宽度；胶囊不移动、不缩放，来源/画质浮层独立悬浮。E2E 验证原生高度无多帧补间、胶囊宽510不变、菜单动画0.12s。
-- **聚焦下拉锚定与自适应宽度**：`.rst-focus-menu` 改为内容自适应（`width:max-content`，实测约108px，原固定208px）；新增触发按钮/菜单 ref，在布局测量中计算偏移，将菜单中心对齐聚焦强度按钮中心并在窗口内 clamp。E2E 实测菜单中心434.39 vs按钮中心434.36、右缘488.5<510，不再固定在窗口正中。同时去掉微小强度条后保留干净 Focus 图标（递增描边/淡填充、关闭斜杠）。
-- **FFmpeg 长路径真正完整换行**：`.rec-ffmpeg-current` 使用 `flex:1 1 0; width:0; min-width:0` + `white-space:normal !important; overflow-wrap:anywhere !important; word-break:break-all !important; text-overflow:clip !important; overflow:visible`。E2E 注入141字符真实风格路径验证渲染为两行（height≈39.6px、clientWidth=scrollWidth=537、scrollHeight=clientHeight=40），截图确认无省略号/截断。
-- **录制条再缩且不显示错误**：`record-bar` 由280×44 缩至 **220×36 logical**（物理330×54~56，实测 DOM 220×38、窗口330×56，最初630×114）；图标20、timer13px、来源8.5px，停止/重试按钮高22、倒计时环22/核心17。`RecordBarWindow` 移除 boot/stop/state 错误文案、重试按钮及录制条内错误状态 UI；错误只由预览面板（processing error）或设置页承载，状态 error 时不渲染条内容；停止命令失败保持正常计时且不显示错误。单测更新验证条内无 `record-bar-error`/重试/错误文字。
-- **聚焦放大更强**：`focus_zoom` 三档由 subtle1.18 / standard1.32 / strong1.48 提升为 **subtle1.30 / standard1.50 / strong1.85**（约放大10%/14%/25%的视觉尺度），更强主体放大仍保持边界安全；单测同步。
-- **弱核显/4K 性能进一步优化**：原始采集 FFmpeg 使用 `BELOW_NORMAL_PRIORITY_CLASS`，优先保障前台操作响应；`record-frame` 移除全屏 inset glow/box-shadow，改为轻量3px主题实色边框（降低核显合成负载）；生成阶段新增真实尺寸基准在 CPU ultrafast 与已验证硬件编码器之间择优（`benchmark_focus_encoder`，60帧 testsrc2，同尺寸/帧率/画质；硬件更快才使用并缓存；结果记日志 `focus encoder=...`），硬件聚焦使用 CBR 输出。本机实测：默认录制日志 `focus encoder=libx264 | raw capture encoder=h264_amf`，停录→成片约924–927ms；FOCUS_BENCH（1080p60 balanced强聚焦）`focus=libx264 | raw=h264_amf`，停录→成片约1186ms；真实应用4K60高质量+较强聚焦：`raw=h264_amf 3840x2160@60 high`，`focus=libx264`，3.117s 成片187帧=60fps无缺帧，停录→成片约1822ms，约0.94MB，提取帧清晰。无可用硬件仍回退优化后的CPU路径；NVENC/QSV仍未在本机实测。新增日志便于用户机器定位实际编码器。
-- **验证**：`typecheck:web` 通过；录屏相关 vitest **61/61**；`cargo check` / `record::tests` **17 passed / 2 ignored**；`record-e2e` 默认与 `FOCUS_BENCH`、`settings-e2e` **13/13** 均通过。
-
-### R15 反馈：独立浮层下拉与清晰聚焦图标、FFmpeg 路径完整换行、更小录制条、删除即关闭预览、硬件编码与性能优化
-
-- **下拉浮层独立于胶囊**：`.rst-window` 改为透明背景；菜单改为自身带完整四边边框、完整主题圆角、`margin-bottom:8px` 间隙的独立浮卡，不再与胶囊拼成整宽面板。来源(620px)/画质(520px)展开时胶囊保持贴合自身宽度居中（不再 `width:100%` 拉满）；聚焦菜单仅 208px 宽，居中悬浮在 510px 胶囊上方，原生窗口保持胶囊宽度（实测 innerWidth510、menuWidth208、rootBg透明、圆角=themeRadius）。折叠态胶囊仍填满自身窗口。E2E 验证来源/画质/聚焦三种浮层均为独立圆角卡、8px 间隙与透明底。
-- **聚焦图标重绘**：去掉遮在 `Focus` 图标右下角的微小强度条；统一使用干净的 Lucide `Focus` 图标，通过递增描边粗细与中心淡填充表达轻微(1.5)/标准(2.05)/较强(2.7)，关闭态降灰并叠加带表面描边的清晰斜杠；下拉行仍带文字标签与选中对勾，宽 208px、行高34、选中主题色软底。
-- **FFmpeg 路径不截断**：`.rec-ffmpeg-current` 改 `white-space:normal; overflow:visible; overflow-wrap:anywhere; word-break:break-word; text-overflow:clip`，任意长路径完整换行显示；重新检测按钮顶端对齐。E2E 验证 `whiteSpace:normal`、`overflowWrap:anywhere`、`scrollWidth<=clientWidth` 且路径文本/标题完整。
-- **录制条再次缩小**：`record-bar` 由 360×56 缩至 **280×44 logical**（物理 420×66，最初630×114），glyph24、字号11/14/9、倒计时环26/核心20、停止/重试按钮高24，仍填满窗口且保持主题/定位。E2E 实测 DOM 280×44、窗口420×66、主屏居中 `1710,36`。
-- **删除确认后直接关闭预览**：二次点击「确认删除」成功调用 `record_delete_session` 后立即调用 `previewClose()` 隐藏预览窗口，不再停留空状态；删除失败仍恢复预览并报错。E2E 实测最小化与确认删除后 `previewVisible:false` 且录制文件已从磁盘删除；单测验证 previewClose 被调用。
-- **录制卡顿/花屏与生成速度优化**：原始录制新增真实硬件 H.264 探测：解析 `ffmpeg -encoders` 并对 AMF/NVENC/QSV 逐一做 256×144 三帧试编码，选首个可用者并缓存；原始捕获使用低延迟硬件 CBR（AMF `h264_amf -quality speed -usage lowlatency_high_quality -rc cbr`，NVENC `p1/tune ll/zerolatency`，QSV `veryfast/look_ahead 0`），码率按分辨率×帧率×画质动态计算（high 0.06、balanced0.04、compact0.025 bpp，并有最低码率），避免 CPU 在高质量/4K 时被 x264 占满造成掉帧/花屏；无可用硬件时回退 libx264 并自动升为 veryfast/superfast/ultrafast + `-tune zerolatency`。聚焦生成保持 CPU ultrafast，增加 `-tune zerolatency` 与 `-filter_threads 0`。实测：E2E 默认日志 `raw capture encoder=h264_amf target=1280x720@30`，停录→成片约675ms；强聚焦基准 `h264_amf target=1920x1080@60 balanced`，停录→成片约926ms（R14约1178ms）；真实应用录制 **4K60 高质量+较强自动聚焦**：`h264_amf target=3840x2160@60 quality=high`，3.117s 成片输出 `3840×2160@60`，解码帧数 **187 = 3.117×60**（无缺帧），停录→成片 **1688ms**，成片约1.06MB，提取帧画面清晰无可见花屏；FFmpeg CLI 4K60 捕获180帧/3s，CPU x264 veryfast3.25s、AMF3.18s；4K聚焦12s CPU ultrafast约2.86s（AMF较慢，故保留CPU聚焦）。NVENC/QSV 路径已实现探测与参数但本机仅 AMD GPU，未硬件实测。
-- **验证**：`typecheck:web` 通过；录屏相关 vitest **61/61**；`cargo check` / `record::tests` **17 passed / 2 ignored**；`settings::tests` **62 passed**；`record-e2e` 默认与 `FOCUS_BENCH`、`settings-e2e` **13/13** 均通过。
-
-### R14 反馈：Alt+Q 默认快捷键、即时预览生成进度与删除、纯文本 FFmpeg、精简录制条、覆盖层开关、四档自动聚焦
-
-- **默认快捷键 Alt+Q**：`DEFAULT_RECORD_SHORTCUT` 改为 `Alt+Q`，schema 升至 **26**；旧设置（version < 26）中仍为旧默认 `Alt+Shift+R` 的录制快捷键迁移为 `Alt+Q`，自定义快捷键保留。前端 `RECORD_FALLBACK`、快捷键提示文案、单测与原生注册测试（VK `0x51`，仅 Alt 无 Shift）同步；探针读取旧 schema fixture 迁移后得到 `Alt+Q`。
-- **预览面板删除**：在「打开所在文件夹」前新增「删除」按钮（`record-delete`）。首次点击进入内联二次确认「确认删除」（3.5s 后自动取消），再次点击调用新命令 `record_delete_session`：仅删除后端追踪的最近录制文件（拒绝在录制/处理中删除），清除 `last_session`/`sessions` 并将运行时状态复位 idle，失败恢复状态并内联报错。前端删除前先卸载 `<video>` 等待 80ms 释放 Windows 文件句柄；成功后显示空状态。E2E 真实录制后两次点击删除，确认文件从磁盘移除且预览切为空状态。
-- **停止后立即打开预览并显示生成进度**：`stop_and_wait` 在请求停止时立即隐藏状态胶囊/荧光边框、显示并聚焦预览窗口；处理循环设置 `processing` 后预览渲染居中的 spinner、`正在生成视频…`、封装说明、主题色进度条与百分比。`RecordRuntimeState` 新增可选 `progress` 字段（8→32→45→58→68→90→96），前端解析并实时更新；完成后预览自动替换为成片视频，处理失败显示错误面板。E2E 捕获 `PROCESSING_PREVIEW`（text 包含正在生成视频、progress=8%、无旧 video，overlay 均隐藏），默认停录→成片约 654ms，强聚焦基准约 1178ms。
-- **FFmpeg 组件纯文本化**：去掉输入框式边框/背景/焦点环，改为 `.rec-ffmpeg-info` 纯文本路径（mono 次级文字）+ 透明无边框的「重新检测」轻量按钮；移除下方整行状态/版本小字及其 i18n 键（每语言 1238），状态仅保留顶部 badge/缺失提示/下载按钮。E2E 计算样式确认 `infoBorder:0px`、无背景无阴影、按钮无边框，版本行与 `record-ffmpeg-status` 均不存在。
-- **录制条缩小**：`record-bar` 窗口由 420×76 缩为 **360×56 logical**（物理 540×84，原630×114），内部 glyph 38→30、标题/计时/来源字号及停止/重试按钮同步缩小；仍填满自身窗口、主题背景/圆角/无透明环。探针验证显示器/窗口/框选定位均以新宽度居中：主屏 `1650,36`、窗口 `1563,419`、框选 `570,186`。
-- **录制偏好新增两开关**：后端 `RecordSettings` 新字段 `show_recording_frame`、`show_status_capsule`（serde 默认 true，前端 `showRecordingFrame`/`showStatusCapsule`），配置页依次在「显示鼠标光标」后新增 **荧光边框** 与 **录制状态胶囊**（命名选用「录制状态胶囊」）两个 Switch；`show_record_bar` 分别控制边框与状态胶囊显示。探针实测 both-off→frame/bar 均隐藏、frame-only→仅边框、bar-only→仅胶囊，全部通过；单测覆盖持久化 patch。
-- **四档自动聚焦（设置页）**：保留 `autoFocus` + `focusStrength` 存储兼容，界面合并为单行 `关闭 | 轻微 | 标准 | 较强` SegmentedControl，位于录制偏好最后一项（在显示鼠标光标、荧光边框、录制状态胶囊之后），无旧 Switch/强度双行；选关闭写 `autoFocus:false`，选强度写 `autoFocus:true, focusStrength`。新增「关闭」文案，移除旧 `strengthLabel` 键。
-- **四档自动聚焦（胶囊）**：自动聚焦图标按钮改为下拉触发器（`aria-haspopup="menu"`/`aria-expanded`/`data-focus-mode`），点击展开固定宽 236px 的 `.rst-focus-menu`，选项顺序 **轻微 | 标准 | 较强 | 关闭**，选中带主题色高亮与对勾，选择后自动收起并更新 draft；提交 patch 新增 `focusStrength`。图标主体统一为 Lucide `Focus`，以右下角 1/2/3 根递增强度条表示轻微/标准/较强，关闭态图标降灰并叠加斜杠。单测与 E2E 验证顺序、选中状态、菜单窗口向上展开、三种强度图标/关闭图标、保存值。
-- **验证**：`typecheck:web` 通过；录屏相关 vitest **61/61**；`cargo check` / `record::tests` **16 passed / 2 ignored**；`settings::tests` **62 passed**；`record-e2e` 默认与 `FOCUS_BENCH` 通过；`settings-e2e` **13/13**；探针通过快捷键迁移、覆盖层可见性四种组合、三类来源定位及 FFmpeg 自动安装。
-
-### R13 反馈：FFmpeg 路径只读展示与一键自动安装、窗口边框首显修复、录制条按来源定位
-
-- **FFmpeg 配置**：移除手动路径输入框、草稿/保存逻辑和 placeholder 文案；原位置改为只读显示实际使用的 `ffmpeg.exe` 完整路径（后端 `resolve_ffmpeg_program` 将 PATH 中的 `ffmpeg` 解析为真实可执行路径，本机显示 `C:\Users\...\Microsoft\WinGet\Links\ffmpeg.exe`），状态行不再重复显示路径。缺失时按钮名称由「下载 FFmpeg」改为 **「下载」**，不再打开浏览器外链，而是调用新命令 `record_install_ffmpeg`：下载 `ffmpeg-static` b6.0 `ffmpeg-win32-x64.gz`（约 29.6MB，GitHub release），流式写盘后 gzip 解压到 `<dataDir>/tools/ffmpeg/bin/ffmpeg.exe`，用 `probe_ffmpeg` 校验版本并返回；前端将 `record.ffmpegPath` 保存为该路径、flush 队列并刷新状态，完成自动安装与引用。安装中禁用按钮并显示 spinner/「正在安装…」，失败内联显示错误不保存路径。真实探针下载安装耗时 **8.8s**，返回版本 `6.0-essentials_build-www.gyan.dev`，保存后 `record_status` 显示 `ffmpegAvailable:true` 且 `ffmpegPath` 为安装的完整路径。
-- **窗口荧光边框首显尺寸**：定位到首次显示静态 `record-frame`/`record-bar` 窗口时，窗口初始化可能覆盖初次 `SetWindowPos`/`set_position`，导致窗口录制时边框停在默认/级联位置与尺寸（探针复现过 `202×150` 等错误值）。现在 `show` 之后立即应用定位，并在后台以 `[20,60,160,320,650,1200,2400,4000]ms` 延迟重施 bounds（`RECORD_FRAME_GENERATION`/`RECORD_BAR_GENERATION` 在隐藏或新会话时取消旧任务），bar 同样在显示后重施位置；`record-frame` 继续精确覆盖 `SourceBounds`、鼠标穿透与 capture-excluded。
-- **录制条按来源定位**：新增纯函数 `record_bar_position`，统一按所选源 bounds 顶部中间位置计算（水平居中、顶部 24 logical px × scale），并 clamp 在所在显示器可见范围内：显示器与之前一致；窗口取窗口矩形顶部中间；自由框选取选框顶部中间。真实探针实测：主屏 `0,0,3840,2160` → bar `1605,36`；窗口 `0,0,3840,2088` → bar `1605,36`；窗口 `895,383,1877,1322` → bar `1518,419`；框选 `200,150,1280,720` → bar `525,186`；相应 frame 窗口全部与源矩形逐像素一致。新增 Rust 单测覆盖四类定位/clamp。
-- **验证**：`typecheck:web` 通过；录屏相关 vitest **59/59**；`cargo check` / `record::tests` **16 passed / 2 ignored**；`record-e2e` 通过（只读 `CODE` 路径展示、统一主题控件、监视覆盖层/成片不含覆盖层）；三类来源覆盖层定位与真实 FFmpeg 下载安装由 `.tmp-ui/probe-window-overlay.mjs` 探针验证通过；`settings-e2e` **13/13**。
-
-### R12 反馈：快速录屏导航、FFmpeg 缺失下载指引、选框缩放、录制主题条与荧光边框
-
-- **导航改名与 FFmpeg 组件**：设置页侧栏导航与工作区标题中文改为「快速录屏」（英文 Quick recording）；FFmpeg 路径输入与「重新检测」合并为一个 `.rec-ffmpeg-control` 主题边框容器（输入 `border:0`/`outline:none`/`box-shadow:none`），聚焦时仅外层容器显示 `--lx-accent` 边框 + `3px --lx-accent-soft` 光环，按钮\n以 `1px` 分隔线相接；修复此前输入框和聚焦边框叠加/双边框问题。**缺少 FFmpeg** 时配置页除「未检测到 FFmpeg」外，新增安装提示与「下载 FFmpeg」按钮（打开 `https://www.gyan.dev/ffmpeg/builds/`）；启动时后端原本也返回安装/填写路径提示，需用户下载后加入 PATH 或填写 `ffmpeg.exe` 路径（不自动下载安装）。
-- **自由框选缩放**：已选矩形新增 8 个可拖动缩放手柄（四角 + 四边，`record-select-handle-{nw,n,ne,e,se,s,sw,w}`），四角/边分别用对应 resize 光标；拖动实时调整大小并保持最小 64×64 物理像素、限制在虚拟桌面内；拖动期间隐藏手柄，松开后浮条继续跟随右下角。E2E 真实鼠标抓住右下角手柄由 220×200 放大到 260×230 CSS px，8 个手柄可见。
-- **录制中/停止后胶囊主题化**：`.rec-bar-stage` 去掉透明 padding，`.rec-bar` 填满 record-bar 窗口（420×76 logical，物理 630×114），背景改纯 `--lx-surface`、圆角使用 Taste `--taste-radius`、移除 `box-shadow`/`backdrop-filter`/alpha 背景，内部图标底与按钮圆角同样跟随主题，消除一圈透明边框。
-- **荧光边框与顶部状态胶囊**：新增 `record-frame` 透明窗口（独立入口、静态、`alwaysOnTop`、`skipTaskbar`、`focus:false`），后端在倒计时开始前按所选源 `SourceBounds` 精确铺到显示器/窗口/框选区域，并设置 `WDA_EXCLUDEFROMCAPTURE`、`WS_EX_NOACTIVATE` 与鼠标穿透；内容为 2px `--lx-accent` 边框 + 内侧荧光 `box-shadow`，跟随浅/深主题，不参与录制。`show_record_bar` 改为按所选源中心所在显示器定位：水平居中、距顶部 24 logical px；倒计时/录制计时/「正在生成视频…」处理状态均停留顶部中间，处理完成后与边框一起隐藏。E2E 实测：frame 窗口 `0,0,3840,2160` 与选中主屏一致，主题 accent 边框/内发光生效；bar 窗口 `1605,36,630,114` 位于 3840×2160@1.5 主屏顶部正中，DOM 填满 420×76、圆角=主题、背景=`rgb(245,245,245)`、`boxShadow:none`；停止后抓到 `processing` 状态且 bar/frame 仍可见，完成后两者 `isVisible=false`；从成片提取 0.8s 帧确认红框和顶部状态条**未出现在录制视频**中。
-- **验证**：`typecheck:web` 通过；录屏相关 vitest **58/58**（新增 FFmpeg 缺失下载外链、8 向手柄缩放）；`cargo check` / `record::tests` **15 passed / 2 ignored**；`record-e2e` 通过（导航「快速录屏」、FFmpeg `focus-within` 单边框/光环、框选缩放手柄、覆盖层几何/主题/处理状态/隐藏、成片不含覆盖层）；`settings-e2e` **13/13**。
-
-### R11 反馈：胶囊动画打磨、框选移动/图标浮条、胶囊自动聚焦开关
-
-- **更平滑的胶囊动画**：缓动改为 220ms ease-out quartic（`1-(1-t)^4`），动画线程通过 `Win32_Media::timeBeginPeriod(1)` 获得 1ms 级定时器并以约 6ms 节拍插值；`.rst-stack` 居中对齐，窗口宽度从左/右对称展开时菜单不会偏向一侧。后端新增 `START_PANEL_ANIMATION_TARGET`：完全相同的目标矩形直接跳过，不再重启进行中的动画导致顿挫；折叠宽度因新增自动聚焦按钮增至约 510 logical px，画质菜单同步加宽到 520 保持大于胶囊。
-- **自由框选交互**：点击来源面板的「自由框选」页签即自动调用 `record_begin_region_select` 进入桌面框选，无需再点「选择区域」；已选矩形内部按住可整体拖拽移动（保持宽高并限制在虚拟桌面内）；操作按钮改为仅图标（取消 X / 确认 Check，保留 aria-label/title，无可见文字），鼠标松开后浮动技能条显示在选框右下角（右对齐、下方 8px，底部放不下自动翻到上方），并随选框移动跟随；修复 Framer Motion transform 覆盖 CSS `translateX(-100%)` 导致浮条跑到右侧的问题，改为纯 CSS opacity 入场。
-- **胶囊自动聚焦开关**：麦克风/音量后新增 Lucide `Focus` 图标按钮 `record-start-autofocus`，无文字，`aria-pressed` 默认 true（读取 `record.autoFocus`），点击本地切换，提交时随 `update_settings` patch 写入 `record.autoFocus`；`RecordPanel` 中的既有开关与设置值保持同步，i18n 新增 `record.start.autofocus.label`（中文「跟随鼠标自动聚焦」/英文 Auto-focus on cursor），每语言 1225 键。
-- **验证**：`typecheck:web` 通过；录屏相关 vitest **57/57**（新增选中框拖动/浮条右下角跟随、图标化可访问名、胶囊自动聚焦默认开启/保存、点击自由框选自动进入）；`cargo check` / `record::tests` **15 passed / 2 ignored**；`record-e2e` 默认与 `FOCUS_BENCH` 均通过：胶囊宽 510、来源 620、画质 520，展开动画中间帧 `160→225→262→282→292→296` physical 且中心/底边稳定；框选点击页签即开，自由拖动后松开显示 2 个无文字图标按钮且右缘贴合选框、向下 8px，选区内拖动 (240,220)→(280,250) 浮条跟随右下角；自动聚焦按钮默认 `aria-pressed=true` 且无文字、录制 `autoFocused=true`；`settings-e2e` **13/13**。
-
-### R10 反馈：胶囊宽度与过渡动画、移除全屏按钮、加速生成、自由框选重做
-
-- **胶囊按内容自适应宽度 + 平滑动画**：前端测量 `.rst-capsule-inner` 自然宽度与菜单宽度并通过 `ResizeObserver` 上报；`record_start_set_height` 新增可选 `width`（逻辑 240..660），胶囊折叠时按内容贴合（本机实测宽 **472** 逻辑 px，原先固定 660 有大量空白），来源下拉 **620**、画质下拉 **480**；后端以另一条线程按 ease-out cubic 在 **180ms** 内插值 `x/y/width/height`，每帧单次 `SetWindowPos`、保持水平中心与底边锚点（拖动后仍保持），新目标会递增 generation 取消旧动画，因此展开/收起与切换显示器/窗口/自由框选时窗口平滑无跳动；折叠宽度写入 `RuntimeSlot.start_panel_width`，下次打开直接以贴合宽度出现。
-- **移除预览全屏/最大化按钮**：删除 `RecordPreviewWindow` 的 `Maximize2` 按钮与 `record-preview-maximize`（及 `record.preview.maximize` 中英文案键，i18n 每语言 1224）；保留最小化、关闭、标题栏拖动与双击最大化。
-- **加速生成视频**：自动聚焦改用 `crop`（逐帧 `t` 表达式平移）+`scale` 双三次重采样替代慢速 `zoompan`；聚焦编码改 `libx264 -preset ultrafast` 并按录制画质设置 CRF/码率上限（high 21/12M/24M，balanced 23/8M/16M，compact 25/6M/12M）；原生尺寸录制跳过恒等 `scale` 滤镜。30 秒 1080p60 合成素材聚焦基准 **4.52s → 1.99s（约 2.3×）**；真实 3.1s 1080p60 强自动聚焦停录→成片由 **1325ms → 1057ms**（短片段固定开销占比高），高运动素材输出体积受码率上限约束，真实桌面片段约 218KB。
-- **自由框选重做**：`record_begin_region_select` 改为覆盖整个虚拟桌面（所有显示器并集，不透明遮罩外无十字线）；新增 `record_region_hover_at(x,y)`（排除 `capture-*`/`record-*` 自身窗口）返回物理坐标的顶层可吸附窗口；前端悬停高亮窗口+物理尺寸标签，单击直接吸附选中整个窗口，拖动仍可自由框选（跨显示器亦可），拖动时只绘制选区框，移除 `.rsel-cross-v/.rsel-cross-h` 十字辅助线；提示文案更新为「点击窗口吸附 · 拖动自由框选 · Enter 确认 · Esc 取消」。
-- **验证**：`typecheck:web` 通过；录屏相关 vitest **55/55**（新增悬停/点击吸附、无十字线、预览无最大化按钮、错误横幅隐藏）；`cargo check` / `record::tests` **15 passed / 2 ignored**；`record-e2e` 通过：胶囊 472px、来源 620px、画质 480px，动画中间帧高度 133→191→235→264→283→292→296 physical 且中心/底边保持；框选 overlay 覆盖 3840×2160（2560×1440 CSS @1.5）、悬停高亮真实窗口 **1474×1217** 并点击吸附、拖动 0 条十字线；预览无最大化按钮、大播放按钮真实点击成功、最小化成功；聚焦基准 30s 4.52→1.99s、真实停录→完成 1325→1057ms；`settings-e2e` **13/13**。
-
-### R9 反馈：录屏预览与悬浮胶囊交互修复
-
-- **修复预览大播放按钮点击不播放**：Taste 全局 `button:active` 的 `scale(0.975)` 会覆盖按钮自身的 `transform: translate(-50%,-50%)`，按下时按钮向右下位移，`mouseup` 落到视频上导致不触发 `click`。改为 `inset:0; margin:auto` 居中并移除 hover 缩放/transform 过渡，按下缩放不再移动命中区域；保留底部播放按钮，真实鼠标点击大按钮已验证成功播放。
-- **移除透明边框/阴影并支持拖动**：`record-start` 窗口 CSS 去掉外圈 padding 与浮层阴影，胶囊 `660×72` 铺满整个窗口，新增 `GripVertical` 拖动柄（`record-start-drag`），胶囊空白/拖动柄均可拖拽；Tauri capabilities 增加 `allow-start-dragging`、`allow-minimize`、`allow-toggle-maximize` 与读取窗口几何/状态的权限，`record-preview` 关闭系统阴影（`shadow:false`）且标题栏真实拖动成功、最大化/还原/最小化按钮实际生效。
-- **移除预览系统声音警告横幅**：预览不再渲染 `session.error`；录制结果仍保留该字段用于状态/日志，预览只显示操作失败（如打开文件夹）错误。
-- **友好显示器名称**：`enumerate_monitors` 优先使用 EDID 友好名（实测 `P275MV PLUS`），忽略 `Unknown/Generic PnP Monitor` 并回退把 `\\.\DISPLAY2` 清洗为 `显示器 2`；胶囊、录制 `sourceLabel` 与预览元信息不再显示设备路径。
-- **胶囊下拉去透明空隙与闪烁**：窗口按实际渲染的菜单+胶囊内容高度自适应（实测 source 198 / quality 268 逻辑 px，而非固定 500/460），菜单与胶囊零间隙合并、同表面/无阴影，宽度铺满 660；Rust 以单次 `SetWindowPos` 原子移动+缩放替代分步 `set_size`/`set_position`，并让 `record_start_set_height` 保留当前（可能已拖动）的底部锚点，打开/关闭下拉不再跳回主屏底部或闪现空白。
-- **验证**：`npm run typecheck:web` 通过；录屏相关定向 vitest **53/53**；`cargo check` 通过，`cargo test record::tests` **15 passed / 2 ignored**；`record-e2e` 通过：Windows 级真实鼠标拖动胶囊（(1425,1986)→(1260,1866)）与预览标题栏（(1035,444)→(1125,512)）、拖动后打开 source 高度 108→296 physical 保持底边 1974、关闭回 108；真实鼠标点击大播放按钮后 `paused=false`、进度前进；预览最大化/还原/最小化状态依次验证；胶囊与预览浅/深色主题、无阴影/警告横幅/剪辑控件所有断言通过；`settings-e2e` **13/13**（需停止旧 release 实例避免热键占用）。截图见 `.tmp-ui/r9-record-*.png`。
-
-### R8 反馈：悬浮胶囊跟随主题、无边框预览重设计、移除剪辑
-
-- **悬浮胶囊与下拉面板跟随主题形态**：`record.css` 移除胶囊、触发按钮、麦克风/音量开关、开始按钮、错误提示、popover、搜索框、选项卡片与标签上固定写死的 `999px` / `50%` / 加大的圆角，统一交由 Taste 全局 `--taste-radius` 控制；主题切换时圆角、背景、字体与强调色同步变化。胶囊/菜单改用不透明的 `--lx-surface` + 主题浮层阴影，去掉彩色发光与多余半透明层；展开中的 trigger 使用 `accent-soft` / `accent`，浏览器说明收敛为安静的一行辅助文字。
-- **录制预览重设计为纯播放面板（无边框）**：`tauri.conf.json` 的 `record-preview` 改为 `decorations:false`（保留 resize 与系统阴影）；`RecordPreviewWindow.tsx` 重写为自定义无边框窗口：标题栏可拖动、双击最大化，右上角最小化/还原或最大化/关闭图标；正文只保留大幅视频舞台、播放/暂停、时间、可拖动进度条、键盘空格/方向键控制、单行元信息与「打开所在文件夹」。浅色/暗色与任意 Taste 风格直接通过 `--lx-*` / `--taste-*` 重绘，布局更安静、层级更少。
-- **彻底移除剪辑能力**：删除预览窗的「简单剪辑」、双把手裁剪/秒数输入、静音导出、导出结果与相关错误/echo 逻辑；同时移除前端 `RecordApi.edit`、`RecordEditInput/Result`、剪辑格式化/解析辅助函数、`EDITED_SESSION` 测试夹具及 25 个中英文剪辑文案键（i18n 每语言 1224 键）；删除 Rust `record_edit` 命令注册、`edit_recording` / `edit_recording_blocking` 与仅用于剪辑结果音频分类的 `edited_audio_mode`。后端不再暴露剪辑命令，预览只读原录制文件。
-- **验证**：`npm run typecheck:web` 通过；录屏相关定向 vitest（RecordPanel / RecordBar / RecordPreview / RecordSelect / RecordStart / i18n）**51/51**；`cargo check` 通过，`cargo test record::tests` **14 passed / 2 ignored**；`tests/r2/record-e2e.mjs` 通过：真实录制 1280×720 H.264 + AAC 后预览 `readyState=4`、可播放、`isDecorated=false`、无 export/trim/mute/剪辑文案；浅色 `tasteRadius=2px` 下胶囊/触发器/麦克风/开始按钮与预览舞台/按钮圆角均为 `2px`，切换到 `black-crimson` 深色主题后胶囊背景 `rgb(245,245,245)→rgb(15,15,15)`、预览背景 `rgb(253,253,253)→rgb(10,10,10)`；`settings-e2e` **13/13**。截图见 `.tmp-ui/r8-record-*.png`。
-
-### R5 录屏功能与配置界面
-
-- **设置页「录屏」**：入口移至「快捷助手」分组（快速聊天之后），现代单列卡片精简为：录制偏好（跟随鼠标自动聚焦与强度、显示光标）、保存与编码（输出目录选择/打开、FFmpeg 检测/路径覆盖）、快捷键录制（默认 `Alt+Shift+R`；`HotkeyRecorder` 新增 record 目标，HotkeyPanel 与录屏面板互斥，支持恢复默认与 domId 无冲突）；开始录制先打开独立开始面板。
-- **独立开始面板 `record-start`**：设置页「开始录制」与全局热键空闲时先打开开始面板（`record_open_start`，取消 `record_start_close`）；面板承载录制来源（显示器 / 窗口与浏览器标签页 / 自由框选 + 窗口搜索 + 区域框选）、分辨率（原始/1080p/720p/480p）、帧率（24/30/60）、画质（高清/均衡/小体积 → CRF 18/22/26）、倒计时（关闭/3 秒/5 秒）、声音模式（系统声音 loopback / 麦克风 / 静音 + 麦克风设备选择），提交时保存设置后再 `record_start`，成功后自动隐藏。
-- **录制后端**：新增 `src-tauri/src/record.rs` 服务与独立 Win32 热键线程；FFmpeg 外部进程（自动检测 PATH / `LEXORA_FFMPEG` / `record.ffmpegPath`）以 gdigrab 采集显示器、窗口/浏览器窗口物理矩形或区域，libx264 H.264 + MP4 faststart，分辨率缩放/帧率/CRF；新增 `record_audio.rs`（cpal WASAPI 默认输出 loopback 或麦克风 → 48kHz/16-bit/stereo WAV），停止时 FFmpeg 混流 AAC 160k；无音频/失败降级保留视频。录制与截图/长图互斥（selection `record_active` 门控），Job Object 绑定 FFmpeg 子进程，退出/重置清理临时目录与孤儿进程。
-- **鼠标跟踪与自动聚焦**：录制时采集全局鼠标坐标与点击（30–60Hz），按采集源归一化并平滑；停止后用 FFmpeg `zoompan` 按鼠标轨迹平移的自动聚焦成片（subtle/standard/strong ≈ 1.18/1.32/1.48 缩放），超长录制自适应压缩表达式；失败保留未聚焦成片并记录 warning；支持显示/不显示鼠标光标与静音。
-- **区域框选与控制条**：`record-select` 透明覆盖层定位到鼠标所在显示器，四块遮罩 + 主题色选区框、物理尺寸提示、确认/取消/Esc/Enter，返回全局物理坐标并保存 `sourceKind:"region"`（结果同时通知设置页与开始面板）；`record-bar` 主题化透明置顶控制条（排除出采集、不抢焦点）显示倒计时圆环、录制脉冲、本地平滑计时、来源与停止/取消。
-- **主题化视觉重做**：录屏配置页、开始面板、控制条、预览编辑与框选层全部改用 `--lx-*` / `--taste-*` token 与现有设置页/Taste 规范，默认浅色主题、暗色自动跟随；移除硬编码深色影棚/永久黑色玻璃、装饰性「Lexora Studio」、大量小字说明与重复提示。
-- **录制后预览与简单编辑**：`record-preview` 与主题一致的简洁工作台，经 Tauri asset protocol 播放本地 MP4（CSP 放行 `asset: http://asset.localhost`）；标题/单行元信息、播放/暂停/进度、双把手裁剪区间（秒级输入 + 最小时长/顺序修正）、静音导出、重新编码导出到同目录新文件（不覆盖原片）、导出结果与打开文件夹。
-- **设置 schema 24**：新增 `RecordSettings`（record.hotkey/sourceKind/sourceId/sourceLabel/fps/resolution/quality/audioMode/microphoneId/showCursor/autoFocus/focusStrength/countdownSecs/outputDir/ffmpegPath）及 normalize/迁移；新增 15 个 IPC 命令与 `record-state`/`record-session-ready`/`record-region-selected` 事件（见 docs/contracts.md）；旧配置自动迁移保留自定义技能。`README`/`docs` 同步。
-- **验证记录**：Rust `cargo check`、settings 62、record 10（+2 ignored）、record_audio 5（+1 ignored）、selection 16；真实 gdigrab 短录 MP4（H.264）+ AAC、zoompan 自动聚焦、trim+mute 编辑、cpal/WASAPI loopback 真录、窗口来源 + 默认麦克风真录（H.264 + AAC）均跑通。前端 typecheck 通过；定向 vitest 50/50（RecordPanel/Bar/Preview/Select/i18n/useSettingsForm），录屏+设置完整套件 126/126。真实 GUI CDP 联调（`.tmp-ui` 临时脚本，并收录 `tests/r2/record-e2e.mjs`）：设置页 → 开始录制 → 控制条 → 停止 → 预览播放（asset protocol）→ 裁剪 0.4–1.6s 静音导出 → ffprobe 验证 H.264 且无音频；区域框选 780×630 + 自动聚焦录制 → 480p H.264 输出成功；窗口来源（DeepSeek Harness 窗口）+ 默认麦克风「HECATE G1500 BAR」2.6s 录制 → 882×480 H.264 + AAC 输出成功。`settings-e2e` 导航断言已同步（12/13；快捷键 E 因本机 `Win+Shift+X` 被外部程序占用而失败，与本功能无关）。
-- **已知限制**：窗口来源按窗口当前物理矩形捕获桌面区域，窗口被遮挡时录到遮挡后的内容，录制中移动/缩放不跟随；浏览器标签页以浏览器顶层窗口当前可见标签页表示（无法直接枚举单 tab）；系统声音仅默认输出设备 loopback；FFmpeg 需用户环境可用（不内置 GPL 二进制）；preview 的 trim 重编码为精确逐帧，长视频导出较慢。
-
-### R5 反馈：悬浮胶囊开始面板、双路音频与精简配置页
-
-- **配置页移除快捷键提示**：RecordPanel 删除 Hero 快捷键 chip 与底部「全局快捷键」卡片/HotkeyRecorder；录屏快捷键只在「快捷键」设置页维护（默认 Alt+Shift+R）。设置页保留 Hero 开始按钮、录制偏好、保存与编码。
-- **悬浮胶囊开始面板**：`record-start` 改为 660×72 无边框透明置顶窗口（关闭任务栏/阴影），由后端定位到**主显示器底部居中**（底边距 44 逻辑 px）；打开 source/quality dropdown 时调用 `record_start_set_height({height})` 将窗口高度动态展开到 500/460（底边固定居中），收起回到 72；热键空闲时若胶囊可见则隐藏。胶囊从左到右：极简关闭图标、来源 dropdown（显示器/窗口与浏览器标签页/自由框选，含搜索、区域框选）、画质 dropdown（分辨率/帧率/画质/倒计时）、麦克风图标、音量图标、仅图标的开始录制按钮。全部跟随 Taste 主题 token、透明圆角胶囊、紧凑 popover。
-- **麦克风/音量独立开关与双路混音（schema 25）**：`RecordSettings` 新增 `microphoneEnabled` / `systemAudioEnabled`（默认均 true）；胶囊麦克风/音量图标默认亮（Mic / Volume2），点击切换禁用态（MicOff / VolumeX 置灰）并可恢复，提交时随 patch 保存。后端按两个布尔值独立启动 WASAPI 系统 loopback 与麦克风 cpal 采集（两个 WAV），两路有效时 FFmpeg adelay+amix normalize=1 混为 48k stereo PCM WAV 再与视频混流 AAC 160k；单路失败保留另一路并 warning，都禁用纯视频；`RecordSession.audioMode` 记录 both/system/microphone/mute。保留 audioMode 字段兼容旧配置；SETTINGS_VERSION 25。
-- **验证**：Rust `cargo check`，settings 62、record 15（+2 ignored）、record_audio 5（+1 ignored）通过；后端真实 smoke 覆盖双路混音/延迟/单路降级/编辑继承/主屏底居坐标与 DPI/高度命令/胶囊热键 toggle。前端 typecheck 通过，录屏+i18n 49/49，完整相关套件 137/137；i18n 1246/1246。真实 CDP record-e2e：配置页无快捷键提示 → 开始按钮打开 660×72 胶囊 → source dropdown 展开 500 → quality dropdown 展开 460/选项 → 麦克风/音量默认亮、点击变禁用再恢复 → 图标提交开始 → 控制条 → 预览 → 裁剪静音导出；区域 smoke：胶囊 source dropdown 框选 780×630 → 自动聚焦输出 594×480 H.264+AAC。`settings-e2e` **13/13** 通过。
+- 快速聊天（多会话历史/图片/快捷指令/重新生成分支/时间上下文/对话地图）、模型服务、免费与免费额度工具服务、Taste 主题、划词/截图/长截图等 0.4.4 能力保持可用。
 
 ## [0.4.4] - 2026-12-20
 

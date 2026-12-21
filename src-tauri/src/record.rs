@@ -4375,7 +4375,7 @@ async fn install_ffmpeg_tool(state: &Arc<AppState>) -> Result<(String, Option<St
         .log
         .info("record: downloading ffmpeg-static 6.0 Windows build for automatic install");
     let client = reqwest::Client::builder()
-        .user_agent("Lexora/0.4.4 (Windows)")
+        .user_agent("Lexora/0.4.5 (Windows)")
         .timeout(Duration::from_secs(600))
         .build()
         .map_err(|error| {
