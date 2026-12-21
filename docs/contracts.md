@@ -1087,3 +1087,7 @@ editor.renderToPng(rectCss) -> string|null
 ### R28：显示守卫时间
 
 - 划词窗口延迟首次显示时，失焦保护期必须从实际 show 时刻起算；正常的外部点击/键盘/滚轮/失焦关闭语义不变。
+
+### R29：输入关闭工具栏的键过滤
+
+- 仅非修饰/非锁键的 KeyPress 触发键盘关闭工具栏；CapsLock/NumLock/ScrollLock、Shift/Ctrl/Alt/AltGr/Meta 不触发。其他关闭行为不变。

@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### R29：修复划词工具栏静置自动隐藏的真正原因（CapsLock/修饰键重复 KeyPress 被当成用户输入）
+
+- **真实复现**：通过隔离后端 `show_picker` 探针反复验证，工具栏首次显示约1.24秒后必被隐藏；日志显示隐藏原因为 `用户操作（键盘操作）`。进一步记录输入钩子原始事件发现是 rdev 在未按任何键时持续重复上报 `KeyPress(CapsLock)`（每~30ms一次），R28 的 1.2s 显示守卫只是在延迟期间吞掉这些事件，守卫一过立即被误判为键盘输入并隐藏。
+- **修复**：`selection/hook.rs` 新增 `key_dismisses_picker(key)`；`handle_key_press` 仍维护 Shift/Win 等修饰状态，但仅对真正的输入键调用 `dismiss_picker_on_input`。忽略 `CapsLock`、`NumLock`、`ScrollLock` 锁键及 `ShiftLeft/Right`、`ControlLeft/Right`、`Alt/AltGr`、`MetaLeft/Right` 修饰键，避免 rdev 重复锁键事件或单按修饰键导致工具栏自动消失；真实字母/功能/回车/Esc/退格/空格等按键仍会关闭工具栏（点击外部、右键/中键、滚轮逻辑保持不变）。
+- **验证**：新增单测 `lock_and_modifier_keys_do_not_dismiss_the_selection_toolbar`，`selection::hook::tests` **10 passed**；`windows::tests` **4 passed**。后端真实显示探针修复前 `first≈44ms, hidden≈1331ms`，修复后连续监测 **10秒保持 visible、无自动隐藏**；`picker-e2e` **15/15**。
+
 ### R28：修复划词工具栏展示后静置自动隐藏（显示守卫时间戳改到实际 show 时刻）
 
 - **根因**：R24 为避免首次显示闪烁，将 `window.show()` 延后到渲染器测量/溢出定宽后的 `resize_picker_surface`；但 `LAST_SHOWN`（`FOCUS_GUARD` 1200ms 的失焦保护起点）仍在较早的 `show_selection_surface` 设置。实际窗口显示可能晚于该时间戳，导致非激活工具栏出现时/出现后的 `WindowEvent::Focused(false)` 落在保护期之外，被 `handle_picker_blur` / `handle_toolbar_blur` 误判为失焦而调用 `hide_picker` / `hide_toolbar`，用户未操作也会过一会消失。

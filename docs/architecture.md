@@ -397,3 +397,8 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 
 - R24 deferred show 后，resize_picker_surface 实际 window.show() 时重置 LAST_SHOWN=Instant::now()，使 FOCUS_GUARD 从实际显示开始；否则旧时间戳过期会让非激活窗的 Focused(false) 触发 hide_picker/hide_toolbar。
 - 验证 windows::tests4 passed；picker-e2e15/15。
+
+### R29：划词工具栏自动隐藏根因修复
+
+- rdev 重复上报 KeyPress(CapsLock)（无实际输入）触发 DismissOnInput；R28 仅延迟1.2s守卫。selection/hook.rs key_dismisses_picker 忽略 CapsLock/NumLock/ScrollLock/Shift/Ctrl/Alt/AltGr/Meta；handle_key_press 仍更新修饰状态；保留 R28 显示守卫与 R24 延迟显示。
+- 探针：真实后端 show_picker 后监测10s保持 visible；修复前hidden1331ms。hook tests10 passed，windows tests4 passed，picker-e2e15/15。

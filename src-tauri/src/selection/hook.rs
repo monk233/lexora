@@ -135,7 +135,32 @@ fn handle_key_press(inner: &Arc<Inner>, state: &mut HookState, key: Key) {
         Key::KeyX => {}
         _ => {}
     }
+    if !key_dismisses_picker(key) {
+        return;
+    }
     dismiss_picker_on_input(inner, "键盘操作");
+}
+
+/// Modifier and lock keys must never dismiss the selection toolbar. rdev can
+/// report repeated `KeyPress(CapsLock)` events while Caps Lock is toggled or
+/// held, even without any new user input; treating those as typing made the
+/// toolbar disappear by itself shortly after it settled. Shift/Ctrl/Alt/Win
+/// alone are also not text input, so only non-modifier, non-lock keys dismiss.
+fn key_dismisses_picker(key: Key) -> bool {
+    !matches!(
+        key,
+        Key::CapsLock
+            | Key::NumLock
+            | Key::ScrollLock
+            | Key::ShiftLeft
+            | Key::ShiftRight
+            | Key::ControlLeft
+            | Key::ControlRight
+            | Key::Alt
+            | Key::AltGr
+            | Key::MetaLeft
+            | Key::MetaRight
+    )
 }
 
 fn handle_key_release(state: &mut HookState, key: Key) {
@@ -430,5 +455,27 @@ mod tests {
             ),
             1
         );
+    }
+
+    #[test]
+    fn lock_and_modifier_keys_do_not_dismiss_the_selection_toolbar() {
+        for key in [
+            Key::CapsLock,
+            Key::NumLock,
+            Key::ScrollLock,
+            Key::ShiftLeft,
+            Key::ShiftRight,
+            Key::ControlLeft,
+            Key::ControlRight,
+            Key::Alt,
+            Key::AltGr,
+            Key::MetaLeft,
+            Key::MetaRight,
+        ] {
+            assert!(!key_dismisses_picker(key), "{key:?} must not dismiss the picker");
+        }
+        for key in [Key::KeyA, Key::KeyZ, Key::Return, Key::Escape, Key::Backspace, Key::Space] {
+            assert!(key_dismisses_picker(key), "{key:?} should still dismiss the picker");
+        }
     }
 }

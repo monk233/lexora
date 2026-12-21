@@ -161,12 +161,14 @@ pub fn handle_picker_blur(app: &tauri::AppHandle) {
         }
     }
     if is_picker_visible(app) {
+        log_info(app, "picker blur hide (focus guard elapsed)");
         hide_picker(app);
     }
 }
 
 pub fn handle_toolbar_blur(app: &tauri::AppHandle) {
   if !capture_active(app) && !show_guard_active() {
+    log_info(app, "picker toolbar blur hide (focus guard elapsed)");
     hide_toolbar(app);
   }
 }
@@ -583,6 +585,12 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 fn log_warn(app: &tauri::AppHandle, message: &str) {
     if let Some(state) = state(app) {
         state.log.warn(message);
+    }
+}
+
+fn log_info(app: &tauri::AppHandle, message: &str) {
+    if let Some(state) = state(app) {
+        state.log.info(message);
     }
 }
 

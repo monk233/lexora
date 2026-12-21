@@ -289,3 +289,5 @@
 - R27：项目许可证改为 MITNC-1.0（MIT + NO CLAUDE，SPDX LicenseRef-MITNC-1.0），同步 LICENSE、npm/Cargo 元数据、应用关于/侧栏显示、README/贡献指南与测试；保留第三方原许可声明。
 
 - R28：修复延迟首次显示后 FOCUS_GUARD 时间戳过早导致工具栏静置自动隐藏的问题，实际 show 时重置 LAST_SHOWN。
+
+- R29：修复 rdev 持续重复 KeyPress(CapsLock) 导致划词工具栏在守卫期后自动隐藏；过滤锁键与修饰键，真实按键仍关闭。
