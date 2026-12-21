@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { BlockNoteView } from "@blocknote/mantine";
 import { useCreateBlockNote } from "@blocknote/react";
 import { zh as blockNoteZh, en as blockNoteEn } from "@blocknote/core/locales";
@@ -67,6 +67,29 @@ function formatNoteTime(ms: number | undefined, locale: string): string {
   }
 }
 
+interface NotesEditorProps {
+  editor: ReturnType<typeof useCreateBlockNote>;
+  theme: "light" | "dark";
+  editable: boolean;
+  onChange: () => void;
+}
+
+/* Heavy BlockNote tree is isolated here. Appearance/menu/save-state changes in
+ * the parent only toggle classes on its wrapper and never re-render hundreds
+ * of ProseMirror blocks — this keeps large Markdown notes responsive. */
+const NotesEditor = memo(function NotesEditor({ editor, theme, editable, onChange }: NotesEditorProps) {
+  return (
+    <BlockNoteView
+      editor={editor}
+      theme={theme}
+      editable={editable}
+      onChange={onChange}
+      className="nt-editor"
+      data-testid="notes-editor"
+    />
+  );
+});
+
 export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
   const { t, locale } = useI18n();
   const [notes, setNotes] = useState<NoteSummary[]>([]);
@@ -108,6 +131,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
   const latestMarkdownRef = useRef(DEFAULT_NOTE_CONTENT);
   const suppressChangeRef = useRef(false);
   const dirtyRef = useRef(false);
+  const editorRef = useRef<ReturnType<typeof useCreateBlockNote> | null>(null);
   const saveTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const flushRef = useRef<() => Promise<boolean>>(async () => true);
@@ -125,6 +149,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
     },
     [locale]
   );
+  editorRef.current = editor;
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -142,7 +167,6 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
   const updateHeadings = useCallback(() => {
     const elements = Array.from(document.querySelectorAll<HTMLElement>(".nt-editor .bn-editor h1, .nt-editor .bn-editor h2, .nt-editor .bn-editor h3"));
     const next = elements.map((element, index) => {
-      element.dataset.ntHeading = `nt-h-${index}`;
       return { id: `nt-h-${index}`, text: element.textContent || "", level: Number(element.tagName.slice(1)) };
     });
     setHeadings(next);
@@ -152,7 +176,10 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
     (markdown: string) => {
       suppressChangeRef.current = true;
       try {
-        const blocks = editor.tryParseMarkdownToBlocks(markdown || "");
+        // Repair legacy changelog-style "+- " artifacts into real Markdown
+        // list items so imported notes keep their intended outline.
+        const normalized = (markdown || "").replace(/^\+-\s+/gm, "- ");
+        const blocks = editor.tryParseMarkdownToBlocks(normalized);
         const next = blocks.length ? blocks : [{ type: "paragraph" as const, content: "" }];
         editor.replaceBlocks(editor.document, next);
       } catch (error) {
@@ -162,7 +189,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
         suppressChangeRef.current = false;
         dirtyRef.current = false;
       }
-      window.requestAnimationFrame(updateHeadings);
+      if (activeNoteRef.current?.style?.toc) window.requestAnimationFrame(updateHeadings);
     },
     [editor, updateHeadings]
   );
@@ -186,6 +213,10 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
     dirtyRef.current = false;
     setSaveState("saving");
     try {
+      const currentEditor = editorRef.current;
+      if (currentEditor) {
+        latestMarkdownRef.current = currentEditor.blocksToMarkdownLossy(currentEditor.document);
+      }
       const result = await api.save(id, latestMarkdownRef.current);
       if (!result.ok) {
         dirtyRef.current = true;
@@ -214,12 +245,11 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
 
   const handleEditorChange = useCallback(() => {
     if (suppressChangeRef.current || !activeIdRef.current) return;
-    latestMarkdownRef.current = editor.blocksToMarkdownLossy(editor.document);
     dirtyRef.current = true;
     setSaveState("saving");
     scheduleSave();
-    window.requestAnimationFrame(updateHeadings);
-  }, [editor, scheduleSave, updateHeadings]);
+    if (activeNoteRef.current?.style?.toc) window.requestAnimationFrame(updateHeadings);
+  }, [scheduleSave, updateHeadings]);
 
   const openNote = useCallback(
     async (id: string) => {
@@ -434,6 +464,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
   const updateStyle = async (patch: Partial<NoteStyle>) => {
     const current = activeNoteRef.current;
     if (!current) return;
+    const wasToc = Boolean(current.style?.toc);
     const next: NoteStyle = { ...DEFAULT_STYLE, ...(current.style || {}), ...patch };
     const optimistic = { ...current, style: next };
     activeNoteRef.current = optimistic;
@@ -446,7 +477,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
       return;
     }
     if (result.listing) applyListing(result.listing);
-    window.requestAnimationFrame(updateHeadings);
+    if (next.toc && !wasToc) window.requestAnimationFrame(updateHeadings);
   };
 
   const executeConfirmedDelete = async () => {
@@ -1243,19 +1274,28 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
                 </div>
               </div>
 
-              <div className={cn("nt-editor-wrap", locked && "is-locked")} data-testid="notes-editor-wrap">
+              <div
+                className={cn(
+                  "nt-editor-wrap",
+                  locked && "is-locked",
+                  (activeNote.style?.font || "default") === "serif" && "is-serif",
+                  (activeNote.style?.font || "default") === "mono" && "is-mono",
+                  activeNote.style?.smallFont && "is-small",
+                  activeNote.style?.fullWidth && "is-fullwidth",
+                  activeNote.style?.toc && "has-toc"
+                )}
+                data-testid="notes-editor-wrap"
+              >
                 {editorLoading ? (
                   <div className="nt-editor-loading">
                     <LoaderCircle size={16} className="nt-spin" aria-hidden="true" />
                   </div>
                 ) : null}
-                <BlockNoteView
+                <NotesEditor
                   editor={editor}
                   theme={theme}
                   editable={!locked}
                   onChange={handleEditorChange}
-                  className={cn("nt-editor", locked && "is-locked", (activeNote.style?.font || "default") === "serif" && "is-serif", (activeNote.style?.font || "default") === "mono" && "is-mono", activeNote.style?.smallFont && "is-small", activeNote.style?.fullWidth && "is-fullwidth", activeNote.style?.toc && "has-toc")}
-                  data-testid="notes-editor"
                 />
               </div>
               {activeNote.style?.toc && headings.length > 0 ? (
@@ -1268,8 +1308,14 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
                         type="button"
                         className={cn("nt-toc-item", "is-level-" + heading.level)}
                         onClick={() => {
-                          const element = document.querySelector<HTMLElement>('[data-nt-heading="' + heading.id + '"]');
-                          element?.scrollIntoView({ block: "start", behavior: "smooth" });
+                          const allHeadings = document.querySelectorAll<HTMLElement>(".nt-editor .bn-editor h1, .nt-editor .bn-editor h2, .nt-editor .bn-editor h3");
+                          const targetIndex = Number(heading.id.split("-").pop());
+                          const element = Number.isFinite(targetIndex) ? allHeadings[targetIndex] : null;
+                          const scroller = document.querySelector<HTMLElement>(".nt-editor-wrap");
+                          if (element && scroller) {
+                            const top = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 20;
+                            scroller.scrollTop = Math.max(0, top);
+                          }
                         }}
                       >
                         {heading.text || "—"}

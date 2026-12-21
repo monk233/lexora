@@ -1787,3 +1787,258 @@ html[data-window="notes"] body {
   color: var(--lx-accent);
   background: var(--lx-accent-soft);
 }
+
+/* ---- R34: large-note responsiveness, real full width, editorial Markdown ---- */
+
+/* Appearance classes now live on the wrapper so changing them never re-renders
+ * the memoized BlockNote tree. */
+.nt-editor-wrap.is-serif .bn-editor {
+  font-family: Georgia, "Times New Roman", "Songti SC", SimSun, serif;
+}
+
+.nt-editor-wrap.is-mono .bn-editor {
+  font-family: "Cascadia Code", Consolas, "Courier New", monospace;
+  font-size: 13.5px;
+}
+
+.nt-editor-wrap.is-small .bn-editor {
+  font-size: 13px;
+  line-height: 1.68;
+}
+
+.nt-editor-wrap.is-locked .bn-side-menu,
+.nt-editor-wrap.is-locked .bn-formatting-toolbar {
+  display: none !important;
+}
+
+/* Full width truly fills the preview pane (including maximized windows). */
+.nt-main.is-fullwidth .nt-doc-head,
+.nt-main.is-fullwidth .nt-editor {
+  width: 100% !important;
+  max-width: none !important;
+  padding-inline: clamp(28px, 4vw, 72px) !important;
+  box-sizing: border-box;
+}
+
+.nt-main.is-fullwidth .nt-editor {
+  padding-top: 0;
+}
+
+.nt-main.is-fullwidth .nt-doc-head {
+  padding-top: 42px;
+}
+
+.nt-main.is-fullwidth:has(.nt-toc) .nt-doc-head,
+.nt-main.is-fullwidth:has(.nt-toc) .nt-editor {
+  padding-right: 188px !important;
+}
+
+.nt-main.is-fullwidth .nt-editor-wrap {
+  width: 100%;
+}
+
+.nt-editor-wrap.is-small .bn-editor h1 { font-size: 1.55em !important; }
+.nt-editor-wrap.is-small .bn-editor h2 { font-size: 1.28em !important; }
+.nt-editor-wrap.is-small .bn-editor h3 { font-size: 1.1em !important; }
+
+.nt-editor [data-nt-heading] {
+  scroll-margin-top: 20px;
+}
+
+/* Editorial Markdown rhythm: restrained hierarchy, warm reading measure. */
+.nt-editor .bn-editor {
+  color: var(--lx-ink);
+  font-family: var(--lx-font-ui);
+  font-size: 15px;
+  line-height: 1.78;
+  letter-spacing: -0.003em;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.nt-editor .bn-block-content {
+  padding-block: 2.5px;
+}
+
+.nt-editor .bn-editor [data-content-type="heading"] {
+  padding-top: 1.1em;
+  padding-bottom: 0.08em;
+  color: var(--lx-ink);
+  font-family: var(--lx-font-display, var(--lx-font-ui));
+  font-weight: 680;
+  letter-spacing: -0.032em;
+  line-height: 1.3;
+}
+
+.nt-editor .bn-editor [data-content-type="heading"][data-level="1"],
+.nt-editor .bn-editor .bn-block-outer > .bn-block > .bn-block-content[data-content-type="heading"][data-level="1"],
+.nt-editor .bn-editor [data-prev-type="heading"][data-prev-level="1"] > .bn-block > .bn-block-content {
+  font-size: 1.9em !important;
+  line-height: 1.22;
+  letter-spacing: -0.038em;
+  padding-top: 1.05em !important;
+  padding-bottom: 0.12em;
+}
+
+.nt-editor .bn-editor [data-content-type="heading"][data-level="2"],
+.nt-editor .bn-editor .bn-block-outer > .bn-block > .bn-block-content[data-content-type="heading"][data-level="2"] {
+  font-size: 1.46em !important;
+  line-height: 1.32;
+  letter-spacing: -0.028em;
+  padding-top: 1.25em !important;
+  padding-bottom: 0.12em;
+}
+
+.nt-editor .bn-editor [data-content-type="heading"][data-level="3"],
+.nt-editor .bn-editor .bn-block-outer > .bn-block > .bn-block-content[data-content-type="heading"][data-level="3"] {
+  font-size: 1.17em !important;
+  line-height: 1.42;
+  letter-spacing: -0.018em;
+  padding-top: 1.15em !important;
+}
+
+.nt-editor .bn-editor [data-content-type="heading"][data-level="4"],
+.nt-editor .bn-editor [data-content-type="heading"][data-level="5"],
+.nt-editor .bn-editor [data-content-type="heading"][data-level="6"] {
+  font-size: 1.03em !important;
+  line-height: 1.48;
+  letter-spacing: -0.008em;
+  padding-top: 1em !important;
+}
+
+.nt-editor .bn-editor [data-content-type="heading"]:first-child {
+  padding-top: 0.2em;
+}
+
+.nt-editor .bn-editor p,
+.nt-editor .bn-editor .bn-inline-content {
+  line-height: inherit;
+}
+
+.nt-editor .bn-editor strong {
+  font-weight: 660;
+  color: var(--lx-ink);
+}
+
+.nt-editor .bn-editor a {
+  color: var(--lx-accent) !important;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--lx-accent) 42%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2.5px;
+  transition: text-decoration-color 130ms ease;
+}
+
+.nt-editor .bn-editor a:hover {
+  text-decoration-color: var(--lx-accent);
+}
+
+.nt-editor .bn-editor .bn-inline-content code {
+  padding: 1.5px 5px;
+  border-radius: 5px;
+  color: var(--lx-ink);
+  background: color-mix(in srgb, var(--lx-ink) 6.5%, transparent);
+  font-family: "Cascadia Code", Consolas, "Courier New", monospace;
+  font-size: 0.88em;
+}
+
+.nt-editor .bn-editor .bn-block-group .bn-block-group {
+  margin-inline-start: 22px;
+}
+
+.nt-editor .bn-editor [data-content-type="bulletListItem"],
+.nt-editor .bn-editor [data-content-type="numberedListItem"],
+.nt-editor .bn-editor [data-content-type="checkListItem"] {
+  padding-block: 2px;
+  line-height: 1.72;
+}
+
+.nt-editor .bn-editor [data-content-type="checkListItem"] > div > input {
+  accent-color: var(--lx-accent);
+  width: 14px;
+  height: 14px;
+  margin-inline: 2px 8px;
+}
+
+.nt-editor .bn-editor [data-content-type="quote"] blockquote {
+  margin: 4px 0;
+  padding: 8px 15px;
+  border-inline-start: 3px solid color-mix(in srgb, var(--lx-accent) 72%, var(--lx-border));
+  border-radius: 0 8px 8px 0;
+  color: color-mix(in srgb, var(--lx-ink) 76%, var(--lx-ink-muted));
+  background: color-mix(in srgb, var(--lx-accent-soft) 42%, transparent);
+  font-style: normal;
+}
+
+.nt-editor .bn-editor [data-content-type="divider"] hr {
+  height: 1px;
+  margin: 1.25em 0;
+  border: 0;
+  background: color-mix(in srgb, var(--lx-border) 85%, transparent);
+}
+
+.nt-editor .bn-editor [data-content-type="codeBlock"] {
+  margin: 6px 0;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lx-border) 55%, transparent);
+}
+
+.nt-editor .bn-editor [data-content-type="codeBlock"] > pre {
+  padding: 15px 18px;
+}
+
+.nt-editor .bn-editor [data-content-type="table"] table {
+  width: 100% !important;
+  border-collapse: collapse;
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.nt-editor .bn-editor [data-content-type="table"] th,
+.nt-editor .bn-editor [data-content-type="table"] td {
+  padding: 8px 11px;
+  border: 1px solid color-mix(in srgb, var(--lx-border) 78%, transparent);
+  text-align: left;
+  vertical-align: top;
+}
+
+.nt-editor .bn-editor [data-content-type="table"] th {
+  color: var(--lx-ink);
+  background: color-mix(in srgb, var(--lx-ink) 4.5%, transparent);
+  font-weight: 620;
+}
+
+.nt-editor .bn-editor [data-content-type="table"] tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--lx-ink) 1.8%, transparent);
+}
+
+.nt-editor .bn-editor [data-file-block] img,
+.nt-editor .bn-editor [data-file-block] video {
+  max-width: 100%;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px -24px color-mix(in srgb, var(--lx-ink) 50%, transparent);
+}
+
+.nt-editor .bn-editor [data-file-block] .bn-file-block-content-wrapper {
+  margin: 4px 0;
+}
+
+.nt-editor .bn-editor [data-file-block] .bn-add-file-button {
+  border-radius: 9px;
+  color: var(--lx-ink-muted);
+  background: color-mix(in srgb, var(--lx-ink) 4%, transparent);
+  transition: background-color 130ms ease, color 130ms ease;
+}
+
+.nt-editor .bn-editor [data-file-block] .bn-add-file-button:hover {
+  color: var(--lx-accent);
+  background: var(--lx-accent-soft);
+}
+
+@media (max-width: 760px) {
+  .nt-main.is-fullwidth .nt-doc-head,
+  .nt-main.is-fullwidth .nt-editor {
+    padding-inline: 26px !important;
+  }
+}

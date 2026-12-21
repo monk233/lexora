@@ -1101,3 +1101,7 @@ editor.renderToPng(rectCss) -> string|null
 - settings.notes.hotkey 默认 Alt+R；notes_set_hotkey 失败保留旧值并返回 error/hint。
 - notes 数据目录为 <data>/notes；分类文件夹=目录；笔记=md/markdown/txt；sidecar=.lexora-notes.json。notes 窗口关闭隐藏，不销毁；面板快捷键 Alt+R 切换显示。
 - 用户文本消息 Notes UI 语言跟随 backend locale；锁定预览不可编辑；自动保存 Markdown；斜杠菜单中文词条。
+
+### R34：笔记外观与目录
+
+- 全宽开启时编辑内容铺满预览区（留安全边距）；目录点击瞬时滚动到对应标题；Markdown 导入兼容修复 +- 列表伪影。

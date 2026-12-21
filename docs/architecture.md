@@ -423,3 +423,9 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 ### R33：笔记收藏分区/右侧菜单/主题排序
 
 - NotesWindow：全部筛选不渲染 favorites section，favorites 只在收藏 tab；unpinned=非收藏，all 只显示非收藏；更多按钮移到 .nt-main 顶层 .nt-doc-more + .nt-doc-menu，作用于 activeNote；文件夹删除仅在 folderTotal===0 时渲染；锁定移除 unlock-hint 按钮；排序改为自定义 nt-sort-menu（button/listbox），CSS 跟随 theme tokens。
+
+### R34：大文档性能与 Markdown 排版
+
+- NotesEditor=memo(BlockNoteView)，style classes 移到 nt-editor-wrap；flushSave 延迟 blocksToMarkdownLossy；updateHeadings 仅目录需要时执行，TOC 点击按 heading id 索引当前 DOM 并直接设置 nt-editor-wrap.scrollTop（瞬时）。
+- CSS：fullwidth width100/max-width:none padding clamp；主题排版 H1-H6/链接/行内代码/列表/待办/引用/分割线/代码块/表格/媒体；loadEditor 兼容修复 ^+- 列表伪影。
+- 92KB CHANGELOG 探针切换 20-133ms；650KB 压力 10881 blocks 可用但重排秒级。

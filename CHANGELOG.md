@@ -4,45 +4,53 @@
 
 ## [Unreleased]
 
+### R34：快捷笔记大文档响应、全宽铺满、目录即时跳转与 Markdown 排版打磨
+
+- **外观切换性能**：BlockNoteView 隔离进 `memo(NotesEditor)`；外观/布局 class 从编辑器移到外层 `.nt-editor-wrap`，切换字体/小字号/全宽/目录时不再重渲染 ProseMirror 整棵树；保存改为到 550ms flush 时才序列化 Markdown，而不是每次按键都 `blocksToMarkdownLossy`；仅首次开启目录/目录开启时编辑才扫描 headings。真实 92KB CHANGELOG（375 blocks、58 headings）探针：字体切换 133ms、小字号 63ms、全宽 21ms、目录 63ms；650KB/10881 blocks 合成压力探针为秒级纯浏览器布局重排极限，未崩溃且功能正常。
+- **全宽真正铺满**：`.nt-main.is-fullwidth` 下标题与编辑器 `width:100%; max-width:none`，左右仅保留 `clamp(28px,4vw,72px)` 的阅读安全边距；最大化窗口后 2304px 主区编辑列宽 2034px（ratio≈0.88，有目录时预留右侧目录栏）；手动 resize 同样自适应。
+- **目录即时跳转**：目录按钮直接用 `.nt-editor-wrap.scrollTop` 定位到当前标题 DOM，去掉 `behavior:smooth` 慢滚动；标题索引基于当前 h1-h3 实时查询，不依赖易丢失的 dataset；实测最后标题跳转从 0 直接到 11190px 底部，即时生效。
+- **Markdown 排版重做**：标题字号/行高/字距层级收敛（H1 1.9em、H2 1.46em、H3 1.17em），段落下调行高与块间距；主题色链接与下划线、强体、行内代码中性底、列表/待办缩进、引用左侧主题线与柔和背景、分割线、代码块内描边与 15/18 内边距、表格全宽边框/表头浅底/斑马行、图片/视频圆角与轻阴影、上传占位按钮主题化。修复我们 CHANGELOG 源里的 `+-` 列表伪影并在 Markdown 加载时兼容修复 `^+- ` → `- `，避免导入后显示成乱文本；旧文档无需手动修改即可按正确列表渲染。
+- **验证**：typecheck:web；debug 探针在真实 CHANGELOG 92KB 文档验证 blocks/headings 正确、无 `+-` 文本、外观切换性能、全宽最大化几何、目录瞬时跳转、无前端异常；截图 r34-notes-md.png（最大化全宽 + 新排版）、r34-notes-changelog.png（目录）。
+
 ### R33：快捷笔记收藏分区、右侧更多菜单、空文件夹删除与主题化排序菜单
 
-+- **全部笔记不再混入收藏**：全部笔记筛选仅显示未收藏笔记，收藏笔记只在「收藏」筛选列表出现；星标后从全部列表移出，取消收藏后回到原文件夹/未分类。
-+- **更多按钮迁移**：移除列表笔记行上的三个点按钮；在右侧笔记预览区右上角悬浮显示 ⋯（activeNote 存在时）。点击展开与之前相同的「外观与布局 / 删除」菜单，菜单锚定预览区右侧，作用于当前右侧打开的笔记；切换笔记自动收起菜单。
-+- **文件夹删除**：非空文件夹（包含收藏笔记也算）不渲染删除按钮；仅空文件夹显示删除。后端仍拒绝非空删除。二次确认文案更新为「文件夹“{name}”为空文件夹，删除后将无法恢复。」/ English 同步。
-+- **锁定预览**：移除下方「点击解锁并继续编辑」提示按钮，仍可通过标题栏锁形按钮切换回编辑；保留锁定 pill。
-+- **排序下拉主题化**：原生 `<select>` 换成自定义主题化下拉（button + listbox 选项），手动排序/更新时间/创建时间以主题 surface/ink/强调色呈现，支持外部点击/Esc 收起；升/降序按钮保留。
-+- **验证**：typecheck、build:e2e、debug 真实探针：收藏后全部列表 1 行仅未收藏且无收藏分组，收藏筛选 1 行；列表行 more=0、右侧 more=1；自定义排序菜单无原生 select（menuBg rgb(245,245,245)、menuColor rgb(10,10,10)），选项切换更新时间；锁定预览无 unlock hint；非空文件夹删除按钮 false，空文件夹 true，确认弹窗展示新文案；无前端异常。截图 r33-notes-more.png / r33-notes-folder-confirm.png。
-+
+- **全部笔记不再混入收藏**：全部笔记筛选仅显示未收藏笔记，收藏笔记只在「收藏」筛选列表出现；星标后从全部列表移出，取消收藏后回到原文件夹/未分类。
+- **更多按钮迁移**：移除列表笔记行上的三个点按钮；在右侧笔记预览区右上角悬浮显示 ⋯（activeNote 存在时）。点击展开与之前相同的「外观与布局 / 删除」菜单，菜单锚定预览区右侧，作用于当前右侧打开的笔记；切换笔记自动收起菜单。
+- **文件夹删除**：非空文件夹（包含收藏笔记也算）不渲染删除按钮；仅空文件夹显示删除。后端仍拒绝非空删除。二次确认文案更新为「文件夹“{name}”为空文件夹，删除后将无法恢复。」/ English 同步。
+- **锁定预览**：移除下方「点击解锁并继续编辑」提示按钮，仍可通过标题栏锁形按钮切换回编辑；保留锁定 pill。
+- **排序下拉主题化**：原生 `<select>` 换成自定义主题化下拉（button + listbox 选项），手动排序/更新时间/创建时间以主题 surface/ink/强调色呈现，支持外部点击/Esc 收起；升/降序按钮保留。
+- **验证**：typecheck、build:e2e、debug 真实探针：收藏后全部列表 1 行仅未收藏且无收藏分组，收藏筛选 1 行；列表行 more=0、右侧 more=1；自定义排序菜单无原生 select（menuBg rgb(245,245,245)、menuColor rgb(10,10,10)），选项切换更新时间；锁定预览无 unlock hint；非空文件夹删除按钮 false，空文件夹 true，确认弹窗展示新文案；无前端异常。截图 r33-notes-more.png / r33-notes-folder-confirm.png。
+
 ### R32：快捷笔记交互修复与能力完善（边框/三点菜单/外观布局/排序/时间/最大化/媒体粘贴上传/代码块主题）
 
-+- **边框与焦点**：笔记面板输入框/搜索/新建按钮/列表激活行/文件夹切换统一移除边框、outline 与 focus ring；BlockNote 格式工具条与侧边控件按钮去掉点击/聚焦边框，仅保留柔和的填充反馈。
-+- **三点菜单**：列表移除删除/垃圾桶按钮，悬停或激活行右侧显示三个点；下拉含「外观与布局」「删除」。外观与布局展开：字体样式（默认/衬线体/等宽体）、小字号、全宽、目录 4 项；样式按笔记保存在 sidecar（新增 notes_set_style / NoteStyle），右侧实时响应并持久化。目录模式基于编辑器 h1-h3 生成可点击目录导航。
-+- **自定义删除确认**：笔记删除与文件夹删除均改为 Lexora 自定义 alertdialog（警示图标、标题、说明、取消/删除按钮、遮罩点击/Esc 关闭），不使用系统 confirm。
-+- **收藏与星色**：修复收藏筛选 (Favorites tab) 下收藏笔记不渲染的问题；列表星标与右侧标题栏星标统一使用主题 accent 色。
-+- **时间与排序**：后端 NoteSummary/NoteContent 增加 createdAt/updatedAt（sidecar created + 文件 modified 时间）；右侧标题下显示创建时间与更新时间。侧栏新增排序 select（手动排序/创建时间/更新时间）+ 升序/降序切换按钮；时间排序按所选字段排序。
-+- **未分类置底**：侧栏顺序为收藏 → 文件夹 → 未分类，未分类始终最下方。
-+- **最大化**：标题栏最小化右侧新增最大化/还原按钮，支持双击标题栏切换；最大化时去除窗口圆角与外边框。
-+- **Block 控件更好点**：BlockNote sideMenu hoverMargin 提升至 140px，侧边 +/拖柄可点击区域增大到 26×26 并提高可见度。
-+- **代码块可读性**：codeBlock/pre/.bn-inline-content 强制使用主题 ink 文字色与主题混合背景（浅色/暗色主题均可读），代码字体为等宽字体，不再白字白底融合。
-+- **媒体上传/粘贴**：BlockNote useCreateBlockNote 接入 uploadFile（FileReader→data URL）；支持图片/视频/文件本地上传与剪贴板粘贴图片，CSP 的 data: img/media 允许；Markdown 自动保存 data URL 图片。
-+- **验证**：typecheck、i18n17/17、notes::tests2 passed；真实 debug 探针：自定义确认（笔记/文件夹取消不删除）；更多菜单/外观布局文字与样式类；serif+small+fullwidth+目录（章节一入目录）；收藏筛选 1 行且两处星色均为 rgb(209,21,10)；排序切到创建时间且方向切升序；最大化 isMaximized=true/aria-pressed=true；粘贴 1×1 PNG 生成 data:image/png block 并保存到 .md；无前端异常。截图 r32-notes-appearance.png / r32-notes-style.png / r32-notes-confirm.png。
-+
+- **边框与焦点**：笔记面板输入框/搜索/新建按钮/列表激活行/文件夹切换统一移除边框、outline 与 focus ring；BlockNote 格式工具条与侧边控件按钮去掉点击/聚焦边框，仅保留柔和的填充反馈。
+- **三点菜单**：列表移除删除/垃圾桶按钮，悬停或激活行右侧显示三个点；下拉含「外观与布局」「删除」。外观与布局展开：字体样式（默认/衬线体/等宽体）、小字号、全宽、目录 4 项；样式按笔记保存在 sidecar（新增 notes_set_style / NoteStyle），右侧实时响应并持久化。目录模式基于编辑器 h1-h3 生成可点击目录导航。
+- **自定义删除确认**：笔记删除与文件夹删除均改为 Lexora 自定义 alertdialog（警示图标、标题、说明、取消/删除按钮、遮罩点击/Esc 关闭），不使用系统 confirm。
+- **收藏与星色**：修复收藏筛选 (Favorites tab) 下收藏笔记不渲染的问题；列表星标与右侧标题栏星标统一使用主题 accent 色。
+- **时间与排序**：后端 NoteSummary/NoteContent 增加 createdAt/updatedAt（sidecar created + 文件 modified 时间）；右侧标题下显示创建时间与更新时间。侧栏新增排序 select（手动排序/创建时间/更新时间）+ 升序/降序切换按钮；时间排序按所选字段排序。
+- **未分类置底**：侧栏顺序为收藏 → 文件夹 → 未分类，未分类始终最下方。
+- **最大化**：标题栏最小化右侧新增最大化/还原按钮，支持双击标题栏切换；最大化时去除窗口圆角与外边框。
+- **Block 控件更好点**：BlockNote sideMenu hoverMargin 提升至 140px，侧边 +/拖柄可点击区域增大到 26×26 并提高可见度。
+- **代码块可读性**：codeBlock/pre/.bn-inline-content 强制使用主题 ink 文字色与主题混合背景（浅色/暗色主题均可读），代码字体为等宽字体，不再白字白底融合。
+- **媒体上传/粘贴**：BlockNote useCreateBlockNote 接入 uploadFile（FileReader→data URL）；支持图片/视频/文件本地上传与剪贴板粘贴图片，CSP 的 data: img/media 允许；Markdown 自动保存 data URL 图片。
+- **验证**：typecheck、i18n17/17、notes::tests2 passed；真实 debug 探针：自定义确认（笔记/文件夹取消不删除）；更多菜单/外观布局文字与样式类；serif+small+fullwidth+目录（章节一入目录）；收藏筛选 1 行且两处星色均为 rgb(209,21,10)；排序切到创建时间且方向切升序；最大化 isMaximized=true/aria-pressed=true；粘贴 1×1 PNG 生成 data:image/png block 并保存到 .md；无前端异常。截图 r32-notes-appearance.png / r32-notes-style.png / r32-notes-confirm.png。
+
 ### R31：快捷助手改版，新增快捷笔记（Notion 风格 BlockNote 编辑器 + Alt+R 面板）
 
-+- **名称统一**：快捷助手中的「快速聊天」「快速录屏」全部改为「快捷聊天」「快捷录屏」；快捷键字段「呼出快速聊天」改为「呼出快捷聊天」；托盘菜单/窗口标题/提示同步。
-+- **快捷笔记配置占位**：快捷助手新增「快捷笔记」导航与 `NotesPanel` 占位页（无多余配置项）；快捷键页新增「呼出快捷笔记」录制器，默认 **Alt+R**（`settings.notes.hotkey`，旧配置缺省自动补 Alt+R）。Tauri 新增无边框透明 `notes` 窗口与能力白名单，关闭仅隐藏，Alt+R 可再次呼出/收起；退出应用由主进程回收热键线程。
-+- **本地数据**：`src-tauri/src/notes.rs` 以 `<data-dir>/notes` 为根；子目录即分类文件夹、`.md/.markdown/.txt` 即笔记，启动/呼出/CRUD 后自动扫描外部新增文件；收藏/排序存同目录隐藏 sidecar `.lexora-notes.json`，不污染笔记正文。支持新建/重命名/删除笔记、新建/删除空文件夹、收藏、拖动重排、拖动移入/移出文件夹、无文件夹笔记、全文搜索（标题/摘要/正文前8000字符）、Markdown 自动保存。
-+- **笔记面板设计（Taste Skill 2.6 约束）**：无边框圆角纸面、跟随 Taste 主题 tokens/暗色；可折叠左侧栏（搜索、全部/收藏筛选、收藏区、未分类、文件夹折叠、新建文件夹输入、笔记行星标/删除）；右侧大标题可重命名 + 文件夹/保存状态/锁定预览 pill；克制红色强调与中性纸面，无卡片套卡片与多余装饰。
-+- **Notion 风格编辑**：引入 BlockNote 0.58 / Mantine（MPL-2.0）块编辑器；标题/副标题/可折叠标题、列表、待办、引用、代码块、表格、分割线、Markdown 快捷键、块拖柄/格式工具条与中文自有词典；输入 `/` 弹出斜杠命令菜单（支持继续输入过滤）；关闭菜单或点击外部返回继续编辑。右侧支持**编辑 ↔ 锁定预览**切换（锁定后 `editable=false`、隐藏块菜单，显示解锁提示）。
-+- **验证**：`typecheck:web`；i18n/RecordPanel 单测 **24/24**；`settings-e2e` **13/13**（导航/占位/notes-hotkey Alt+R）；`chat-e2e` **12/12**；后端 `notes::tests` **2 passed**、`tray::tests` **1 passed**、`settings::tests` **62 passed**。真实 debug 探针：Alt+R 隐藏→显示；笔记新建/BlockNote 输入/自动保存/重命名为 `会议纪要.md`；新建文件夹`工作`；拖动`读书清单`移入文件夹与拖回根目录、收藏区/搜索/锁定预览/折叠侧栏全部通过且无前端异常；真实键盘输入 `/` 弹出中文斜杠菜单。截图 `r31-notes-empty.png`、`r31-notes-editor.png`、`r31-notes-library.png`、`r31-notes-slash.png`。
-+
+- **名称统一**：快捷助手中的「快速聊天」「快速录屏」全部改为「快捷聊天」「快捷录屏」；快捷键字段「呼出快速聊天」改为「呼出快捷聊天」；托盘菜单/窗口标题/提示同步。
+- **快捷笔记配置占位**：快捷助手新增「快捷笔记」导航与 `NotesPanel` 占位页（无多余配置项）；快捷键页新增「呼出快捷笔记」录制器，默认 **Alt+R**（`settings.notes.hotkey`，旧配置缺省自动补 Alt+R）。Tauri 新增无边框透明 `notes` 窗口与能力白名单，关闭仅隐藏，Alt+R 可再次呼出/收起；退出应用由主进程回收热键线程。
+- **本地数据**：`src-tauri/src/notes.rs` 以 `<data-dir>/notes` 为根；子目录即分类文件夹、`.md/.markdown/.txt` 即笔记，启动/呼出/CRUD 后自动扫描外部新增文件；收藏/排序存同目录隐藏 sidecar `.lexora-notes.json`，不污染笔记正文。支持新建/重命名/删除笔记、新建/删除空文件夹、收藏、拖动重排、拖动移入/移出文件夹、无文件夹笔记、全文搜索（标题/摘要/正文前8000字符）、Markdown 自动保存。
+- **笔记面板设计（Taste Skill 2.6 约束）**：无边框圆角纸面、跟随 Taste 主题 tokens/暗色；可折叠左侧栏（搜索、全部/收藏筛选、收藏区、未分类、文件夹折叠、新建文件夹输入、笔记行星标/删除）；右侧大标题可重命名 + 文件夹/保存状态/锁定预览 pill；克制红色强调与中性纸面，无卡片套卡片与多余装饰。
+- **Notion 风格编辑**：引入 BlockNote 0.58 / Mantine（MPL-2.0）块编辑器；标题/副标题/可折叠标题、列表、待办、引用、代码块、表格、分割线、Markdown 快捷键、块拖柄/格式工具条与中文自有词典；输入 `/` 弹出斜杠命令菜单（支持继续输入过滤）；关闭菜单或点击外部返回继续编辑。右侧支持**编辑 ↔ 锁定预览**切换（锁定后 `editable=false`、隐藏块菜单，显示解锁提示）。
+- **验证**：`typecheck:web`；i18n/RecordPanel 单测 **24/24**；`settings-e2e` **13/13**（导航/占位/notes-hotkey Alt+R）；`chat-e2e` **12/12**；后端 `notes::tests` **2 passed**、`tray::tests` **1 passed**、`settings::tests` **62 passed**。真实 debug 探针：Alt+R 隐藏→显示；笔记新建/BlockNote 输入/自动保存/重命名为 `会议纪要.md`；新建文件夹`工作`；拖动`读书清单`移入文件夹与拖回根目录、收藏区/搜索/锁定预览/折叠侧栏全部通过且无前端异常；真实键盘输入 `/` 弹出中文斜杠菜单。截图 `r31-notes-empty.png`、`r31-notes-editor.png`、`r31-notes-library.png`、`r31-notes-slash.png`。
+
 ### R30：快捷聊天用户发送的消息下方增加复制/朗读图标按钮
 
-+- `ChatWindow` 消息操作栏由仅助手扩展到用户消息：用户气泡下方新增复制（Copy）与朗读（SpeechIcon）图标按钮，右对齐于用户气泡下方，默认以轻量可见状态显示；仅当消息非流式且有文本时显示；图片-only 用户消息不显示空操作栏。
-+- 复用既有 `copyMessage` 与 `toggleSpeak`：复制通过 `api.copy(message.content)` 并切换为 Check/「已复制」反馈；朗读沿用 TTS 优先/系统语音回退、说话中均衡器动画与再次点击停止。用户消息不显示重新生成/分支按钮；助手原操作栏（复制/朗读/重新生成/分支）保持不变。
-+- 新增中英文 aria 文案 `chat.userCopy`（复制消息 / Copy message）、`chat.userSpeak`（朗读消息 / Read message aloud），i18n 词条 **1241**；用户按钮 testid 为 `chat-user-copy`/`chat-user-speak`，避免与助手按钮冲突。
-+- 验证：`typecheck:web` 通过；ChatWindow/i18n 单测 **30/30**；`chat-e2e` **12/12**（新增用户复制/朗读按钮文案断言及用户复制真实 API 调用反馈；对话地图预览测试改用真实鼠标悬停避免后台窗口焦点不稳定）。截图 `r4-chat-conversation.png` 可见用户气泡下方复制/朗读图标。
-+
+- `ChatWindow` 消息操作栏由仅助手扩展到用户消息：用户气泡下方新增复制（Copy）与朗读（SpeechIcon）图标按钮，右对齐于用户气泡下方，默认以轻量可见状态显示；仅当消息非流式且有文本时显示；图片-only 用户消息不显示空操作栏。
+- 复用既有 `copyMessage` 与 `toggleSpeak`：复制通过 `api.copy(message.content)` 并切换为 Check/「已复制」反馈；朗读沿用 TTS 优先/系统语音回退、说话中均衡器动画与再次点击停止。用户消息不显示重新生成/分支按钮；助手原操作栏（复制/朗读/重新生成/分支）保持不变。
+- 新增中英文 aria 文案 `chat.userCopy`（复制消息 / Copy message）、`chat.userSpeak`（朗读消息 / Read message aloud），i18n 词条 **1241**；用户按钮 testid 为 `chat-user-copy`/`chat-user-speak`，避免与助手按钮冲突。
+- 验证：`typecheck:web` 通过；ChatWindow/i18n 单测 **30/30**；`chat-e2e` **12/12**（新增用户复制/朗读按钮文案断言及用户复制真实 API 调用反馈；对话地图预览测试改用真实鼠标悬停避免后台窗口焦点不稳定）。截图 `r4-chat-conversation.png` 可见用户气泡下方复制/朗读图标。
+
 ### R29：修复划词工具栏静置自动隐藏的真正原因（CapsLock/修饰键重复 KeyPress 被当成用户输入）
 
 - **真实复现**：通过隔离后端 `show_picker` 探针反复验证，工具栏首次显示约1.24秒后必被隐藏；日志显示隐藏原因为 `用户操作（键盘操作）`。进一步记录输入钩子原始事件发现是 rdev 在未按任何键时持续重复上报 `KeyPress(CapsLock)`（每~30ms一次），R28 的 1.2s 显示守卫只是在延迟期间吞掉这些事件，守卫一过立即被误判为键盘输入并隐藏。
