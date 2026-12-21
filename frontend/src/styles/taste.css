@@ -987,6 +987,8 @@ html body .pk-followup-bar {
 
 html body .pk-menu {
   background: var(--lx-surface) !important;
+  box-shadow: none !important;
+  border-radius: var(--taste-radius, 15px);
 }
 
 html body .pk-menu-item:hover:not(:disabled) {

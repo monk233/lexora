@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### R23：划词工具栏溢出不再抖动，更多下拉改为独立悬浮卡片与轻量展开动画
+
+- **溢出前隐藏测量，首次可见即最终形态**：`PickerToolbar` 新增 `settled` 状态，工具栏带 `data-settled`；每次技能/语言/紧凑/溢出偏置变化时先隐藏工具栏（`visibility:hidden`），完成测量→`overflowBias`/`cutoff` 计算→原生窗口 `resize`→`rAF` 防裁切检查后才设为 `settled=true`；若 `guardToolbarClipping` 仍需把技能移入更多，则保持隐藏进入下一轮，绝不显示中间宽度或中间按钮数量。测量 strip 继续独立隐藏，不影响布局。真实 E2E 高密度13个技能采样：隐藏阶段12帧，首次可见到最后始终 **5个技能、宽388px** 不变；`TOOLBAR_OVERFLOW_SAMPLES` 断言可见阶段 settled=true 且技能数量唯一。
+- **更多菜单参考录屏胶囊浮层重做**：
+  - 清除菜单与主题浮层阴影（`.pk-menu` / `html body .pk-menu` `box-shadow:none!important`），并在菜单展开期间隐藏工具栏自身阴影（`.pk-stage[data-menu-open="true"] .pk-toolbar { box-shadow:none!important; }`），不再在菜单左侧/透明区域留下阴影。
+  - 菜单内容自适应宽度（`min-width:0; width:max-content; max-width:340px` 实测约146CSS px），右缘与「更多」按钮对齐（`margin-right:7px`），与工具栏间留8px间隙（stage gap6 + menu margin-top2），使用主题圆角 `var(--taste-radius)`、主题表面与边框，作为独立浮卡显示。
+  - 保持两阶段展开：先隐藏菜单并完成原生窗口 resize，再等两帧重绘后设 `data-visible=true`；仅菜单卡片播放与录屏菜单一致的 **120ms ease-out** 淡入+3px轻微上移，工具栏不参与动画。
+  - 修复 `.pk-stage` 在窄窗下按浏览器最小布局宽度320排版导致菜单右缘超出窗口被裁切的问题：改为 `width:100vw; height:100vh; max-width:100vw; max-height:100vh`。E2E实测窄窗290CSS px时菜单 right=282.9<290、全部标签右侧≤290，底部不裁切；主题半径2px、阴影none、120ms过渡。
+- **验证**：`typecheck:web` 通过；picker/controller vitest **44/44**；`picker-e2e` **15/15**（含真实溢出防抖采样、更多菜单几何/阴影/裁切、真实 delegate/copy/toast/disable 等）。
+
 ### R22：水波纹缩小、2D 透明桥接与径向边缘遮罩，彻底去掉方形/残留底色
 
 - **特效过大**：`record-click` 覆盖窗由200×200缩至逻辑 **120×100**（Windows 最小宽约135，实测135×100 CSS px）；Canvas UI Ripple 参数收紧为 amplitude0.9、speed0.55、wavelength20、rings3、decay1.7、shine1.9，水波圈更小更快衰减。

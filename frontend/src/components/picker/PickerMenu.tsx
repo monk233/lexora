@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Power, Settings, Shield } from "lucide-react";
 
 import type { PickerController } from "@/lib/picker/controller";
-import { STAGE_GAP, STAGE_PADDING } from "@/lib/picker/model";
+import { STAGE_PADDING } from "@/lib/picker/model";
 import { cn } from "@/lib/utils";
 
 import { SkillIcon } from "./SkillIcon";
@@ -107,20 +107,28 @@ export function PickerToolbarMenu({ controller, t }: PickerMenuProps) {
     const toolbarRect = toolbar.getBoundingClientRect();
     const menuRect = menu.getBoundingClientRect();
     const width = Math.ceil(Math.max(toolbarRect.width, menuRect.width) + STAGE_PADDING * 2);
-    const height = Math.ceil(
-      toolbarRect.height + menuRect.height + STAGE_PADDING * 2 + STAGE_GAP
-    );
+    // Same 8px breathing gap as the recording capsule popovers.
+    const height = Math.ceil(toolbarRect.height + menuRect.height + STAGE_PADDING * 2 + 8);
     let cancelled = false;
+    let firstFrame = 0;
+    let secondFrame = 0;
     void controller
       .resize(Math.min(780, Math.max(220, width)), Math.min(620, height))
       .then(() => {
         if (cancelled) return;
-        window.requestAnimationFrame(() => {
-          if (!cancelled && controller.state.menuOpen) setVisible(true);
+        // Resize first with the card invisible; reveal only after two frames
+        // so the final native size has been painted (same two-phase reveal as
+        // the recording capsule dropdowns).
+        firstFrame = window.requestAnimationFrame(() => {
+          secondFrame = window.requestAnimationFrame(() => {
+            if (!cancelled && controller.state.menuOpen) setVisible(true);
+          });
         });
       });
     return () => {
       cancelled = true;
+      window.cancelAnimationFrame(firstFrame);
+      window.cancelAnimationFrame(secondFrame);
     };
     // Re-measure whenever the labels or the overflow list change.
     // eslint-disable-next-line react-hooks/exhaustive-deps

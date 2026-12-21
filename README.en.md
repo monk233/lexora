@@ -37,6 +37,7 @@ Lexora is a desktop AI translation and understanding tool for Windows. Select te
 - **Model service**: `/models` metadata trims context and uses provider-default max output; bundled local Qwen3.5 models now run at **32K context / 4096 max output** (vision included) with budgeted tool results; DeepSeek, OpenAI, Kimi, Zhipu and OpenCode presets with per-provider profiles.
 - **Tool service**: DeepSeek Search / Fetch / TTS plus free or free-tier **SearXNG, Wikipedia, Tavily** web search and **Google Translate TTS, VoiceRSS** speech; each provider's API-key editor sits directly below its selector, and every key is stored with Windows DPAPI.
 - **Interface & interaction**: Rare UI AI status and streaming responses, Taste 2.6 themes, global motion toggle, the Rail TOC-style conversation map, accent-only Inline AI Status shimmer, immediate equalizer feedback for read-aloud, and the complete selection/screenshot/long-screenshot workbench.
+- **Selection toolbar refinements**: overflowing skill sets are measured invisibly and the window is settled before the first visible paint, so the ribbon never visibly shrinks/jitters; the More menu is now a shadowless standalone theme-radius card with an 8px gap, content-fitted width aligned to the More button, and only the card plays a light 120ms fade/slide-in, without narrow-window clipping.
 - **Reliability & release**: settings schema **23** migrates automatically; Stable/Preview update channels; one portable executable with no installer.
 
 ## Screenshots

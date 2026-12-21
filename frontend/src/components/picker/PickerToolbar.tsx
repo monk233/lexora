@@ -35,6 +35,7 @@ export function PickerToolbar({ controller, t, speaking = false }: PickerToolbar
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const stripRef = useRef<HTMLDivElement | null>(null);
   const [cutoff, setCutoff] = useState(skills.length);
+  const [settled, setSettled] = useState(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null);
   const suppressClickRef = useRef<{ id: string; until: number } | null>(null);
@@ -52,6 +53,7 @@ export function PickerToolbar({ controller, t, speaking = false }: PickerToolbar
   );
   /* ---- Overflow + size measurement ------------------------------------ */
   useLayoutEffect(() => {
+    setSettled(false);
     const strip = stripRef.current;
     if (!strip) return;
     const nodes = Array.from(strip.querySelectorAll<HTMLElement>("[data-measure-skill]"));
@@ -97,7 +99,12 @@ export function PickerToolbar({ controller, t, speaking = false }: PickerToolbar
         if (cancelled) return;
         const node = toolbarRef.current;
         if (!node || controller.state.panelOpen || controller.state.menuOpen) return;
+        const previousBias = controller.state.overflowBias;
         controller.guardToolbarClipping(node.scrollWidth, window.innerWidth);
+        // If clipping still needs to move another skill into overflow, stay
+        // hidden and let the next measure/resize cycle finish first.
+        if (controller.state.overflowBias !== previousBias) return;
+        setSettled(true);
       });
     });
     return () => {
@@ -220,6 +227,7 @@ export function PickerToolbar({ controller, t, speaking = false }: PickerToolbar
         aria-label={t("picker.aria.toolbar")}
         hidden={panelOpen}
         data-testid="picker-toolbar"
+        data-settled={settled ? "true" : "false"}
         data-compact={compact ? "true" : "false"}
         data-reordering={draggingId ? "true" : "false"}
         className={cn("pk-toolbar", compact && "is-compact compact")}

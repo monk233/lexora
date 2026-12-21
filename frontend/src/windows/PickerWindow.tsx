@@ -31,6 +31,7 @@ function PickerStage({ controller, speech }: { controller: PickerController; spe
       data-testid="picker-root"
       data-surface={state.surface}
       data-panel-open={state.panelOpen ? "true" : "false"}
+      data-menu-open={state.menuOpen ? "true" : "false"}
       data-dragging={state.panelDragging ? "true" : "false"}
       data-resizing={state.panelResizing ? "true" : "false"}
       data-panel-mode={state.panelMode}

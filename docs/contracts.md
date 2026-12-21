@@ -1061,3 +1061,8 @@ editor.renderToPng(rectCss) -> string|null
 ### R22：Canvas UI Ripple 适配契约
 
 - 透明水波纹只显示内部圆形区域：glint阈值+径向edgeMask，预乘alpha，离屏WebGL转可见2D canvas，显示canvas圆形clip；120×100逻辑窗（宽度可能被系统最小宽钳制为约135）；仍透明置顶点击穿透可录制，950ms隐藏。E2E RIPPLE_ALPHA断言四角alpha0且透明背景。
+
+### R23：划词工具栏溢出/更多菜单
+
+- 工具栏 data-settled=false 时不可见；只有原生窗口 resize 与防裁切检查通过后首次可见，可见后同一数据下按钮数量不变。
+- 更多菜单为无阴影独立主题圆角卡片（宽max-content约146px、gap8px、右对齐更多按钮），stage100vw防止窄窗裁切；仅菜单120ms ease-out opacity+translateY(3px→0)，原生窗口先resize后两帧重绘再揭示。

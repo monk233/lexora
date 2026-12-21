@@ -485,6 +485,29 @@ async function main() {
     assert(en.width <= 420 && en.width < expanded.w || en.width <= 420, `紧凑工具条宽度越界: ${en.width}`);
     assert(/Translate|Translate|翻译|translat/i.test(en.title) || en.title.length > 0, "按钮可访问名称缺失");
 
+    // Overflow guard: many enabled skills must never visibly flash a wider
+    // intermediate toolbar before the overflow calculation settles.
+    const manySkills = ["translate", "summarize", "explain", "polish", "read", "copy", "search", "screenshot", "custom-a", "custom-b", "custom-c", "custom-d", "custom-e"];
+    const manyCustom = [
+      { id: "custom-a", label: "关键词提取", icon: "key", kind: "text" },
+      { id: "custom-b", label: "长文摘要", icon: "list", kind: "text" },
+      { id: "custom-c", label: "语气润色", icon: "pen", kind: "text" },
+      { id: "custom-d", label: "深度解释", icon: "bulb", kind: "text" },
+      { id: "custom-e", label: "全文翻译", icon: "languages", kind: "text" },
+    ];
+    await evalOn(cdp, `(() => { window.__toolbarOverflowSamples = []; const sample = () => { const t = document.getElementById('toolbar'); if (t) window.__toolbarOverflowSamples.push({ settled: t.dataset.settled, visibility: getComputedStyle(t).visibility, skills: t.querySelectorAll(':scope > .pk-skill').length, w: window.innerWidth, h: window.innerHeight }); window.__toolbarOverflowRaf = requestAnimationFrame(sample); }; sample(); return true; })()`);
+    await emitTo(cdp, "picker", "picker-data", pickerData("这是中文原文", { config: { skills: manySkills, customSkills: manyCustom } }));
+    await waitFor(cdp, "overflow toolbar settled", `document.getElementById('toolbar')?.dataset.settled === 'true' && document.querySelectorAll('#toolbar > .pk-skill').length > 0 && document.querySelectorAll('#toolbar > .pk-skill').length < ${manySkills.length}`);
+    await delay(220);
+    const overflowSamples = JSON.parse(await evalOn(cdp, `(() => { cancelAnimationFrame(window.__toolbarOverflowRaf); return JSON.stringify(window.__toolbarOverflowSamples); })()`));
+    const lastHiddenIndex = overflowSamples.map((sample) => sample.settled === "false").lastIndexOf(true);
+    const settledSamples = lastHiddenIndex >= 0 ? overflowSamples.slice(lastHiddenIndex + 1) : overflowSamples;
+    const visibleOverflowSamples = settledSamples.filter((sample) => sample.visibility === "visible" || sample.settled === "true");
+    console.log("TOOLBAR_OVERFLOW_SAMPLES", JSON.stringify({ total: overflowSamples.length, visibleCount: visibleOverflowSamples.length, visibleSkillCounts: [...new Set(visibleOverflowSamples.map((sample) => sample.skills))], visibleWidths: [...new Set(visibleOverflowSamples.map((sample) => sample.w))], last: overflowSamples.at(-1) }));
+    assert(visibleOverflowSamples.length > 0 && visibleOverflowSamples.every((sample) => sample.settled === "true" && sample.visibility === "visible"), "overflowing toolbar was painted before its size/overflow settled");
+    assert(new Set(visibleOverflowSamples.map((sample) => sample.skills)).size === 1, "visible toolbar skill count changed after first paint (overflow jitter)");
+    assert(overflowSamples.at(-1).skills < manySkills.length, "test setup should actually move enabled skills into overflow");
+
     // Back to zh expanded for the remaining checks.
     await emitTo(cdp, "picker", "picker-data", pickerData("这是中文原文"));
     await waitFor(cdp, "zh toolbar restored", `document.documentElement.lang === "zh-CN" && document.getElementById("toolbar")?.dataset.compact === "false" && !!document.querySelector('#toolbar [data-skill="translate"]')`);
@@ -893,6 +916,7 @@ async function main() {
     assert(menu.settings.includes("划词设置") && menu.disableTool.includes("禁用划词工具"), "配置菜单项缺失");
     assert(menu.h > 80 && menu.h <= 620, `菜单展开后窗口高度异常: ${menu.h}`);
     assert(menu.bottom <= menu.viewportH + 1, `菜单被窗口底部裁切: bottom=${menu.bottom} viewport=${menu.viewportH}`);
+    console.log("PICKER_MENU_GEOM", await evalOn(toolbarCdp, `(() => { const m = document.querySelector('[data-testid="picker-menu"]'); const t = document.getElementById('toolbar'); const mr = m.getBoundingClientRect(), tr = t.getBoundingClientRect(), cs = getComputedStyle(m); const st = document.getElementById('picker'); const sr = st.getBoundingClientRect(), ss = getComputedStyle(st); return JSON.stringify({ stage: { left: sr.left, right: sr.right, width: sr.width, padding: ss.padding, gap: ss.gap, overflow: ss.overflow, scrollWidth: st.scrollWidth, clientWidth: st.clientWidth, alignItems: ss.alignItems }, innerWidth: window.innerWidth, innerHeight: window.innerHeight, dpr: devicePixelRatio, toolbar: { left: tr.left, right: tr.right, width: tr.width, settled: t.getAttribute('data-settled'), visibility: getComputedStyle(t).visibility, shadow: getComputedStyle(t).boxShadow }, menu: { left: mr.left, right: mr.right, width: mr.width, top: mr.top, bottom: mr.bottom, offsetLeft: m.offsetLeft, offsetWidth: m.offsetWidth, position: cs.position, alignSelf: cs.alignSelf, marginRight: cs.marginRight, marginTop: cs.marginTop, shadow: cs.boxShadow, radius: cs.borderRadius, bg: cs.backgroundColor, opacity: cs.opacity, transform: cs.transform, animationDuration: cs.transitionDuration }, docScrollWidth: document.documentElement.scrollWidth, labels: Array.from(m.querySelectorAll('.pk-menu-item-label')).map((el) => ({ text: el.textContent, right: el.getBoundingClientRect().right, width: el.getBoundingClientRect().width })) }); })()`));
     await screenshot(toolbarCdp, "r2-picker-toolbar-menu.png");
 
     // Esc closes the menu first without hiding the window.

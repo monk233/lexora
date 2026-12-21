@@ -365,3 +365,10 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - Ripple.tsx透明模式：glintMask smoothstep(0.03,0.28,glint) + edgeMask 1-smoothstep(0.62,0.94,radiusNorm基于min(uResolution)/2) + 预乘输出；每帧clear。新增 preserveDrawingBuffer。
 - RecordClickWindow：WebGL输出离屏opacity0，2D可见canvas逐rAF drawImage桥接（burstEnd=performance.now()+1400，结束clear并停）；显示canvas clip-path circle + border-radius50%。E2E读2D canvas ImageData验证cornerMax0、alpha非零比18.6%、bg transparent、maxA217。
 - 验证：typecheck、vitest61/61、record tests16/2 ignored、默认E2E通过 stop→finish928ms。
+
+### R23：划词工具栏防溢出不抖动 + 更多菜单悬浮卡片
+
+- PickerToolbar: settled state; data-settled; layout effect resets settled false + measures; passive effect resize→rAF guard; guard changed overflowBias keeps hidden; else setSettled(true); CSS .pk-toolbar[data-settled="false"] visibility hidden.
+- PickerMenu: height toolbar+menu+8+padding; resize promise then two rAF setVisible; width content-fit; PickerWindow root data-menu-open; stage width100vw/height100vh/max prevents Chromium min-layout320 overflow clipping.
+- CSS pk-menu min-width0, max-width340, width max-content, margin-top2 margin-right7, theme radius, box-shadow none; stage menu-open hides toolbar shadow; 120ms ease-out opacity+translateY3; taste override box-shadow none too.
+- E2E: overflow sampler visible stage only [5 skills,388px]; menu right282.9<290, labels<=290, bottom<innerHeight, shadow none. picker-e2e15/15; vitest44/44.
