@@ -67,6 +67,9 @@ static PENDING_HOTKEY: Mutex<Option<HotkeyRequest>> = Mutex::new(None);
 
 static SESSION_COUNTER: AtomicU64 = AtomicU64::new(0);
 static KILL_JOB: OnceLock<usize> = OnceLock::new();
+static RECORD_FRAME_GENERATION: AtomicU64 = AtomicU64::new(0);
+static RECORD_BAR_GENERATION: AtomicU64 = AtomicU64::new(0);
+static FFMPEG_INSTALLING: AtomicBool = AtomicBool::new(false);
 
 const MIN_REGION_SIDE: f64 = 64.0;
 const MAX_KEYFRAMES: usize = 300;
@@ -440,34 +443,81 @@ fn kill_child_slot(slot: &Arc<Mutex<Option<Child>>>) {
 /// Shows the theme-accent recording boundary exactly over the selected
 /// monitor/window/region. The window is click-through and excluded from
 /// capture so it is never baked into the recording.
+fn position_record_frame(window: &tauri::WebviewWindow, bounds: SourceBounds) {
+    if let Ok(hwnd) = window.hwnd() {
+        let _ = set_hwnd_start_bounds(hwnd, bounds.x, bounds.y, bounds.width, bounds.height);
+    }
+}
+
 fn show_record_frame(app: &AppHandle, bounds: &SourceBounds) {
     let Some(window) = app.get_webview_window(RECORD_FRAME_LABEL) else {
         return;
     };
+    let generation = RECORD_FRAME_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let _ = crate::win32::set_capture_excluded(&window, true);
     let _ = crate::win32::set_no_activate(&window);
     let _ = window.set_ignore_cursor_events(true);
     let _ = window.set_always_on_top(true);
-    if let Ok(hwnd) = window.hwnd() {
-        let _ = set_hwnd_start_bounds(hwnd, bounds.x, bounds.y, bounds.width, bounds.height);
-    }
+    // A first show can initialize/restore the hidden webview window after our
+    // initial SetWindowPos (observed as 202×150 instead of the chosen window).
+    // Apply the bounds after show and re-assert them while the window settles.
     let _ = window.show();
+    let bounds_copy = *bounds;
+    position_record_frame(&window, bounds_copy);
+    let window_clone = window.clone();
+    std::thread::spawn(move || {
+        for delay_ms in [20u64, 60, 160, 320, 650, 1200, 2400, 4000] {
+            std::thread::sleep(Duration::from_millis(delay_ms));
+            if RECORD_FRAME_GENERATION.load(Ordering::SeqCst) != generation {
+                return;
+            }
+            position_record_frame(&window_clone, bounds_copy);
+        }
+    });
     let _ = crate::win32::set_no_activate(&window);
 }
 
 fn hide_record_frame(app: &AppHandle) {
+    RECORD_FRAME_GENERATION.fetch_add(1, Ordering::SeqCst);
     if let Some(window) = app.get_webview_window(RECORD_FRAME_LABEL) {
         let _ = window.hide();
     }
 }
 
+/// Top-center of the selected source rectangle (monitor, window or free-region
+/// selection), inset by 24 logical px and clamped to the source's display.
+fn record_bar_position(
+    bounds: SourceBounds,
+    monitor: Option<&MonitorInfo>,
+    width: i32,
+    height: i32,
+) -> (i32, i32) {
+    let scale = monitor
+        .map(|item| item.scale_factor)
+        .filter(|value| value.is_finite() && *value > 0.1)
+        .unwrap_or(1.0);
+    let margin = (24.0 * scale).round() as i32;
+    let mut x = bounds
+        .x
+        .saturating_add((bounds.width as i32 - width) / 2);
+    let mut y = bounds.y.saturating_add(margin);
+    if let Some(monitor) = monitor {
+        let max_x = monitor.x + (monitor.width as i32 - width).max(0);
+        let max_y = monitor.y + (monitor.height as i32 - height).max(0);
+        x = x.clamp(monitor.x, max_x);
+        y = y.clamp(monitor.y, max_y);
+    }
+    (x, y)
+}
+
 /// Places the countdown/recording/processing capsule at the top center of the
-/// display that hosts the selected source, and shows the fluorescent frame
+/// selected source (display/window/region), and shows the fluorescent frame
 /// around the source. Both overlays are excluded from capture.
 fn show_record_bar(app: &AppHandle, bounds: &SourceBounds) {
     let Some(window) = app.get_webview_window(RECORD_BAR_LABEL) else {
         return;
     };
+    let generation = RECORD_BAR_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     // The control bar must never appear in its own recording.
     let _ = crate::win32::set_capture_excluded(&window, true);
     let _ = crate::win32::set_no_activate(&window);
@@ -478,16 +528,8 @@ fn show_record_bar(app: &AppHandle, bounds: &SourceBounds) {
     let center_y = bounds.y.saturating_add((bounds.height as i32) / 2);
     let monitors = enumerate_monitors().unwrap_or_default();
     let monitor = monitor_for_point(&monitors, center_x, center_y);
-    let (x, y) = if let Some(monitor) = monitor {
-        let scale = if monitor.scale_factor.is_finite() && monitor.scale_factor > 0.1 {
-            monitor.scale_factor
-        } else {
-            1.0
-        };
-        let margin = (24.0 * scale).round() as i32;
-        let centered_x = monitor.x + (monitor.width as i32 - width).max(0) / 2;
-        let top_y = (monitor.y + margin).min(monitor.y + monitor.height as i32 - height);
-        (centered_x.max(monitor.x), top_y.max(monitor.y))
+    let (x, y) = if monitor.is_some() {
+        record_bar_position(*bounds, monitor.as_ref(), width, height)
     } else {
         let (cursor_x, cursor_y) = crate::win32::cursor_physical();
         let work = crate::win32::work_area_physical(cursor_x, cursor_y);
@@ -499,6 +541,17 @@ fn show_record_bar(app: &AppHandle, bounds: &SourceBounds) {
     let _ = window.set_position(PhysicalPosition::new(x, y));
     let _ = window.set_always_on_top(true);
     let _ = window.show();
+    let _ = window.set_position(PhysicalPosition::new(x, y));
+    let window_clone = window.clone();
+    std::thread::spawn(move || {
+        for delay_ms in [20u64, 60, 160, 320, 650, 1200, 2400, 4000] {
+            std::thread::sleep(Duration::from_millis(delay_ms));
+            if RECORD_BAR_GENERATION.load(Ordering::SeqCst) != generation {
+                return;
+            }
+            let _ = window_clone.set_position(PhysicalPosition::new(x, y));
+        }
+    });
     // Re-assert WS_EX_NOACTIVATE after showing so clicking the bar never takes
     // keyboard focus from the application being recorded.
     let _ = crate::win32::set_no_activate(&window);
@@ -506,6 +559,7 @@ fn show_record_bar(app: &AppHandle, bounds: &SourceBounds) {
 }
 
 fn hide_record_bar(app: &AppHandle) {
+    RECORD_BAR_GENERATION.fetch_add(1, Ordering::SeqCst);
     if let Some(window) = app.get_webview_window(RECORD_BAR_LABEL) {
         let _ = window.hide();
     }
@@ -4035,9 +4089,38 @@ fn parse_ffmpeg_version(stdout: &str) -> Option<String> {
     (!token.is_empty()).then(|| token.chars().take(120).collect())
 }
 
+/// Resolve the executable actually used so settings can display the real
+/// ffmpeg.exe path (including the common `ffmpeg`-from-PATH case).
+fn resolve_ffmpeg_program(program: &str) -> String {
+    let trimmed = program.trim().trim_matches('"');
+    let path = Path::new(trimmed);
+    if path.is_file() {
+        return path.to_string_lossy().into_owned();
+    }
+    if path.components().count() > 1 || path.is_absolute() {
+        return trimmed.to_string();
+    }
+    if let Some(paths) = std::env::var_os("PATH") {
+        let lower = trimmed.to_ascii_lowercase();
+        let file_name = if lower.ends_with(".exe") {
+            trimmed.to_string()
+        } else {
+            format!("{trimmed}.exe")
+        };
+        for directory in std::env::split_paths(&paths) {
+            let candidate = directory.join(&file_name);
+            if candidate.is_file() {
+                return candidate.to_string_lossy().into_owned();
+            }
+        }
+    }
+    trimmed.to_string()
+}
+
 fn probe_ffmpeg(settings: &RecordSettings) -> Result<FfmpegTool, RecordError> {
     let (program, _source) = configured_ffmpeg(settings);
-    let missing_hint = "请安装 FFmpeg 并加入 PATH，或在设置中填写 ffmpeg.exe 的完整路径（也可设置环境变量 LEXORA_FFMPEG）。";
+    let program = resolve_ffmpeg_program(&program);
+    let missing_hint = "请在设置页点击「下载」自动安装，或将 FFmpeg 加入 PATH（也可设置环境变量 LEXORA_FFMPEG）。";
     let output = hidden_command(&program)
         .arg("-version")
         .stdin(Stdio::null())
@@ -4073,6 +4156,136 @@ fn probe_ffmpeg(settings: &RecordSettings) -> Result<FfmpegTool, RecordError> {
         display_path: program,
         version,
     })
+}
+
+const FFMPEG_DOWNLOAD_URL: &str =
+    "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-win32-x64.gz";
+
+fn extract_ffmpeg_gz(archive: &Path, bin_dir: &Path) -> Result<PathBuf, String> {
+    let file = File::open(archive).map_err(|error| format!("无法打开下载的压缩包：{error}"))?;
+    let mut decoder = flate2::read::GzDecoder::new(std::io::BufReader::new(file));
+    let temp = bin_dir.join("ffmpeg.exe.installing");
+    let output = bin_dir.join("ffmpeg.exe");
+    let mut out = File::create(&temp)
+        .map_err(|error| format!("无法写入 FFmpeg 安装目录：{error}"))?;
+    std::io::copy(&mut decoder, &mut out)
+        .map_err(|error| format!("无法解压 ffmpeg.exe：{error}"))?;
+    out.flush()
+        .map_err(|error| format!("无法保存 ffmpeg.exe：{error}"))?;
+    drop(out);
+    if output.exists() {
+        let _ = fs::remove_file(&output);
+    }
+    fs::rename(&temp, &output)
+        .map_err(|error| format!("无法安装 ffmpeg.exe：{error}"))?;
+    Ok(output)
+}
+
+async fn install_ffmpeg_tool(state: &Arc<AppState>) -> Result<(String, Option<String>), RecordError> {
+    use futures_util::StreamExt;
+
+    let tools_dir = state.paths.data_dir.join("tools").join("ffmpeg");
+    let bin_dir = tools_dir.join("bin");
+    fs::create_dir_all(&bin_dir).map_err(|error| {
+        RecordError::new(
+            "无法创建 FFmpeg 安装目录。",
+            format!("请检查数据目录权限（{error}）。"),
+        )
+    })?;
+    let archive_path = tools_dir.join("ffmpeg-static-6.0-win32-x64.gz");
+    state
+        .log
+        .info("record: downloading ffmpeg-static 6.0 Windows build for automatic install");
+    let client = reqwest::Client::builder()
+        .user_agent("Lexora/0.4.4 (Windows)")
+        .timeout(Duration::from_secs(600))
+        .build()
+        .map_err(|error| {
+            RecordError::new(
+                "无法初始化 FFmpeg 下载。",
+                format!("请检查网络后重试（{error}）。"),
+            )
+        })?;
+    let response = client.get(FFMPEG_DOWNLOAD_URL).send().await.map_err(|error| {
+        RecordError::new(
+            "无法下载 FFmpeg。",
+            format!("请检查网络连接后重试（{error}）。"),
+        )
+    })?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(RecordError::new(
+            format!("下载 FFmpeg 失败（HTTP {}）。", status.as_u16()),
+            "请稍后重试。",
+        ));
+    }
+    let mut file = File::create(&archive_path).map_err(|error| {
+        RecordError::new(
+            "无法保存 FFmpeg 安装包。",
+            format!("请检查数据目录权限（{error}）。"),
+        )
+    })?;
+    let mut stream = response.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|error| {
+            RecordError::new(
+                "下载 FFmpeg 时连接中断。",
+                format!("请检查网络连接后重试（{error}）。"),
+            )
+        })?;
+        file.write_all(&chunk).map_err(|error| {
+            RecordError::new(
+                "无法写入 FFmpeg 安装包。",
+                format!("请检查磁盘空间（{error}）。"),
+            )
+        })?;
+    }
+    file.flush().map_err(|error| {
+        RecordError::new(
+            "无法保存 FFmpeg 安装包。",
+            format!("请检查磁盘空间（{error}）。"),
+        )
+    })?;
+    drop(file);
+
+    let archive_for_extract = archive_path.clone();
+    let bin_for_extract = bin_dir.clone();
+    let extracted = tauri::async_runtime::spawn_blocking(move || {
+        extract_ffmpeg_gz(&archive_for_extract, &bin_for_extract)
+    })
+    .await
+    .map_err(|error| RecordError::new("解压 FFmpeg 失败。", format!("请重试（{error}）。")))?
+    .map_err(|error| RecordError::new("解压 FFmpeg 失败。", error))?;
+    let _ = fs::remove_file(&archive_path);
+
+    let mut settings = state.settings.get_runtime().record.clone();
+    settings.ffmpeg_path = extracted.to_string_lossy().to_string();
+    let tool = probe_ffmpeg(&settings)?;
+    state.log.info(&format!(
+        "record: installed FFmpeg at {} ({})",
+        tool.display_path,
+        tool.version.as_deref().unwrap_or("unknown version")
+    ));
+    Ok((tool.display_path, tool.version))
+}
+
+#[tauri::command]
+pub async fn record_install_ffmpeg(state: State<'_, Arc<AppState>>) -> Result<Value, String> {
+    if FFMPEG_INSTALLING.swap(true, Ordering::SeqCst) {
+        return Ok(failure(&RecordError::plain("FFmpeg 正在下载安装，请稍候。")));
+    }
+    let app_state = (*state).clone();
+    let result = install_ffmpeg_tool(&app_state).await;
+    FFMPEG_INSTALLING.store(false, Ordering::SeqCst);
+    match result {
+        Ok((path, version)) => Ok(json!({ "ok": true, "path": path, "version": version })),
+        Err(error) => {
+            app_state
+                .log
+                .warn(&format!("record: FFmpeg install failed: {} ({})", error.error, error.hint.as_deref().unwrap_or("")));
+            Ok(failure(&error))
+        }
+    }
 }
 
 fn quality_crf(quality: &str) -> u8 {
@@ -6106,6 +6319,28 @@ mod tests {
             friendly_monitor_name(Some("Unknown Monitor 7"), None, 2),
             "显示器 3"
         );
+    }
+
+    #[test]
+    fn record_bar_tracks_source_top_center_and_clamps_to_display() {
+        let monitor = MonitorInfo {
+            id: "monitor-0".into(),
+            name: "Main".into(),
+            x: 0,
+            y: 0,
+            width: 3840,
+            height: 2160,
+            scale_factor: 1.5,
+            primary: true,
+        };
+        let display = SourceBounds { x: 0, y: 0, width: 3840, height: 2160 };
+        assert_eq!(record_bar_position(display, Some(&monitor), 630, 114), (1605, 36));
+        let window = SourceBounds { x: 895, y: 383, width: 1877, height: 1322 };
+        assert_eq!(record_bar_position(window, Some(&monitor), 630, 114), (1518, 419));
+        let region = SourceBounds { x: 200, y: 150, width: 1280, height: 720 };
+        assert_eq!(record_bar_position(region, Some(&monitor), 630, 114), (525, 186));
+        let narrow = SourceBounds { x: 20, y: 100, width: 200, height: 100 };
+        assert_eq!(record_bar_position(narrow, Some(&monitor), 630, 114), (0, 136));
     }
 
     #[test]

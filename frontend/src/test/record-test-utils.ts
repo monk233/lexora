@@ -108,6 +108,11 @@ export function createFakeRecordApi(overrides: Partial<RecordApi> = {}): FakeRec
       outputDir: "C:\\Users\\test\\Videos\\Lexora",
       state: null,
     })),
+    installFfmpeg: vi.fn(async () => ({
+      ok: true,
+      path: "C:\\Users\\test\\AppData\\Roaming\\Lexora\\tools\\ffmpeg\\bin\\ffmpeg.exe",
+      version: "9.0.1",
+    })),
     sources: vi.fn(async () => ({ ...TEST_SOURCES })),
     state: vi.fn(async () => ({ ok: true, state: { ...IDLE_STATE } })),
     start: vi.fn(async () => ({ ok: true, sessionId: "session-new" })),

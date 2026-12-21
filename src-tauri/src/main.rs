@@ -392,6 +392,7 @@ fn main() {
             commands::quick_copy,
             commands::quick_open_settings,
             record::record_status,
+            record::record_install_ffmpeg,
             record::record_sources,
             record::record_choose_dir,
             record::record_begin_region_select,

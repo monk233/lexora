@@ -160,12 +160,20 @@ describe("RecordPanel — slim hero and start-panel hand-off", () => {
 
   it("reports a missing FFmpeg with the existing badge/status hooks", async () => {
     const harness = createFakeRecordApi();
-    vi.mocked(harness.api.status).mockResolvedValue({
-      ok: true,
-      ffmpegAvailable: false,
-      ffmpegPath: "ffmpeg",
-      error: "未在 PATH 中找到 ffmpeg",
-    });
+    const installedPath = "C:\\Users\\test\\AppData\\Roaming\\Lexora\\tools\\ffmpeg\\bin\\ffmpeg.exe";
+    vi.mocked(harness.api.status)
+      .mockResolvedValueOnce({
+        ok: true,
+        ffmpegAvailable: false,
+        ffmpegPath: "ffmpeg",
+        error: "未在 PATH 中找到 ffmpeg",
+      })
+      .mockResolvedValue({
+        ok: true,
+        ffmpegAvailable: true,
+        ffmpegPath: installedPath,
+        ffmpegVersion: "9.0.1",
+      });
     const { settingsApi } = renderPanel({ harness });
     await screen.findByTestId("record-hero");
     await waitFor(() =>
@@ -174,15 +182,41 @@ describe("RecordPanel — slim hero and start-panel hand-off", () => {
     expect(screen.getByTestId("record-ffmpeg-badge")).toHaveTextContent("未检测到 FFmpeg");
     expect(screen.getByTestId("record-ffmpeg-status")).toHaveTextContent("未检测到 FFmpeg");
     const missing = await screen.findByTestId("record-ffmpeg-missing");
-    expect(missing).toHaveTextContent("安装 FFmpeg 并加入 PATH");
+    expect(missing).toHaveTextContent("点击「下载」自动安装并启用");
     const download = screen.getByTestId("record-ffmpeg-download");
-    expect(download).toHaveTextContent("下载 FFmpeg");
+    expect(download).toHaveTextContent("下载");
     fireEvent.click(download);
+    await waitFor(() => expect(harness.api.installFfmpeg).toHaveBeenCalledTimes(1));
+    await waitRecordPatch(settingsApi, { ffmpegPath: installedPath });
     await waitFor(() =>
-      expect(settingsApi.callsOf("open_external").at(-1)?.args).toEqual({
-        url: "https://www.gyan.dev/ffmpeg/builds/",
-      })
+      expect(screen.getByTestId("record-ffmpeg-status")).toHaveAttribute("data-state", "available")
     );
+    expect(screen.getByTestId("record-ffmpeg-path")).toHaveTextContent(installedPath);
+    expect(screen.queryByTestId("record-ffmpeg-missing")).not.toBeInTheDocument();
+    expect(settingsApi.callsOf("open_external")).toHaveLength(0);
+  });
+
+  it("reports automatic FFmpeg install failures inline without saving a path", async () => {
+    const harness = createFakeRecordApi();
+    vi.mocked(harness.api.status).mockResolvedValue({
+      ok: true,
+      ffmpegAvailable: false,
+      ffmpegPath: "ffmpeg",
+    });
+    vi.mocked(harness.api.installFfmpeg).mockResolvedValueOnce({
+      ok: false,
+      error: "无法下载 FFmpeg。",
+      hint: "请检查网络连接后重试。",
+    });
+    const { settingsApi } = renderPanel({ harness });
+    await screen.findByTestId("record-ffmpeg-download");
+    fireEvent.click(screen.getByTestId("record-ffmpeg-download"));
+    const error = await screen.findByTestId("record-ffmpeg-install-error");
+    expect(error).toHaveTextContent("自动安装 FFmpeg 失败");
+    expect(error).toHaveTextContent("无法下载 FFmpeg");
+    expect(error).toHaveTextContent("请检查网络连接后重试");
+    expect(settingsApi.callsOf("update_settings")).toHaveLength(0);
+    expect(screen.getByTestId("record-ffmpeg-download")).not.toBeDisabled();
   });
 });
 
@@ -212,16 +246,13 @@ describe("RecordPanel — autosaved preferences and encoding", () => {
     await waitRecordPatch(settingsApi, { showCursor: false });
     expect(screen.getByTestId("record-show-cursor")).toHaveAttribute("aria-checked", "false");
 
-    // FFmpeg path saves on blur/Enter, flushes and re-probes status.
-    const ffmpeg = screen.getByTestId("record-ffmpeg-path") as HTMLInputElement;
-    fireEvent.change(ffmpeg, { target: { value: "D:\\tools\\ffmpeg.exe" } });
-    fireEvent.blur(ffmpeg);
-    await waitRecordPatch(settingsApi, { ffmpegPath: "D:\\tools\\ffmpeg.exe" });
-    await waitFor(() => expect(harness.api.status).toHaveBeenCalledTimes(2));
-
-    // Explicit re-check also refreshes without saving when the draft is clean.
+    // The FFmpeg configuration is a read-only display of the executable in use;
+    // re-check refreshes status without saving anything.
+    const ffmpegDisplay = screen.getByTestId("record-ffmpeg-path");
+    expect(ffmpegDisplay.tagName).not.toBe("INPUT");
+    expect(ffmpegDisplay).toHaveTextContent("C:\\tools\\ffmpeg\\bin\\ffmpeg.exe");
     fireEvent.click(screen.getByTestId("record-ffmpeg-check"));
-    await waitFor(() => expect(harness.api.status).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(harness.api.status).toHaveBeenCalledTimes(2));
 
     expect(screen.getByTestId("record-output-dir")).toHaveValue(
       "C:\\Users\\test\\Videos\\Lexora"
@@ -283,7 +314,7 @@ describe("RecordPanel — settings integration", () => {
       ".st-nav-group"
     ) as HTMLElement;
     const recordItem = within(assistants).getByTestId("nav-record");
-    expect(recordItem).toHaveTextContent("录屏");
+    expect(recordItem).toHaveTextContent("快速录屏");
     const labels = Array.from(assistants.querySelectorAll<HTMLElement>(".st-nav-item")).map(
       (item) => item.getAttribute("data-nav")
     );
@@ -299,7 +330,7 @@ describe("RecordPanel — settings integration", () => {
     fireEvent.click(screen.getByTestId("nav-record"));
     expect(screen.getByTestId("record-panel")).not.toHaveAttribute("hidden");
     expect(screen.getByTestId("record-hero")).toBeInTheDocument();
-    expect(document.getElementById("workspace-title")).toHaveTextContent("录屏");
+    expect(document.getElementById("workspace-title")).toHaveTextContent("快速录屏");
 
     for (const id of ["capture-hotkey", "quick-hotkey", "record-hotkey", "chat-hotkey"]) {
       expect(document.querySelectorAll(`#${id}`), id).toHaveLength(1);

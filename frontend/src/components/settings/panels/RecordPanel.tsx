@@ -10,7 +10,7 @@
  * feeds a compact "recording / processing" pill so the primary button can stay
  * disabled while the backend is busy (the floating bar owns stopping).
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
   Download,
@@ -44,7 +44,6 @@ import {
 } from "@/lib/record/types";
 
 const settingsRecordApi = createRecordApi("settings");
-const FFMPEG_DOWNLOAD_URL = "https://www.gyan.dev/ffmpeg/builds/";
 
 /** Compose `error` + optional `hint` into one inline line. */
 function messageOf(error: string | undefined, hint: string | undefined, fallback: string): string {
@@ -76,8 +75,8 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
   const [runtime, setRuntime] = useState<RecordRuntimeState>(IDLE_RECORD_RUNTIME);
   const [opening, setOpening] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
-  const [ffmpegDraft, setFfmpegDraft] = useState<string | null>(null);
-  const ffmpegDraftRef = useRef<string | null>(null);
+  const [installingFfmpeg, setInstallingFfmpeg] = useState(false);
+  const [installError, setInstallError] = useState<string | null>(null);
   const [choosingDir, setChoosingDir] = useState(false);
   const [outputError, setOutputError] = useState<string | null>(null);
 
@@ -132,7 +131,7 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
   const focusStrength: RecordFocusStrength = record.focusStrength;
   const outputDirValue = record.outputDir || statusInfo?.outputDir || "";
   const outputDirDisplay = outputDirValue || t("settings.record.output.default");
-  const ffmpegValue = ffmpegDraft ?? record.ffmpegPath ?? "";
+  const ffmpegDisplayPath = statusInfo?.ffmpegPath || record.ffmpegPath || "ffmpeg";
 
   const ffmpegState = statusLoading
     ? "checking"
@@ -166,7 +165,6 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
       : "";
     return [t("settings.record.status.ready"), version].filter(Boolean).join(" · ");
   })();
-  const ffmpegDetectedPath = statusInfo?.ffmpegAvailable ? statusInfo.ffmpegPath || "" : "";
   const ffmpegDotTone =
     ffmpegState === "available"
       ? "ok"
@@ -267,29 +265,40 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
     }
   };
 
-  const onFfmpegChange = (value: string) => {
-    ffmpegDraftRef.current = value;
-    setFfmpegDraft(value);
-  };
-
-  const commitFfmpeg = async (forceCheck = false) => {
-    const draft = ffmpegDraftRef.current;
-    ffmpegDraftRef.current = null;
-    setFfmpegDraft(null);
-    if (draft === null) {
-      if (forceCheck) await refreshStatus();
-      return;
+  const installFfmpeg = async () => {
+    if (installingFfmpeg || active) return;
+    setInstallingFfmpeg(true);
+    setInstallError(null);
+    try {
+      const res = await api.installFfmpeg();
+      if (!res || res.ok === false || !res.path) {
+        setInstallError(
+          t("settings.record.ffmpeg.installError", {
+            error: messageOf(res?.error, res?.hint, t("common.unknownError")),
+          })
+        );
+        return;
+      }
+      saveRecord({ ffmpegPath: res.path });
+      const flushed = await form.flushQueue();
+      if (!flushed || !flushed.ok) {
+        setInstallError(
+          t("settings.record.ffmpeg.installError", {
+            error: t("settings.record.error.savePending"),
+          })
+        );
+        return;
+      }
+      await refreshStatus();
+    } catch (error) {
+      setInstallError(
+        t("settings.record.ffmpeg.installError", {
+          error: errorText(error) || t("common.unknownError"),
+        })
+      );
+    } finally {
+      setInstallingFfmpeg(false);
     }
-    const next = draft.trim();
-    const current = (record.ffmpegPath || "").trim();
-    if (next === current) {
-      if (forceCheck) await refreshStatus();
-      return;
-    }
-    saveRecord({ ffmpegPath: next });
-    const flushed = await form.flushQueue();
-    if (!flushed || !flushed.ok) return;
-    await refreshStatus();
   };
 
   return (
@@ -337,7 +346,7 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
           <InfoBadge
             tone={ffmpegTone}
             data-testid="record-ffmpeg-badge"
-            title={ffmpegDetectedPath || undefined}
+            title={statusInfo?.ffmpegAvailable ? statusInfo.ffmpegPath || undefined : undefined}
             className="rec-ffmpeg-badge"
           >
             {ffmpegBadgeText}
@@ -461,31 +470,20 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
         <Field label={t("settings.record.ffmpeg.label")}>
           <div className="rec-stack">
             <div className="rec-ffmpeg-control">
-              <input
-                id="record-ffmpeg-path"
-                type="text"
-                className="st-input rec-ffmpeg-input"
+              <code
+                className="rec-ffmpeg-current"
                 data-testid="record-ffmpeg-path"
                 aria-label={t("settings.record.ffmpeg.label")}
-                value={ffmpegValue}
-                placeholder={t("settings.record.ffmpeg.placeholder")}
-                spellCheck={false}
-                autoComplete="off"
-                onChange={(event) => onFfmpegChange(event.target.value)}
-                onBlur={() => void commitFfmpeg(false)}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter") return;
-                  event.preventDefault();
-                  void commitFfmpeg(false);
-                  event.currentTarget.blur();
-                }}
-              />
+                title={ffmpegDisplayPath}
+              >
+                {ffmpegDisplayPath}
+              </code>
               <button
                 type="button"
                 className="rec-btn rec-ffmpeg-check"
                 data-testid="record-ffmpeg-check"
-                disabled={statusLoading}
-                onClick={() => void commitFfmpeg(true)}
+                disabled={statusLoading || installingFfmpeg}
+                onClick={() => void refreshStatus()}
               >
                 {statusLoading ? (
                   <LoaderCircle size={14} className="rec-spin" aria-hidden="true" />
@@ -508,11 +506,6 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
                 aria-hidden="true"
               />
               <span className="rec-ffmpeg-state-text">{ffmpegDetail}</span>
-              {ffmpegDetectedPath ? (
-                <code className="rec-ffmpeg-path" title={ffmpegDetectedPath}>
-                  {ffmpegDetectedPath}
-                </code>
-              ) : null}
             </div>
             {ffmpegState === "missing" ? (
               <div className="rec-ffmpeg-missing" data-testid="record-ffmpeg-missing">
@@ -521,12 +514,27 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
                   type="button"
                   className="rec-ffmpeg-download"
                   data-testid="record-ffmpeg-download"
-                  onClick={() => void form.api.openExternal(FFMPEG_DOWNLOAD_URL)}
+                  disabled={installingFfmpeg || active}
+                  onClick={() => void installFfmpeg()}
                 >
-                  <Download size={13} aria-hidden="true" />
-                  <span>{t("settings.record.ffmpeg.download")}</span>
+                  {installingFfmpeg ? (
+                    <LoaderCircle size={13} className="rec-spin" aria-hidden="true" />
+                  ) : (
+                    <Download size={13} aria-hidden="true" />
+                  )}
+                  <span>
+                    {installingFfmpeg
+                      ? t("settings.record.ffmpeg.installing")
+                      : t("settings.record.ffmpeg.download")}
+                  </span>
                 </button>
               </div>
+            ) : null}
+            {installError ? (
+              <p className="rec-inline-error" role="alert" data-testid="record-ffmpeg-install-error">
+                <TriangleAlert size={14} aria-hidden="true" />
+                <span>{installError}</span>
+              </p>
             ) : null}
           </div>
         </Field>

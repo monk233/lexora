@@ -130,6 +130,11 @@ export interface RecordStatusResult {
   hint?: string;
 }
 
+export interface RecordFfmpegInstallResult extends RecordActionResult {
+  path?: string;
+  version?: string;
+}
+
 export interface RecordSession {
   id: string;
   path: string;

@@ -1002,3 +1002,9 @@ editor.renderToPng(rectCss) -> string|null
 - 选框缩放：新增 8 个 `data-testid="record-select-handle-{nw,n,ne,e,se,s,sw,w}"`，鼠标拖动改变选区大小，最小 64×64 物理像素并 clamp 到虚拟桌面；拖拽期间隐藏手柄与浮条，松开恢复。
 - 新窗口 label `record-frame` / url `record-frame.html`：透明、无边框、alwaysOnTop、skipTaskbar、focus:false、初始隐藏；由后端在录制开始时定位到所选源物理 bounds（显示器/窗口/区域），并设置 capture-excluded + no-activate + ignore cursor events；`.rec-frame` 为主题 accent 2px 边框 + inset glow。
 - `record-bar` 窗口保持 420×76 logical 但 DOM 填满全窗口、纯主题背景/主题圆角/无阴影；`show_record_bar` 定位改为所选源所在显示器顶部中间（水平居中，顶部 24 logical px），倒计时/录制/处理可见，完成后与 frame 一起隐藏。
+
+### R13：FFmpeg 只读路径与自动安装、录制条按源顶部居中
+
+- 设置页 FFmpeg 区域不再有可编辑 input；`record-ffmpeg-path` 为只读 CODE，显示实际解析后的 ffmpeg.exe 完整路径；「重新检测」仅刷新 status；缺失时按钮文案「下载」/Download（安装中「正在安装…」/Installing…），新命令 `record_install_ffmpeg() -> {ok,path,version}` 自动下载安装并返回路径，前端保存 `record.ffmpegPath`。
+- i18n 删除 `settings.record.ffmpeg.placeholder`，新增 `settings.record.ffmpeg.installing`、`installError`，每语言 1228 键。
+- 录制条定位规则：按源 bounds 顶部中间（水平居中、顶部 24 logical px × monitor scale，clamp to monitor）：monitor/window/region 三种来源一致；`record-frame` 精确覆盖同一 bounds。`show_record_frame`/`show_record_bar` 首显后延迟重施 bounds/position 以抵抗静态窗口初始化覆盖。

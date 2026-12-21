@@ -22,6 +22,7 @@ import {
   normalizeRecordStatus,
   parseRuntimeState,
   type RecordActionResult,
+  type RecordFfmpegInstallResult,
   type RecordChooseDirResult,
   type RecordLastSessionResult,
   type RecordRegionContextResult,
@@ -44,6 +45,7 @@ export interface RecordApi {
   /** Webview label this bridge is bound to (used for event subscriptions). */
   readonly label: RecordEventTarget;
   status(): Promise<RecordStatusResult>;
+  installFfmpeg(): Promise<RecordFfmpegInstallResult>;
   sources(): Promise<RecordSourcesResult>;
   state(): Promise<RecordStateResult>;
   start(input: RecordStartInput): Promise<RecordStartResult>;
@@ -113,6 +115,16 @@ export function createRecordApi(label: RecordEventTarget): RecordApi {
 
     async status(): Promise<RecordStatusResult> {
       return normalizeRecordStatus(await invokeSafe("record_status", {}));
+    },
+
+    async installFfmpeg(): Promise<RecordFfmpegInstallResult> {
+      const source = raw(await invokeSafe("record_install_ffmpeg", {}));
+      const result: RecordFfmpegInstallResult = actionResult(source);
+      const installedPath = text(source.path);
+      if (installedPath) result.path = installedPath;
+      const version = text(source.version);
+      if (version) result.version = version;
+      return result;
     },
 
     async sources(): Promise<RecordSourcesResult> {

@@ -257,3 +257,5 @@
 - R11：胶囊动画升级为 220ms ease-out quartic + 高精度 6ms 帧节拍 + 相同目标去重；胶囊新增 Focus 图标自动聚焦开关（默认开、提交保存）；点击自由框选自动进入 overlay，已选矩形可拖动，操作条仅保留图标并贴合选区右下角跟随移动（下方/上方自适应）。
 
 - R12：设置导航「快速录屏」；FFmpeg 路径/重新检测合并单一主题边框与 focus-within 光环，缺失时提示并提供下载入口（gyan.dev）；自由选框增加 8 向缩放手柄；录制/处理胶囊填满自身窗口并跟随 Taste 主题、无透明边框；新增 capture-excluded 的 record-frame 主题色荧光边框，状态胶囊固定在所选源所在屏幕顶部正中，成片不包含两者。
+
+- R13：FFmpeg 配置只读显示实际 ffmpeg.exe 路径；缺失时「下载」自动下载安装 ffmpeg-static 6.0 到数据目录并写入/引用配置；修复 record-frame/record-bar 首显定位被初始化覆盖导致的窗口边框尺寸不一致；录制条按显示器/窗口/选框各自顶部中间定位（24 logical px 顶部 margin + 屏幕 clamp）。

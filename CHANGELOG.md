@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### R13 反馈：FFmpeg 路径只读展示与一键自动安装、窗口边框首显修复、录制条按来源定位
+
+- **FFmpeg 配置**：移除手动路径输入框、草稿/保存逻辑和 placeholder 文案；原位置改为只读显示实际使用的 `ffmpeg.exe` 完整路径（后端 `resolve_ffmpeg_program` 将 PATH 中的 `ffmpeg` 解析为真实可执行路径，本机显示 `C:\Users\...\Microsoft\WinGet\Links\ffmpeg.exe`），状态行不再重复显示路径。缺失时按钮名称由「下载 FFmpeg」改为 **「下载」**，不再打开浏览器外链，而是调用新命令 `record_install_ffmpeg`：下载 `ffmpeg-static` b6.0 `ffmpeg-win32-x64.gz`（约 29.6MB，GitHub release），流式写盘后 gzip 解压到 `<dataDir>/tools/ffmpeg/bin/ffmpeg.exe`，用 `probe_ffmpeg` 校验版本并返回；前端将 `record.ffmpegPath` 保存为该路径、flush 队列并刷新状态，完成自动安装与引用。安装中禁用按钮并显示 spinner/「正在安装…」，失败内联显示错误不保存路径。真实探针下载安装耗时 **8.8s**，返回版本 `6.0-essentials_build-www.gyan.dev`，保存后 `record_status` 显示 `ffmpegAvailable:true` 且 `ffmpegPath` 为安装的完整路径。
+- **窗口荧光边框首显尺寸**：定位到首次显示静态 `record-frame`/`record-bar` 窗口时，窗口初始化可能覆盖初次 `SetWindowPos`/`set_position`，导致窗口录制时边框停在默认/级联位置与尺寸（探针复现过 `202×150` 等错误值）。现在 `show` 之后立即应用定位，并在后台以 `[20,60,160,320,650,1200,2400,4000]ms` 延迟重施 bounds（`RECORD_FRAME_GENERATION`/`RECORD_BAR_GENERATION` 在隐藏或新会话时取消旧任务），bar 同样在显示后重施位置；`record-frame` 继续精确覆盖 `SourceBounds`、鼠标穿透与 capture-excluded。
+- **录制条按来源定位**：新增纯函数 `record_bar_position`，统一按所选源 bounds 顶部中间位置计算（水平居中、顶部 24 logical px × scale），并 clamp 在所在显示器可见范围内：显示器与之前一致；窗口取窗口矩形顶部中间；自由框选取选框顶部中间。真实探针实测：主屏 `0,0,3840,2160` → bar `1605,36`；窗口 `0,0,3840,2088` → bar `1605,36`；窗口 `895,383,1877,1322` → bar `1518,419`；框选 `200,150,1280,720` → bar `525,186`；相应 frame 窗口全部与源矩形逐像素一致。新增 Rust 单测覆盖四类定位/clamp。
+- **验证**：`typecheck:web` 通过；录屏相关 vitest **59/59**；`cargo check` / `record::tests` **16 passed / 2 ignored**；`record-e2e` 通过（只读 `CODE` 路径展示、统一主题控件、监视覆盖层/成片不含覆盖层）；三类来源覆盖层定位与真实 FFmpeg 下载安装由 `.tmp-ui/probe-window-overlay.mjs` 探针验证通过；`settings-e2e` **13/13**。
+
 ### R12 反馈：快速录屏导航、FFmpeg 缺失下载指引、选框缩放、录制主题条与荧光边框
 
 - **导航改名与 FFmpeg 组件**：设置页侧栏导航与工作区标题中文改为「快速录屏」（英文 Quick recording）；FFmpeg 路径输入与「重新检测」合并为一个 `.rec-ffmpeg-control` 主题边框容器（输入 `border:0`/`outline:none`/`box-shadow:none`），聚焦时仅外层容器显示 `--lx-accent` 边框 + `3px --lx-accent-soft` 光环，按钮\n以 `1px` 分隔线相接；修复此前输入框和聚焦边框叠加/双边框问题。**缺少 FFmpeg** 时配置页除「未检测到 FFmpeg」外，新增安装提示与「下载 FFmpeg」按钮（打开 `https://www.gyan.dev/ffmpeg/builds/`）；启动时后端原本也返回安装/填写路径提示，需用户下载后加入 PATH 或填写 `ffmpeg.exe` 路径（不自动下载安装）。
