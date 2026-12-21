@@ -806,6 +806,11 @@ html[data-window="record-start"] #root {
   background: var(--lx-surface);
   color: var(--lx-ink);
   box-shadow: none;
+  visibility: hidden;
+}
+
+.rst-menu.is-revealed {
+  visibility: visible;
   animation: rst-menu-in 120ms ease-out both;
 }
 

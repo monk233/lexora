@@ -194,6 +194,7 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [openMenu, setOpenMenu] = useState<MenuId | null>(null);
+  const [revealedMenuKey, setRevealedMenuKey] = useState<string | null>(null);
   const [focusMenuOffset, setFocusMenuOffset] = useState(0);
   const [measuredLayout, setMeasuredLayout] = useState<{
     key: string;
@@ -307,6 +308,31 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
     if (capsuleInnerRef.current) observer.observe(capsuleInnerRef.current);
     return () => observer.disconnect();
   }, [layoutKey]);
+
+  // Two-phase reveal: first resize the transparent native window with the
+  // menu occupying layout but invisible, then fade the card in after the
+  // WebView has repainted at its final size. This avoids the one-frame
+  // transparent/flash artifact caused by resizing a visible popover.
+  useEffect(() => {
+    if (!openMenu) {
+      setRevealedMenuKey(null);
+      return;
+    }
+    let cancelled = false;
+    let second = 0;
+    const first = window.requestAnimationFrame(() => {
+      second = window.requestAnimationFrame(() => {
+        if (!cancelled) setRevealedMenuKey(layoutKey);
+      });
+    });
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(first);
+      if (second) window.cancelAnimationFrame(second);
+    };
+  }, [openMenu, layoutKey]);
+
+  const menuRevealed = revealedMenuKey === layoutKey;
 
   useEffect(() => {
     document.title = t("record.start.windowTitle");
@@ -775,7 +801,7 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
 
         {openMenu === "source" ? (
           <div
-            className="rst-menu rst-source-menu"
+            className={cn("rst-menu rst-source-menu", menuRevealed && "is-revealed")}
             id="record-start-source-menu"
             data-testid="record-start-source-menu"
             role="dialog"
@@ -1044,7 +1070,7 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
 
         {openMenu === "quality" ? (
           <div
-            className="rst-menu rst-quality-menu"
+            className={cn("rst-menu rst-quality-menu", menuRevealed && "is-revealed")}
             id="record-start-quality-menu"
             data-testid="record-start-quality-menu"
             role="dialog"
@@ -1160,7 +1186,7 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
 
         {openMenu === "focus" ? (
           <div
-            className="rst-menu rst-focus-menu"
+            className={cn("rst-menu rst-focus-menu", menuRevealed && "is-revealed")}
             id="record-start-focus-menu"
             data-testid="record-start-focus-menu"
             role="dialog"

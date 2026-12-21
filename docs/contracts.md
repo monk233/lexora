@@ -1030,3 +1030,9 @@ editor.renderToPng(rectCss) -> string|null
 - 录制条220×36 logical；条内不渲染错误文本/重试/错误状态，错误仅在预览/设置页；`record-bar-error`/`record-bar-retry` 不再产生。
 - focus_zoom: subtle1.30、standard1.50、strong1.85；FFmpeg长路径自动换行不截断。
 - 原始采集FFmpeg低优先级；边框3px无glow；生成聚焦编码器按真实尺寸基准在CPU ultrafast与硬件间选择并缓存，日志记录 raw capture encoder / focus encoder。
+
+### R17：菜单显示时机、硬件编码自动回退、点击特效
+
+- 下拉菜单 DOM 在 resize 阶段先隐藏（无 `.is-revealed`），两帧后显示并播放120ms动画；胶囊宽度/位置不变。
+- 硬件原始编码器须通过实际输出尺寸三帧验证，否则回退 libx264；启动320ms内硬件 FFmpeg 异常退出或无法启动时自动以 x264 重新开始采集。日志保持 `raw capture encoder=...` 与 `focus encoder=...`。
+- 自动聚焦开启且有鼠标轨迹时，点击反馈由前置 drawbox 链生成：白点0.95、青色0x00E5FF三环（透明度0.95/0.68/0.38），时窗0~430ms；超29k字符预算自动等间隔抽样。

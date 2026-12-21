@@ -2089,7 +2089,86 @@ fn start_capture_resources(
     })?;
     let raw_path = temp_dir.join("raw.mp4");
     let raw_log = temp_dir.join("ffmpeg.log");
-    let raw_encoder = detect_raw_h264_encoder(&plan.tool);
+    let mut raw_encoder = detect_raw_h264_encoder(&plan.tool);
+    if raw_encoder != H264RawEncoder::X264
+        && !hardware_encoder_supports_target(
+            &plan.tool,
+            raw_encoder,
+            plan.width,
+            plan.height,
+            plan.settings.fps,
+            &plan.settings.quality,
+        )
+    {
+        log.warn(&format!(
+            "record: raw hardware encoder {} failed at {}x{}@{}; falling back to libx264",
+            raw_encoder.codec(),
+            plan.width,
+            plan.height,
+            plan.settings.fps
+        ));
+        raw_encoder = H264RawEncoder::X264;
+    }
+    let child = loop {
+        let args = raw_capture_args_with_encoder(
+            &plan.source.bounds,
+            plan.width,
+            plan.height,
+            &plan.settings,
+            &raw_path,
+            raw_encoder,
+        );
+        match spawn_ffmpeg(&plan.tool, &args, true, &raw_log) {
+            Ok(mut child) => {
+                lower_process_priority(child.id());
+                if raw_encoder != H264RawEncoder::X264 {
+                    // Catch an immediate driver/encoder startup failure and
+                    // transparently retry with the software encoder so the
+                    // first recording does not end in an error.
+                    let mut early_exit = false;
+                    for _ in 0..8 {
+                        std::thread::sleep(Duration::from_millis(40));
+                        match child.try_wait() {
+                            Ok(Some(status)) => {
+                                log.warn(&format!(
+                                    "record: raw hardware encoder {} exited during startup ({status}); retrying with libx264",
+                                    raw_encoder.codec()
+                                ));
+                                early_exit = true;
+                                break;
+                            }
+                            Ok(None) => {}
+                            Err(_) => {
+                                early_exit = true;
+                                break;
+                            }
+                        }
+                    }
+                    if early_exit {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        let _ = fs::remove_file(&raw_path);
+                        raw_encoder = H264RawEncoder::X264;
+                        continue;
+                    }
+                }
+                break child;
+            }
+            Err(error) => {
+                if raw_encoder != H264RawEncoder::X264 {
+                    log.warn(&format!(
+                        "record: raw hardware encoder {} could not start ({}); retrying with libx264",
+                        raw_encoder.codec(),
+                        error.error
+                    ));
+                    raw_encoder = H264RawEncoder::X264;
+                    continue;
+                }
+                cleanup_temp_dir(&temp_dir);
+                return Err(error);
+            }
+        }
+    };
     log.info(&format!(
         "record: raw capture encoder={} target={}x{}@{} quality={}",
         raw_encoder.codec(),
@@ -2098,22 +2177,6 @@ fn start_capture_resources(
         plan.settings.fps,
         plan.settings.quality
     ));
-    let args = raw_capture_args_with_encoder(
-        &plan.source.bounds,
-        plan.width,
-        plan.height,
-        &plan.settings,
-        &raw_path,
-        raw_encoder,
-    );
-    let child = match spawn_ffmpeg(&plan.tool, &args, true, &raw_log) {
-        Ok(child) => child,
-        Err(error) => {
-            cleanup_temp_dir(&temp_dir);
-            return Err(error);
-        }
-    };
-    lower_process_priority(child.id());
     *lock(child_slot) = Some(child);
     let recording_started = Instant::now();
     let created_at = now_epoch_ms();
@@ -2955,7 +3018,7 @@ async fn run_pipeline(
         set_processing_progress(&app, &state, generation, 68);
         let zoom = focus_zoom(&plan.settings.focus_strength);
         let smoothed = smooth_telemetry(&telemetry, 6);
-        if let Some(filter) = build_focus_filter(
+        if let Some(mut filter) = build_focus_filter(
             &smoothed,
             video_elapsed_ms.max(1),
             zoom,
@@ -2963,6 +3026,7 @@ async fn run_pipeline(
             plan.height,
             plan.settings.fps,
         ) {
+            append_click_effects(&mut filter, &smoothed, plan.width, plan.height);
             let focused_path = temp_dir.join("focused.mp4");
             let args = focus_args_with_encoder(
                 &candidate_path,
@@ -4586,6 +4650,48 @@ fn hardware_encoder_works(tool: &FfmpegTool, encoder: H264RawEncoder) -> bool {
         .unwrap_or(false)
 }
 
+/// Some drivers list/succeed with h264_amf at tiny sizes but reject 4K.
+/// Validate the candidate at the actual capture size before selecting it.
+fn hardware_encoder_supports_target(
+    tool: &FfmpegTool,
+    encoder: H264RawEncoder,
+    width: u32,
+    height: u32,
+    fps: u32,
+    quality: &str,
+) -> bool {
+    let w = width.max(2) & !1;
+    let h = height.max(2) & !1;
+    let source = format!("color=c=black:s={w}x{h}:rate={fps}");
+    let mut args: Vec<String> = vec![
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nostats",
+        "-f",
+        "lavfi",
+        "-i",
+        &source,
+        "-frames:v",
+        "3",
+        "-an",
+    ]
+    .into_iter()
+    .map(str::to_string)
+    .collect();
+    let (bitrate, maxrate, bufsize) = raw_hardware_bitrates(w, h, fps, quality);
+    append_hardware_h264_args(&mut args, encoder, &bitrate, &maxrate, &bufsize);
+    args.extend(["-f", "null", "-"].into_iter().map(str::to_string));
+    hidden_command(&tool.program)
+        .args(&args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+
 /// Pick a real-time-friendly hardware H.264 encoder for raw capture, verified
 /// with a tiny encode so merely being listed in `-encoders` is not enough.
 fn detect_raw_h264_encoder(tool: &FfmpegTool) -> H264RawEncoder {
@@ -5758,6 +5864,94 @@ fn build_focus_filter(
     }
 }
 
+fn click_box_filter(
+    width: u32,
+    height: u32,
+    center_x: f64,
+    center_y: f64,
+    size: f64,
+    thickness: &str,
+    color: &str,
+    start_ms: u64,
+    end_ms: u64,
+) -> String {
+    let size = (size.round() as u32).min(width).min(height).max(2) & !1;
+    let max_x = width.saturating_sub(size) as i32;
+    let max_y = height.saturating_sub(size) as i32;
+    let x = ((center_x.clamp(0.0, 1.0) * f64::from(width)).round() as i32 - size as i32 / 2)
+        .clamp(0, max_x.max(0));
+    let y = ((center_y.clamp(0.0, 1.0) * f64::from(height)).round() as i32 - size as i32 / 2)
+        .clamp(0, max_y.max(0));
+    format!(
+        "drawbox=x={x}:y={y}:w={size}:h={size}:color={color}:t={thickness}:enable='between(t,{:.3},{:.3})'",
+        start_ms as f64 / 1000.0,
+        end_ms as f64 / 1000.0
+    )
+}
+
+/// Visual click feedback applied before the focus crop so the reticle follows
+/// the zoomed cursor. Each click expands through a small dot and three rings.
+fn build_click_effect_filters(
+    points: &[TelemetryPoint],
+    width: u32,
+    height: u32,
+) -> Vec<String> {
+    if width < 2 || height < 2 {
+        return Vec::new();
+    }
+    let scale = (f64::from(height) / 1080.0).clamp(0.5, 4.0);
+    let ring_thickness = |base: f64| format!("{}", (base * scale).round().max(1.0) as u32);
+    let mut effects = Vec::new();
+    let mut last_click_ms: Option<u64> = None;
+    for point in points.iter().filter(|point| point.click) {
+        if last_click_ms.is_some_and(|previous| point.t_ms.saturating_sub(previous) < 120) {
+            continue;
+        }
+        last_click_ms = Some(point.t_ms);
+        let t = point.t_ms;
+        let dot = click_box_filter(
+            width, height, point.x, point.y, 12.0 * scale, "fill", "white@0.95", t, t + 430,
+        );
+        let ring1 = click_box_filter(
+            width, height, point.x, point.y, 30.0 * scale, &ring_thickness(4.0), "0x00E5FF@0.95", t, t + 130,
+        );
+        let ring2 = click_box_filter(
+            width, height, point.x, point.y, 56.0 * scale, &ring_thickness(3.5), "0x00E5FF@0.68", t + 70, t + 260,
+        );
+        let ring3 = click_box_filter(
+            width, height, point.x, point.y, 88.0 * scale, &ring_thickness(3.0), "0x00E5FF@0.38", t + 140, t + 430,
+        );
+        effects.push(format!("{dot},{ring1},{ring2},{ring3}"));
+    }
+    effects
+}
+
+fn append_click_effects(filter: &mut String, points: &[TelemetryPoint], width: u32, height: u32) {
+    let effects = build_click_effect_filters(points, width, height);
+    if effects.is_empty() {
+        return;
+    }
+    let budget = MAX_FOCUS_FILTER_CHARS.saturating_sub(filter.len() + 32);
+    let mut selected = Vec::new();
+    let mut used = 0usize;
+    let stride = {
+        let total: usize = effects.iter().map(|effect| effect.len() + 1).sum();
+        if total <= budget { 1 } else { (total + budget.saturating_sub(1)) / budget.max(1) }
+    };
+    for effect in effects.iter().step_by(stride.max(1)) {
+        let needed = effect.len() + 1;
+        if used + needed > budget {
+            break;
+        }
+        used += needed;
+        selected.push(effect.as_str());
+    }
+    if selected.is_empty() {
+        return;
+    }
+    *filter = format!("{},{}", selected.join(","), filter);
+}
+
 // ---------------------------------------------------------------------------
 // Independent recording hotkey (Win32 RegisterHotKey message thread)
 // ---------------------------------------------------------------------------
@@ -6839,6 +7033,35 @@ mod tests {
             friendly_monitor_name(Some("Unknown Monitor 7"), None, 2),
             "显示器 3"
         );
+    }
+
+    #[test]
+    fn click_effects_add_bounded_reticle_to_focus_filter() {
+        let points = vec![
+            TelemetryPoint { t_ms: 500, x: 0.5, y: 0.5, click: true },
+            TelemetryPoint { t_ms: 560, x: 0.51, y: 0.51, click: true },
+            TelemetryPoint { t_ms: 900, x: 0.2, y: 0.2, click: false },
+            TelemetryPoint { t_ms: 1500, x: 0.999, y: 0.001, click: true },
+        ];
+        let effects = build_click_effect_filters(&points, 1920, 1080);
+        assert_eq!(effects.len(), 2);
+        assert!(effects[0].contains("drawbox="));
+        assert!(effects[0].contains("color=white@0.95"));
+        assert!(effects[0].contains("0x00E5FF@0.95"));
+        assert!(effects[0].contains("between(t,0.500,0.930)"));
+        assert!(effects[1].contains("between(t,1.500,1.930)"));
+        let mut filter = "crop=100:100:0:0,scale=1920:1080:flags=bicubic".to_string();
+        append_click_effects(&mut filter, &points, 1920, 1080);
+        assert!(filter.starts_with("drawbox="));
+        assert!(filter.ends_with("scale=1920:1080:flags=bicubic"));
+        assert!(filter.len() <= MAX_FOCUS_FILTER_CHARS);
+        let many: Vec<TelemetryPoint> = (0..240)
+            .map(|index| TelemetryPoint { t_ms: index as u64 * 180, x: 0.4, y: 0.6, click: true })
+            .collect();
+        let mut long = "crop=100:100:0:0,scale=1920:1080:flags=bicubic".to_string();
+        append_click_effects(&mut long, &many, 1920, 1080);
+        assert!(long.contains("drawbox="));
+        assert!(long.len() <= MAX_FOCUS_FILTER_CHARS);
     }
 
     #[test]

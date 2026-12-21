@@ -321,3 +321,10 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - **聚焦**：focus_zoom subtle1.30/standard1.50/strong1.85（原1.18/1.32/1.48）。
 - **性能**：raw child SetPriorityClass BELOW_NORMAL_PRIORITY_CLASS；`.rec-frame` border3px accent、box-shadow none。`FOCUS_ENCODER_CACHE` + `select_focus_encoder` 在真实输出尺寸用60帧testsrc2基准CPU ultrafast vs已验证硬件CBR，择优缓存；`focus_args_with_encoder`硬件分支用raw_hardware_bitrates + append_hardware_h264_args，再复制音频/faststart；StartPlan.focus_encoder记录；日志 `focus encoder=...`。
 - **验证**：typecheck、vitest61、record tests17/2 ignored、E2E默认/FOCUS_BENCH、settings13/13；4K60高质量强聚焦实测 frames187等。
+
+### R17：菜单两阶段揭示、硬件编码目标分辨率验证与软件回退、聚焦点击特效
+
+- **两阶段菜单**：`revealedMenuKey` state；打开菜单先渲染 `.rst-menu`（`visibility:hidden` 仍占布局），layout effect 发 `setHeight(...,false)`；useEffect 等两次 requestAnimationFrame 后设置 `revealedMenuKey=layoutKey`，CSS `.rst-menu.is-revealed` 才 visible + 120ms `rst-menu-in`。关闭/切换清除旧 key；消除透明窗口 resize 与可见菜单同帧的闪烁。
+- **硬件原始编码稳健性**：`hardware_encoder_supports_target(tool,encoder,w,h,fps,quality)` 用实际目标分辨率三帧 lavfi color 试编码；失败记录 warn 并回退 X264。`start_capture_resources` spawn 硬件 FFmpeg 后观察最多320ms，若 `try_wait` 退出或 spawn 失败则 kill/wait、删除 raw 路径、encoder=X264 重新 spawn；日志记录实际编码器。`select_focus_encoder`仍按真实尺寸基准择优。
+- **点击特效**：`TelemetryPoint.click` 已有；`click_box_filter`生成 `drawbox`（白色中心点 + 三阶段0x00E5FF青色方环，enable between(t,...)）；`build_click_effect_filters` 按高度缩放尺寸/thickness、去重120ms内点击；`append_click_effects` 在 `build_focus_filter` 结果前插入并受 `MAX_FOCUS_FILTER_CHARS` 预算限流；pipeline 仅在 autofocus 时调用，效果位于 crop 之前随聚焦放大。
+- **验证**：record tests18 passed/2 ignored（含点击滤镜）、vitest61/61、默认/FOCUS_BENCH E2E、4K60高质量强聚焦探针输出187帧、R17 4K停录→成片约1308ms，FFmpeg实测drawbox语法成功。
