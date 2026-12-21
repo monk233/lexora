@@ -22,6 +22,36 @@ vi.mock("@/lib/chat/images", () => ({
 
 afterEach(cleanup);
 
+function installSpeechStub() {
+  const speak = vi.fn();
+  const cancel = vi.fn();
+  const previousSynth = Object.getOwnPropertyDescriptor(window, "speechSynthesis");
+  const previousUtterance = Object.getOwnPropertyDescriptor(window, "SpeechSynthesisUtterance");
+  Object.defineProperty(window, "speechSynthesis", { configurable: true, value: { speak, cancel } });
+  Object.defineProperty(window, "SpeechSynthesisUtterance", {
+    configurable: true,
+    value: class {
+      text: string;
+      lang = "";
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(text: string) {
+        this.text = text;
+      }
+    },
+  });
+  return {
+    speak,
+    cancel,
+    restore() {
+      if (previousSynth) Object.defineProperty(window, "speechSynthesis", previousSynth);
+      else delete (window as unknown as { speechSynthesis?: unknown }).speechSynthesis;
+      if (previousUtterance) Object.defineProperty(window, "SpeechSynthesisUtterance", previousUtterance);
+      else delete (window as unknown as { SpeechSynthesisUtterance?: unknown }).SpeechSynthesisUtterance;
+    },
+  };
+}
+
 function makeChatApi() {
   let streamListener: ((payload: ChatStreamEvent) => void) | null = null;
   let localeListener: ((locale: string) => void) | null = null;
@@ -303,6 +333,29 @@ describe("ChatWindow", () => {
     expect(history).toEqual([{ role: "user", content: "你好" }]);
     expect(textarea().value).toBe("");
     await waitFor(() => expect(screen.getByTestId("chat-user-message")).toHaveTextContent("你好"));
+    const userMessage = screen.getByTestId("chat-user-message");
+    const userCopy = within(userMessage).getByTestId("chat-user-copy");
+    const userSpeak = within(userMessage).getByTestId("chat-user-speak");
+    expect(userCopy).toHaveAttribute("aria-label", "复制消息");
+    expect(userSpeak).toHaveAttribute("aria-label", "朗读消息");
+    expect(within(userMessage).queryByTestId("chat-regenerate")).not.toBeInTheDocument();
+    expect(within(userMessage).queryByTestId("chat-branch")).not.toBeInTheDocument();
+    fireEvent.click(userCopy);
+    await waitFor(() => expect(api.copy).toHaveBeenCalledWith("你好"));
+    await waitFor(() => expect(userCopy).toHaveAttribute("aria-label", "已复制"));
+    const speech = installSpeechStub();
+    try {
+      fireEvent.click(userSpeak);
+      await waitFor(() => expect(speech.speak).toHaveBeenCalledTimes(1));
+      expect(userSpeak).toHaveAttribute("aria-pressed", "true");
+      expect(userSpeak).toHaveAttribute("aria-label", "停止朗读");
+      expect(speech.speak.mock.calls[0][0]).toMatchObject({ text: "你好", lang: "zh-CN" });
+      fireEvent.click(userSpeak);
+      await waitFor(() => expect(speech.cancel).toHaveBeenCalled());
+      expect(userSpeak).toHaveAttribute("aria-pressed", "false");
+    } finally {
+      speech.restore();
+    }
     expect(sendButton()).toHaveAttribute("data-state", "stop");
     expect(screen.getByTestId("chat-messages")).not.toHaveClass("scrollbar-themed");
     expect(screen.getByTestId("chat-map")).toBeInTheDocument();

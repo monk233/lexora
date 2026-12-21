@@ -402,3 +402,8 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 
 - rdev 重复上报 KeyPress(CapsLock)（无实际输入）触发 DismissOnInput；R28 仅延迟1.2s守卫。selection/hook.rs key_dismisses_picker 忽略 CapsLock/NumLock/ScrollLock/Shift/Ctrl/Alt/AltGr/Meta；handle_key_press 仍更新修饰状态；保留 R28 显示守卫与 R24 延迟显示。
 - 探针：真实后端 show_picker 后监测10s保持 visible；修复前hidden1331ms。hook tests10 passed，windows tests4 passed，picker-e2e15/15。
+
+### R30：快捷聊天用户消息复制/朗读操作
+
+- ChatWindow canCopy now applies to both roles when !streaming && content.trim().length>0; showActions = !streaming && (canCopy || !isUser); user actions use data-testid chat-user-copy/chat-user-speak, aria labels chat.userCopy/chat.userSpeak, same copyMessage/toggleSpeak; regenerate/branch only assistant. CSS cx-msg-row.is-user .cx-msg-actions right aligned opacity.72 visible default, hover/focus/pressed opacity1.
+- i18n count1241. 验证 typecheck、ChatWindow/i18n30/30、chat-e2e12/12（用户复制真实API+地图真实鼠标悬停）。

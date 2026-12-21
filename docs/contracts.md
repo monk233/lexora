@@ -1091,3 +1091,7 @@ editor.renderToPng(rectCss) -> string|null
 ### R29：输入关闭工具栏的键过滤
 
 - 仅非修饰/非锁键的 KeyPress 触发键盘关闭工具栏；CapsLock/NumLock/ScrollLock、Shift/Ctrl/Alt/AltGr/Meta 不触发。其他关闭行为不变。
+
+### R30：快捷聊天操作栏
+
+- 用户文本消息（非流式）下方显示复制/朗读图标，不显示重新生成/分支；仅图片消息不显示空操作栏。复制与朗读复用助手消息能力、反馈与 aria-pressed；图标按钮默认轻量可见。

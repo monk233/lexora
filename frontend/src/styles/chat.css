@@ -765,6 +765,19 @@ html body .cx-icon-btn.is-active {
   justify-content: flex-start;
 }
 
+.cx-msg-row.is-user .cx-msg-actions {
+  margin-left: 0;
+  margin-right: -4px;
+  opacity: 0.72;
+  transform: none;
+}
+
+.cx-msg-row.is-user:hover .cx-msg-actions,
+.cx-msg-row.is-user:focus-within .cx-msg-actions,
+.cx-msg-row.is-user .cx-msg-actions:has([aria-pressed="true"]) {
+  opacity: 1;
+}
+
 .cx-msg-images {
   display: grid;
   max-width: 280px;

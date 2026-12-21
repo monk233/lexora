@@ -1506,8 +1506,8 @@ function ChatBody({
             <div className="cx-thread">
               {messages.map((message, messageIndex) => {
                 const isUser = message.role === "user";
-                const canCopy =
-                  !isUser && !message.streaming && message.content.trim().length > 0;
+                const canCopy = !message.streaming && message.content.trim().length > 0;
+                const showActions = !message.streaming && (canCopy || !isUser);
                 const liveStatus: ChatLiveStatus =
                   message.status ??
                   (message.content ? "writing" : webSearchActive ? "researching" : "thinking");
@@ -1637,14 +1637,20 @@ function ChatBody({
                           <span className="cx-msg-meta">{t("chat.stopped")}</span>
                         ) : null}
                       </div>
-                      {!isUser && !message.streaming ? (
-                        <div className="cx-msg-actions">
+                      {showActions ? (
+                        <div className={cn("cx-msg-actions", isUser && "cx-user-actions")}>
                           {canCopy ? (
                             <button
                               type="button"
                               className="cx-action-btn"
-                              data-testid="chat-copy"
-                              aria-label={copiedId === message.id ? t("chat.copied") : t("chat.copy")}
+                              data-testid={isUser ? "chat-user-copy" : "chat-copy"}
+                              aria-label={
+                                copiedId === message.id
+                                  ? t("chat.copied")
+                                  : isUser
+                                    ? t("chat.userCopy")
+                                    : t("chat.copy")
+                              }
                               onClick={() => void copyMessage(message)}
                             >
                               {copiedId === message.id ? (
@@ -1658,32 +1664,42 @@ function ChatBody({
                             <button
                               type="button"
                               className={cn("cx-action-btn", speakingId === message.id && "is-speaking")}
-                              data-testid="chat-speak"
-                              aria-label={speakingId === message.id ? t("chat.stopSpeak") : t("chat.speak")}
+                              data-testid={isUser ? "chat-user-speak" : "chat-speak"}
+                              aria-label={
+                                speakingId === message.id
+                                  ? t("chat.stopSpeak")
+                                  : isUser
+                                    ? t("chat.userSpeak")
+                                    : t("chat.speak")
+                              }
                               aria-pressed={speakingId === message.id}
                               onClick={() => toggleSpeak(message)}
                             >
                               <SpeechIcon speaking={speakingId === message.id} size={14} />
                             </button>
                           ) : null}
-                          <button
-                            type="button"
-                            className="cx-action-btn"
-                            data-testid="chat-regenerate"
-                            aria-label={t("chat.regenerate")}
-                            onClick={() => void regenerateMessage(messageIndex)}
-                          >
-                            <RotateCcw size={14} aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            className="cx-action-btn"
-                            data-testid="chat-branch"
-                            aria-label={t("chat.branch")}
-                            onClick={() => void branchFromMessage(messageIndex)}
-                          >
-                            <GitBranch size={14} aria-hidden="true" />
-                          </button>
+                          {!isUser ? (
+                            <>
+                              <button
+                                type="button"
+                                className="cx-action-btn"
+                                data-testid="chat-regenerate"
+                                aria-label={t("chat.regenerate")}
+                                onClick={() => void regenerateMessage(messageIndex)}
+                              >
+                                <RotateCcw size={14} aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                className="cx-action-btn"
+                                data-testid="chat-branch"
+                                aria-label={t("chat.branch")}
+                                onClick={() => void branchFromMessage(messageIndex)}
+                              >
+                                <GitBranch size={14} aria-hidden="true" />
+                              </button>
+                            </>
+                          ) : null}
                         </div>
                       ) : null}
                     </div>

@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### R30：快捷聊天用户发送的消息下方增加复制/朗读图标按钮
+
++- `ChatWindow` 消息操作栏由仅助手扩展到用户消息：用户气泡下方新增复制（Copy）与朗读（SpeechIcon）图标按钮，右对齐于用户气泡下方，默认以轻量可见状态显示；仅当消息非流式且有文本时显示；图片-only 用户消息不显示空操作栏。
++- 复用既有 `copyMessage` 与 `toggleSpeak`：复制通过 `api.copy(message.content)` 并切换为 Check/「已复制」反馈；朗读沿用 TTS 优先/系统语音回退、说话中均衡器动画与再次点击停止。用户消息不显示重新生成/分支按钮；助手原操作栏（复制/朗读/重新生成/分支）保持不变。
++- 新增中英文 aria 文案 `chat.userCopy`（复制消息 / Copy message）、`chat.userSpeak`（朗读消息 / Read message aloud），i18n 词条 **1241**；用户按钮 testid 为 `chat-user-copy`/`chat-user-speak`，避免与助手按钮冲突。
++- 验证：`typecheck:web` 通过；ChatWindow/i18n 单测 **30/30**；`chat-e2e` **12/12**（新增用户复制/朗读按钮文案断言及用户复制真实 API 调用反馈；对话地图预览测试改用真实鼠标悬停避免后台窗口焦点不稳定）。截图 `r4-chat-conversation.png` 可见用户气泡下方复制/朗读图标。
++
 ### R29：修复划词工具栏静置自动隐藏的真正原因（CapsLock/修饰键重复 KeyPress 被当成用户输入）
 
 - **真实复现**：通过隔离后端 `show_picker` 探针反复验证，工具栏首次显示约1.24秒后必被隐藏；日志显示隐藏原因为 `用户操作（键盘操作）`。进一步记录输入钩子原始事件发现是 rdev 在未按任何键时持续重复上报 `KeyPress(CapsLock)`（每~30ms一次），R28 的 1.2s 显示守卫只是在延迟期间吞掉这些事件，守卫一过立即被误判为键盘输入并隐藏。

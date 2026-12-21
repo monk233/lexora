@@ -353,8 +353,11 @@ async function main() {
     await screenshot("r4-chat-live-status.png");
     await waitFor("first assistant streaming", `document.querySelector('[data-testid="chat-assistant-message"]')?.textContent.includes('[MOCK]')`, 15000);
     await waitFor("first answer done", `document.querySelector('[data-testid="chat-send"]').getAttribute('data-state') === 'send' && !!document.querySelector('[data-testid="chat-copy"]')`);
-    const first = JSON.parse(await evalPage(`JSON.stringify({ user: document.querySelector('[data-testid="chat-user-message"]').textContent, assistant: document.querySelector('[data-testid="chat-assistant-message"]').textContent, actions: !!document.querySelector('[data-testid="chat-copy"]') && !!document.querySelector('[data-testid="chat-speak"]') })`));
+    const first = JSON.parse(await evalPage(`JSON.stringify({ user: document.querySelector('[data-testid="chat-user-message"]').textContent, assistant: document.querySelector('[data-testid="chat-assistant-message"]').textContent, actions: !!document.querySelector('[data-testid="chat-copy"]') && !!document.querySelector('[data-testid="chat-speak"]'), userCopy: document.querySelector('[data-testid="chat-user-copy"]')?.getAttribute('aria-label') || '', userSpeak: document.querySelector('[data-testid="chat-user-speak"]')?.getAttribute('aria-label') || '', userBadActions: !!document.querySelector('[data-testid="chat-user-message"] [data-testid="chat-regenerate"]') || !!document.querySelector('[data-testid="chat-user-message"] [data-testid="chat-branch"]') })`));
     assert(first.user.includes("Hello chat") && first.assistant.includes("[MOCK]") && first.actions, `首轮回答错误: ${JSON.stringify(first)}`);
+    assert(first.userCopy === "复制消息" && first.userSpeak === "朗读消息" && !first.userBadActions, `用户消息下方缺少复制/朗读图标或出现不适用操作: ${JSON.stringify(first)}`);
+    await click("chat-user-copy");
+    await waitFor("user copy feedback", `document.querySelector('[data-testid="chat-user-copy"]')?.getAttribute('aria-label') === '已复制'`);
     const ready1 = await invoke("chat_ready");
     assert(ready1.messages.length === 2 && ready1.messages[0].role === "user" && ready1.messages[1].role === "assistant", `首轮未持久化: ${JSON.stringify(ready1.messages)}`);
     await click("chat-copy");
@@ -563,12 +566,10 @@ async function main() {
       info.scrollable === "true" && info.marks > 0 && info.labels.every((label) => label.length > 0) && info.scrollbarWidth === "none" && info.atBottom && info.plane && info.rail,
       `对话地图结构或滚动状态错误: ${JSON.stringify(info)}`
     );
-    await evalPage(`(() => {
-      const first = document.querySelector('[data-testid="chat-map-mark"]');
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      first.focus();
-      return true;
-    })()`);
+    const firstMarkPoint = JSON.parse(
+      await evalPage(`JSON.stringify((() => { const rect = document.querySelector('[data-testid="chat-map-mark"]').getBoundingClientRect(); return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }; })())`)
+    );
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: firstMarkPoint.x, y: firstMarkPoint.y });
     await waitFor("conversation map hover/focus preview", `!!document.querySelector('.cx-chat-map-preview') && document.querySelector('.cx-chat-map-preview')?.textContent.length > 2`);
     await delay(220);
     await screenshot("r4-chat-map.png");
