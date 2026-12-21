@@ -351,3 +351,10 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - `RecordClickWindow`：mount 时 `ripple(host,{preset:'pond',hover:false,click:false,auto:false,layer:'over',zIndex:0,opacity:1,intensity:1.15,radius:17,strength:1.25,speed:1.35,lifetime:0.72,edges:'absorb',renderer:'auto',reducedMotion:'ignore',pauseOffscreen:false,highlight,shadow})`；不传 color，保持透明水体。收到 `record-click-effect` 时解析 `--lx-accent` 计算主题色高光/阴影，`controller.update` 后 `controller.drop(center,center,1.0,17)`，销毁时 destroy。
 - 覆盖窗200×200逻辑尺寸；`show_record_click_effect` generation 950ms隐藏；保留透明、置顶、点击穿透、可录制属性；删除手写圆环CSS。
 - 验证：typecheck、vitest61/61、record tests16/2 ignored、E2E真实系统点击成片抽帧为水波纹、无矩形底。
+
+### R21：点击水波纹改用成熟开源 Canvas UI Ripple 组件
+
+- 移除 `lwkripple`；从官方注册表 https://canvasui.dev/r/ripple-react.json 引入 `frontend/src/components/canvasui/Ripple.tsx`（WebGL2 水波组件，https://github.com/DavidHDev/canvas-ui ，MIT + Commons Clause；随附 Ripple.LICENSE.md 与来源/修改头注释）。
+- 仅在官方源码新增可选 `tint` 选项与 `uTint` uniform：无内容纹理透明模式下 glint 颜色与当前 `--lx-accent` 混合，保留原波动模拟/色散/高光着色器与组件 API。
+- `RecordClickWindow` 调用导出 `createRipple`，参数 amplitude1.15/speed0.72/wavelength42/rings3/decay1.05/refraction0/dispersion0.25/shine1.65/trigger none/interval0/tint 主题色；点击事件 `setOptions({tint})`+ `splash(width/2,height/2,1.2)`。输出 canvas 位于透明200×200覆盖窗，约950ms隐藏；source/content 隐藏不显示。
+- 验证：typecheck、vitest61/61、record tests16/2 ignored、默认E2E真实点击成片抽帧为多层红色水波高光、无矩形背景。

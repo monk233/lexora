@@ -1053,3 +1053,7 @@ editor.renderToPng(rectCss) -> string|null
 ### R20：点击水波纹组件
 
 - 新增运行时依赖 `lwkripple=0.1.0`（MIT）；record-click 内容以 `ripple()` controller 实现真实水波，`preset pond`，仅 click-effect 事件触发 `drop(中心)`，高光/阴影由当前主题 `--lx-accent` 动态计算，无 color 填充；覆盖窗200×200，隐藏延时950ms。
+
+### R21：Canvas UI Ripple 点击特效
+
+- `RecordClickWindow` 使用 vendored Canvas UI Ripple（WebGL2）`createRipple`；参数见 architecture R21；主题色 `tint` 为本地最小适配；组件许可证文件保留。lwkripple 不在依赖中。
