@@ -25,6 +25,7 @@ import {
   type RecordChooseDirResult,
   type RecordLastSessionResult,
   type RecordRegionContextResult,
+  type RecordRegionHoverResult,
   type RecordRegionRect,
   type RecordRuntimeState,
   type RecordSession,
@@ -54,6 +55,7 @@ export interface RecordApi {
   previewClose(): Promise<RecordActionResult>;
   openStart(): Promise<RecordActionResult>;
   regionContext(): Promise<RecordRegionContextResult>;
+  regionHover(x: number, y: number): Promise<RecordRegionHoverResult>;
   regionResult(rect: RecordRegionRect): Promise<RecordActionResult>;
   regionCancel(): Promise<RecordActionResult>;
   onState(callback: (state: RecordRuntimeState) => void): Unsubscribe;
@@ -72,8 +74,8 @@ export interface RecordStartApi {
   status(): Promise<RecordStatusResult>;
   start(input: RecordStartInput): Promise<RecordStartResult>;
   close(): Promise<RecordActionResult>;
-  /** Resize the floating start window (bottom-anchored; collapsed 72, open ~460–500). */
-  setHeight(height: number): Promise<RecordActionResult>;
+  /** Animate the floating start window to its content-fitted size (center/bottom anchored). */
+  setHeight(height: number, width?: number): Promise<RecordActionResult>;
   beginRegionSelect(): Promise<RecordActionResult>;
   onOpen(callback: () => void): Unsubscribe;
   onRegionSelected(callback: (info: RegionSelectionInfo) => void): Unsubscribe;
@@ -212,6 +214,27 @@ export function createRecordApi(label: RecordEventTarget): RecordApi {
       );
     },
 
+    async regionHover(x: number, y: number): Promise<RecordRegionHoverResult> {
+      const source = raw(
+        await invokeSafe("record_region_hover_at", {
+          x: Math.round(Number(x) || 0),
+          y: Math.round(Number(y) || 0),
+        })
+      );
+      const result: RecordRegionHoverResult = actionResult(source);
+      const rawRect =
+        source.rect && typeof source.rect === "object" ? raw(source.rect) : null;
+      const rx = rawRect ? optionalNumber(rawRect.x) : undefined;
+      const ry = rawRect ? optionalNumber(rawRect.y) : undefined;
+      const rw = rawRect ? optionalNumber(rawRect.width) : undefined;
+      const rh = rawRect ? optionalNumber(rawRect.height) : undefined;
+      result.rect =
+        rx !== undefined && ry !== undefined && rw !== undefined && rh !== undefined
+          ? { x: rx, y: ry, width: rw, height: rh }
+          : null;
+      return result;
+    },
+
     async regionCancel(): Promise<RecordActionResult> {
       return actionResult(await invokeSafe("record_region_cancel", {}));
     },
@@ -286,12 +309,15 @@ export function createRecordStartApi(): RecordStartApi {
       return actionResult(await invokeSafe("record_start_close", {}));
     },
 
-    async setHeight(height: number): Promise<RecordActionResult> {
-      return actionResult(
-        await invokeSafe("record_start_set_height", {
-          height: Math.round(Number(height) || 0),
-        })
-      );
+    async setHeight(height: number, width?: number): Promise<RecordActionResult> {
+      const args: Record<string, unknown> = {
+        height: Math.round(Number(height) || 0),
+      };
+      const numericWidth = Number(width);
+      if (Number.isFinite(numericWidth) && numericWidth > 0) {
+        args.width = Math.round(numericWidth);
+      }
+      return actionResult(await invokeSafe("record_start_set_height", args));
     },
 
     async beginRegionSelect(): Promise<RecordActionResult> {

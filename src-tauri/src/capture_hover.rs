@@ -162,11 +162,28 @@ pub fn capture_layout(state: State<'_, Arc<AppState>>) -> Value {
 /// Exposed for manual verification as well; [`capture_hover_at`] adds the
 /// `{"ok": ...}` envelope plus the capture-session guard.
 pub fn window_rect_at(app: &AppHandle, x: i32, y: i32) -> Option<HoverRect> {
-    // Only registered non-capture webviews may be selected within this process.
+    window_rect_at_excluding(app, x, y, &["capture-"])
+}
+
+/// Like [`window_rect_at`] but skips every own webview whose label starts with
+/// one of `excluded_prefixes`. The recording region overlay passes
+/// `["capture-", "record-"]` so its own full-desktop transparent window can
+/// never become the hover target.
+pub fn window_rect_at_excluding(
+    app: &AppHandle,
+    x: i32,
+    y: i32,
+    excluded_prefixes: &[&str],
+) -> Option<HoverRect> {
+    // Only registered, non-excluded webviews may be selected within this process.
     let own_targets: Vec<HWND> = app
         .webview_windows()
         .into_iter()
-        .filter(|(label, _)| !label.starts_with("capture-"))
+        .filter(|(label, _)| {
+            !excluded_prefixes
+                .iter()
+                .any(|prefix| label.starts_with(prefix))
+        })
         .filter_map(|(_, window)| window.hwnd().ok())
         .collect();
     unsafe { topmost_bounds_at(x, y, &own_targets) }.map(WindowBounds::to_hover_rect)

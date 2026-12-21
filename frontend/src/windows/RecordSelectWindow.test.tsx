@@ -57,7 +57,7 @@ describe("RecordSelectWindow", () => {
     expect(screen.getByTestId("record-select-confirm")).toHaveTextContent("录制此区域");
     expect(screen.getByTestId("record-select-cancel")).toHaveTextContent("取消");
     expect(
-      screen.getByText("拖动框选区域 · Enter 确认 · Esc 取消")
+      screen.getByText("点击窗口吸附 · 拖动自由框选 · Enter 确认 · Esc 取消")
     ).toBeInTheDocument();
     expect(screen.queryByTestId("record-select-size")).not.toBeInTheDocument();
 
@@ -82,6 +82,72 @@ describe("RecordSelectWindow", () => {
       height: 300,
     });
     expect(screen.getByTestId("record-select-confirm")).toBeDisabled();
+  });
+
+  it("highlights the window under the pointer and snaps the selection on click", async () => {
+    const harness = createFakeRecordApi();
+    vi.mocked(harness.api.regionHover).mockResolvedValue({
+      ok: true,
+      rect: { x: 2000, y: 100, width: 400, height: 300 },
+    });
+    await mount(harness);
+    await ready();
+
+    await act(async () => {
+      fireEvent.mouseMove(window, { clientX: 140, clientY: 100 });
+      await new Promise((resolve) => setTimeout(resolve, 70));
+      await flushMicrotasks();
+    });
+    const hover = await screen.findByTestId("record-select-hover");
+    // Physical (2000,100) minus origin (1920,0), divided by dpr 2 → local (40,50,200,150).
+    expect(hover).toHaveStyle({ left: "40px", top: "50px", width: "200px", height: "150px" });
+    expect(hover).toHaveTextContent("400 × 300");
+    expect(harness.api.regionHover).toHaveBeenCalledWith(2200, 200);
+
+    // A click (no drag) adopts the snapped window rectangle.
+    await act(async () => {
+      fireEvent.mouseDown(screen.getByTestId("record-select-layer"), {
+        button: 0,
+        clientX: 140,
+        clientY: 100,
+      });
+      fireEvent.mouseUp(window, { clientX: 140, clientY: 100 });
+      await flushMicrotasks();
+    });
+    expect(screen.queryByTestId("record-select-hover")).not.toBeInTheDocument();
+    expect(screen.getByTestId("record-select-size")).toHaveTextContent("400 × 300");
+    expect(screen.getByTestId("record-select-confirm")).not.toBeDisabled();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("record-select-confirm"));
+      await flushMicrotasks();
+    });
+    expect(harness.api.regionResult).toHaveBeenCalledWith({
+      x: 2000,
+      y: 100,
+      width: 400,
+      height: 300,
+    });
+  });
+
+  it("draws only the crop rectangle while free-dragging (no crosshair guides)", async () => {
+    const harness = createFakeRecordApi();
+    await mount(harness);
+    await ready();
+    fireEvent.mouseDown(screen.getByTestId("record-select-layer"), {
+      button: 0,
+      clientX: 100,
+      clientY: 50,
+    });
+    await act(async () => {
+      fireEvent.mouseMove(window, { clientX: 260, clientY: 190 });
+      await flushMicrotasks();
+    });
+    expect(screen.getByTestId("record-select-box")).toBeInTheDocument();
+    expect(document.querySelector(".rsel-cross-v, .rsel-cross-h")).toBeNull();
+    await act(async () => {
+      fireEvent.mouseUp(window, { clientX: 260, clientY: 190 });
+      await flushMicrotasks();
+    });
   });
 
   it("normalizes reverse drags, confirms with Enter and cancels with the button or Escape", async () => {

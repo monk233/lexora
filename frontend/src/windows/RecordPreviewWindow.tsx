@@ -24,7 +24,6 @@ import {
   Clapperboard,
   FolderOpen,
   LoaderCircle,
-  Maximize2,
   Minus,
   Pause,
   Play,
@@ -291,11 +290,6 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
     runRecordWindowAction(() => controls?.minimize?.());
   };
 
-  const toggleMaximizeWindow = () => {
-    const controls = recordWindowControls();
-    runRecordWindowAction(() => controls?.toggleMaximize?.());
-  };
-
   const openFolder = async () => {
     if (!session) return;
     setActionError(null);
@@ -381,16 +375,6 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
               onClick={minimizeWindow}
             >
               <Minus size={15} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="rcp-win-btn"
-              data-testid="record-preview-maximize"
-              aria-label={t("record.preview.maximize")}
-              title={t("record.preview.maximize")}
-              onClick={toggleMaximizeWindow}
-            >
-              <Maximize2 size={14} aria-hidden="true" />
             </button>
             <button
               type="button"

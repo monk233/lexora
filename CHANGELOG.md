@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### R10 反馈：胶囊宽度与过渡动画、移除全屏按钮、加速生成、自由框选重做
+
+- **胶囊按内容自适应宽度 + 平滑动画**：前端测量 `.rst-capsule-inner` 自然宽度与菜单宽度并通过 `ResizeObserver` 上报；`record_start_set_height` 新增可选 `width`（逻辑 240..660），胶囊折叠时按内容贴合（本机实测宽 **472** 逻辑 px，原先固定 660 有大量空白），来源下拉 **620**、画质下拉 **480**；后端以另一条线程按 ease-out cubic 在 **180ms** 内插值 `x/y/width/height`，每帧单次 `SetWindowPos`、保持水平中心与底边锚点（拖动后仍保持），新目标会递增 generation 取消旧动画，因此展开/收起与切换显示器/窗口/自由框选时窗口平滑无跳动；折叠宽度写入 `RuntimeSlot.start_panel_width`，下次打开直接以贴合宽度出现。
+- **移除预览全屏/最大化按钮**：删除 `RecordPreviewWindow` 的 `Maximize2` 按钮与 `record-preview-maximize`（及 `record.preview.maximize` 中英文案键，i18n 每语言 1224）；保留最小化、关闭、标题栏拖动与双击最大化。
+- **加速生成视频**：自动聚焦改用 `crop`（逐帧 `t` 表达式平移）+`scale` 双三次重采样替代慢速 `zoompan`；聚焦编码改 `libx264 -preset ultrafast` 并按录制画质设置 CRF/码率上限（high 21/12M/24M，balanced 23/8M/16M，compact 25/6M/12M）；原生尺寸录制跳过恒等 `scale` 滤镜。30 秒 1080p60 合成素材聚焦基准 **4.52s → 1.99s（约 2.3×）**；真实 3.1s 1080p60 强自动聚焦停录→成片由 **1325ms → 1057ms**（短片段固定开销占比高），高运动素材输出体积受码率上限约束，真实桌面片段约 218KB。
+- **自由框选重做**：`record_begin_region_select` 改为覆盖整个虚拟桌面（所有显示器并集，不透明遮罩外无十字线）；新增 `record_region_hover_at(x,y)`（排除 `capture-*`/`record-*` 自身窗口）返回物理坐标的顶层可吸附窗口；前端悬停高亮窗口+物理尺寸标签，单击直接吸附选中整个窗口，拖动仍可自由框选（跨显示器亦可），拖动时只绘制选区框，移除 `.rsel-cross-v/.rsel-cross-h` 十字辅助线；提示文案更新为「点击窗口吸附 · 拖动自由框选 · Enter 确认 · Esc 取消」。
+- **验证**：`typecheck:web` 通过；录屏相关 vitest **55/55**（新增悬停/点击吸附、无十字线、预览无最大化按钮、错误横幅隐藏）；`cargo check` / `record::tests` **15 passed / 2 ignored**；`record-e2e` 通过：胶囊 472px、来源 620px、画质 480px，动画中间帧高度 133→191→235→264→283→292→296 physical 且中心/底边保持；框选 overlay 覆盖 3840×2160（2560×1440 CSS @1.5）、悬停高亮真实窗口 **1474×1217** 并点击吸附、拖动 0 条十字线；预览无最大化按钮、大播放按钮真实点击成功、最小化成功；聚焦基准 30s 4.52→1.99s、真实停录→完成 1325→1057ms；`settings-e2e` **13/13**。
+
 ### R9 反馈：录屏预览与悬浮胶囊交互修复
 
 - **修复预览大播放按钮点击不播放**：Taste 全局 `button:active` 的 `scale(0.975)` 会覆盖按钮自身的 `transform: translate(-50%,-50%)`，按下时按钮向右下位移，`mouseup` 落到视频上导致不触发 `click`。改为 `inset:0; margin:auto` 居中并移除 hover 缩放/transform 过渡，按下缩放不再移动命中区域；保留底部播放按钮，真实鼠标点击大按钮已验证成功播放。

@@ -174,9 +174,11 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [openMenu, setOpenMenu] = useState<MenuId | null>(null);
-  const [measuredHeight, setMeasuredHeight] = useState<{ key: string; height: number } | null>(
-    null
-  );
+  const [measuredLayout, setMeasuredLayout] = useState<{
+    key: string;
+    width: number;
+    height: number;
+  } | null>(null);
 
   const loadedRef = useRef(false);
   const loadSeqRef = useRef(0);
@@ -189,6 +191,7 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
     closeMenu: () => undefined,
   });
   const stackRef = useRef<HTMLDivElement | null>(null);
+  const capsuleInnerRef = useRef<HTMLDivElement | null>(null);
 
   /* A submission error or a failed initial load gets a compact pill above the
    * capsule; the native window grows just enough to show it. */
@@ -204,24 +207,48 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
           ? RECORD_START_HEIGHTS.bubble
           : RECORD_START_HEIGHTS.collapsed;
   const measured =
-    measuredHeight?.key === layoutKey
-      ? Math.min(540, Math.max(RECORD_START_HEIGHTS.collapsed, measuredHeight.height))
+    measuredLayout?.key === layoutKey
+      ? {
+          width: Math.min(660, Math.max(240, measuredLayout.width)),
+          height: Math.min(540, Math.max(RECORD_START_HEIGHTS.collapsed, measuredLayout.height)),
+        }
       : null;
   // Real webviews size the native window to the exact rendered stack (menu +
   // capsule) so no transparent margin exists; jsdom (zero layout height) keeps
   // the fixed fallback heights asserted by tests.
-  const desiredHeight = measured ?? fallbackHeight;
+  const desiredHeight = measured?.height ?? fallbackHeight;
+  const desiredWidth = measured?.width ?? 660;
 
   useLayoutEffect(() => {
     const element = stackRef.current;
     if (!element) return;
     const measure = () => {
       const height = Math.ceil(element.getBoundingClientRect().height);
-      if (height <= 0) return;
-      setMeasuredHeight((previous) =>
-        previous?.key === layoutKey && previous.height === height
+      const inner = capsuleInnerRef.current;
+      const capsule = inner?.parentElement;
+      if (height <= 0 || !inner || !capsule) return;
+      const style = window.getComputedStyle(capsule);
+      const chrome =
+        (parseFloat(style.paddingLeft) || 0) +
+        (parseFloat(style.paddingRight) || 0) +
+        (parseFloat(style.borderLeftWidth) || 0) +
+        (parseFloat(style.borderRightWidth) || 0);
+      const menu = element.querySelector<HTMLElement>(".rst-menu");
+      const pill = element.querySelector<HTMLElement>(".rst-error-pill");
+      const width = Math.ceil(
+        Math.max(
+          inner.getBoundingClientRect().width + chrome,
+          menu?.getBoundingClientRect().width ?? 0,
+          (pill?.getBoundingClientRect().width ?? 0) + 2
+        )
+      );
+      if (width <= 0) return;
+      setMeasuredLayout((previous) =>
+        previous?.key === layoutKey &&
+        previous.width === width &&
+        previous.height === height
           ? previous
-          : { key: layoutKey, height }
+          : { key: layoutKey, width, height }
       );
     };
     measure();
@@ -238,11 +265,11 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
   useEffect(() => {
     const element = stackRef.current;
     const hasRealLayout = !!element && element.getBoundingClientRect().height > 0;
-    if (hasRealLayout && measuredHeight?.key !== layoutKey) return;
+    if (hasRealLayout && measuredLayout?.key !== layoutKey) return;
     void api
-      .setHeight(desiredHeight)
+      .setHeight(desiredHeight, desiredWidth)
       .catch(() => undefined);
-  }, [api, desiredHeight, layoutKey, measuredHeight]);
+  }, [api, desiredHeight, desiredWidth, layoutKey, measuredLayout]);
 
   const reload = useCallback(async () => {
     const seq = ++loadSeqRef.current;
@@ -1071,7 +1098,8 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
           data-testid="record-start-capsule"
           onMouseDown={onCapsuleMouseDown}
         >
-          <span
+          <div className="rst-capsule-inner" ref={capsuleInnerRef}>
+            <span
             className="rst-drag-handle"
             data-testid="record-start-drag"
             title={t("record.start.drag")}
@@ -1183,6 +1211,7 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
               <Circle size={12} fill="currentColor" aria-hidden="true" />
             )}
           </motion.button>
+          </div>
         </div>
       </div>
     </div>

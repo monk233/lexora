@@ -196,6 +196,10 @@ export interface RecordRegionContextResult extends RecordActionResult {
   scaleFactor?: number;
 }
 
+export interface RecordRegionHoverResult extends RecordActionResult {
+  rect?: RecordRegionRect | null;
+}
+
 export interface RecordRegionSelectedPayload {
   sourceId?: string;
   sourceLabel?: string;

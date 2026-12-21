@@ -262,3 +262,11 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - **显示器友好名**：`friendly_monitor_name()` 优先 friendly EDID 名称并过滤 Unknown/Generic PnP Monitor，回退将 `\\.\DISPLAYn` 清洗为 `显示器 n`；`enumerate_monitors` 使用该名称。
 - **胶囊自适应与无闪烁**：`RecordStartWindow` 用 `ResizeObserver`/`useLayoutEffect` 测量 `.rst-stack` 实际高度并动态调用 `record_start_set_height`（逻辑 px 上限 540；实测 source 198、quality 268）；菜单与胶囊零间隙、全宽、同表面无阴影，外圈用 surface 吸收亚像素对齐差。后端 `set_start_panel_bounds` 用单次 `SetWindowPos(SWP_NOACTIVATE|SWP_NOZORDER)` 同时移动+缩放；`apply_start_panel_height_preserving_anchor` 从当前 outer_position/outer_size 计算新 y，保持当前拖动后的底边与 x，不再跳回主屏底部。
 - **验证**：typecheck 通过；录屏相关 vitest 53/53；cargo check 通过；record::tests 15 passed/2 ignored；record-e2e 通过 OS 级真实鼠标拖动胶囊/预览、点击大播放、最大化/还原/最小化、下拉高度与锚点保持、友好显示器名、无警告/透明边框；settings-e2e 13/13。
+
+### R10：录屏体验与框选优化
+
+- **胶囊自适应宽度与动画**：`RecordStartWindow` 测量 `.rst-capsule-inner` 自然宽度（加胶囊 padding/border）与固定宽度的菜单（来源 620、画质 480），经 `RecordStartApi.setHeight(height,width?)` 发送；后端 `record_start_set_height(height,width?)` 归一化宽 240..660、高 72..540，`RuntimeSlot.start_panel_width` 记住折叠宽度供下次打开；`animate_start_panel_bounds` 以 ease-out cubic 在 180ms 内以 8ms 节拍逐帧 `SetWindowPos` 插值位置/尺寸，`START_PANEL_ANIMATION_GENERATION` 取消旧动画，锚点保持当前中心与底边（居中扩张/收缩）。`.rst-window` 始终填充主题表面以吸收亚像素差。
+- **预览**：移除 `Maximize2`/全屏最大化按钮及 i18n 键，保留最小化、关闭、标题栏拖动、双击最大化。
+- **聚焦加速**：`build_crop_focus_filter` 以 `crop=W:H:x='max(0,min(iw-W,(expr)*iw-W/2))':y=...,scale=...:flags=bicubic` 替代 `zoompan`，piecewise 表达式变量改为 `t`；`focus_args(...,quality)` 使用 `libx264 -preset ultrafast` 及分档 CRF/maxrate/bufsize（high 21/12M/24M、balanced 23/8M/16M、compact 25/6M/12M）；`raw_capture_args` 在同尺寸时省略 `-vf scale`。
+- **自由框选**：`virtual_desktop_bounds` 计算所有显示器并集，`record_begin_region_select` 将 `record-select` 覆盖整个虚拟桌面；`capture_hover::window_rect_at_excluding` 支持排除自身窗口前缀，新命令 `record_region_hover_at(x,y)` 返回顶层可吸附窗口物理矩形（排除 `capture-*`/`record-*`）；前端 `RecordSelectWindow` 悬停高亮 `.rsel-hover`（尺寸标签），单击（位移<4px）吸附整窗，移动则为自由框选；删除十字辅助线 DOM/CSS；提示 i18n 更新。
+- **验证**：typecheck；录屏相关 vitest 55/55；cargo check、record::tests 15 passed/2 ignored；record-e2e 默认与 FOCUS_BENCH 均通过。胶囊宽度 472、来源 620、画质 480；展开动画中间帧高度 133/191/235/264/283/292/296（physical），中心/底边保持；框选虚拟桌面 3840×2160、悬停窗口 1474×1217、点击吸附成功、自由拖动无十字线；预览无最大化按钮。聚焦基准 30s 1080p60 合成：旧 4.52s → 新 1.99s；真实 3.1s 强聚焦停录→成片 1325ms → 1057ms。

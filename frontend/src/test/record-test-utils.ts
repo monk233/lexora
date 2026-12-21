@@ -127,6 +127,7 @@ export function createFakeRecordApi(overrides: Partial<RecordApi> = {}): FakeRec
       scaleFactor: 2,
     })),
     regionResult: vi.fn(async () => ({ ok: true })),
+    regionHover: vi.fn(async () => ({ ok: true, rect: null })),
     regionCancel: vi.fn(async () => ({ ok: true })),
     onState: (callback) => {
       stateListeners.add(callback);

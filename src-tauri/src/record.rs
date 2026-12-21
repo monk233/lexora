@@ -74,10 +74,15 @@ const KEYFRAME_INTERVAL_MS: u64 = 200;
 /// monitor. The backend positions/sizes it in physical pixels using xcap's
 /// primary-monitor scale factor.
 const START_PANEL_LOGICAL_WIDTH: f64 = 660.0;
+const START_PANEL_MIN_LOGICAL_WIDTH: f64 = 240.0;
 const START_PANEL_COLLAPSED_HEIGHT: f64 = 72.0;
 const START_PANEL_MIN_HEIGHT: f64 = 72.0;
 const START_PANEL_MAX_HEIGHT: f64 = 540.0;
 const START_PANEL_BOTTOM_MARGIN_LOGICAL: f64 = 44.0;
+const START_PANEL_ANIMATION_MS: u64 = 180;
+/// Incremented by every new capsule layout target so older animation threads
+/// stop at their next frame instead of fighting the latest target.
+static START_PANEL_ANIMATION_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 // ---------------------------------------------------------------------------
 // IPC payloads
@@ -281,6 +286,7 @@ struct RuntimeSlot {
     last_session: Option<RecordSession>,
     sessions: HashMap<String, RecordSession>,
     pending_region: Option<RegionContext>,
+    start_panel_width: f64,
     active_pipelines: usize,
 }
 
@@ -298,6 +304,7 @@ impl RuntimeSlot {
             last_session: None,
             sessions: HashMap::new(),
             pending_region: None,
+            start_panel_width: START_PANEL_LOGICAL_WIDTH,
             active_pipelines: 0,
         }
     }
@@ -700,18 +707,24 @@ pub fn record_begin_region_select(app: AppHandle, state: State<'_, Arc<AppState>
         Err(error) => return failure(&error),
     };
     let (cursor_x, cursor_y) = crate::win32::cursor_physical();
-    let Some(monitor) = monitor_for_point(&monitors, cursor_x, cursor_y) else {
+    let Some(active_monitor) = monitor_for_point(&monitors, cursor_x, cursor_y) else {
         return failure(&RecordError::new(
             "无法确定鼠标所在的显示器。",
             "请将鼠标移到要录制的显示器上后重试。",
         ));
     };
+    let Some(desktop) = virtual_desktop_bounds(&monitors) else {
+        return failure(&RecordError::new(
+            "无法确定虚拟桌面范围。",
+            "请确认显示器连接正常后重试。",
+        ));
+    };
     let context = RegionContext {
-        origin_x: monitor.x,
-        origin_y: monitor.y,
-        width: monitor.width,
-        height: monitor.height,
-        scale_factor: monitor.scale_factor,
+        origin_x: desktop.x,
+        origin_y: desktop.y,
+        width: desktop.width,
+        height: desktop.height,
+        scale_factor: active_monitor.scale_factor,
     };
     crate::windows::hide_picker(&app);
     crate::windows::hide_toolbar(&app);
@@ -744,8 +757,13 @@ pub fn record_begin_region_select(app: AppHandle, state: State<'_, Arc<AppState>
     let _ = window.show();
     let _ = window.set_focus();
     state.log.info(&format!(
-        "record: region selection opened on monitor at ({}, {}) {}x{} scale {:.3}",
-        context.origin_x, context.origin_y, context.width, context.height, context.scale_factor
+        "record: region selection opened across {} monitor(s) at ({}, {}) {}x{} scale {:.3}",
+        monitors.len(),
+        context.origin_x,
+        context.origin_y,
+        context.width,
+        context.height,
+        context.scale_factor
     ));
     json!({ "ok": true })
 }
@@ -767,6 +785,25 @@ pub fn record_region_context(state: State<'_, Arc<AppState>>) -> Value {
             "当前没有进行中的区域选择。",
             "请从设置页重新点击框选区域。",
         )),
+    }
+}
+
+/// `record_region_hover_at {x,y}` — physical global cursor position; returns
+/// the topmost recordable window rectangle for click-to-snap, or `rect:null`
+/// over the desktop/taskbar. Own recording overlays/panels are excluded.
+#[tauri::command]
+pub fn record_region_hover_at(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    x: i32,
+    y: i32,
+) -> Value {
+    if lock(&state.record.slot).pending_region.is_none() {
+        return json!({ "ok": true, "rect": null });
+    }
+    match crate::capture_hover::window_rect_at_excluding(&app, x, y, &["capture-", "record-"]) {
+        Some(rect) => json!({ "ok": true, "rect": rect }),
+        None => json!({ "ok": true, "rect": null }),
     }
 }
 
@@ -877,6 +914,7 @@ pub fn record_start(
 }
 
 fn hide_record_start(app: &AppHandle) {
+    START_PANEL_ANIMATION_GENERATION.fetch_add(1, Ordering::SeqCst);
     if let Some(window) = app.get_webview_window(RECORD_START_LABEL) {
         let _ = window.hide();
     }
@@ -888,6 +926,7 @@ struct StartPanelGeometry {
     y: i32,
     width: u32,
     height: u32,
+    logical_width: f64,
     logical_height: f64,
     scale_factor: f64,
 }
@@ -900,11 +939,24 @@ fn normalize_start_panel_height(height: f64) -> Option<f64> {
         .then(|| height.clamp(START_PANEL_MIN_HEIGHT, START_PANEL_MAX_HEIGHT))
 }
 
+/// Returns `None` for non-finite widths; finite values are clamped to
+/// 240..=660 logical pixels.
+fn normalize_start_panel_width(width: f64) -> Option<f64> {
+    width
+        .is_finite()
+        .then(|| width.clamp(START_PANEL_MIN_LOGICAL_WIDTH, START_PANEL_LOGICAL_WIDTH))
+}
+
 /// Physical-pixel geometry of the start capsule on the primary monitor:
 /// 660 logical px wide, `logical_height` tall, horizontally centered and with
 /// its bottom edge `44 * scale` physical pixels above the monitor bottom
 /// (i.e. the bottom edge stays fixed while the capsule expands/collapses).
-fn start_panel_geometry(monitor: &MonitorInfo, logical_height: f64) -> Option<StartPanelGeometry> {
+fn start_panel_geometry_with_width(
+    monitor: &MonitorInfo,
+    logical_width: f64,
+    logical_height: f64,
+) -> Option<StartPanelGeometry> {
+    let logical_width = normalize_start_panel_width(logical_width)?;
     let logical_height = normalize_start_panel_height(logical_height)?;
     let scale = if monitor.scale_factor.is_finite() && monitor.scale_factor > 0.1 {
         monitor.scale_factor
@@ -912,7 +964,7 @@ fn start_panel_geometry(monitor: &MonitorInfo, logical_height: f64) -> Option<St
         1.0
     };
     let width =
-        ((START_PANEL_LOGICAL_WIDTH * scale).round() as i64).clamp(1, i64::from(u32::MAX)) as u32;
+        ((logical_width * scale).round() as i64).clamp(1, i64::from(u32::MAX)) as u32;
     let height = ((logical_height * scale).round() as i64).clamp(1, i64::from(u32::MAX)) as u32;
     let margin = (START_PANEL_BOTTOM_MARGIN_LOGICAL * scale).round() as i64;
     let center_x =
@@ -924,9 +976,14 @@ fn start_panel_geometry(monitor: &MonitorInfo, logical_height: f64) -> Option<St
         y: y.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
         width,
         height,
+        logical_width,
         logical_height,
         scale_factor: scale,
     })
+}
+
+fn start_panel_geometry(monitor: &MonitorInfo, logical_height: f64) -> Option<StartPanelGeometry> {
+    start_panel_geometry_with_width(monitor, START_PANEL_LOGICAL_WIDTH, logical_height)
 }
 
 fn primary_recording_monitor() -> Result<MonitorInfo, RecordError> {
@@ -947,19 +1004,21 @@ fn primary_recording_monitor() -> Result<MonitorInfo, RecordError> {
 /// set_size/set_position calls briefly painted the expanded window at the old
 /// top-left (jumping upward before the position update), which showed as a
 /// flicker every time a dropdown opened.
-fn set_start_panel_bounds(
-    window: &tauri::WebviewWindow,
-    geometry: &StartPanelGeometry,
+fn set_hwnd_start_bounds(
+    hwnd: windows::Win32::Foundation::HWND,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
 ) -> Result<(), String> {
-    let hwnd = window.hwnd().map_err(|error| error.to_string())?;
     unsafe {
         windows::Win32::UI::WindowsAndMessaging::SetWindowPos(
             hwnd,
             None,
-            geometry.x,
-            geometry.y,
-            geometry.width as i32,
-            geometry.height as i32,
+            x,
+            y,
+            width as i32,
+            height as i32,
             windows::Win32::UI::WindowsAndMessaging::SWP_NOACTIVATE
                 | windows::Win32::UI::WindowsAndMessaging::SWP_NOZORDER,
         )
@@ -967,43 +1026,67 @@ fn set_start_panel_bounds(
     }
 }
 
+fn set_start_panel_bounds(
+    window: &tauri::WebviewWindow,
+    geometry: &StartPanelGeometry,
+) -> Result<(), String> {
+    let hwnd = window.hwnd().map_err(|error| error.to_string())?;
+    set_hwnd_start_bounds(hwnd, geometry.x, geometry.y, geometry.width, geometry.height)
+}
+
+/// Smoothly interpolates the top-left/size from the current rectangle to the
+/// target with an ease-out cubic curve. Each new target bumps the generation
+/// counter, so rapid dropdown/tab switches retarget from the live rectangle
+/// instead of queuing or snapping.
+fn animate_start_panel_bounds(
+    window: &tauri::WebviewWindow,
+    from: StartPanelGeometry,
+    to: StartPanelGeometry,
+) {
+    let generation = START_PANEL_ANIMATION_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    if from == to {
+        let _ = set_start_panel_bounds(window, &to);
+        return;
+    }
+    let window = window.clone();
+    std::thread::spawn(move || {
+        let Ok(hwnd) = window.hwnd() else {
+            return;
+        };
+        let started = Instant::now();
+        let duration = Duration::from_millis(START_PANEL_ANIMATION_MS);
+        loop {
+            if START_PANEL_ANIMATION_GENERATION.load(Ordering::SeqCst) != generation {
+                return;
+            }
+            let progress = (started.elapsed().as_secs_f64() / duration.as_secs_f64()).min(1.0);
+            let eased = 1.0 - (1.0 - progress).powi(3);
+            let lerp = |first: f64, last: f64| first + (last - first) * eased;
+            let x = lerp(from.x as f64, to.x as f64).round() as i32;
+            let y = lerp(from.y as f64, to.y as f64).round() as i32;
+            let width = lerp(from.width as f64, to.width as f64).round().max(1.0) as u32;
+            let height = lerp(from.height as f64, to.height as f64).round().max(1.0) as u32;
+            let _ = set_hwnd_start_bounds(hwnd, x, y, width, height);
+            if progress >= 1.0 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(8));
+        }
+    });
+}
+
 fn apply_start_panel_geometry(
     app: &AppHandle,
     window: &tauri::WebviewWindow,
+    logical_width: f64,
     logical_height: f64,
 ) -> Result<(StartPanelGeometry, MonitorInfo), RecordError> {
-    place_start_panel(app, window, logical_height, false)
-}
-
-/// Resize while keeping the bottom edge at its current (possibly dragged)
-/// position, so opening a dropdown grows upward from the capsule instead of
-/// snapping it back to the primary display's bottom center.
-fn apply_start_panel_height_preserving_anchor(
-    app: &AppHandle,
-    window: &tauri::WebviewWindow,
-    logical_height: f64,
-) -> Result<(StartPanelGeometry, MonitorInfo), RecordError> {
-    place_start_panel(app, window, logical_height, true)
-}
-
-fn place_start_panel(
-    app: &AppHandle,
-    window: &tauri::WebviewWindow,
-    logical_height: f64,
-    preserve_anchor: bool,
-) -> Result<(StartPanelGeometry, MonitorInfo), RecordError> {
+    START_PANEL_ANIMATION_GENERATION.fetch_add(1, Ordering::SeqCst);
     let monitor = primary_recording_monitor()?;
-    let mut geometry = start_panel_geometry(&monitor, logical_height).ok_or_else(|| {
-        RecordError::new("录制面板高度无效。", "请提供 72 到 540 之间的有限数值。")
-    })?;
-    if preserve_anchor {
-        if let (Ok(position), Ok(size)) = (window.outer_position(), window.outer_size()) {
-            if size.width > 0 && size.height > 0 {
-                geometry.x = position.x;
-                geometry.y = position.y + size.height as i32 - geometry.height as i32;
-            }
-        }
-    }
+    let geometry = start_panel_geometry_with_width(&monitor, logical_width, logical_height)
+        .ok_or_else(|| {
+            RecordError::new("录制面板尺寸无效。", "请提供有效的胶囊宽度与高度。")
+        })?;
     let _ = window.unminimize();
     let _ = window.set_always_on_top(true);
     set_start_panel_bounds(window, &geometry).map_err(|error| {
@@ -1014,12 +1097,13 @@ fn place_start_panel(
     })?;
     if let Some(state) = app.try_state::<Arc<AppState>>() {
         state.log.info(&format!(
-            "record: start panel on primary {} at ({}, {}) {}x{} physical (logical 660x{:.1}, scale {:.3}, bottom margin 44)",
+            "record: start panel on primary {} at ({}, {}) {}x{} physical (logical {:.1}x{:.1}, scale {:.3}, bottom margin 44)",
             monitor.id,
             geometry.x,
             geometry.y,
             geometry.width,
             geometry.height,
+            geometry.logical_width,
             geometry.logical_height,
             geometry.scale_factor
         ));
@@ -1060,10 +1144,16 @@ pub fn open_start_panel(app: &AppHandle, state: &Arc<AppState>) -> Value {
             "hint": "请重启程序后重试。"
         });
     };
-    // Every open starts collapsed at 660×72 logical on the primary monitor,
-    // centered horizontally with a 44-logical-px bottom margin. The frontend
-    // expands it afterwards via `record_start_set_height`.
-    if let Err(error) = apply_start_panel_geometry(app, &window, START_PANEL_COLLAPSED_HEIGHT) {
+    // Every open starts collapsed at the content-fitted width reported by the
+    // frontend (660 until the first measurement) × 72 logical on the primary
+    // monitor, centered horizontally with a 44-logical-px bottom margin.
+    let collapsed_width = lock(&state.record.slot).start_panel_width;
+    if let Err(error) = apply_start_panel_geometry(
+        app,
+        &window,
+        collapsed_width,
+        START_PANEL_COLLAPSED_HEIGHT,
+    ) {
         state.log.warn(&format!(
             "record: opening start panel failed: {} ({})",
             error.error,
@@ -1090,14 +1180,16 @@ pub fn record_start_close(app: AppHandle) -> Value {
     json!({ "ok": true })
 }
 
-/// `record_start_set_height {height}` — resizes the capsule (logical width
-/// fixed at 660, logical height clamped to 72..=540) while keeping its bottom
-/// edge fixed on the primary monitor's bottom center.
+/// `record_start_set_height {height, width?}` — animates the capsule to the
+/// content-fitted width (240..=660 logical) and height (72..=540 logical)
+/// while keeping its horizontal center and bottom edge fixed. The collapsed
+/// width is remembered so the next open appears content-fitted immediately.
 #[tauri::command]
 pub fn record_start_set_height(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
     height: f64,
+    width: Option<f64>,
 ) -> Value {
     let Some(applied) = normalize_start_panel_height(height) else {
         state.log.warn(&format!(
@@ -1108,29 +1200,82 @@ pub fn record_start_set_height(
             "请提供 72 到 540 之间的有限数值。",
         ));
     };
+    let target_width = match width {
+        Some(value) => match normalize_start_panel_width(value) {
+            Some(width) => width,
+            None => {
+                state.log.warn(&format!(
+                    "record: start panel width rejected (non-finite): {value}"
+                ));
+                return failure(&RecordError::new(
+                    "录制面板宽度无效。",
+                    "请提供 240 到 660 之间的有限数值。",
+                ));
+            }
+        },
+        None => lock(&state.record.slot).start_panel_width,
+    };
     let Some(window) = app.get_webview_window(RECORD_START_LABEL) else {
         return failure(&RecordError::new(
             "录制面板尚未就绪。",
             "请重启程序后重试。",
         ));
     };
-    match apply_start_panel_height_preserving_anchor(&app, &window, applied) {
-        Ok((geometry, _monitor)) => {
-            state.log.info(&format!(
-                "record: start panel height requested={height:.1} applied={applied:.1} logical ({} physical px)",
-                geometry.height
-            ));
-            json!({ "ok": true, "height": applied })
-        }
-        Err(error) => {
-            state.log.warn(&format!(
-                "record: start panel resize failed: {} ({})",
-                error.error,
-                error.hint.as_deref().unwrap_or("")
-            ));
-            failure(&error)
-        }
+    if applied <= START_PANEL_COLLAPSED_HEIGHT + 0.01 {
+        lock(&state.record.slot).start_panel_width = target_width;
     }
+    let monitor = match primary_recording_monitor() {
+        Ok(monitor) => monitor,
+        Err(error) => return failure(&error),
+    };
+    let mut geometry = match start_panel_geometry_with_width(&monitor, target_width, applied) {
+        Some(geometry) => geometry,
+        None => {
+            return failure(&RecordError::new(
+                "录制面板尺寸无效。",
+                "请提供有效的胶囊宽度与高度。",
+            ));
+        }
+    };
+    let _ = window.set_always_on_top(true);
+    let current = match (window.outer_position(), window.outer_size()) {
+        (Ok(position), Ok(size)) if size.width > 0 && size.height > 0 => Some(StartPanelGeometry {
+            x: position.x,
+            y: position.y,
+            width: size.width,
+            height: size.height,
+            logical_width: target_width,
+            logical_height: applied,
+            scale_factor: geometry.scale_factor,
+        }),
+        _ => None,
+    };
+    if let Some(current) = current {
+        let center_x = current.x as f64 + current.width as f64 / 2.0;
+        geometry.x = (center_x - geometry.width as f64 / 2.0).round() as i32;
+        geometry.y = current.y + current.height as i32 - geometry.height as i32;
+        if !window.is_visible().unwrap_or(false) {
+            START_PANEL_ANIMATION_GENERATION.fetch_add(1, Ordering::SeqCst);
+            if let Err(error) = set_start_panel_bounds(&window, &geometry) {
+                return failure(&RecordError::new(
+                    "无法调整录制面板尺寸。",
+                    format!("请重试或重启程序（{error}）。"),
+                ));
+            }
+        } else {
+            animate_start_panel_bounds(&window, current, geometry);
+        }
+    } else if let Err(error) = set_start_panel_bounds(&window, &geometry) {
+        return failure(&RecordError::new(
+            "无法调整录制面板尺寸。",
+            format!("请重试或重启程序（{error}）。"),
+        ));
+    }
+    state.log.info(&format!(
+        "record: start panel bounds requested={:.1}x{height:.1} applied={:.1}x{applied:.1} logical ({}x{} physical px)",
+        target_width, target_width, geometry.width, geometry.height
+    ));
+    json!({ "ok": true, "height": applied, "width": target_width })
 }
 
 /// `record_stop {}`
@@ -2539,7 +2684,12 @@ async fn run_pipeline(
             plan.settings.fps,
         ) {
             let focused_path = temp_dir.join("focused.mp4");
-            let args = focus_args(&candidate_path, &focused_path, &filter);
+            let args = focus_args(
+                &candidate_path,
+                &focused_path,
+                &filter,
+                &plan.settings.quality,
+            );
             match run_ffmpeg_async(
                 plan.tool.clone(),
                 args,
@@ -3039,6 +3189,32 @@ fn friendly_monitor_name(friendly: Option<&str>, device: Option<&str>, index: us
     format!("显示器 {}", index + 1)
 }
 
+/// Bounding rectangle of the whole virtual desktop in physical pixels.
+fn virtual_desktop_bounds(monitors: &[MonitorInfo]) -> Option<SourceBounds> {
+    let first = monitors.first()?;
+    let mut left = i64::from(first.x);
+    let mut top = i64::from(first.y);
+    let mut right = left + i64::from(first.width);
+    let mut bottom = top + i64::from(first.height);
+    for monitor in monitors.iter().skip(1) {
+        let x = i64::from(monitor.x);
+        let y = i64::from(monitor.y);
+        left = left.min(x);
+        top = top.min(y);
+        right = right.max(x + i64::from(monitor.width));
+        bottom = bottom.max(y + i64::from(monitor.height));
+    }
+    if right <= left || bottom <= top {
+        return None;
+    }
+    Some(SourceBounds {
+        x: left.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+        y: top.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+        width: (right - left).clamp(1, i64::from(u32::MAX)) as u32,
+        height: (bottom - top).clamp(1, i64::from(u32::MAX)) as u32,
+    })
+}
+
 fn enumerate_monitors() -> Result<Vec<MonitorInfo>, RecordError> {
     let monitors = xcap::Monitor::all().map_err(|error| {
         RecordError::new(
@@ -3254,7 +3430,7 @@ fn validate_region_selection(
         height: (bottom - top).clamp(0, i64::from(u32::MAX)) as u32,
     };
     let clipped = intersect_bounds(requested, monitor).ok_or_else(|| {
-        RecordError::new("框选区域不在当前显示器内。", "请在该显示器内重新框选。")
+        RecordError::new("框选区域不在桌面范围内。", "请在显示器范围内重新框选。")
     })?;
     if clipped.width < MIN_REGION_SIDE as u32 || clipped.height < MIN_REGION_SIDE as u32 {
         return Err(RecordError::new(
@@ -3855,11 +4031,8 @@ fn raw_capture_args(
     let fps = settings.fps.to_string();
     let crf = quality_crf(&settings.quality).to_string();
     let video_size = format!("{}x{}", bounds.width, bounds.height);
-    let filter = format!(
-        "scale={}:{}:flags=lanczos",
-        output_width.max(2) & !1,
-        output_height.max(2) & !1
-    );
+    let target_w = output_width.max(2) & !1;
+    let target_h = output_height.max(2) & !1;
     let mut args = Vec::new();
     push_args(
         &mut args,
@@ -3884,8 +4057,17 @@ fn raw_capture_args(
             "-i",
             "desktop",
             "-an",
-            "-vf",
-            &filter,
+        ],
+    );
+    // Capturing at the native size needs no scaling pass: gdigrab already
+    // delivers the source frame size and libx264 can consume it directly.
+    if bounds.width != target_w || bounds.height != target_h {
+        let filter = format!("scale={target_w}:{target_h}:flags=lanczos");
+        push_args(&mut args, &["-vf", &filter]);
+    }
+    push_args(
+        &mut args,
+        &[
             "-c:v",
             "libx264",
             "-preset",
@@ -4012,9 +4194,21 @@ fn mix_audio_args(
     args
 }
 
-/// Auto-focus re-encodes the muxed candidate with the zoompan filter. Audio
-/// (if present) is copied without another lossy generation.
-fn focus_args(input_path: &Path, output_path: &Path, filter: &str) -> Vec<String> {
+/// Auto-focus re-encodes the muxed candidate with the crop/scale focus graph.
+/// `ultrafast` + a bitrate ceiling keeps post-processing close to real time
+/// while bounding file growth; audio (if present) is copied without another
+/// lossy generation.
+fn focus_args(
+    input_path: &Path,
+    output_path: &Path,
+    filter: &str,
+    quality: &str,
+) -> Vec<String> {
+    let (crf, maxrate, bufsize) = match quality {
+        "high" => ("21", "12M", "24M"),
+        "compact" => ("25", "6M", "12M"),
+        _ => ("23", "8M", "16M"),
+    };
     let mut args = Vec::new();
     push_args(
         &mut args,
@@ -4035,9 +4229,13 @@ fn focus_args(input_path: &Path, output_path: &Path, filter: &str) -> Vec<String
             "-c:v",
             "libx264",
             "-preset",
-            "veryfast",
+            "ultrafast",
             "-crf",
-            "20",
+            crf,
+            "-maxrate",
+            maxrate,
+            "-bufsize",
+            bufsize,
             "-pix_fmt",
             "yuv420p",
             "-c:a",
@@ -4615,13 +4813,14 @@ fn linear_segment_expr(
     first: &FocusKeyframe,
     second: &FocusKeyframe,
     axis: fn(&FocusKeyframe) -> f64,
+    variable: &str,
 ) -> String {
     let t0 = first.t_ms as f64 / 1000.0;
     let t1 = (second.t_ms.max(first.t_ms + 1)) as f64 / 1000.0;
     let value0 = axis(first);
     let value1 = axis(second);
     let slope = (value1 - value0) / (t1 - t0);
-    format!("{value0:.5}+({slope:.5})*(time-{t0:.4})")
+    format!("{value0:.5}+({slope:.5})*({variable}-{t0:.4})")
 }
 
 /// Builds a balanced binary decision tree over the piecewise-linear segments.
@@ -4633,22 +4832,23 @@ fn piecewise_tree(
     lo: usize,
     hi: usize,
     axis: fn(&FocusKeyframe) -> f64,
+    variable: &str,
 ) -> String {
     if hi - lo == 1 {
-        return linear_segment_expr(&track[lo], &track[lo + 1], axis);
+        return linear_segment_expr(&track[lo], &track[lo + 1], axis, variable);
     }
     let mid = lo + (hi - lo) / 2;
     let boundary = track[mid].t_ms as f64 / 1000.0;
-    let left = piecewise_tree(track, lo, mid, axis);
-    let right = piecewise_tree(track, mid, hi, axis);
-    format!("if(lt(time,{boundary:.4}),{left},{right})")
+    let left = piecewise_tree(track, lo, mid, axis, variable);
+    let right = piecewise_tree(track, mid, hi, axis, variable);
+    format!("if(lt({variable},{boundary:.4}),{left},{right})")
 }
 
-fn piecewise_expr(track: &[FocusKeyframe], axis: fn(&FocusKeyframe) -> f64) -> String {
+fn piecewise_expr(track: &[FocusKeyframe], axis: fn(&FocusKeyframe) -> f64, variable: &str) -> String {
     match track.len() {
         0 => "0.5".to_string(),
         1 => format!("{:.5}", axis(&track[0])),
-        len => piecewise_tree(track, 0, len - 1, axis),
+        len => piecewise_tree(track, 0, len - 1, axis, variable),
     }
 }
 
@@ -4657,10 +4857,11 @@ fn piecewise_expr(track: &[FocusKeyframe], axis: fn(&FocusKeyframe) -> f64) -> S
 /// oversized expressions and the caller adaptively reduces keyframes.
 const MAX_FOCUS_FILTER_CHARS: usize = 29_000;
 
-/// Builds `zoompan` with a fixed zoom and a piecewise-linear cursor centre.
-/// `x`/`y` are clamped to the valid crop window. `d=1` emits one output frame
-/// per input frame; `s=WxH:fps=fps` preserves the requested output geometry.
-fn build_zoompan_filter(
+/// Builds a faster fixed-zoom auto-focus graph: `crop` pans a constant-size
+/// window with piecewise-linear cursor expressions (evaluated per frame on
+/// `t`), then `scale` restores the requested output geometry. This replaces
+/// FFmpeg's slow per-frame `zoompan` scaler while keeping the same targeting.
+fn build_crop_focus_filter(
     track: &[FocusKeyframe],
     width: u32,
     height: u32,
@@ -4670,16 +4871,20 @@ fn build_zoompan_filter(
         return None;
     }
     let zoom = track[0].zoom.clamp(1.0, 3.0);
-    let x_expr = piecewise_expr(track, |keyframe| keyframe.x);
-    let y_expr = piecewise_expr(track, |keyframe| keyframe.y);
+    let x_expr = piecewise_expr(track, |keyframe| keyframe.x, "t");
+    let y_expr = piecewise_expr(track, |keyframe| keyframe.y, "t");
+    let out_w = width.max(2) & !1;
+    let out_h = height.max(2) & !1;
+    let crop_w = (((out_w as f64 / zoom).floor() as u32).max(2) & !1).min(out_w);
+    let crop_h = (((out_h as f64 / zoom).floor() as u32).max(2) & !1).min(out_h);
     let filter = format!(
-        "zoompan=z='{zoom:.4}':x='max(0,min(iw-iw/zoom,({x_expr})*iw-iw/zoom/2))':y='max(0,min(ih-ih/zoom,({y_expr})*ih-ih/zoom/2))':d=1:s={w}x{h}:fps={fps}",
-        zoom = zoom,
+        "crop={cw}:{ch}:x='max(0,min(iw-{cw},({x_expr})*iw-{cw}/2))':y='max(0,min(ih-{ch},({y_expr})*ih-{ch}/2))',scale={w}:{h}:flags=bicubic",
+        cw = crop_w,
+        ch = crop_h,
         x_expr = x_expr,
         y_expr = y_expr,
-        w = width.max(2) & !1,
-        h = height.max(2) & !1,
-        fps = fps
+        w = out_w,
+        h = out_h
     );
     if filter.len() > MAX_FOCUS_FILTER_CHARS {
         None
@@ -4688,7 +4893,7 @@ fn build_zoompan_filter(
     }
 }
 
-/// Adaptive keyframe reduction keeps the zoompan filter under the Windows
+/// Adaptive keyframe reduction keeps the focus filter under the Windows
 /// command-line limit for very long recordings. Returns None only if even a
 /// tiny expression cannot be built.
 fn build_focus_filter(
@@ -4708,7 +4913,7 @@ fn build_focus_filter(
             max_keyframes,
             zoom,
         );
-        if let Some(filter) = build_zoompan_filter(&track, width, height, fps) {
+        if let Some(filter) = build_crop_focus_filter(&track, width, height, fps) {
             return Some(filter);
         }
         if max_keyframes <= 32 {
@@ -5403,12 +5608,34 @@ mod tests {
         let focus = focus_args(
             Path::new("muxed.mp4"),
             Path::new("focused.mp4"),
-            "zoompan=test",
+            "crop=test",
+            "balanced",
         );
-        assert_eq!(arg_after(&focus, "-vf"), "zoompan=test");
-        assert_eq!(arg_after(&focus, "-crf"), "20");
+        assert_eq!(arg_after(&focus, "-vf"), "crop=test");
+        assert_eq!(arg_after(&focus, "-preset"), "ultrafast");
+        assert_eq!(arg_after(&focus, "-crf"), "23");
+        assert_eq!(arg_after(&focus, "-maxrate"), "8M");
+        assert_eq!(arg_after(&focus, "-bufsize"), "16M");
         assert_eq!(arg_after(&focus, "-c:a"), "copy");
         assert_eq!(arg_after(&focus, "-movflags"), "+faststart");
+        assert_eq!(
+            arg_after(&focus_args(Path::new("a.mp4"), Path::new("b.mp4"), "crop=test", "high"), "-crf"),
+            "21"
+        );
+        assert_eq!(
+            arg_after(&focus_args(Path::new("a.mp4"), Path::new("b.mp4"), "crop=test", "compact"), "-crf"),
+            "25"
+        );
+
+        // Native-size capture skips the identity scale filter.
+        let native = raw_capture_args(
+            &SourceBounds { x: 0, y: 0, width: 1920, height: 1080 },
+            1920,
+            1080,
+            &settings,
+            Path::new("C:\\tmp\\native.mp4"),
+        );
+        assert!(!native.contains(&"-vf".to_string()));
 
         let edit = edit_args(
             Path::new("source.mp4"),
@@ -5577,7 +5804,7 @@ mod tests {
     }
 
     #[test]
-    fn focus_track_is_interpolated_capped_and_expressed_as_clamped_zoompan() {
+    fn focus_track_is_interpolated_capped_and_expressed_as_clamped_crop_scale() {
         let points: Vec<TelemetryPoint> = (0..=300)
             .map(|index| TelemetryPoint {
                 t_ms: index as u64 * 100,
@@ -5610,17 +5837,15 @@ mod tests {
         assert!(long.len() <= MAX_KEYFRAMES);
         assert_eq!(long.last().unwrap().t_ms, 600_000);
 
-        let filter = build_zoompan_filter(&track, 1280, 720, 30).unwrap();
-        assert!(filter.starts_with("zoompan="));
-        assert!(filter.contains("z='1.3200'"));
-        assert!(filter.contains("d=1"));
-        assert!(filter.contains("s=1280x720"));
-        assert!(filter.contains("fps=30"));
-        assert!(filter.contains("max(0,min(iw-iw/zoom,"));
-        assert!(filter.contains("max(0,min(ih-ih/zoom,"));
-        assert!(filter.contains("time,"));
+        let filter = build_crop_focus_filter(&track, 1280, 720, 30).unwrap();
+        assert!(filter.starts_with("crop=968:544:"));
+        assert!(filter.contains("x='max(0,min(iw-968,"));
+        assert!(filter.contains("y='max(0,min(ih-544,"));
+        assert!(filter.ends_with(",scale=1280:720:flags=bicubic"));
+        assert!(filter.contains("lt(t,"));
+        assert!(!filter.contains("zoompan"));
         assert!(filter.len() <= MAX_FOCUS_FILTER_CHARS);
-        assert!(build_zoompan_filter(&[], 1280, 720, 30).is_none());
+        assert!(build_crop_focus_filter(&[], 1280, 720, 30).is_none());
 
         // Very long recordings adaptively reduce keyframes so the complete
         // filter still fits a Windows command line.
@@ -5635,7 +5860,7 @@ mod tests {
         let long_filter =
             build_focus_filter(&long_points, 2_400_000, 1.32, 1920, 1080, 30).unwrap();
         assert!(long_filter.len() <= MAX_FOCUS_FILTER_CHARS);
-        assert!(long_filter.contains("time,"));
+        assert!(long_filter.contains("lt(t,"));
     }
 
     #[test]
@@ -5788,7 +6013,38 @@ mod tests {
         assert_eq!(normalize_start_panel_height(10_000.0), Some(540.0));
         assert_eq!(normalize_start_panel_height(f64::NAN), None);
         assert_eq!(normalize_start_panel_height(f64::INFINITY), None);
+        assert_eq!(normalize_start_panel_width(100.0), Some(240.0));
+        assert_eq!(normalize_start_panel_width(480.0), Some(480.0));
+        assert_eq!(normalize_start_panel_width(900.0), Some(660.0));
+        assert_eq!(normalize_start_panel_width(f64::NAN), None);
 
+        let wide_monitors = vec![
+            MonitorInfo {
+                id: "monitor-0".into(),
+                name: "left".into(),
+                x: -1920,
+                y: 0,
+                width: 1920,
+                height: 1080,
+                scale_factor: 1.0,
+                primary: false,
+            },
+            MonitorInfo {
+                id: "monitor-1".into(),
+                name: "primary".into(),
+                x: 0,
+                y: -200,
+                width: 2560,
+                height: 1440,
+                scale_factor: 1.0,
+                primary: true,
+            },
+        ];
+        let desktop = virtual_desktop_bounds(&wide_monitors).unwrap();
+        assert_eq!(
+            (desktop.x, desktop.y, desktop.width, desktop.height),
+            (-1920, -200, 4480, 1440)
+        );
         let primary = MonitorInfo {
             id: "monitor-0".to_string(),
             name: "Primary".to_string(),
@@ -5799,6 +6055,13 @@ mod tests {
             scale_factor: 1.0,
             primary: true,
         };
+        // A narrower fitted width stays centered on the monitor and even.
+        let narrow = start_panel_geometry_with_width(&primary, 480.0, 72.0).unwrap();
+        assert_eq!((narrow.width, narrow.logical_width), (480, 480.0));
+        assert_eq!(
+            narrow.x + narrow.width as i32 / 2,
+            primary.x + primary.width as i32 / 2
+        );
         let collapsed = start_panel_geometry(&primary, 72.0).unwrap();
         assert_eq!(collapsed.width, 660);
         assert_eq!(collapsed.height, 72);
@@ -6117,14 +6380,14 @@ mod tests {
         let smoothed = smooth_telemetry(&telemetry, 6);
         let filter =
             build_focus_filter(&smoothed, duration_ms, focus_zoom("standard"), 640, 360, 30)
-                .expect("zoompan filter");
+                .expect("crop focus filter");
         assert!(filter.len() <= MAX_FOCUS_FILTER_CHARS);
         let focused_path = temp.path().join("focused.mp4");
         let focus_log = temp.path().join("focus.log");
         let focus_slot = Arc::new(Mutex::new(None));
         run_ffmpeg_tracked(
             &tool,
-            &focus_args(&muxed_path, &focused_path, &filter),
+            &focus_args(&muxed_path, &focused_path, &filter, "balanced"),
             &focus_log,
             &focus_slot,
         )
@@ -6303,16 +6566,16 @@ mod tests {
         println!("long filter length: {} chars", filter.len());
         assert!(filter.len() <= MAX_FOCUS_FILTER_CHARS);
         assert!(
-            filter.len() > 15_000,
+            filter.len() > 12_000,
             "expected a genuinely large multi-keyframe expression"
         );
         let output = temp.path().join("long-focus.mp4");
         let log = temp.path().join("long-focus.log");
         let slot = Arc::new(Mutex::new(None));
-        run_ffmpeg_tracked(&tool, &focus_args(&input, &output, &filter), &log, &slot)
+        run_ffmpeg_tracked(&tool, &focus_args(&input, &output, &filter, "balanced"), &log, &slot)
             .unwrap_or_else(|error| {
                 panic!(
-                    "long zoompan failed: {:?}; log={}",
+                    "long focus failed: {:?}; log={}",
                     error,
                     read_log_tail(&log, 4_000)
                 )

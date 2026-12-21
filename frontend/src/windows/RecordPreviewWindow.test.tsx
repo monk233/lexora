@@ -178,9 +178,7 @@ describe("RecordPreviewWindow", () => {
 
     fireEvent.click(screen.getByTestId("record-preview-minimize"));
     expect(windowControls.minimize).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(screen.getByTestId("record-preview-maximize"));
-    expect(windowControls.toggleMaximize).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId("record-preview-maximize")).not.toBeInTheDocument();
   });
 
   it("surfaces a show-in-folder error without leaving the preview", async () => {

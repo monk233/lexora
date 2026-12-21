@@ -396,6 +396,7 @@ fn main() {
             record::record_choose_dir,
             record::record_begin_region_select,
             record::record_region_context,
+            record::record_region_hover_at,
             record::record_region_result,
             record::record_region_cancel,
             record::record_start,

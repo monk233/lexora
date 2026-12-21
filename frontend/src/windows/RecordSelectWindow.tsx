@@ -84,6 +84,33 @@ function viewportSize(): { width: number; height: number } {
   return { width: Math.max(1, width), height: Math.max(1, height) };
 }
 
+function localRectFromPhysical(
+  rect: { x: number; y: number; width: number; height: number },
+  context: RegionContext,
+  dpr: number,
+  view: { width: number; height: number }
+): LocalRect | null {
+  const left = clamp((rect.x - context.originX) / dpr, 0, view.width);
+  const top = clamp((rect.y - context.originY) / dpr, 0, view.height);
+  const right = clamp((rect.x + rect.width - context.originX) / dpr, 0, view.width);
+  const bottom = clamp((rect.y + rect.height - context.originY) / dpr, 0, view.height);
+  if (right - left <= 0 || bottom - top <= 0) return null;
+  return { x: left, y: top, w: right - left, h: bottom - top };
+}
+
+function cancelHoverRequest(
+  timerRef: { current: number | null },
+  pendingRef: { current: { x: number; y: number } | null },
+  seqRef: { current: number }
+) {
+  if (timerRef.current !== null) {
+    window.clearTimeout(timerRef.current);
+    timerRef.current = null;
+  }
+  pendingRef.current = null;
+  seqRef.current += 1;
+}
+
 function RecordSelectBody({ api }: { api: RecordApi }) {
   const { t } = useI18n();
   const reduceMotion = useReducedMotion() === true;
@@ -92,13 +119,18 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
   const [contextLoading, setContextLoading] = useState(true);
   const [contextError, setContextError] = useState("");
   const [selection, setSelection] = useState<LocalRect | null>(null);
+  const [hoverRect, setHoverRect] = useState<LocalRect | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const dragStartRef = useRef<{ x: number; y: number } | null>(null);
+  const dragStartRef = useRef<{ x: number; y: number; snap: LocalRect | null; moved: boolean } | null>(
+    null
+  );
+  const hoverSeqRef = useRef(0);
+  const hoverTimerRef = useRef<number | null>(null);
+  const hoverPendingRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     document.title = t("record.select.windowTitle");
@@ -142,9 +174,10 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
   useEffect(() => {
     const onShow = () => {
       dragStartRef.current = null;
+      cancelHoverRequest(hoverTimerRef, hoverPendingRef, hoverSeqRef);
       setDragging(false);
-      setPointer(null);
       setSelection(null);
+      setHoverRect(null);
       setError(null);
       setSubmitting(false);
       setSubmitted(false);
@@ -161,6 +194,7 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
     return () => {
       window.removeEventListener("focus", onShow);
       document.removeEventListener("visibilitychange", onVisibility);
+      cancelHoverRequest(hoverTimerRef, hoverPendingRef, hoverSeqRef);
     };
   }, [loadContext]);
 
@@ -187,18 +221,60 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
   /* Global mousemove / mouseup while a drag is active. Listeners stay attached
    * so a fast press → move never misses the first sample while React renders. */
   useEffect(() => {
+    const requestHover = (localX: number, localY: number) => {
+      if (!context || !contextReady || busy) return;
+      hoverPendingRef.current = {
+        x: Math.round(context.originX + localX * dpr),
+        y: Math.round(context.originY + localY * dpr),
+      };
+      if (hoverTimerRef.current !== null) return;
+      hoverTimerRef.current = window.setTimeout(() => {
+        hoverTimerRef.current = null;
+        const pending = hoverPendingRef.current;
+        hoverPendingRef.current = null;
+        if (!pending) return;
+        const seq = ++hoverSeqRef.current;
+        void api.regionHover(pending.x, pending.y).then(
+          (res) => {
+            if (seq !== hoverSeqRef.current) return;
+            const local =
+              res && res.ok !== false && res.rect
+                ? localRectFromPhysical(res.rect, context, dpr, viewportSize())
+                : null;
+            setHoverRect(local);
+          },
+          () => {
+            /* snapping is optional: keep the last hover until the next move */
+          }
+        );
+      }, 36);
+    };
     const onMove = (event: MouseEvent) => {
       const start = dragStartRef.current;
-      if (!start) return;
       const view = viewportSize();
       const x2 = clamp(event.clientX, 0, view.width);
       const y2 = clamp(event.clientY, 0, view.height);
-      setPointer({ x: x2, y: y2 });
+      if (!start) {
+        if (selection || busy) {
+          setHoverRect(null);
+          return;
+        }
+        requestHover(x2, y2);
+        return;
+      }
+      const dx = Math.abs(x2 - start.x);
+      const dy = Math.abs(y2 - start.y);
+      if (!start.moved) {
+        if (Math.hypot(dx, dy) < 4) return;
+        start.moved = true;
+        cancelHoverRequest(hoverTimerRef, hoverPendingRef, hoverSeqRef);
+        setHoverRect(null);
+      }
       setSelection({
         x: Math.min(start.x, x2),
         y: Math.min(start.y, y2),
-        w: Math.abs(x2 - start.x),
-        h: Math.abs(y2 - start.y),
+        w: dx,
+        h: dy,
       });
     };
     const onUp = (event: MouseEvent) => {
@@ -206,10 +282,22 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
       if (!start) return;
       dragStartRef.current = null;
       setDragging(false);
-      setPointer(null);
       const view = viewportSize();
       const x2 = clamp(event.clientX, 0, view.width);
       const y2 = clamp(event.clientY, 0, view.height);
+      if (!start.moved && start.snap) {
+        if (
+          start.snap.w * dpr < MIN_SELECTION_PHYSICAL ||
+          start.snap.h * dpr < MIN_SELECTION_PHYSICAL
+        ) {
+          setSelection(null);
+          setError(t("record.select.tooSmall"));
+          return;
+        }
+        setSelection(start.snap);
+        setError(null);
+        return;
+      }
       const w = Math.abs(x2 - start.x);
       const h = Math.abs(y2 - start.y);
       if (w * dpr < MIN_SELECTION_PHYSICAL || h * dpr < MIN_SELECTION_PHYSICAL) {
@@ -229,8 +317,9 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
       if (!dragStartRef.current) return;
       dragStartRef.current = null;
       setDragging(false);
-      setPointer(null);
       setSelection(null);
+      setHoverRect(null);
+      cancelHoverRequest(hoverTimerRef, hoverPendingRef, hoverSeqRef);
     };
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
@@ -239,8 +328,9 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
       window.removeEventListener("blur", onBlur);
+      cancelHoverRequest(hoverTimerRef, hoverPendingRef, hoverSeqRef);
     };
-  }, [dpr, t]);
+  }, [api, busy, context, contextReady, dpr, selection, t]);
 
   const onLayerMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
@@ -254,10 +344,12 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
     const view = viewportSize();
     const x = clamp(event.clientX, 0, view.width);
     const y = clamp(event.clientY, 0, view.height);
-    dragStartRef.current = { x, y };
-    setPointer({ x, y });
+    cancelHoverRequest(hoverTimerRef, hoverPendingRef, hoverSeqRef);
+    const snap = hoverRect ? { ...hoverRect } : null;
+    dragStartRef.current = { x, y, snap, moved: false };
     setDragging(true);
-    setSelection({ x, y, w: 0, h: 0 });
+    setSelection(snap);
+    setHoverRect(null);
   };
 
   const confirmSelection = async () => {
@@ -302,7 +394,6 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
     setError(null);
     dragStartRef.current = null;
     setDragging(false);
-    setPointer(null);
     try {
       const res = await api.regionCancel();
       if (res && res.ok === false) {
@@ -433,19 +524,22 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
         </div>
       ) : null}
 
-      {dragging && pointer ? (
-        <>
-          <div
-            className="rsel-cross-v"
-            aria-hidden="true"
-            style={{ left: pointer.x }}
-          />
-          <div
-            className="rsel-cross-h"
-            aria-hidden="true"
-            style={{ top: pointer.y }}
-          />
-        </>
+      {hoverRect && !selection && !dragging ? (
+        <div
+          className="rsel-hover"
+          data-testid="record-select-hover"
+          aria-hidden="true"
+          style={{
+            left: hoverRect.x,
+            top: hoverRect.y,
+            width: hoverRect.w,
+            height: hoverRect.h,
+          }}
+        >
+          <span className="rsel-hover-label">
+            {`${Math.round(hoverRect.w * dpr)} × ${Math.round(hoverRect.h * dpr)}`}
+          </span>
+        </div>
       ) : null}
 
       {handle && !dragging ? (

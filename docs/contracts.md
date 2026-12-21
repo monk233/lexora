@@ -978,3 +978,12 @@ editor.renderToPng(rectCss) -> string|null
 - 前端：`RecordStartWindow` 增加 `record-start-drag`，`.rst-capsule` 的空白/拖动柄 mousedown 调 `startDragging`；菜单与胶囊全宽贴合、无阴影/透明间隙，窗口按测量高度自适应（150% DPI 实测 source 198、quality 268 逻辑 px）。`RecordPreviewWindow` 大播放按钮改用 `inset:0;margin:auto` 居中且无 hover transform；header 拖动与最大化/还原/最小化按钮走 `recordWindowControls()`；预览不再显示 `session.error`（仍保留字段与后端数据），仅保留操作错误。
 - i18n 新增 `record.start.drag`（zh 拖动录制面板 / en Drag recording panel），每语言 1225 键。
 - 测试：`record-e2e.mjs` 使用 OS 级物理鼠标拖动并断言窗口 outerPosition 变化、拖动后下拉高度/底边锚点、真实大按钮播放、`isMaximized/isMinimized` 状态；预览与胶囊无 `.rcp-error` 警告/阴影，显示器名不含 DISPLAY 设备路径。
+
+### R10：胶囊尺寸动画、生成加速、多屏框选
+
+- `record_start_set_height({height,width?})`：width 可选（有限值 clamp 240..660），height 72..540；返回 `{ok,height,width}`。折叠状态的宽度存 `RuntimeSlot.start_panel_width`，`record_open_start` 以该宽度×72 贴合主屏底居中打开。可见窗口的调整通过后台线程 180ms 缓动动画（`START_PANEL_ANIMATION_GENERATION` 取消过期目标），保持当前中心 x 与底边；拖动后的位置在展开/收起时保持。
+- 前端：`RecordStartApi.setHeight(height,width?)` 透传 width；`RecordStartWindow` 测量 `.rst-capsule-inner` 自然宽度及 `.rst-menu` 宽度并 Observed；来源菜单 620、画质菜单 480 logical；.rst-capsule 填满窗口且折叠宽度随内容（实测 472）。
+- 预览：移除 `record-preview-maximize` 与 `record.preview.maximize`，保留 `record-preview-minimize`/`record-preview-close`；双击标题栏仍 toggleMaximize。
+- 聚焦：`build_focus_filter` 生成 crop/scale 表达式；`focus_args(input,output,filter,quality)` 使用 ultrafast + 分档 CRF/maxrate/bufsize；`raw_capture_args` 在同输出尺寸时不再生成 `-vf scale`。
+- 框选：`record_begin_region_select` 的 `RegionContext` 为虚拟桌面并集（originX/Y/width/height/scaleFactor）；新增命令 `record_region_hover_at({x,y}) -> {ok,rect?:{x,y,width,height}|null}`，参数为全局物理坐标。前端 `RecordApi.regionHover(x,y)`；悬停高亮 DOM `data-testid="record-select-hover"` 显示物理尺寸；无位移单击使用吸附矩形，拖动则为自由框选；`.rsel-cross-v/.rsel-cross-h` 已删除。
+- i18n：新增 `record.start.drag`，删除 `record.preview.maximize`，每语言 1224 键；更新 `record.select.hint` 与 `record.start.source.regionHint`。
