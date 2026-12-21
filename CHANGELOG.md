@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### R12 反馈：快速录屏导航、FFmpeg 缺失下载指引、选框缩放、录制主题条与荧光边框
+
+- **导航改名与 FFmpeg 组件**：设置页侧栏导航与工作区标题中文改为「快速录屏」（英文 Quick recording）；FFmpeg 路径输入与「重新检测」合并为一个 `.rec-ffmpeg-control` 主题边框容器（输入 `border:0`/`outline:none`/`box-shadow:none`），聚焦时仅外层容器显示 `--lx-accent` 边框 + `3px --lx-accent-soft` 光环，按钮\n以 `1px` 分隔线相接；修复此前输入框和聚焦边框叠加/双边框问题。**缺少 FFmpeg** 时配置页除「未检测到 FFmpeg」外，新增安装提示与「下载 FFmpeg」按钮（打开 `https://www.gyan.dev/ffmpeg/builds/`）；启动时后端原本也返回安装/填写路径提示，需用户下载后加入 PATH 或填写 `ffmpeg.exe` 路径（不自动下载安装）。
+- **自由框选缩放**：已选矩形新增 8 个可拖动缩放手柄（四角 + 四边，`record-select-handle-{nw,n,ne,e,se,s,sw,w}`），四角/边分别用对应 resize 光标；拖动实时调整大小并保持最小 64×64 物理像素、限制在虚拟桌面内；拖动期间隐藏手柄，松开后浮条继续跟随右下角。E2E 真实鼠标抓住右下角手柄由 220×200 放大到 260×230 CSS px，8 个手柄可见。
+- **录制中/停止后胶囊主题化**：`.rec-bar-stage` 去掉透明 padding，`.rec-bar` 填满 record-bar 窗口（420×76 logical，物理 630×114），背景改纯 `--lx-surface`、圆角使用 Taste `--taste-radius`、移除 `box-shadow`/`backdrop-filter`/alpha 背景，内部图标底与按钮圆角同样跟随主题，消除一圈透明边框。
+- **荧光边框与顶部状态胶囊**：新增 `record-frame` 透明窗口（独立入口、静态、`alwaysOnTop`、`skipTaskbar`、`focus:false`），后端在倒计时开始前按所选源 `SourceBounds` 精确铺到显示器/窗口/框选区域，并设置 `WDA_EXCLUDEFROMCAPTURE`、`WS_EX_NOACTIVATE` 与鼠标穿透；内容为 2px `--lx-accent` 边框 + 内侧荧光 `box-shadow`，跟随浅/深主题，不参与录制。`show_record_bar` 改为按所选源中心所在显示器定位：水平居中、距顶部 24 logical px；倒计时/录制计时/「正在生成视频…」处理状态均停留顶部中间，处理完成后与边框一起隐藏。E2E 实测：frame 窗口 `0,0,3840,2160` 与选中主屏一致，主题 accent 边框/内发光生效；bar 窗口 `1605,36,630,114` 位于 3840×2160@1.5 主屏顶部正中，DOM 填满 420×76、圆角=主题、背景=`rgb(245,245,245)`、`boxShadow:none`；停止后抓到 `processing` 状态且 bar/frame 仍可见，完成后两者 `isVisible=false`；从成片提取 0.8s 帧确认红框和顶部状态条**未出现在录制视频**中。
+- **验证**：`typecheck:web` 通过；录屏相关 vitest **58/58**（新增 FFmpeg 缺失下载外链、8 向手柄缩放）；`cargo check` / `record::tests` **15 passed / 2 ignored**；`record-e2e` 通过（导航「快速录屏」、FFmpeg `focus-within` 单边框/光环、框选缩放手柄、覆盖层几何/主题/处理状态/隐藏、成片不含覆盖层）；`settings-e2e` **13/13**。
+
 ### R11 反馈：胶囊动画打磨、框选移动/图标浮条、胶囊自动聚焦开关
 
 - **更平滑的胶囊动画**：缓动改为 220ms ease-out quartic（`1-(1-t)^4`），动画线程通过 `Win32_Media::timeBeginPeriod(1)` 获得 1ms 级定时器并以约 6ms 节拍插值；`.rst-stack` 居中对齐，窗口宽度从左/右对称展开时菜单不会偏向一侧。后端新增 `START_PANEL_ANIMATION_TARGET`：完全相同的目标矩形直接跳过，不再重启进行中的动画导致顿挫；折叠宽度因新增自动聚焦按钮增至约 510 logical px，画质菜单同步加宽到 520 保持大于胶囊。

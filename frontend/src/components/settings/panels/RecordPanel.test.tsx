@@ -166,13 +166,23 @@ describe("RecordPanel — slim hero and start-panel hand-off", () => {
       ffmpegPath: "ffmpeg",
       error: "未在 PATH 中找到 ffmpeg",
     });
-    renderPanel({ harness });
+    const { settingsApi } = renderPanel({ harness });
     await screen.findByTestId("record-hero");
     await waitFor(() =>
       expect(screen.getByTestId("record-ffmpeg-status")).toHaveAttribute("data-state", "missing")
     );
     expect(screen.getByTestId("record-ffmpeg-badge")).toHaveTextContent("未检测到 FFmpeg");
     expect(screen.getByTestId("record-ffmpeg-status")).toHaveTextContent("未检测到 FFmpeg");
+    const missing = await screen.findByTestId("record-ffmpeg-missing");
+    expect(missing).toHaveTextContent("安装 FFmpeg 并加入 PATH");
+    const download = screen.getByTestId("record-ffmpeg-download");
+    expect(download).toHaveTextContent("下载 FFmpeg");
+    fireEvent.click(download);
+    await waitFor(() =>
+      expect(settingsApi.callsOf("open_external").at(-1)?.args).toEqual({
+        url: "https://www.gyan.dev/ffmpeg/builds/",
+      })
+    );
   });
 });
 

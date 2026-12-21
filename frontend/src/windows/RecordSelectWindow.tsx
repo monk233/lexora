@@ -53,6 +53,10 @@ interface LocalRect {
   h: number;
 }
 
+type ResizeDir = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
+
+const RESIZE_HANDLES: ResizeDir[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+
 export interface RecordSelectWindowProps {
   api?: RecordApi;
   initialLocale?: Locale;
@@ -139,6 +143,14 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
         moved: boolean;
       }
     | { mode: "move"; x: number; y: number; origin: LocalRect; moved: boolean }
+    | {
+        mode: "resize";
+        x: number;
+        y: number;
+        origin: LocalRect;
+        dir: ResizeDir;
+        moved: boolean;
+      }
     | null
   >(null);
   const hoverSeqRef = useRef(0);
@@ -275,6 +287,24 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
         requestHover(x2, y2);
         return;
       }
+      if (start.mode === "resize") {
+        const offsetX = x2 - start.x;
+        const offsetY = y2 - start.y;
+        if (!start.moved && Math.hypot(offsetX, offsetY) < 2) return;
+        start.moved = true;
+        const origin = start.origin;
+        const minSide = MIN_SELECTION_PHYSICAL / dpr;
+        let left = origin.x;
+        let top = origin.y;
+        let right = origin.x + origin.w;
+        let bottom = origin.y + origin.h;
+        if (start.dir.includes("w")) left = clamp(origin.x + offsetX, 0, right - minSide);
+        if (start.dir.includes("e")) right = clamp(origin.x + origin.w + offsetX, left + minSide, view.width);
+        if (start.dir.includes("n")) top = clamp(origin.y + offsetY, 0, bottom - minSide);
+        if (start.dir.includes("s")) bottom = clamp(origin.y + origin.h + offsetY, top + minSide, view.height);
+        setSelection({ x: left, y: top, w: right - left, h: bottom - top });
+        return;
+      }
       if (start.mode === "move") {
         const offsetX = x2 - start.x;
         const offsetY = y2 - start.y;
@@ -311,7 +341,7 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
       if (!start) return;
       dragStartRef.current = null;
       setDragging(false);
-      if (start.mode === "move") return;
+      if (start.mode === "move" || start.mode === "resize") return;
       const view = viewportSize();
       const x2 = clamp(event.clientX, 0, view.width);
       const y2 = clamp(event.clientY, 0, view.height);
@@ -399,6 +429,24 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
     dragStartRef.current = { mode: "select", x, y, snap, moved: false };
     setDragging(true);
     setSelection(snap);
+    setHoverRect(null);
+  };
+
+  const beginResize = (event: ReactMouseEvent<HTMLSpanElement>, dir: ResizeDir) => {
+    if (event.button !== 0 || !contextReady || busy || !selection) return;
+    event.preventDefault();
+    event.stopPropagation();
+    cancelHoverRequest(hoverTimerRef, hoverPendingRef, hoverSeqRef);
+    dragStartRef.current = {
+      mode: "resize",
+      x: event.clientX,
+      y: event.clientY,
+      origin: { ...selection },
+      dir,
+      moved: false,
+    };
+    setDragging(true);
+    setError(null);
     setHoverRect(null);
   };
 
@@ -585,10 +633,18 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
             height: selection.h,
           }}
         >
-          <span className="rsel-corner rsel-corner-tl" />
-          <span className="rsel-corner rsel-corner-tr" />
-          <span className="rsel-corner rsel-corner-bl" />
-          <span className="rsel-corner rsel-corner-br" />
+          {!dragging
+            ? RESIZE_HANDLES.map((dir) => (
+                <span
+                  key={dir}
+                  className={`rsel-handle rsel-handle-${dir}`}
+                  data-rec-ui
+                  data-testid={`record-select-handle-${dir}`}
+                  aria-hidden="true"
+                  onMouseDown={(event) => beginResize(event, dir)}
+                />
+              ))
+            : null}
         </div>
       ) : null}
 

@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
+  Download,
   ExternalLink,
   FolderOpen,
   LoaderCircle,
@@ -43,6 +44,7 @@ import {
 } from "@/lib/record/types";
 
 const settingsRecordApi = createRecordApi("settings");
+const FFMPEG_DOWNLOAD_URL = "https://www.gyan.dev/ffmpeg/builds/";
 
 /** Compose `error` + optional `hint` into one inline line. */
 function messageOf(error: string | undefined, hint: string | undefined, fallback: string): string {
@@ -458,7 +460,7 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
 
         <Field label={t("settings.record.ffmpeg.label")}>
           <div className="rec-stack">
-            <div className="rec-row">
+            <div className="rec-ffmpeg-control">
               <input
                 id="record-ffmpeg-path"
                 type="text"
@@ -480,7 +482,7 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
               />
               <button
                 type="button"
-                className="rec-btn"
+                className="rec-btn rec-ffmpeg-check"
                 data-testid="record-ffmpeg-check"
                 disabled={statusLoading}
                 onClick={() => void commitFfmpeg(true)}
@@ -512,6 +514,20 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
                 </code>
               ) : null}
             </div>
+            {ffmpegState === "missing" ? (
+              <div className="rec-ffmpeg-missing" data-testid="record-ffmpeg-missing">
+                <span>{t("settings.record.ffmpeg.missingHint")}</span>
+                <button
+                  type="button"
+                  className="rec-ffmpeg-download"
+                  data-testid="record-ffmpeg-download"
+                  onClick={() => void form.api.openExternal(FFMPEG_DOWNLOAD_URL)}
+                >
+                  <Download size={13} aria-hidden="true" />
+                  <span>{t("settings.record.ffmpeg.download")}</span>
+                </button>
+              </div>
+            ) : null}
           </div>
         </Field>
 

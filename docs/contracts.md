@@ -994,3 +994,11 @@ editor.renderToPng(rectCss) -> string|null
 - `record_start_set_height` 目标去重：相同物理 x/y/width/height 的连续调用不重启动画；动画时长 220ms ease-out quartic、6ms 帧节拍 + `timeBeginPeriod(1)`。
 - `RecordSelectWindow`：点击 `record-start-source-region` 即自动调用 `record_begin_region_select`；选框内 mousedown 进入 move 模式；`record-select-actions` 仅在选区完成（非拖动）或错误时出现，定位在选区右下角（右缘对齐、下方 8px 或上方翻转）；按钮 `record-select-cancel`/`record-select-confirm` 仅含 SVG 图标，文本为空，可访问名保留；无 `.rsel-cross-*`。
 - i18n 新增 `record.start.autofocus.label`，每语言 1225 键。
+
+### R12：FFmpeg 缺失下载入口、选区缩放手柄、record-frame/顶部录制条
+
+- i18n 新增 `settings.record.ffmpeg.missingHint`、`settings.record.ffmpeg.download`，每语言 1227；`settings.record.nav/title` 中文「快速录屏」/英文 Quick recording。
+- FFmpeg 缺失状态 DOM：`record-ffmpeg-missing`（提示）、`record-ffmpeg-download`（按钮，调用 `openExternal("https://www.gyan.dev/ffmpeg/builds/")`）；输入/按钮位于 `.rec-ffmpeg-control`，焦点环仅由外层控制。
+- 选框缩放：新增 8 个 `data-testid="record-select-handle-{nw,n,ne,e,se,s,sw,w}"`，鼠标拖动改变选区大小，最小 64×64 物理像素并 clamp 到虚拟桌面；拖拽期间隐藏手柄与浮条，松开恢复。
+- 新窗口 label `record-frame` / url `record-frame.html`：透明、无边框、alwaysOnTop、skipTaskbar、focus:false、初始隐藏；由后端在录制开始时定位到所选源物理 bounds（显示器/窗口/区域），并设置 capture-excluded + no-activate + ignore cursor events；`.rec-frame` 为主题 accent 2px 边框 + inset glow。
+- `record-bar` 窗口保持 420×76 logical 但 DOM 填满全窗口、纯主题背景/主题圆角/无阴影；`show_record_bar` 定位改为所选源所在显示器顶部中间（水平居中，顶部 24 logical px），倒计时/录制/处理可见，完成后与 frame 一起隐藏。

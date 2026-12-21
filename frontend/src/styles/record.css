@@ -343,6 +343,123 @@
   font-size: 11.5px;
 }
 
+.rec-ffmpeg-control {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  overflow: hidden;
+  border: 1px solid var(--lx-border);
+  border-radius: var(--taste-radius, 10px) !important;
+  background: var(--lx-bg);
+  transition:
+    border-color 140ms var(--taste-motion-ease, ease),
+    box-shadow 140ms var(--taste-motion-ease, ease);
+}
+
+.rec-ffmpeg-control:focus-within {
+  border-color: var(--lx-accent);
+  box-shadow: 0 0 0 3px var(--lx-accent-soft);
+}
+
+.rec-ffmpeg-control .rec-ffmpeg-input.st-input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0 11px;
+  border: 0 !important;
+  border-radius: 0 !important;
+  outline: none !important;
+  background: transparent !important;
+  color: var(--lx-ink) !important;
+  box-shadow: none !important;
+}
+
+.rec-ffmpeg-control .rec-ffmpeg-input.st-input:focus,
+.rec-ffmpeg-control .rec-ffmpeg-input.st-input:focus-visible {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.rec-ffmpeg-control .rec-ffmpeg-check.rec-btn {
+  flex: 0 0 auto;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0 12px;
+  gap: 6px;
+  border: 0;
+  border-left: 1px solid var(--lx-border);
+  border-radius: 0 !important;
+  background: var(--lx-surface);
+  color: var(--lx-ink);
+  box-shadow: none;
+}
+
+.rec-ffmpeg-control .rec-ffmpeg-check.rec-btn:hover:not(:disabled) {
+  border-color: var(--lx-border);
+  background: var(--lx-surface-muted);
+}
+
+.rec-ffmpeg-control .rec-ffmpeg-check.rec-btn:active:not(:disabled) {
+  transform: none;
+}
+
+.rec-ffmpeg-control .rec-ffmpeg-check.rec-btn:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--lx-accent) !important;
+}
+
+.rec-ffmpeg-missing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  color: var(--lx-ink-secondary);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.rec-ffmpeg-download {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--lx-border);
+  border-radius: var(--taste-radius, 10px) !important;
+  background: var(--lx-surface);
+  color: var(--lx-accent);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none;
+  transition:
+    background-color 140ms var(--taste-motion-ease, ease),
+    border-color 140ms var(--taste-motion-ease, ease);
+}
+
+.rec-ffmpeg-download:hover {
+  border-color: var(--lx-border-strong);
+  background: var(--lx-accent-soft);
+}
+
+.rec-ffmpeg-download:focus-visible {
+  outline: 2px solid var(--lx-ring);
+  outline-offset: 2px;
+}
+
 .rec-output-input {
   color: var(--lx-ink-secondary);
   cursor: text;
@@ -1197,9 +1314,23 @@ html[data-animations="off"] .rst-chevron {
 
 html[data-window="record-bar"],
 html[data-window="record-bar"] body,
+html[data-window="record-frame"],
+html[data-window="record-frame"] body,
 html[data-window="record-select"],
 html[data-window="record-select"] body {
   background: transparent !important;
+}
+
+/* Recording boundary: theme-accent fluorescent frame rendered inside the
+ * capture-excluded record-frame window. Clicks pass through the window. */
+.rec-frame {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  border: 2px solid var(--lx-accent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--lx-accent) 55%, transparent),
+    inset 0 0 18px color-mix(in srgb, var(--lx-accent) 50%, transparent);
 }
 
 .rec-bar-stage {
@@ -1208,7 +1339,7 @@ html[data-window="record-select"] body {
   justify-content: center;
   width: 100vw;
   height: 100vh;
-  padding: 6px 8px;
+  padding: 0;
   overflow: hidden;
   background: transparent;
 }
@@ -1218,16 +1349,14 @@ html[data-window="record-select"] body {
   display: flex;
   align-items: center;
   width: 100%;
-  height: 66px;
+  height: 100%;
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--lx-border);
-  border-radius: calc(var(--taste-radius, 12px) + 12px) !important;
-  background: color-mix(in srgb, var(--lx-surface) 94%, transparent);
+  border-radius: var(--taste-radius, 10px) !important;
+  background: var(--lx-surface);
   color: var(--lx-ink);
-  box-shadow: var(--lx-shadow-float);
-  backdrop-filter: blur(20px) saturate(1.1);
-  -webkit-backdrop-filter: blur(20px) saturate(1.1);
+  box-shadow: none;
 }
 
 .rec-bar.is-error {
@@ -1250,7 +1379,7 @@ html[data-window="record-select"] body {
   width: 38px;
   height: 38px;
   flex: 0 0 38px;
-  border-radius: calc(var(--taste-radius, 10px) + 2px) !important;
+  border-radius: var(--taste-radius, 10px) !important;
   background: var(--lx-surface-muted);
   color: var(--lx-ink-secondary);
 }
@@ -1410,7 +1539,7 @@ html[data-window="record-select"] body {
   height: 34px;
   padding: 0 13px 0 11px;
   border: 1px solid transparent;
-  border-radius: calc(var(--taste-radius, 10px) + 1px) !important;
+  border-radius: var(--taste-radius, 10px) !important;
   background: var(--lx-danger);
   color: var(--lx-danger-ink);
   font: inherit;
@@ -1463,7 +1592,7 @@ html[data-window="record-select"] body {
   height: 32px;
   padding: 0 11px;
   border: 1px solid var(--lx-border);
-  border-radius: calc(var(--taste-radius, 10px) * 0.9) !important;
+  border-radius: var(--taste-radius, 10px) !important;
   background: var(--lx-surface);
   color: var(--lx-ink);
   font: inherit;
@@ -2099,41 +2228,53 @@ html[data-window="record-select"] body {
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5);
 }
 
-.rsel-corner {
+.rsel-handle {
   position: absolute;
-  width: 14px;
-  height: 14px;
-  border: 0 solid color-mix(in srgb, var(--lx-accent) 70%, #ffffff);
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
+  z-index: 4;
+  box-sizing: border-box;
+  pointer-events: auto;
+  border: 1.5px solid color-mix(in srgb, var(--lx-accent) 82%, #ffffff);
+  border-radius: 2px !important;
+  background: var(--lx-surface);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.28);
 }
 
-.rsel-corner-tl {
-  top: -2px;
-  left: -2px;
-  border-top-width: 2px;
-  border-left-width: 2px;
+.rsel-handle-nw,
+.rsel-handle-ne,
+.rsel-handle-sw,
+.rsel-handle-se {
+  width: 11px;
+  height: 11px;
 }
 
-.rsel-corner-tr {
-  top: -2px;
-  right: -2px;
-  border-top-width: 2px;
-  border-right-width: 2px;
+.rsel-handle-nw { top: -6px; left: -6px; cursor: nwse-resize; }
+.rsel-handle-ne { top: -6px; right: -6px; cursor: nesw-resize; }
+.rsel-handle-sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
+.rsel-handle-se { right: -6px; bottom: -6px; cursor: nwse-resize; }
+
+.rsel-handle-n,
+.rsel-handle-s {
+  left: 50%;
+  width: 26px;
+  height: 8px;
+  margin-left: -13px;
+  cursor: ns-resize;
 }
 
-.rsel-corner-bl {
-  bottom: -2px;
-  left: -2px;
-  border-bottom-width: 2px;
-  border-left-width: 2px;
+.rsel-handle-n { top: -5px; }
+.rsel-handle-s { bottom: -5px; }
+
+.rsel-handle-e,
+.rsel-handle-w {
+  top: 50%;
+  width: 8px;
+  height: 26px;
+  margin-top: -13px;
+  cursor: ew-resize;
 }
 
-.rsel-corner-br {
-  right: -2px;
-  bottom: -2px;
-  border-right-width: 2px;
-  border-bottom-width: 2px;
-}
+.rsel-handle-e { right: -5px; }
+.rsel-handle-w { left: -5px; }
 
 /* Whole-window hover preview (click to snap). No free-drag crosshair guides. */
 .rsel-hover {

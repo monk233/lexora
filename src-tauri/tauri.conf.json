@@ -130,6 +130,27 @@
         "backgroundColor": "#00000000"
       },
       {
+        "label": "record-frame",
+        "title": "Lexora 录制边框",
+        "url": "record-frame.html",
+        "width": 100,
+        "height": 100,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "shadow": false,
+        "visible": false,
+        "focus": false,
+        "center": false,
+        "maximizable": false,
+        "minimizable": false,
+        "closable": false,
+        "dragDropEnabled": false,
+        "backgroundColor": "#00000000"
+      },
+      {
         "label": "record-preview",
         "title": "Lexora 录屏预览",
         "url": "record-preview.html",

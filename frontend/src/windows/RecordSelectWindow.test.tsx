@@ -127,6 +127,69 @@ describe("RecordSelectWindow", () => {
     });
   });
 
+  it("resizes the selection from corner and edge handles and keeps the action bar attached", async () => {
+    const harness = createFakeRecordApi();
+    await mount(harness);
+    await ready();
+    await drag(100, 50, 300, 200);
+
+    // Bottom-right handle: grows the rectangle by 50×40 CSS px.
+    fireEvent.mouseDown(screen.getByTestId("record-select-handle-se"), {
+      button: 0,
+      clientX: 300,
+      clientY: 200,
+    });
+    expect(screen.queryByTestId("record-select-handle-se")).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.mouseMove(window, { clientX: 350, clientY: 240 });
+      await flushMicrotasks();
+    });
+    expect(screen.getByTestId("record-select-box")).toHaveStyle({
+      left: "100px",
+      top: "50px",
+      width: "250px",
+      height: "190px",
+    });
+    await act(async () => {
+      fireEvent.mouseUp(window, { clientX: 350, clientY: 240 });
+      await flushMicrotasks();
+    });
+    expect(screen.getByTestId("record-select-size")).toHaveTextContent("500 × 380");
+    expect(screen.getByTestId("record-select-actions")).toHaveStyle({ left: "350px", top: "248px" });
+
+    // Top-left handle: moves the origin by -20/-10 while keeping the fixed bottom-right.
+    fireEvent.mouseDown(screen.getByTestId("record-select-handle-nw"), {
+      button: 0,
+      clientX: 100,
+      clientY: 50,
+    });
+    await act(async () => {
+      fireEvent.mouseMove(window, { clientX: 80, clientY: 40 });
+      await flushMicrotasks();
+    });
+    await act(async () => {
+      fireEvent.mouseUp(window, { clientX: 80, clientY: 40 });
+      await flushMicrotasks();
+    });
+    expect(screen.getByTestId("record-select-box")).toHaveStyle({
+      left: "80px",
+      top: "40px",
+      width: "270px",
+      height: "200px",
+    });
+    expect(screen.getByTestId("record-select-actions")).toHaveStyle({ left: "350px", top: "248px" });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("record-select-confirm"));
+      await flushMicrotasks();
+    });
+    expect(harness.api.regionResult).toHaveBeenCalledWith({
+      x: 2080,
+      y: 80,
+      width: 540,
+      height: 400,
+    });
+  });
+
   it("highlights the window under the pointer and snaps the selection on click", async () => {
     const harness = createFakeRecordApi();
     vi.mocked(harness.api.regionHover).mockResolvedValue({

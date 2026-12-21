@@ -43,6 +43,7 @@ use crate::settings::{
 use crate::state::{lock, AppState};
 
 pub const RECORD_BAR_LABEL: &str = "record-bar";
+pub const RECORD_FRAME_LABEL: &str = "record-frame";
 pub const RECORD_PREVIEW_LABEL: &str = "record-preview";
 pub const RECORD_SELECT_LABEL: &str = "record-select";
 pub const RECORD_START_LABEL: &str = "record-start";
@@ -436,32 +437,79 @@ fn kill_child_slot(slot: &Arc<Mutex<Option<Child>>>) {
     }
 }
 
-fn show_record_bar(app: &AppHandle) {
+/// Shows the theme-accent recording boundary exactly over the selected
+/// monitor/window/region. The window is click-through and excluded from
+/// capture so it is never baked into the recording.
+fn show_record_frame(app: &AppHandle, bounds: &SourceBounds) {
+    let Some(window) = app.get_webview_window(RECORD_FRAME_LABEL) else {
+        return;
+    };
+    let _ = crate::win32::set_capture_excluded(&window, true);
+    let _ = crate::win32::set_no_activate(&window);
+    let _ = window.set_ignore_cursor_events(true);
+    let _ = window.set_always_on_top(true);
+    if let Ok(hwnd) = window.hwnd() {
+        let _ = set_hwnd_start_bounds(hwnd, bounds.x, bounds.y, bounds.width, bounds.height);
+    }
+    let _ = window.show();
+    let _ = crate::win32::set_no_activate(&window);
+}
+
+fn hide_record_frame(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(RECORD_FRAME_LABEL) {
+        let _ = window.hide();
+    }
+}
+
+/// Places the countdown/recording/processing capsule at the top center of the
+/// display that hosts the selected source, and shows the fluorescent frame
+/// around the source. Both overlays are excluded from capture.
+fn show_record_bar(app: &AppHandle, bounds: &SourceBounds) {
     let Some(window) = app.get_webview_window(RECORD_BAR_LABEL) else {
         return;
     };
     // The control bar must never appear in its own recording.
     let _ = crate::win32::set_capture_excluded(&window, true);
     let _ = crate::win32::set_no_activate(&window);
-    let (cursor_x, cursor_y) = crate::win32::cursor_physical();
-    let work = crate::win32::work_area_physical(cursor_x, cursor_y);
     let size = window.outer_size().unwrap_or(PhysicalSize::new(420, 76));
     let width = size.width as i32;
     let height = size.height as i32;
-    let x = work.left + ((work.width() - width).max(0) / 2);
-    let y = work.bottom - height - 20;
+    let center_x = bounds.x.saturating_add((bounds.width as i32) / 2);
+    let center_y = bounds.y.saturating_add((bounds.height as i32) / 2);
+    let monitors = enumerate_monitors().unwrap_or_default();
+    let monitor = monitor_for_point(&monitors, center_x, center_y);
+    let (x, y) = if let Some(monitor) = monitor {
+        let scale = if monitor.scale_factor.is_finite() && monitor.scale_factor > 0.1 {
+            monitor.scale_factor
+        } else {
+            1.0
+        };
+        let margin = (24.0 * scale).round() as i32;
+        let centered_x = monitor.x + (monitor.width as i32 - width).max(0) / 2;
+        let top_y = (monitor.y + margin).min(monitor.y + monitor.height as i32 - height);
+        (centered_x.max(monitor.x), top_y.max(monitor.y))
+    } else {
+        let (cursor_x, cursor_y) = crate::win32::cursor_physical();
+        let work = crate::win32::work_area_physical(cursor_x, cursor_y);
+        (
+            work.left + (work.width() - width).max(0) / 2,
+            (work.top + 18).min(work.bottom - height),
+        )
+    };
     let _ = window.set_position(PhysicalPosition::new(x, y));
     let _ = window.set_always_on_top(true);
     let _ = window.show();
     // Re-assert WS_EX_NOACTIVATE after showing so clicking the bar never takes
     // keyboard focus from the application being recorded.
     let _ = crate::win32::set_no_activate(&window);
+    show_record_frame(app, bounds);
 }
 
 fn hide_record_bar(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(RECORD_BAR_LABEL) {
         let _ = window.hide();
     }
+    hide_record_frame(app);
 }
 
 fn hide_record_select(app: &AppHandle) {
@@ -508,11 +556,17 @@ pub fn on_setup(app: &AppHandle) {
         let _ = crate::win32::set_capture_excluded(&window, true);
         let _ = crate::win32::set_no_activate(&window);
     }
+    if let Some(window) = app.get_webview_window(RECORD_FRAME_LABEL) {
+        let _ = crate::win32::set_capture_excluded(&window, true);
+        let _ = crate::win32::set_no_activate(&window);
+        let _ = window.set_ignore_cursor_events(true);
+    }
     if let Some(window) = app.get_webview_window(RECORD_SELECT_LABEL) {
         let _ = crate::win32::set_capture_excluded(&window, true);
     }
     for label in [
         RECORD_BAR_LABEL,
+        RECORD_FRAME_LABEL,
         RECORD_SELECT_LABEL,
         RECORD_PREVIEW_LABEL,
         RECORD_START_LABEL,
@@ -544,7 +598,11 @@ pub fn on_setup(app: &AppHandle) {
 pub fn is_record_window(label: &str) -> bool {
     matches!(
         label,
-        RECORD_BAR_LABEL | RECORD_PREVIEW_LABEL | RECORD_SELECT_LABEL | RECORD_START_LABEL
+        RECORD_BAR_LABEL
+            | RECORD_FRAME_LABEL
+            | RECORD_PREVIEW_LABEL
+            | RECORD_SELECT_LABEL
+            | RECORD_START_LABEL
     )
 }
 
@@ -560,7 +618,7 @@ pub fn on_window_close(app: &AppHandle, label: &str) {
                 lock(&state.record.slot).pending_region = None;
             }
         }
-        RECORD_BAR_LABEL => hide_record_bar(app),
+        RECORD_BAR_LABEL | RECORD_FRAME_LABEL => hide_record_bar(app),
         _ => {}
     }
 }
@@ -1654,7 +1712,7 @@ fn start_recording(
     crate::windows::hide_toolbar(app);
     state.selection.set_record_active(true);
     allow_asset_dir(app, &plan.output_dir);
-    show_record_bar(app);
+    show_record_bar(app, &plan.source.bounds);
     emit_record_state(app, &snapshot);
     let session_id = plan.session_id.clone();
     state.log.info(&format!(
