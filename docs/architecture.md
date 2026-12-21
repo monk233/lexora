@@ -377,3 +377,9 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 
 - windows.rs PENDING_SURFACE_SHOW (Mutex<Vec<String>>), mark/take/clear helpers. show_selection_surface: if visible hide; mark pending; set base size/position while hidden; no immediate show. resize_picker_surface: compare outer_size/outer_position, skip identical SetWindowPos; take pending -> show once at measured final size. hide_toolbar/hide_picker clear pending. Frontend R23 settled guard unchanged.
 - 验证：picker-e2e15/15（溢出可见阶段仅5项宽388、菜单 right282.9<290）；windows::tests4 passed；picker/controller vitest44/44。
+
+### R25：工具服务官方图标与 Google TTS 本地化
+
+- ProviderIcon.tsx: BRAND_SVGS add searxng/wikipedia/tavily raw svg; BRAND_IMAGES map google→official Google gstatic 48x48 PNG, voicerss→official voicerss.org favicon PNG; render img inside cx-provider-official-icon size15 with data-brand; wikipedia fill currentColor; assets SOURCES.md records URLs. Unknown providers still fallback Globe2.
+- ToolsPanel TTS_PROVIDERS google adds nameKey settings.tools.ttsProviderName.google; providerOptions renders t(nameKey) or name; zh Google翻译 / en Google Translate; i18n count1239.
+- 验证：typecheck；i18n17/17；settings-e2e13/13 断言7个provider均有icon无globe回退及English显示Google Translate；截图r4-tools-web/tts。

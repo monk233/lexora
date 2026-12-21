@@ -698,6 +698,14 @@ async function main() {
       freeProviders.web.every(Boolean) && freeProviders.tts.every(Boolean) && freeProviders.badges.includes("免费") && freeProviders.badges.includes("免费额度"),
       `免费搜索/语音服务商选项或免费标记缺失: ${JSON.stringify(freeProviders)}`
     );
+    const providerIcons = JSON.parse(
+      await evalPage(`JSON.stringify((() => { const ids = { web: ["deepseek","searxng","wikipedia","tavily"], tts: ["deepseek","google","voicerss"] }; const out = {}; for (const cap of ["web","tts"]) { for (const id of ids[cap]) { const option = document.querySelector('[data-testid="tools-' + cap + '-provider-' + id + '"]'); const icon = option?.querySelector('.cx-provider-official-icon'); out[cap + "-" + id] = { hasIcon: !!icon, svgTitle: icon?.querySelector('svg title')?.textContent?.trim() || '', svgPaths: icon?.querySelectorAll('svg path').length || 0, imgSrc: icon?.querySelector('img')?.getAttribute('src') || '', globeFallback: !!icon?.querySelector('svg.lucide-globe, svg.lucide-globe2') }; } } return { icons: out, fallbackGlobes: document.querySelectorAll('.st-tools-provider-option .lucide-globe, .st-tools-provider-option .lucide-globe2').length }; })())`)
+    );
+    console.log("TOOLS_PROVIDER_ICONS", JSON.stringify(providerIcons));
+    const icons = providerIcons.icons;
+    assert(providerIcons.fallbackGlobes === 0 && Object.values(icons).every((icon) => icon.hasIcon && !icon.globeFallback), `工具服务商仍有通用地球占位: ${JSON.stringify(providerIcons)}`);
+    assert(icons["web-searxng"].svgPaths > 0 && icons["web-wikipedia"].svgPaths > 0 && icons["web-tavily"].svgPaths >= 3, `搜索服务商官方品牌图标缺失: ${JSON.stringify(providerIcons)}`);
+    assert(icons["web-deepseek"].svgPaths > 0 && icons["tts-deepseek"].svgPaths > 0 && icons["web-tavily"].svgPaths >= 3 && /^data:image\/png;base64,/.test(icons["tts-google"].imgSrc) && /^data:image\/png;base64,/.test(icons["tts-voicerss"].imgSrc), `官方服务商图标类型/资源不正确: ${JSON.stringify(providerIcons)}`);
 
     await click('[data-testid="tools-web-provider-wikipedia"]');
     await waitSetting("web provider wikipedia saved", `r.settings.tools.webProvider === "wikipedia"`);
@@ -999,6 +1007,13 @@ await waitFor(
       "english UI applied immediately",
       `document.documentElement.lang === 'en' && document.querySelector('[data-testid="nav-provider"]').textContent.includes('Model service') && document.querySelector('#workspace-title').textContent.includes('App and startup')`
     );
+    await click('[data-testid="nav-tools"]');
+    await waitFor("English tools panel shows localized Google provider name", `document.querySelector('[data-testid="tools-tts-provider-google"]')?.textContent.includes('Google Translate')`);
+    const englishProvider = await evalPage(`JSON.stringify({ google: document.querySelector('[data-testid="tools-tts-provider-google"]')?.textContent.trim() || '', voiceRss: document.querySelector('[data-testid="tools-tts-provider-voicerss"]')?.textContent.trim() || '', webSearch: document.querySelector('[data-testid="tools-web-provider-tavily"]')?.textContent.trim() || '', globeFallback: document.querySelectorAll('.st-tools-provider-option .lucide-globe, .st-tools-provider-option .lucide-globe2').length })`);
+    console.log("TOOLS_PROVIDER_EN", englishProvider);
+    const englishTools = JSON.parse(englishProvider);
+    assert(englishTools.google.includes("Google Translate") && !englishTools.google.includes("Google 翻译") && englishTools.voiceRss.includes("VoiceRSS") && englishTools.webSearch.includes("Tavily") && englishTools.globeFallback === 0, `工具服务商名称未正确跟随页面语言或图标回退: ${englishProvider}`);
+    await click('[data-testid="nav-app"]');
     await setSelect("#app-language", "zh");
     await waitSetting("language zh persisted", `r.settings.app.language === "zh"`);
     await waitFor(

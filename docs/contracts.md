@@ -1070,3 +1070,8 @@ editor.renderToPng(rectCss) -> string|null
 ### R24：Picker 首次显示时机
 
 - show_picker/show_toolbar 不再直接显示透明窗口；渲染器调用 picker_resize 后，窗口才在最终测量几何首次显示。resize相同尺寸/位置跳过原生设置；隐藏表面清理 pending。
+
+### R25：工具服务品牌图标与本地化名称
+
+- web/tts provider id 对应官方图标：deepseek svg、searxng svg、wikipedia svg(currentColor)、tavily svg、google PNG、voicerss PNG；选择器内不得出现 Globe2 fallback。
+- tts google 显示名由 settings.tools.ttsProviderName.google 提供（zh: Google 翻译, en: Google Translate）。

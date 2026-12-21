@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### R25：工具服务全部换用官网品牌图标，Google TTS 名称跟随界面语言
+
+- **官方品牌图标**：`ProviderIcon` 增加工具服务商映射并支持 SVG/PNG 两种官方资源；`frontend/src/assets/brands/SOURCES.md` 记录每个图标的官方/品牌来源。
+  - 搜索：DeepSeek（原有官方 SVG）、SearXNG（官方蓝色标志 SVG）、Wikipedia（官方 W 标志 SVG，根 `fill` 改为 `currentColor` 以适配深浅主题）、Tavily（官方彩色品牌 mark SVG）。
+  - 语音：DeepSeek（原有）、Google 翻译（Google 官方 gstatic 48×48 四色产品图标 PNG）、VoiceRSS（voiceRSS 官网 32×32 蓝底白色声波站点图标 PNG）。
+  - 不再落到 `Globe2` 通用地球占位；PNG 以 `img` 渲染并由容器控制 15px 尺寸，SVG 继续消毒 title 后用官方 path/颜色内联；增加 `data-brand` 方便测试与样式。
+- **Google 翻译名称本地化**：`TTS_PROVIDERS` 不再直接硬编码展示名；新增 `settings.tools.ttsProviderName.google`，中文「Google 翻译」、English “Google Translate”。`providerOptions` 优先读取 `nameKey` 并调用 `t()`，切换界面语言即时更新；VoiceRSS/SearXNG/Wikipedia/Tavily 等品牌名保持不变。i18n 词条数 1238→**1239**，单测同步。
+- **验证**：`typecheck:web` 通过；i18n 单测 **17/17**；`settings-e2e` **13/13**，其中 B3 断言 web/tts 全部7个选项均有官方图标且 `.lucide-globe/globe2` 回退数为0，F 切到 English 断言显示「Google Translate」而不是「Google 翻译」且图标仍全部存在。工具服务截图已更新（`r4-tools-web.png` / `r4-tools-tts.png`）。
+
 ### R24：划词工具栏首次出现不再闪烁（原生窗口延迟到最终尺寸才首次显示）
 
 - 根因：R23 虽然先用 `visibility:hidden` 隐藏了工具栏内容，但后端 `show_selection_surface` 仍在数据到达前就把透明 WebView2 窗口按440×56基础尺寸 `show()`；随后前端测量、溢出重算与多次 `resize` 都会改变已显示的原生窗口，透明窗在显示/改尺寸时出现多次空白闪烁。

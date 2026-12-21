@@ -24,7 +24,7 @@ const WEB_PROVIDERS = [
 
 const TTS_PROVIDERS = [
   { id: "deepseek", name: "DeepSeek" },
-  { id: "google", name: "Google 翻译", badge: "free" },
+  { id: "google", name: "Google 翻译", nameKey: "settings.tools.ttsProviderName.google", badge: "free" },
   { id: "voicerss", name: "VoiceRSS", badge: "freeTier" },
 ] as const;
 
@@ -230,7 +230,7 @@ export function ToolsPanel({ hidden }: { hidden?: boolean }) {
       label: (
         <span className="st-tools-provider-option">
           <ProviderIcon id={provider.id} size={15} />
-          <span>{provider.name}</span>
+          <span>{"nameKey" in provider ? t(provider.nameKey) : provider.name}</span>
           {"badge" in provider && provider.badge ? (
             <span className="st-tools-free-badge">
               {provider.badge === "free"
