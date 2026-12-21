@@ -53,9 +53,8 @@ describe("RecordSelectWindow", () => {
     expect(document.title).toBe("Lexora 选择录制区域");
     expect(harness.api.regionContext).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("record-select-layer")).toHaveAttribute("data-selected", "false");
-    expect(screen.getByTestId("record-select-confirm")).toBeDisabled();
-    expect(screen.getByTestId("record-select-confirm")).toHaveTextContent("录制此区域");
-    expect(screen.getByTestId("record-select-cancel")).toHaveTextContent("取消");
+    expect(screen.queryByTestId("record-select-confirm")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("record-select-cancel")).not.toBeInTheDocument();
     expect(
       screen.getByText("点击窗口吸附 · 拖动自由框选 · Enter 确认 · Esc 取消")
     ).toBeInTheDocument();
@@ -68,6 +67,14 @@ describe("RecordSelectWindow", () => {
     expect(screen.getByTestId("record-select-size")).toHaveTextContent("400 × 300");
     const confirm = screen.getByTestId("record-select-confirm");
     expect(confirm).not.toBeDisabled();
+    // Icon-only action bar: accessible names remain, visible text is gone.
+    expect(confirm).toHaveTextContent("");
+    expect(confirm).toHaveAccessibleName("录制此区域");
+    expect(screen.getByTestId("record-select-cancel")).toHaveTextContent("");
+    expect(screen.getByTestId("record-select-cancel")).toHaveAccessibleName("取消");
+    const actionBar = screen.getByTestId("record-select-actions");
+    // Anchored to the selection's bottom-right (local 300,200) with an 8px gap below.
+    expect(actionBar).toHaveStyle({ left: "300px", top: "208px" });
 
     await act(async () => {
       fireEvent.click(confirm);
@@ -82,6 +89,42 @@ describe("RecordSelectWindow", () => {
       height: 300,
     });
     expect(screen.getByTestId("record-select-confirm")).toBeDisabled();
+  });
+
+  it("moves an existing selection by dragging inside it and keeps the icon bar at its bottom-right", async () => {
+    const harness = createFakeRecordApi();
+    await mount(harness);
+    await ready();
+    await drag(100, 50, 300, 200);
+    expect(screen.getByTestId("record-select-actions")).toHaveStyle({ left: "300px", top: "208px" });
+
+    fireEvent.mouseDown(screen.getByTestId("record-select-layer"), {
+      button: 0,
+      clientX: 150,
+      clientY: 100,
+    });
+    expect(screen.queryByTestId("record-select-actions")).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.mouseMove(window, { clientX: 190, clientY: 130 });
+      await flushMicrotasks();
+    });
+    expect(screen.getByTestId("record-select-box")).toHaveStyle({ left: "140px", top: "80px" });
+    await act(async () => {
+      fireEvent.mouseUp(window, { clientX: 190, clientY: 130 });
+      await flushMicrotasks();
+    });
+    expect(screen.getByTestId("record-select-size")).toHaveTextContent("400 × 300");
+    expect(screen.getByTestId("record-select-actions")).toHaveStyle({ left: "340px", top: "238px" });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("record-select-confirm"));
+      await flushMicrotasks();
+    });
+    expect(harness.api.regionResult).toHaveBeenCalledWith({
+      x: 2200,
+      y: 160,
+      width: 400,
+      height: 300,
+    });
   });
 
   it("highlights the window under the pointer and snaps the selection on click", async () => {
@@ -175,6 +218,7 @@ describe("RecordSelectWindow", () => {
     const second = createFakeRecordApi();
     await mount(second);
     await ready();
+    await drag(100, 50, 300, 200);
     await act(async () => {
       fireEvent.click(screen.getByTestId("record-select-cancel"));
       await flushMicrotasks();
@@ -241,7 +285,7 @@ describe("RecordSelectWindow", () => {
     });
     fireEvent.mouseMove(window, { clientX: 200, clientY: 200 });
     fireEvent.mouseUp(window, { clientX: 200, clientY: 200 });
-    expect(screen.getByTestId("record-select-confirm")).toBeDisabled();
+    expect(screen.queryByTestId("record-select-confirm")).not.toBeInTheDocument();
 
     await act(async () => {
       fireEvent.click(screen.getByTestId("record-select-retry"));
@@ -335,7 +379,7 @@ describe("RecordSelectWindow", () => {
     await ready();
     expect(harness.api.regionContext).toHaveBeenCalledTimes(3);
     expect(screen.getByTestId("record-select-layer")).toHaveAttribute("data-selected", "false");
-    expect(screen.getByTestId("record-select-confirm")).toBeDisabled();
+    expect(screen.queryByTestId("record-select-confirm")).not.toBeInTheDocument();
     expect(screen.queryByTestId("record-select-size")).not.toBeInTheDocument();
 
     await drag(10, 10, 110, 110);

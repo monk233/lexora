@@ -69,7 +69,8 @@ windows = { version = "0.62", features = [
   "Win32_Security",
   "Win32_Security_Cryptography",
   "Win32_Globalization",
-  "Win32_System_Time"
+  "Win32_System_Time",
+  "Win32_Media"
 ] }
 # Offline source-language detection for the quick-translate panel: pure Rust,
 # no system dependencies. Fixes Latin-script languages (e.g. Swedish) being

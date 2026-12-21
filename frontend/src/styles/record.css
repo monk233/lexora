@@ -419,7 +419,7 @@ html[data-window="record-start"] #root {
 .rst-stack {
   display: flex;
   flex-direction: column;
-  align-items: stretch;
+  align-items: center;
   justify-content: flex-end;
   gap: 0;
   flex: 0 0 auto;
@@ -722,7 +722,7 @@ html[data-window="record-start"] #root {
 }
 
 .rst-quality-menu {
-  width: 480px;
+  width: 520px;
   gap: 9px;
   padding: 16px 24px;
 }
@@ -2270,18 +2270,33 @@ html[data-window="record-select"] body {
   overflow-wrap: anywhere;
 }
 
+.rsel-context-error .rsel-btn {
+  width: auto;
+  height: 32px;
+  padding: 0 11px;
+  gap: 6px;
+}
+
 .rsel-actions-wrap {
   position: fixed;
   z-index: 8;
-  bottom: 24px;
-  left: 50%;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-end;
+  gap: 6px;
   width: max-content;
   max-width: calc(100vw - 28px);
-  transform: translateX(-50%);
+  transform: translateX(-100%);
+  animation: rsel-actions-in 150ms var(--taste-motion-ease, ease) both;
+}
+
+@keyframes rsel-actions-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .rsel-error {
@@ -2308,11 +2323,11 @@ html[data-window="record-select"] body {
 .rsel-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   max-width: 100%;
-  padding: 7px 8px 7px 10px;
+  padding: 4px;
   border: 1px solid var(--lx-border);
-  border-radius: calc(var(--taste-radius, 10px) + 10px) !important;
+  border-radius: calc(var(--taste-radius, 10px) + 2px) !important;
   background: color-mix(in srgb, var(--lx-surface) 95%, transparent);
   color: var(--lx-ink);
   box-shadow: var(--lx-shadow-float);
@@ -2325,9 +2340,10 @@ html[data-window="record-select"] body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 14px;
+  gap: 0;
+  width: 34px;
+  height: 34px;
+  padding: 0;
   border: 1px solid transparent;
   border-radius: calc(var(--taste-radius, 10px) * 0.9) !important;
   background: transparent;
@@ -2372,7 +2388,8 @@ html[data-window="record-select"] body {
 }
 
 .rsel-btn-primary {
-  padding: 0 16px;
+  width: 36px;
+  padding: 0;
   background: var(--lx-accent);
   color: var(--lx-accent-ink);
 }
@@ -2383,18 +2400,6 @@ html[data-window="record-select"] body {
 
 .rsel-btn svg {
   flex: 0 0 auto;
-}
-
-@media (max-width: 640px) {
-  .rsel-actions-wrap {
-    bottom: 14px;
-  }
-
-  .rsel-actions {
-    flex-wrap: wrap;
-    justify-content: center;
-    padding: 9px 10px;
-  }
 }
 
 /* ==========================================================================

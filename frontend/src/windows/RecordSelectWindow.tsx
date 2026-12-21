@@ -11,8 +11,14 @@
  * position, local mouse coordinates are CSS pixels inside this window and
  * `dpr = scaleFactor || devicePixelRatio`. `global = origin + local * dpr`.
  */
-import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import {
   Check,
   LoaderCircle,
@@ -113,7 +119,6 @@ function cancelHoverRequest(
 
 function RecordSelectBody({ api }: { api: RecordApi }) {
   const { t } = useI18n();
-  const reduceMotion = useReducedMotion() === true;
 
   const [context, setContext] = useState<RegionContext | null>(null);
   const [contextLoading, setContextLoading] = useState(true);
@@ -125,9 +130,17 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const dragStartRef = useRef<{ x: number; y: number; snap: LocalRect | null; moved: boolean } | null>(
-    null
-  );
+  const dragStartRef = useRef<
+    | {
+        mode: "select";
+        x: number;
+        y: number;
+        snap: LocalRect | null;
+        moved: boolean;
+      }
+    | { mode: "move"; x: number; y: number; origin: LocalRect; moved: boolean }
+    | null
+  >(null);
   const hoverSeqRef = useRef(0);
   const hoverTimerRef = useRef<number | null>(null);
   const hoverPendingRef = useRef<{ x: number; y: number } | null>(null);
@@ -262,6 +275,22 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
         requestHover(x2, y2);
         return;
       }
+      if (start.mode === "move") {
+        const offsetX = x2 - start.x;
+        const offsetY = y2 - start.y;
+        if (!start.moved) {
+          if (Math.hypot(offsetX, offsetY) < 2) return;
+          start.moved = true;
+        }
+        const origin = start.origin;
+        setSelection({
+          x: clamp(origin.x + offsetX, 0, Math.max(0, view.width - origin.w)),
+          y: clamp(origin.y + offsetY, 0, Math.max(0, view.height - origin.h)),
+          w: origin.w,
+          h: origin.h,
+        });
+        return;
+      }
       const dx = Math.abs(x2 - start.x);
       const dy = Math.abs(y2 - start.y);
       if (!start.moved) {
@@ -282,6 +311,7 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
       if (!start) return;
       dragStartRef.current = null;
       setDragging(false);
+      if (start.mode === "move") return;
       const view = viewportSize();
       const x2 = clamp(event.clientX, 0, view.width);
       const y2 = clamp(event.clientY, 0, view.height);
@@ -345,8 +375,28 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
     const x = clamp(event.clientX, 0, view.width);
     const y = clamp(event.clientY, 0, view.height);
     cancelHoverRequest(hoverTimerRef, hoverPendingRef, hoverSeqRef);
+    if (
+      selection &&
+      selection.w > 0 &&
+      selection.h > 0 &&
+      x >= selection.x &&
+      x <= selection.x + selection.w &&
+      y >= selection.y &&
+      y <= selection.y + selection.h
+    ) {
+      dragStartRef.current = {
+        mode: "move",
+        x,
+        y,
+        origin: { ...selection },
+        moved: false,
+      };
+      setDragging(true);
+      setHoverRect(null);
+      return;
+    }
     const snap = hoverRect ? { ...hoverRect } : null;
-    dragStartRef.current = { x, y, snap, moved: false };
+    dragStartRef.current = { mode: "select", x, y, snap, moved: false };
     setDragging(true);
     setSelection(snap);
     setHoverRect(null);
@@ -453,6 +503,24 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
   const sizeLabel = physical
     ? `${Math.round(physical.width)} × ${Math.round(physical.height)}`
     : "";
+  const view = viewportSize();
+  const actionsVisible = (!!selection && !dragging) || !!error;
+  const actionsHeight = error ? 88 : 48;
+  const actionsStyle: CSSProperties =
+    selection && !dragging
+      ? (() => {
+          const below = selection.y + selection.h + 8;
+          const above = selection.y - actionsHeight - 8;
+          const top =
+            below + actionsHeight <= view.height - 8
+              ? below
+              : above >= 8
+                ? above
+                : clamp(selection.y + selection.h - actionsHeight - 8, 8, Math.max(8, view.height - actionsHeight - 8));
+          const right = clamp(selection.x + selection.w, 104, view.width - 8);
+          return { left: right, top };
+        })()
+      : { left: view.width / 2, top: Math.max(16, view.height - 100), transform: "translateX(-50%)" };
 
   return (
     <div
@@ -598,14 +666,14 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
         </div>
       ) : null}
 
-      <motion.div
-        className="rsel-actions-wrap"
-        data-rec-ui
-        onMouseDown={(event) => event.stopPropagation()}
-        initial={reduceMotion ? false : { opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ type: "spring", stiffness: 380, damping: 30 }}
-      >
+      {actionsVisible ? (
+        <div
+          className="rsel-actions-wrap"
+          data-rec-ui
+          data-testid="record-select-actions"
+          style={actionsStyle}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
         {error ? (
           <p className="rsel-error" role="alert" data-testid="record-select-error">
             <TriangleAlert size={13} aria-hidden="true" />
@@ -617,16 +685,19 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
             type="button"
             className="rsel-btn rsel-btn-ghost"
             data-testid="record-select-cancel"
+            aria-label={t("common.cancel")}
+            title={t("common.cancel")}
             disabled={submitting || cancelling}
             onClick={() => void cancelRegion()}
           >
-            <X size={14} aria-hidden="true" />
-            <span>{t("common.cancel")}</span>
+            <X size={16} aria-hidden="true" />
           </button>
           <button
             type="button"
             className="rsel-btn rsel-btn-primary"
             data-testid="record-select-confirm"
+            aria-label={t("record.select.confirm")}
+            title={t("record.select.confirm")}
             disabled={!valid || !contextReady || busy}
             aria-busy={submitting || undefined}
             onClick={() => void confirmSelection()}
@@ -634,14 +705,12 @@ function RecordSelectBody({ api }: { api: RecordApi }) {
             {submitting ? (
               <LoaderCircle size={14} className="rec-spin" aria-hidden="true" />
             ) : (
-              <Check size={15} aria-hidden="true" />
+              <Check size={17} aria-hidden="true" />
             )}
-            <span>
-              {submitting ? t("record.select.submitting") : t("record.select.confirm")}
-            </span>
           </button>
         </div>
-      </motion.div>
+        </div>
+      ) : null}
     </div>
   );
 }

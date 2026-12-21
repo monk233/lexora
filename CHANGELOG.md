@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### R11 反馈：胶囊动画打磨、框选移动/图标浮条、胶囊自动聚焦开关
+
+- **更平滑的胶囊动画**：缓动改为 220ms ease-out quartic（`1-(1-t)^4`），动画线程通过 `Win32_Media::timeBeginPeriod(1)` 获得 1ms 级定时器并以约 6ms 节拍插值；`.rst-stack` 居中对齐，窗口宽度从左/右对称展开时菜单不会偏向一侧。后端新增 `START_PANEL_ANIMATION_TARGET`：完全相同的目标矩形直接跳过，不再重启进行中的动画导致顿挫；折叠宽度因新增自动聚焦按钮增至约 510 logical px，画质菜单同步加宽到 520 保持大于胶囊。
+- **自由框选交互**：点击来源面板的「自由框选」页签即自动调用 `record_begin_region_select` 进入桌面框选，无需再点「选择区域」；已选矩形内部按住可整体拖拽移动（保持宽高并限制在虚拟桌面内）；操作按钮改为仅图标（取消 X / 确认 Check，保留 aria-label/title，无可见文字），鼠标松开后浮动技能条显示在选框右下角（右对齐、下方 8px，底部放不下自动翻到上方），并随选框移动跟随；修复 Framer Motion transform 覆盖 CSS `translateX(-100%)` 导致浮条跑到右侧的问题，改为纯 CSS opacity 入场。
+- **胶囊自动聚焦开关**：麦克风/音量后新增 Lucide `Focus` 图标按钮 `record-start-autofocus`，无文字，`aria-pressed` 默认 true（读取 `record.autoFocus`），点击本地切换，提交时随 `update_settings` patch 写入 `record.autoFocus`；`RecordPanel` 中的既有开关与设置值保持同步，i18n 新增 `record.start.autofocus.label`（中文「跟随鼠标自动聚焦」/英文 Auto-focus on cursor），每语言 1225 键。
+- **验证**：`typecheck:web` 通过；录屏相关 vitest **57/57**（新增选中框拖动/浮条右下角跟随、图标化可访问名、胶囊自动聚焦默认开启/保存、点击自由框选自动进入）；`cargo check` / `record::tests` **15 passed / 2 ignored**；`record-e2e` 默认与 `FOCUS_BENCH` 均通过：胶囊宽 510、来源 620、画质 520，展开动画中间帧 `160→225→262→282→292→296` physical 且中心/底边稳定；框选点击页签即开，自由拖动后松开显示 2 个无文字图标按钮且右缘贴合选框、向下 8px，选区内拖动 (240,220)→(280,250) 浮条跟随右下角；自动聚焦按钮默认 `aria-pressed=true` 且无文字、录制 `autoFocused=true`；`settings-e2e` **13/13**。
+
 ### R10 反馈：胶囊宽度与过渡动画、移除全屏按钮、加速生成、自由框选重做
 
 - **胶囊按内容自适应宽度 + 平滑动画**：前端测量 `.rst-capsule-inner` 自然宽度与菜单宽度并通过 `ResizeObserver` 上报；`record_start_set_height` 新增可选 `width`（逻辑 240..660），胶囊折叠时按内容贴合（本机实测宽 **472** 逻辑 px，原先固定 660 有大量空白），来源下拉 **620**、画质下拉 **480**；后端以另一条线程按 ease-out cubic 在 **180ms** 内插值 `x/y/width/height`，每帧单次 `SetWindowPos`、保持水平中心与底边锚点（拖动后仍保持），新目标会递增 generation 取消旧动画，因此展开/收起与切换显示器/窗口/自由框选时窗口平滑无跳动；折叠宽度写入 `RuntimeSlot.start_panel_width`，下次打开直接以贴合宽度出现。

@@ -286,14 +286,14 @@ describe("RecordStartWindow — source and region selection", () => {
     // when record-region-selected arrives and the chosen area is applied.
     await openSourceMenu(harness);
     fireEvent.click(screen.getByTestId("record-start-source-region"));
+    // Clicking the free-region tab immediately opens the desktop picker.
+    await waitFor(() =>
+      expect(harness.record.api.beginRegionSelect).toHaveBeenCalledTimes(1)
+    );
     await waitFor(() =>
       expect(screen.getByTestId("record-start-region-selection")).toHaveTextContent(
         "尚未选择区域"
       )
-    );
-    fireEvent.click(screen.getByTestId("record-start-pick-region"));
-    await waitFor(() =>
-      expect(harness.record.api.beginRegionSelect).toHaveBeenCalledTimes(1)
     );
     expect(screen.getByTestId("record-start-source-menu")).toBeInTheDocument();
     expect(screen.getByTestId("record-start-region-selection")).toHaveTextContent(
@@ -336,6 +336,7 @@ describe("RecordStartWindow — source and region selection", () => {
         microphoneEnabled: true,
         systemAudioEnabled: true,
         audioMode: "system",
+        autoFocus: true,
       },
     });
     expect(vi.mocked(harness.api.start).mock.calls[0][0]).toEqual({
@@ -382,6 +383,7 @@ describe("RecordStartWindow — quality, audio toggles and submit payload", () =
         microphoneEnabled: false,
         systemAudioEnabled: false,
         audioMode: "mute",
+        autoFocus: true,
       },
     });
     expect(vi.mocked(harness.api.start).mock.calls[0][0]).toEqual({
@@ -463,6 +465,7 @@ describe("RecordStartWindow — quality, audio toggles and submit payload", () =
         microphoneEnabled: false,
         systemAudioEnabled: true,
         audioMode: "system",
+        autoFocus: true,
       },
     });
     expect(vi.mocked(harness.api.start).mock.calls[0][0]).toEqual({
@@ -674,9 +677,33 @@ describe("RecordStartWindow — validation, failures, reload and cancel", () => 
         microphoneEnabled: false,
         systemAudioEnabled: true,
         audioMode: "system",
+        autoFocus: true,
       },
     });
     expect(harness.settings.state.settings.record?.microphoneId).toBe("mic-usb");
+  });
+
+  it("exposes an icon-only auto-focus toggle that defaults on and submits its value", async () => {
+    const harness = createFakeRecordStartApi();
+    await mount(harness);
+    await ready();
+    const toggle = screen.getByTestId("record-start-autofocus");
+    expect(toggle).toHaveTextContent("");
+    expect(toggle).toHaveAttribute("aria-label", "跟随鼠标自动聚焦");
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("record-start-submit"));
+      await flushMicrotasks();
+    });
+    await waitFor(() => expect(harness.api.start).toHaveBeenCalledTimes(1));
+    const patch = harness.settings.callsOf("update_settings")[0].args?.patch as {
+      record?: { autoFocus?: boolean };
+    };
+    expect(patch.record?.autoFocus).toBe(false);
+    expect(harness.settings.state.settings.record?.autoFocus).toBe(false);
   });
 
   it("drags the floating capsule from its grip or surface but not from its controls", async () => {

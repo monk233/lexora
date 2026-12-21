@@ -85,7 +85,7 @@ try {
     provider: { mode: "online", online: { preset: "custom", baseUrl: "http://127.0.0.1:1/v1", model: "mock" } },
     chat: { enabled: true, hotkey: "Alt+Space", systemPrompt: "", pinned: true },
     tools: { deepseek: { web: { enabled: true, count: 5, fetchPages: false }, tts: { enabled: false, voiceId: "stella" } } },
-    record: { hotkey: "Alt+Shift+R", sourceKind: "monitor", sourceId: "monitor-0", sourceLabel: "主屏", fps: focusBench ? 60 : 30, resolution: focusBench ? "1080p" : "720p", quality: focusBench ? "balanced" : "compact", audioMode: "system", microphoneId: "", showCursor: true, autoFocus: focusBench, focusStrength: focusBench ? "strong" : "standard", countdownSecs: 0, outputDir: recDir, ffmpegPath: "" },
+    record: { hotkey: "Alt+Shift+R", sourceKind: "monitor", sourceId: "monitor-0", sourceLabel: "主屏", fps: focusBench ? 60 : 30, resolution: focusBench ? "1080p" : "720p", quality: focusBench ? "balanced" : "compact", audioMode: "system", microphoneId: "", showCursor: true, autoFocus: true, focusStrength: focusBench ? "strong" : "standard", countdownSecs: 0, outputDir: recDir, ffmpegPath: "" },
   }, null, 2));
   const env = { ...process.env };
   env.LEXORA_DATA_DIR = dataDir; env.PORTABLE_EXECUTABLE_DIR = dataDir;
@@ -104,7 +104,7 @@ try {
   await settings.evaluate(`document.querySelector('[data-testid="nav-record"]').click(); true`);
   await waitFor(() => settings.evaluate(`!!document.querySelector('[data-testid="record-panel"]') && document.querySelector('[data-testid="record-panel"]').hidden === false`), "record panel visible");
   await delay(700);
-  await shot(settings, "r10-record-settings.png");
+  await shot(settings, "r11-record-settings.png");
   const panelInfo = JSON.parse(await settings.evaluate(`JSON.stringify({ hero: document.querySelector('[data-testid="record-hero"]')?.textContent.slice(0, 120), ffmpegBadge: document.querySelector('[data-testid="record-ffmpeg-badge"]')?.textContent, startDisabled: document.querySelector('[data-testid="record-start"]')?.disabled, hasStartButton: !!document.querySelector('[data-testid="record-start"]'), hotkeyChip: !!document.querySelector('[data-testid="record-hotkey-chip"]'), hotkeyCard: !!document.querySelector('[data-testid="record-hotkey-card"]'), legacySourceCards: document.querySelectorAll('[data-testid^="record-monitor-"], [data-testid^="record-window-"]').length })`));
   console.log("PANEL", JSON.stringify(panelInfo));
   if (!panelInfo.hasStartButton || panelInfo.startDisabled || panelInfo.hotkeyChip || panelInfo.hotkeyCard || panelInfo.legacySourceCards) throw new Error("record settings panel should be slim without shortcut hints/source controls");
@@ -123,14 +123,17 @@ try {
     submitText: document.querySelector('[data-testid="record-start-submit"]')?.textContent.trim() || "",
     hasOldAudioDropdown: !!document.querySelector('[data-testid="record-start-audio-system"]'),
     dragHandle: !!document.querySelector('[data-testid="record-start-drag"]'),
+    autoFocusPressed: document.querySelector('[data-testid="record-start-autofocus"]')?.getAttribute('aria-pressed'),
+    autoFocusText: document.querySelector('[data-testid="record-start-autofocus"]')?.textContent.trim() || "",
     sourceTitle: document.querySelector('[data-testid="record-start-source-trigger"]')?.getAttribute('title') || "",
     panelHeight: window.innerHeight,
     panelWidth: window.innerWidth
   })`));
   console.log("START_PANEL", JSON.stringify(startInfo));
   if (!startInfo.capsule || !startInfo.sourceTrigger || !startInfo.qualityTrigger || !startInfo.dragHandle || startInfo.micPressed !== "true" || startInfo.volumePressed !== "true" || startInfo.submitText !== "" || startInfo.hasOldAudioDropdown) throw new Error("start capsule controls not as expected");
+  if (startInfo.autoFocusPressed !== "true" || startInfo.autoFocusText !== "") throw new Error("auto-focus capsule toggle should default on and be icon-only: " + JSON.stringify(startInfo));
   if (/DISPLAY\d/i.test(startInfo.sourceTitle) || startInfo.sourceTitle.includes("\\\\.\\")) throw new Error("capsule shows a raw display device name: " + startInfo.sourceTitle);
-  await shot(startPanel, "r10-record-start-capsule.png");
+  await shot(startPanel, "r11-record-start-capsule.png");
   const startTheme = JSON.parse(await startPanel.evaluate(`(() => {
     const root = getComputedStyle(document.documentElement);
     const radius = (sel) => getComputedStyle(document.querySelector(sel)).borderRadius;
@@ -193,7 +196,7 @@ try {
   })()`));
   console.log("START_THEME_DARK", JSON.stringify(startDark));
   if (startDark.theme !== "dark" || startDark.capsuleBg === startTheme.capsuleBg || startDark.capsuleRadius !== startDark.tasteRadius) throw new Error("start capsule does not follow a dark Taste theme");
-  await shot(startPanel, "r10-record-start-dark.png");
+  await shot(startPanel, "r11-record-start-dark.png");
   await startPanel.evaluate(`localStorage.removeItem('lexora.taste.theme.v1'); location.reload(); true`);
   await waitFor(() => startPanel.evaluate(`document.querySelector('[data-testid="record-start-panel"]')?.getAttribute('data-ready') === 'true' && !!document.querySelector('[data-testid="record-start-capsule"]')`), "light start panel restored");
   await delay(850);
@@ -225,7 +228,8 @@ try {
   if (Math.abs(afterSourceOpen.x + afterSourceOpen.width / 2 - anchorCenter) > 2 || Math.abs(afterSourceOpen.y + afterSourceOpen.height - anchorBottom) > 1 || afterSourceOpen.height <= beforeSourceOpen.height) throw new Error("opening the source menu should grow upward from the dragged capsule anchor: " + JSON.stringify({ beforeSourceOpen, afterSourceOpen }));
   if (afterSourceOpen.width <= beforeSourceOpen.width) throw new Error("source menu window should be wider than the collapsed capsule");
   if (!sourceAnimFrames.some((f) => f.height > beforeSourceOpen.height + 3 && f.height < afterSourceOpen.height - 3)) throw new Error("source menu expansion did not animate through intermediate heights: " + JSON.stringify(sourceAnimFrames.map((f) => f.height)));
-  await shot(startPanel, "r10-record-start-source.png");
+  if (new Set(sourceAnimFrames.map((f) => f.height)).size < 4) throw new Error("source menu animation should expose several smooth intermediate frames: " + JSON.stringify(sourceAnimFrames.map((f) => f.height)));
+  await shot(startPanel, "r11-record-start-source.png");
   await startPanel.evaluate(`document.querySelector('[data-testid="record-start-source-trigger"]').click(); true`);
   await waitFor(() => startPanel.evaluate(`!document.querySelector('[data-testid="record-start-source-menu"]')`), "source menu closed");
   await delay(250);
@@ -246,7 +250,7 @@ try {
     await startPanel.evaluate(`document.querySelector('[data-testid="${id}"]').click(); true`);
     await delay(120);
   }
-  await shot(startPanel, "r10-record-start-quality.png");
+  await shot(startPanel, "r11-record-start-quality.png");
   await startPanel.evaluate(`document.querySelector('[data-testid="record-start-quality-trigger"]').click(); true`);
   await waitFor(() => startPanel.evaluate(`!document.querySelector('[data-testid="record-start-quality-menu"]')`), "quality menu closed");
   await delay(250);
@@ -258,15 +262,14 @@ try {
   await waitFor(() => startPanel.evaluate(`!!document.querySelector('[data-testid="record-start-source-menu"]')`), "source menu reopened for region");
   await startPanel.evaluate(`document.querySelector('[data-testid="record-start-source-region"]').click(); true`);
   await waitFor(() => startPanel.evaluate(`!!document.querySelector('[data-testid="record-start-pick-region"]')`), "region pane");
+  // Clicking the free-region tab itself launches the overlay; no extra pick click is needed.
+  const regionSelect = await connect((p) => p === "/record-select.html", "record-select", 15000);
+  await waitFor(() => regionSelect.evaluate(`document.querySelector('[data-testid="record-select-layer"]')?.getAttribute('data-ready') === 'true'`), "region overlay ready");
   await delay(350);
   const regionPaneFrame = await windowFrame(startPanel);
   console.log("REGION_PANE", JSON.stringify({ regionPaneFrame }));
   if (Math.abs(regionPaneFrame.x + regionPaneFrame.width / 2 - anchorCenter) > 2 || Math.abs(regionPaneFrame.y + regionPaneFrame.height - anchorBottom) > 1) throw new Error("switching to the region tab should keep the capsule anchored: " + JSON.stringify({ beforeSourceOpen, regionPaneFrame }));
-  await shot(startPanel, "r10-record-start-region.png");
-  await startPanel.evaluate(`document.querySelector('[data-testid="record-start-pick-region"]').click(); true`);
-  const regionSelect = await connect((p) => p === "/record-select.html", "record-select", 15000);
-  await waitFor(() => regionSelect.evaluate(`document.querySelector('[data-testid="record-select-layer"]')?.getAttribute('data-ready') === 'true'`), "region overlay ready");
-  await delay(350);
+  await shot(startPanel, "r11-record-start-region.png");
   const regionContext = await invoke(regionSelect, "record_region_context");
   const regionView = JSON.parse(await regionSelect.evaluate(`JSON.stringify({ innerWidth: window.innerWidth, innerHeight: window.innerHeight, dpr: window.devicePixelRatio })`));
   console.log("REGION_CONTEXT", JSON.stringify({ regionContext, regionView }));
@@ -284,9 +287,27 @@ try {
   const dragGuides = await regionSelect.evaluate(`document.querySelectorAll('.rsel-cross-v, .rsel-cross-h').length`);
   console.log("REGION_DRAG_GUIDES", dragGuides);
   if (dragGuides !== 0) throw new Error("region drag should not show crosshair guides");
-  await shot(regionSelect, "r10-record-select-drag.png");
+  await shot(regionSelect, "r11-record-select-drag.png");
   await regionSelect.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 460, y: 420, button: "left", buttons: 0, clickCount: 1 });
   await waitFor(() => regionSelect.evaluate(`document.querySelector('[data-testid="record-select-layer"]')?.getAttribute('data-selected') === 'true'`), "free drag selection committed");
+  const barBeforeMove = JSON.parse(await regionSelect.evaluate(`JSON.stringify((() => { const b = document.querySelector('[data-testid="record-select-box"]').getBoundingClientRect(); const bar = document.querySelector('[data-testid="record-select-actions"]'); const r = bar.getBoundingClientRect(); return { box: { x: b.x, y: b.y, width: b.width, height: b.height, right: b.right, bottom: b.bottom }, bar: { left: r.left, right: r.right, top: r.top, bottom: r.bottom }, buttons: Array.from(bar.querySelectorAll('button')).map((btn) => ({ text: btn.textContent.trim(), label: btn.getAttribute('aria-label') })) }; })())`));
+  console.log("REGION_ACTION_BAR_BEFORE_MOVE", JSON.stringify(barBeforeMove));
+  if (barBeforeMove.buttons.length !== 2 || barBeforeMove.buttons.some((b) => b.text !== "" || !b.label)) throw new Error("selection buttons should be icon-only with accessible labels: " + JSON.stringify(barBeforeMove.buttons));
+  if (Math.abs(barBeforeMove.bar.right - barBeforeMove.box.right) > 1 || barBeforeMove.bar.top < barBeforeMove.box.bottom - 1 || barBeforeMove.bar.top - barBeforeMove.box.bottom > 12) throw new Error("icon bar should sit at the selection's bottom-right: " + JSON.stringify(barBeforeMove));
+  // Drag inside the selected area to move it; the icon bar follows its bottom-right corner.
+  await regionSelect.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 350, y: 320 });
+  await delay(80);
+  await regionSelect.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: 350, y: 320, button: "left", buttons: 1, clickCount: 1 });
+  for (const [x, y] of [[365, 332], [380, 342], [390, 350]]) {
+    await regionSelect.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "left", buttons: 1 });
+    await delay(55);
+  }
+  await regionSelect.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 390, y: 350, button: "left", buttons: 0, clickCount: 1 });
+  await delay(160);
+  const barAfterMove = JSON.parse(await regionSelect.evaluate(`JSON.stringify((() => { const b = document.querySelector('[data-testid="record-select-box"]').getBoundingClientRect(); const r = document.querySelector('[data-testid="record-select-actions"]').getBoundingClientRect(); return { box: { x: b.x, y: b.y, width: b.width, height: b.height, right: b.right, bottom: b.bottom }, bar: { right: r.right, top: r.top } }; })())`));
+  console.log("REGION_MOVE", JSON.stringify({ barBeforeMove: barBeforeMove.box, barAfterMove: barAfterMove.box }));
+  if (Math.abs(barAfterMove.box.x - barBeforeMove.box.x - 40) > 2 || Math.abs(barAfterMove.box.y - barBeforeMove.box.y - 30) > 2 || Math.abs(barAfterMove.box.width - barBeforeMove.box.width) > 1 || Math.abs(barAfterMove.box.height - barBeforeMove.box.height) > 1) throw new Error("dragging inside the selection should move it without resizing: " + JSON.stringify({ before: barBeforeMove.box, after: barAfterMove.box }));
+  if (Math.abs(barAfterMove.bar.right - barAfterMove.box.right) > 1 || barAfterMove.bar.top < barAfterMove.box.bottom - 1 || barAfterMove.bar.top - barAfterMove.box.bottom > 12) throw new Error("icon bar should follow the moved selection's bottom-right corner: " + JSON.stringify({ box: barAfterMove.box, bar: barAfterMove.bar }));
   await regionSelect.evaluate(`document.querySelector('[data-testid="record-select-cancel"]').click(); true`);
   await waitFor(() => startPanel.evaluate(`document.querySelector('[data-testid="record-start-panel"]')?.getAttribute('data-ready') === 'true'`), "start panel after region cancel");
   await delay(250);
@@ -327,7 +348,7 @@ try {
   const expectedHoverW = snapRect.width / regionDpr;
   const expectedHoverH = snapRect.height / regionDpr;
   if (!hoverInfo.text.includes(String(Math.round(snapRect.width))) || Math.abs(hoverInfo.width - expectedHoverW) > 2 || Math.abs(hoverInfo.height - expectedHoverH) > 2) throw new Error("hover highlight does not match the snapped window rect: " + JSON.stringify({ hoverInfo, snapRect, regionDpr }));
-  await shot(regionSelect, "r10-record-select-hover.png");
+  await shot(regionSelect, "r11-record-select-hover.png");
 
   // Click without dragging adopts the snapped window.
   await regionSelect.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: snapLocal.x, y: snapLocal.y, button: "left", buttons: 1, clickCount: 1 });
@@ -337,7 +358,7 @@ try {
   const snapSizeText = await regionSelect.evaluate(`document.querySelector('[data-testid="record-select-size"]')?.textContent.trim() || ''`);
   console.log("REGION_SNAPPED_SIZE", snapSizeText);
   if (snapSizeText !== `${Math.round(snapRect.width)} × ${Math.round(snapRect.height)}`) throw new Error("snapped selection size label mismatch: " + snapSizeText + " vs " + JSON.stringify(snapRect));
-  await shot(regionSelect, "r10-record-select-snap.png");
+  await shot(regionSelect, "r11-record-select-snap.png");
   await regionSelect.evaluate(`document.querySelector('[data-testid="record-select-confirm"]').click(); true`);
   await waitFor(() => startPanel.evaluate(`document.querySelector('[data-testid="record-start-panel"]')?.getAttribute('data-expanded') === 'none' && (document.querySelector('[data-testid="record-start-source-trigger"]')?.getAttribute('title') || '').includes('框选区域')`), "region selection adopted by start panel");
   console.log("REGION_ADOPTED", await startPanel.evaluate(`document.querySelector('[data-testid="record-start-source-trigger"]')?.getAttribute('title') || ''`));
@@ -353,9 +374,18 @@ try {
   // Mic and volume toggles default on; toggle off/on and confirm icons change via aria-pressed.
   await startPanel.evaluate(`document.querySelector('[data-testid="record-start-mic"]').click(); document.querySelector('[data-testid="record-start-volume"]').click(); true`);
   await waitFor(() => startPanel.evaluate(`document.querySelector('[data-testid="record-start-mic"]')?.getAttribute('aria-pressed') === 'false' && document.querySelector('[data-testid="record-start-volume"]')?.getAttribute('aria-pressed') === 'false'`), "mic/volume off");
-  await shot(startPanel, "r10-record-start-muted.png");
+  await shot(startPanel, "r11-record-start-muted.png");
   await startPanel.evaluate(`document.querySelector('[data-testid="record-start-mic"]').click(); document.querySelector('[data-testid="record-start-volume"]').click(); true`);
   await waitFor(() => startPanel.evaluate(`document.querySelector('[data-testid="record-start-mic"]')?.getAttribute('aria-pressed') === 'true' && document.querySelector('[data-testid="record-start-volume"]')?.getAttribute('aria-pressed') === 'true'`), "mic/volume on");
+  const autoFocusInitial = JSON.parse(await startPanel.evaluate(`JSON.stringify((() => { const b = document.querySelector('[data-testid="record-start-autofocus"]'); return { pressed: b?.getAttribute('aria-pressed'), text: b?.textContent.trim() || '', label: b?.getAttribute('aria-label') || '', title: b?.getAttribute('title') || '' }; })())`));
+  console.log("AUTOFOCUS_TOGGLE", JSON.stringify(autoFocusInitial));
+  if (autoFocusInitial.pressed !== "true" || autoFocusInitial.text !== "" || !autoFocusInitial.label) throw new Error("auto-focus toggle should be icon-only and default on");
+  if (!focusBench) {
+    await startPanel.evaluate(`document.querySelector('[data-testid="record-start-autofocus"]').click(); true`);
+    await waitFor(() => startPanel.evaluate(`document.querySelector('[data-testid="record-start-autofocus"]')?.getAttribute('aria-pressed') === 'false'`), "auto-focus off");
+    await startPanel.evaluate(`document.querySelector('[data-testid="record-start-autofocus"]').click(); true`);
+    await waitFor(() => startPanel.evaluate(`document.querySelector('[data-testid="record-start-autofocus"]')?.getAttribute('aria-pressed') === 'true'`), "auto-focus on");
+  }
   await startPanel.evaluate(`document.querySelector('[data-testid="record-start-submit"]').click(); true`);
   const recState = await waitFor(async () => { const r = await invoke(settings, "record_state"); return r.state?.status === "recording" ? r.state : (r.state?.status === "error" ? Promise.reject(new Error(JSON.stringify(r.state))) : null); }, "recording state", 30000);
   console.log("RECORDING", JSON.stringify(recState));
@@ -366,7 +396,7 @@ try {
   await waitFor(() => bar.evaluate(`!!document.querySelector('[data-testid="record-bar"]')`), "record bar rendered");
   const barInfo = await bar.evaluate(`JSON.stringify({ status: document.querySelector('[data-testid="record-bar"]')?.getAttribute('data-status'), timer: document.querySelector('[data-testid="record-bar-timer"]')?.textContent, source: document.querySelector('[data-testid="record-bar-source"]')?.textContent })`);
   console.log("BAR", barInfo);
-  await shot(bar, "r10-record-bar.png");
+  await shot(bar, "r11-record-bar.png");
   const stopStartedAt = performance.now();
   await bar.evaluate(`document.querySelector('[data-testid="record-stop"]').click(); true`);
   const finished = await waitFor(async () => { const r = await invoke(settings, "record_state"); return r.state?.status === "finished" ? r.state : (r.state?.status === "error" ? Promise.reject(new Error(JSON.stringify(r.state))) : null); }, "finished state", 90000);
@@ -376,6 +406,7 @@ try {
   const session = last.session;
   console.log("SESSION", JSON.stringify(session));
   if (!session?.path || !existsSync(session.path)) throw new Error("no output file");
+  if (session.autoFocused !== true) throw new Error("default-on auto-focus toggle should produce an auto-focused recording: " + JSON.stringify({ autoFocused: session.autoFocused }));
   const probe = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration,size:stream=codec_type,codec_name,width,height", "-of", "json", session.path], { encoding: "utf8" });
   console.log("FFPROBE", probe.stdout.replace(/\s+/g, " "));
 
@@ -417,7 +448,7 @@ try {
   if (previewInfo.hasWarning || previewInfo.windowShadow !== "none") throw new Error("preview should have no warning banner or outer shadow/border");
   if (previewInfo.hasMaximizeButton) throw new Error("preview fullscreen/maximize button should be removed");
   if (!previewInfo.tasteRadius || previewInfo.stageRadius !== previewInfo.tasteRadius || previewInfo.openFolderRadius !== previewInfo.tasteRadius || previewInfo.transportRadius !== previewInfo.tasteRadius || previewInfo.closeRadius !== previewInfo.tasteRadius) throw new Error("preview surfaces do not follow the active Taste radius");
-  await shot(preview, "r10-record-preview.png");
+  await shot(preview, "r11-record-preview.png");
 
   // Real mouse click on the large play overlay (hover transition included).
   const bigPlayRect = JSON.parse(await preview.evaluate(`JSON.stringify((() => { const el = document.querySelector('[data-testid="record-big-play"]'); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })())`));
@@ -461,7 +492,7 @@ try {
   const previewDark = JSON.parse(await preview.evaluate(previewMetricsExpr));
   console.log("PREVIEW_DARK", JSON.stringify({ theme: previewDark.theme, windowBg: previewDark.windowBg, stageBg: previewDark.stageBg, tasteRadius: previewDark.tasteRadius, stageRadius: previewDark.stageRadius }));
   if (previewDark.theme !== "dark" || previewDark.windowBg === previewInfo.windowBg || previewDark.stageBg === previewInfo.stageBg || previewDark.stageRadius !== previewDark.tasteRadius || previewDark.hasExport || previewDark.hasTrim) throw new Error("preview does not follow a dark Taste theme");
-  await shot(preview, "r10-record-preview-dark.png");
+  await shot(preview, "r11-record-preview-dark.png");
 
   // Restore the default light theme, then verify real playback still works.
   await preview.evaluate(`localStorage.removeItem('lexora.taste.theme.v1'); location.reload(); true`);

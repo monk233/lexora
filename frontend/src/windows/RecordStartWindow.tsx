@@ -34,6 +34,7 @@ import {
   ChevronDown,
   Circle,
   Crosshair,
+  Focus,
   Globe2,
   GripVertical,
   LoaderCircle,
@@ -92,6 +93,7 @@ type StartDraft = Pick<
   | "countdownSecs"
   | "microphoneEnabled"
   | "systemAudioEnabled"
+  | "autoFocus"
 >;
 
 function draftFrom(record: RecordSettings): StartDraft {
@@ -105,6 +107,7 @@ function draftFrom(record: RecordSettings): StartDraft {
     countdownSecs: record.countdownSecs,
     microphoneEnabled: record.microphoneEnabled,
     systemAudioEnabled: record.systemAudioEnabled,
+    autoFocus: record.autoFocus,
   };
 }
 
@@ -428,6 +431,7 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
       }
       return { ...previous, sourceKind: next, sourceId: "", sourceLabel: "" };
     });
+    if (next === "region") void pickRegion();
   };
 
   /* Picking a concrete display/window commits the choice and folds the popover. */
@@ -463,6 +467,11 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
   const toggleAudio = (field: "microphoneEnabled" | "systemAudioEnabled") => {
     setError(null);
     setDraft((previous) => ({ ...previous, [field]: !previous[field] }));
+  };
+
+  const toggleAutoFocus = () => {
+    setError(null);
+    setDraft((previous) => ({ ...previous, autoFocus: !previous.autoFocus }));
   };
 
   const pickRegion = async () => {
@@ -576,6 +585,7 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
           countdownSecs: draft.countdownSecs,
           microphoneEnabled: draft.microphoneEnabled,
           systemAudioEnabled: draft.systemAudioEnabled,
+          autoFocus: draft.autoFocus,
           audioMode: deriveRecordAudioMode(
             draft.microphoneEnabled,
             draft.systemAudioEnabled
@@ -1190,6 +1200,19 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
             ) : (
               <VolumeX size={17} aria-hidden="true" />
             )}
+          </button>
+
+          <button
+            type="button"
+            className="rst-icon-btn rst-autofocus-btn"
+            data-testid="record-start-autofocus"
+            aria-pressed={draft.autoFocus}
+            aria-label={t("record.start.autofocus.label")}
+            title={t("record.start.autofocus.label")}
+            disabled={!loaded || submitting}
+            onClick={() => toggleAutoFocus()}
+          >
+            <Focus size={17} aria-hidden="true" />
           </button>
 
           <motion.button

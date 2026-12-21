@@ -79,10 +79,14 @@ const START_PANEL_COLLAPSED_HEIGHT: f64 = 72.0;
 const START_PANEL_MIN_HEIGHT: f64 = 72.0;
 const START_PANEL_MAX_HEIGHT: f64 = 540.0;
 const START_PANEL_BOTTOM_MARGIN_LOGICAL: f64 = 44.0;
-const START_PANEL_ANIMATION_MS: u64 = 180;
+const START_PANEL_ANIMATION_MS: u64 = 220;
 /// Incremented by every new capsule layout target so older animation threads
 /// stop at their next frame instead of fighting the latest target.
 static START_PANEL_ANIMATION_GENERATION: AtomicU64 = AtomicU64::new(0);
+/// Last requested physical rectangle. Identical follow-up requests (React
+/// effect re-runs, ResizeObserver echoes) must not restart a running easing
+/// curve from its midpoint, which used to show as a visible stutter.
+static START_PANEL_ANIMATION_TARGET: OnceLock<Mutex<Option<StartPanelGeometry>>> = OnceLock::new();
 
 // ---------------------------------------------------------------------------
 // IPC payloads
@@ -915,6 +919,7 @@ pub fn record_start(
 
 fn hide_record_start(app: &AppHandle) {
     START_PANEL_ANIMATION_GENERATION.fetch_add(1, Ordering::SeqCst);
+    clear_start_panel_target();
     if let Some(window) = app.get_webview_window(RECORD_START_LABEL) {
         let _ = window.hide();
     }
@@ -1034,6 +1039,18 @@ fn set_start_panel_bounds(
     set_hwnd_start_bounds(hwnd, geometry.x, geometry.y, geometry.width, geometry.height)
 }
 
+fn start_panel_target_slot() -> &'static Mutex<Option<StartPanelGeometry>> {
+    START_PANEL_ANIMATION_TARGET.get_or_init(|| Mutex::new(None))
+}
+
+fn remember_start_panel_target(geometry: StartPanelGeometry) {
+    *lock(start_panel_target_slot()) = Some(geometry);
+}
+
+fn clear_start_panel_target() {
+    *lock(start_panel_target_slot()) = None;
+}
+
 /// Smoothly interpolates the top-left/size from the current rectangle to the
 /// target with an ease-out cubic curve. Each new target bumps the generation
 /// counter, so rapid dropdown/tab switches retarget from the live rectangle
@@ -1044,6 +1061,7 @@ fn animate_start_panel_bounds(
     to: StartPanelGeometry,
 ) {
     let generation = START_PANEL_ANIMATION_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    remember_start_panel_target(to);
     if from == to {
         let _ = set_start_panel_bounds(window, &to);
         return;
@@ -1055,12 +1073,21 @@ fn animate_start_panel_bounds(
         };
         let started = Instant::now();
         let duration = Duration::from_millis(START_PANEL_ANIMATION_MS);
+        #[cfg(windows)]
+        unsafe {
+            let _ = windows::Win32::Media::timeBeginPeriod(1);
+        }
         loop {
             if START_PANEL_ANIMATION_GENERATION.load(Ordering::SeqCst) != generation {
+                #[cfg(windows)]
+                unsafe {
+                    let _ = windows::Win32::Media::timeEndPeriod(1);
+                }
                 return;
             }
             let progress = (started.elapsed().as_secs_f64() / duration.as_secs_f64()).min(1.0);
-            let eased = 1.0 - (1.0 - progress).powi(3);
+            // Ease-out quartic: quick response, long quiet settle.
+            let eased = 1.0 - (1.0 - progress).powi(4);
             let lerp = |first: f64, last: f64| first + (last - first) * eased;
             let x = lerp(from.x as f64, to.x as f64).round() as i32;
             let y = lerp(from.y as f64, to.y as f64).round() as i32;
@@ -1070,7 +1097,11 @@ fn animate_start_panel_bounds(
             if progress >= 1.0 {
                 break;
             }
-            std::thread::sleep(Duration::from_millis(8));
+            std::thread::sleep(Duration::from_millis(6));
+        }
+        #[cfg(windows)]
+        unsafe {
+            let _ = windows::Win32::Media::timeEndPeriod(1);
         }
     });
 }
@@ -1095,6 +1126,7 @@ fn apply_start_panel_geometry(
             format!("请重试或重启程序（{error}）。"),
         )
     })?;
+    remember_start_panel_target(geometry);
     if let Some(state) = app.try_state::<Arc<AppState>>() {
         state.log.info(&format!(
             "record: start panel on primary {} at ({}, {}) {}x{} physical (logical {:.1}x{:.1}, scale {:.3}, bottom margin 44)",
@@ -1254,6 +1286,15 @@ pub fn record_start_set_height(
         let center_x = current.x as f64 + current.width as f64 / 2.0;
         geometry.x = (center_x - geometry.width as f64 / 2.0).round() as i32;
         geometry.y = current.y + current.height as i32 - geometry.height as i32;
+        let duplicate = lock(start_panel_target_slot()).map_or(false, |previous| {
+            previous.x == geometry.x
+                && previous.y == geometry.y
+                && previous.width == geometry.width
+                && previous.height == geometry.height
+        });
+        if duplicate {
+            return json!({ "ok": true, "height": applied, "width": target_width });
+        }
         if !window.is_visible().unwrap_or(false) {
             START_PANEL_ANIMATION_GENERATION.fetch_add(1, Ordering::SeqCst);
             if let Err(error) = set_start_panel_bounds(&window, &geometry) {
@@ -1262,14 +1303,18 @@ pub fn record_start_set_height(
                     format!("请重试或重启程序（{error}）。"),
                 ));
             }
+            remember_start_panel_target(geometry);
         } else {
             animate_start_panel_bounds(&window, current, geometry);
         }
-    } else if let Err(error) = set_start_panel_bounds(&window, &geometry) {
-        return failure(&RecordError::new(
-            "无法调整录制面板尺寸。",
-            format!("请重试或重启程序（{error}）。"),
-        ));
+    } else {
+        if let Err(error) = set_start_panel_bounds(&window, &geometry) {
+            return failure(&RecordError::new(
+                "无法调整录制面板尺寸。",
+                format!("请重试或重启程序（{error}）。"),
+            ));
+        }
+        remember_start_panel_target(geometry);
     }
     state.log.info(&format!(
         "record: start panel bounds requested={:.1}x{height:.1} applied={:.1}x{applied:.1} logical ({}x{} physical px)",

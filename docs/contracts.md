@@ -987,3 +987,10 @@ editor.renderToPng(rectCss) -> string|null
 - 聚焦：`build_focus_filter` 生成 crop/scale 表达式；`focus_args(input,output,filter,quality)` 使用 ultrafast + 分档 CRF/maxrate/bufsize；`raw_capture_args` 在同输出尺寸时不再生成 `-vf scale`。
 - 框选：`record_begin_region_select` 的 `RegionContext` 为虚拟桌面并集（originX/Y/width/height/scaleFactor）；新增命令 `record_region_hover_at({x,y}) -> {ok,rect?:{x,y,width,height}|null}`，参数为全局物理坐标。前端 `RecordApi.regionHover(x,y)`；悬停高亮 DOM `data-testid="record-select-hover"` 显示物理尺寸；无位移单击使用吸附矩形，拖动则为自由框选；`.rsel-cross-v/.rsel-cross-h` 已删除。
 - i18n：新增 `record.start.drag`，删除 `record.preview.maximize`，每语言 1224 键；更新 `record.select.hint` 与 `record.start.source.regionHint`。
+
+### R11：胶囊自动聚焦按钮、框选移动与图标工具条
+
+- `RecordSettings.autoFocus` 继续由 settings schema 保存（默认 true）；`record-start` 提交 patch 现包含 `autoFocus`；胶囊新按钮 `data-testid="record-start-autofocus"`，`aria-pressed` 表示状态，`aria-label/title` 为「跟随鼠标自动聚焦」/「Auto-focus on cursor」，无文本。
+- `record_start_set_height` 目标去重：相同物理 x/y/width/height 的连续调用不重启动画；动画时长 220ms ease-out quartic、6ms 帧节拍 + `timeBeginPeriod(1)`。
+- `RecordSelectWindow`：点击 `record-start-source-region` 即自动调用 `record_begin_region_select`；选框内 mousedown 进入 move 模式；`record-select-actions` 仅在选区完成（非拖动）或错误时出现，定位在选区右下角（右缘对齐、下方 8px 或上方翻转）；按钮 `record-select-cancel`/`record-select-confirm` 仅含 SVG 图标，文本为空，可访问名保留；无 `.rsel-cross-*`。
+- i18n 新增 `record.start.autofocus.label`，每语言 1225 键。
