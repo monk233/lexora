@@ -104,6 +104,9 @@ pub struct RecordRuntimeState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
     pub elapsed_ms: u64,
+    /// Processing progress 0..=100 while the preview is rendering the clip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remaining_ms: Option<u64>,
     #[serde(default)]
@@ -122,6 +125,7 @@ impl RecordRuntimeState {
             status: "idle".to_string(),
             session_id: None,
             elapsed_ms: 0,
+            progress: None,
             remaining_ms: None,
             source_label: String::new(),
             error: None,
@@ -513,7 +517,15 @@ fn record_bar_position(
 /// Places the countdown/recording/processing capsule at the top center of the
 /// selected source (display/window/region), and shows the fluorescent frame
 /// around the source. Both overlays are excluded from capture.
-fn show_record_bar(app: &AppHandle, bounds: &SourceBounds) {
+fn show_record_bar(app: &AppHandle, bounds: &SourceBounds, show_bar: bool, show_frame: bool) {
+    if show_frame {
+        show_record_frame(app, bounds);
+    } else {
+        hide_record_frame(app);
+    }
+    if !show_bar {
+        return;
+    }
     let Some(window) = app.get_webview_window(RECORD_BAR_LABEL) else {
         return;
     };
@@ -555,7 +567,6 @@ fn show_record_bar(app: &AppHandle, bounds: &SourceBounds) {
     // Re-assert WS_EX_NOACTIVATE after showing so clicking the bar never takes
     // keyboard focus from the application being recorded.
     let _ = crate::win32::set_no_activate(&window);
-    show_record_frame(app, bounds);
 }
 
 fn hide_record_bar(app: &AppHandle) {
@@ -593,6 +604,26 @@ fn emit_record_state(app: &AppHandle, state: &RecordRuntimeState) {
         RECORD_PREVIEW_LABEL,
     ] {
         let _ = app.emit_to(label, EVENT_RECORD_STATE, state.clone());
+    }
+}
+
+fn set_processing_progress(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    generation: u64,
+    progress: u8,
+) {
+    let snapshot = {
+        let mut slot = lock(&state.record.slot);
+        if slot.generation == generation && slot.state.status == "processing" {
+            slot.state.progress = Some(progress.min(100));
+            Some(slot.state.clone())
+        } else {
+            None
+        }
+    };
+    if let Some(snapshot) = snapshot {
+        emit_record_state(app, &snapshot);
     }
 }
 
@@ -1459,6 +1490,52 @@ pub fn record_last_session(state: State<'_, Arc<AppState>>) -> Value {
     json!({ "ok": true, "session": session })
 }
 
+/// `record_delete_session {}` — removes the recording shown by the preview.
+#[tauri::command]
+pub fn record_delete_session(app: AppHandle, state: State<'_, Arc<AppState>>) -> Value {
+    let (target, previous_state) = {
+        let mut slot = lock(&state.record.slot);
+        if slot.starting || slot.state.is_active() {
+            return failure(&RecordError::new(
+                "录制或处理进行中，暂时无法删除。",
+                "请等待当前任务完成后再删除。",
+            ));
+        }
+        let Some(session) = slot.last_session.clone() else {
+            return failure(&RecordError::plain("当前没有可删除的录制文件。"));
+        };
+        let previous_state = slot.state.clone();
+        slot.last_session = None;
+        slot.sessions.remove(&session.id);
+        if slot.state.status == "finished" {
+            slot.state = RecordRuntimeState::idle();
+        }
+        (session, previous_state)
+    };
+    let path = PathBuf::from(&target.path);
+    if path.exists() {
+        if let Err(error) = fs::remove_file(&path) {
+            let mut slot = lock(&state.record.slot);
+            slot.last_session = Some(target.clone());
+            slot.sessions.insert(target.id.clone(), target.clone());
+            slot.state = previous_state.clone();
+            drop(slot);
+            emit_record_state(&app, &previous_state);
+            return failure(&RecordError::new(
+                "无法删除录制文件。",
+                format!("文件可能正在被占用，请关闭播放器后重试（{error}）。"),
+            ));
+        }
+    }
+    let idle = RecordRuntimeState::idle();
+    emit_record_state(&app, &idle);
+    crate::tray::refresh(&app);
+    state
+        .log
+        .info(&format!("record: deleted recording {} ({})", target.id, target.path));
+    json!({ "ok": true })
+}
+
 /// `record_open_folder {path?}`
 #[tauri::command]
 pub fn record_open_folder(
@@ -1704,6 +1781,7 @@ fn start_recording(
                 status: "error".to_string(),
                 session_id: None,
                 elapsed_ms: 0,
+                progress: None,
                 remaining_ms: None,
                 source_label: effective.source_label.clone(),
                 error: Some(error.error.clone()),
@@ -1745,6 +1823,7 @@ fn start_recording(
             status: "countdown".to_string(),
             session_id: Some(plan.session_id.clone()),
             elapsed_ms: 0,
+            progress: None,
             remaining_ms: Some(countdown_ms),
             source_label: plan.label.clone(),
             error: None,
@@ -1766,7 +1845,12 @@ fn start_recording(
     crate::windows::hide_toolbar(app);
     state.selection.set_record_active(true);
     allow_asset_dir(app, &plan.output_dir);
-    show_record_bar(app, &plan.source.bounds);
+    show_record_bar(
+        app,
+        &plan.source.bounds,
+        plan.settings.show_status_capsule,
+        plan.settings.show_recording_frame,
+    );
     emit_record_state(app, &snapshot);
     let session_id = plan.session_id.clone();
     state.log.info(&format!(
@@ -1949,6 +2033,7 @@ fn finish_record_error(
             status: "error".to_string(),
             session_id: previous.session_id,
             elapsed_ms,
+            progress: None,
             remaining_ms: None,
             source_label: previous.source_label,
             error: Some(error.error.clone()),
@@ -2374,6 +2459,7 @@ async fn run_pipeline(
                 slot.state.status = "processing".to_string();
                 slot.state.elapsed_ms = elapsed;
                 slot.state.remaining_ms = None;
+                slot.state.progress = Some(8);
                 slot.state.error = None;
                 slot.state.hint = None;
                 Some(slot.state.clone())
@@ -2383,6 +2469,10 @@ async fn run_pipeline(
         };
         if let Some(snapshot) = snapshot {
             emit_record_state(&app, &snapshot);
+            // Stop immediately reveals the preview; rendering progress lives
+            // inside that panel while the status capsule/border retire.
+            show_record_preview(&app);
+            hide_record_bar(&app);
         }
         let wrote = {
             let mut guard = lock(&child_slot);
@@ -2587,6 +2677,7 @@ async fn run_pipeline(
     for warning in &warnings {
         state.log.warn(&format!("record: {warning}"));
     }
+    set_processing_progress(&app, &state, generation, 32);
     let telemetry = if let Some(tracker) = tracker.take() {
         match tauri::async_runtime::spawn_blocking(move || tracker.stop()).await {
             Ok(points) => points,
@@ -2660,6 +2751,7 @@ async fn run_pipeline(
         return;
     }
 
+    set_processing_progress(&app, &state, generation, 45);
     // ------------------------------------------------------------ mux audio
     // `warnings` already contains any per-source capture failures. Build mux
     // attempts from the sources that actually produced usable WAV data:
@@ -2826,10 +2918,12 @@ async fn run_pipeline(
         return;
     }
 
+    set_processing_progress(&app, &state, generation, 58);
     // --------------------------------------------------------- auto-focus
     let mut final_candidate = candidate_path.clone();
     let mut auto_focused = false;
     if plan.settings.auto_focus && !telemetry.is_empty() {
+        set_processing_progress(&app, &state, generation, 68);
         let zoom = focus_zoom(&plan.settings.focus_strength);
         let smoothed = smooth_telemetry(&telemetry, 6);
         if let Some(filter) = build_focus_filter(
@@ -2879,6 +2973,7 @@ async fn run_pipeline(
         return;
     }
 
+    set_processing_progress(&app, &state, generation, 90);
     // ------------------------------------------------------ publish final file
     let stamp = timestamp_now_compact();
     let base_name = format!("Lexora-record-{stamp}");
@@ -2900,6 +2995,7 @@ async fn run_pipeline(
         return;
     }
     cleanup_temp_dir(&temp_dir);
+    set_processing_progress(&app, &state, generation, 96);
 
     let tool_for_probe = plan.tool.clone();
     let path_for_probe = final_path.clone();
@@ -2970,6 +3066,7 @@ async fn run_pipeline(
             status: "finished".to_string(),
             session_id: Some(session.id.clone()),
             elapsed_ms: session.duration_ms,
+            progress: None,
             remaining_ms: None,
             source_label: session.source_label.clone(),
             error: None,
@@ -3050,6 +3147,9 @@ async fn stop_and_wait(
             Ok(None)
         }
         StopAction::Wait(session_id) => {
+            // React immediately: the preview hosts the rendering progress.
+            hide_record_bar(app);
+            show_record_preview(app);
             let deadline = Instant::now() + Duration::from_secs(180);
             loop {
                 tokio::time::sleep(Duration::from_millis(50)).await;
@@ -5666,8 +5766,9 @@ mod tests {
     fn runtime_state_and_session_serialize_the_contract_camel_case() {
         let countdown = RecordRuntimeState {
             status: "countdown".to_string(),
-            session_id: Some("rec-1".to_string()),
-            elapsed_ms: 0,
+        session_id: Some("rec-1".to_string()),
+        elapsed_ms: 0,
+        progress: None,
             remaining_ms: Some(1_500),
             source_label: "DISPLAY1".to_string(),
             error: None,
@@ -6180,14 +6281,14 @@ mod tests {
     }
 
     #[test]
-    fn recording_hotkey_parses_to_alt_shift_r_native_registration() {
+    fn recording_hotkey_parses_to_alt_q_native_registration() {
         let shortcut = default_record_shortcut();
         assert_eq!(shortcut.label(), DEFAULT_RECORD_SHORTCUT);
-        assert_eq!(shortcut.label(), "Alt+Shift+R");
+        assert_eq!(shortcut.label(), "Alt+Q");
         let (modifiers, virtual_key) = crate::capture::native_hotkey(shortcut);
-        assert_eq!(virtual_key, 0x52);
+        assert_eq!(virtual_key, 0x51);
         assert_ne!(modifiers & 0x0001, 0); // MOD_ALT
-        assert_ne!(modifiers & 0x0004, 0); // MOD_SHIFT
+        assert_eq!(modifiers & 0x0004, 0); // no Shift
         assert_ne!(modifiers & 0x4000, 0); // MOD_NOREPEAT
         assert_eq!(modifiers & 0x0002, 0); // no Ctrl
         assert_eq!(normalize_record_shortcut("alt + shift + r"), "Alt+Shift+R");

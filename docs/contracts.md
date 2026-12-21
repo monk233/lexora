@@ -1008,3 +1008,11 @@ editor.renderToPng(rectCss) -> string|null
 - 设置页 FFmpeg 区域不再有可编辑 input；`record-ffmpeg-path` 为只读 CODE，显示实际解析后的 ffmpeg.exe 完整路径；「重新检测」仅刷新 status；缺失时按钮文案「下载」/Download（安装中「正在安装…」/Installing…），新命令 `record_install_ffmpeg() -> {ok,path,version}` 自动下载安装并返回路径，前端保存 `record.ffmpegPath`。
 - i18n 删除 `settings.record.ffmpeg.placeholder`，新增 `settings.record.ffmpeg.installing`、`installError`，每语言 1228 键。
 - 录制条定位规则：按源 bounds 顶部中间（水平居中、顶部 24 logical px × monitor scale，clamp to monitor）：monitor/window/region 三种来源一致；`record-frame` 精确覆盖同一 bounds。`show_record_frame`/`show_record_bar` 首显后延迟重施 bounds/position 以抵抗静态窗口初始化覆盖。
+
+### R14：四档聚焦、覆盖层开关、即时预览与删除、Alt+Q
+
+- `RecordSettings` 新字段 `showRecordingFrame`、`showStatusCapsule`（默认 true）；schema 版本26，旧默认 hotkey `Alt+Shift+R` 迁移 `Alt+Q`，自定义保留。autoFocus/focusStrength 字段保留，设置页四档单选映射 off→autoFocus=false、subtle/standard/strong→autoFocus=true+focusStrength。
+- `RecordRuntimeState.progress?: number`（0..100），processing 时预览显示进度；停止后立即隐藏 record-bar/frame并显示 preview；完成切视频。
+- 新命令 `record_delete_session() -> {ok}` 删除 last_session 文件并清空会话/状态；预览 `record-delete` 位于 `record-open-folder` 前，二次点击确认。
+- `record-bar` 窗口360×56 logical（物理540×84 @1.5），DOM填满；FFmpeg配置无input/主题边框/版本状态行，纯文本code路径+轻量重新检测按钮；缺失时下载按钮/自动安装逻辑保持。
+- 胶囊聚焦按钮 `record-start-autofocus` 变为下拉 trigger（data-focus-mode/aria-expanded），菜单 `record-start-focus-menu` 选项 testid `record-start-focus-{subtle,standard,strong,off}`，顺序轻微/标准/较强/关闭；提交 patch 增加 `focusStrength`。

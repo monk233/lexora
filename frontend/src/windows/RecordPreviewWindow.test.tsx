@@ -283,4 +283,74 @@ describe("RecordPreviewWindow", () => {
     expect(screen.getByTestId("record-preview-window")).not.toHaveTextContent("已继续保留视频");
     expect(screen.queryByTestId("record-action-error")).not.toBeInTheDocument();
   });
+
+  it("shows rendering progress inside the preview while processing and then plays the finished clip", async () => {
+    const harness = createFakeRecordApi();
+    await mount(harness);
+    await screen.findByTestId("record-video");
+
+    await act(async () => {
+      harness.emitState({ status: "processing", elapsedMs: 1200, progress: 37, sourceLabel: "显示器 1" });
+      await flushMicrotasks();
+    });
+    expect(screen.getByTestId("record-preview-processing")).toHaveTextContent("正在生成视频…");
+    expect(screen.getByTestId("record-preview-progress")).toHaveTextContent("37%");
+    expect(screen.getByRole("progressbar", { name: "生成进度" })).toHaveAttribute("aria-valuenow", "37");
+    expect(screen.queryByTestId("record-video")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("record-preview-filename")).not.toBeInTheDocument();
+
+    await act(async () => {
+      harness.emitState({ status: "processing", elapsedMs: 1500, progress: 68, sourceLabel: "显示器 1" });
+      await flushMicrotasks();
+    });
+    expect(screen.getByTestId("record-preview-progress")).toHaveTextContent("68%");
+
+    const next = { ...TEST_SESSION, id: "session-rendered", name: "rendered.mp4", path: "C:\\Videos\\rendered.mp4" };
+    await act(async () => {
+      harness.emitSession(next);
+      harness.emitState({ status: "finished", elapsedMs: 3000, outputPath: next.path });
+      await flushMicrotasks();
+    });
+    expect(screen.queryByTestId("record-preview-processing")).not.toBeInTheDocument();
+    expect(screen.getByTestId("record-video")).toHaveAttribute("src", `${ASSET_PREFIX}${next.path}`);
+    expect(screen.getByTestId("record-preview-filename")).toHaveTextContent("rendered.mp4");
+  });
+
+  it("places the delete button before Show in folder and deletes only after inline confirmation", async () => {
+    const harness = createFakeRecordApi();
+    await mount(harness);
+    await screen.findByTestId("record-video");
+    const del = screen.getByTestId("record-delete");
+    const open = screen.getByTestId("record-open-folder");
+    expect(del.textContent).toBe("删除");
+    expect(del.compareDocumentPosition(open) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.click(del);
+    expect(harness.api.deleteSession).not.toHaveBeenCalled();
+    expect(del).toHaveTextContent("确认删除");
+    expect(del).toHaveClass("is-confirming");
+
+    fireEvent.click(del);
+    await waitFor(() => expect(harness.api.deleteSession).toHaveBeenCalledTimes(1));
+    expect(await screen.findByTestId("record-preview-empty")).toBeInTheDocument();
+    expect(screen.queryByTestId("record-video")).not.toBeInTheDocument();
+
+    cleanup();
+    const failing = createFakeRecordApi();
+    vi.mocked(failing.api.deleteSession).mockResolvedValueOnce({
+      ok: false,
+      error: "文件正在被占用",
+    });
+    await mount(failing);
+    await screen.findByTestId("record-video");
+    fireEvent.click(screen.getByTestId("record-delete"));
+    fireEvent.click(screen.getByTestId("record-delete"));
+    const error = await screen.findByTestId("record-action-error");
+    expect(error).toHaveTextContent("无法删除录制文件");
+    expect(error).toHaveTextContent("文件正在被占用");
+    expect(await screen.findByTestId("record-video")).toHaveAttribute(
+      "src",
+      `${ASSET_PREFIX}${TEST_SESSION.path}`
+    );
+  });
 });

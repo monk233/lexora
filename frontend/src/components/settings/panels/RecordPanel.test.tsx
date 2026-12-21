@@ -64,7 +64,7 @@ describe("RecordPanel — slim hero and start-panel hand-off", () => {
     expect(panel).toBeTruthy();
     await waitFor(() => expect(harness.api.status).toHaveBeenCalledTimes(1));
     await waitFor(() =>
-      expect(screen.getByTestId("record-ffmpeg-status")).toHaveAttribute("data-state", "available")
+      expect(screen.getByTestId("record-ffmpeg-badge")).toHaveTextContent("FFmpeg 可用")
     );
 
     // The hero and kept hooks.
@@ -78,6 +78,7 @@ describe("RecordPanel — slim hero and start-panel hand-off", () => {
     expect(screen.getByTestId("record-open-folder")).toBeInTheDocument();
     expect(screen.getByTestId("record-ffmpeg-path")).toBeInTheDocument();
     expect(screen.getByTestId("record-ffmpeg-check")).toBeInTheDocument();
+    expect(screen.queryByTestId("record-ffmpeg-status")).not.toBeInTheDocument();
 
     // Shortcut controls live only on the keyboard-shortcuts settings page now.
     expect(screen.queryByTestId("record-hotkey-chip")).not.toBeInTheDocument();
@@ -177,10 +178,10 @@ describe("RecordPanel — slim hero and start-panel hand-off", () => {
     const { settingsApi } = renderPanel({ harness });
     await screen.findByTestId("record-hero");
     await waitFor(() =>
-      expect(screen.getByTestId("record-ffmpeg-status")).toHaveAttribute("data-state", "missing")
+      expect(screen.getByTestId("record-ffmpeg-badge")).toHaveTextContent("未检测到 FFmpeg")
     );
     expect(screen.getByTestId("record-ffmpeg-badge")).toHaveTextContent("未检测到 FFmpeg");
-    expect(screen.getByTestId("record-ffmpeg-status")).toHaveTextContent("未检测到 FFmpeg");
+    expect(screen.queryByTestId("record-ffmpeg-status")).not.toBeInTheDocument();
     const missing = await screen.findByTestId("record-ffmpeg-missing");
     expect(missing).toHaveTextContent("点击「下载」自动安装并启用");
     const download = screen.getByTestId("record-ffmpeg-download");
@@ -189,7 +190,7 @@ describe("RecordPanel — slim hero and start-panel hand-off", () => {
     await waitFor(() => expect(harness.api.installFfmpeg).toHaveBeenCalledTimes(1));
     await waitRecordPatch(settingsApi, { ffmpegPath: installedPath });
     await waitFor(() =>
-      expect(screen.getByTestId("record-ffmpeg-status")).toHaveAttribute("data-state", "available")
+      expect(screen.getByTestId("record-ffmpeg-badge")).toHaveTextContent("FFmpeg 可用")
     );
     expect(screen.getByTestId("record-ffmpeg-path")).toHaveTextContent(installedPath);
     expect(screen.queryByTestId("record-ffmpeg-missing")).not.toBeInTheDocument();
@@ -226,25 +227,38 @@ describe("RecordPanel — autosaved preferences and encoding", () => {
     await screen.findByTestId("record-panel");
     await waitFor(() => expect(harness.api.status).toHaveBeenCalledTimes(1));
 
-    // Rust + fake default: autoFocus true, showCursor true, focusStrength standard.
-    const autoFocus = screen.getByTestId("record-auto-focus");
-    expect(autoFocus).toHaveAttribute("aria-checked", "true");
-    fireEvent.click(autoFocus);
-    await waitRecordPatch(settingsApi, { autoFocus: false });
-    expect(screen.getByTestId("record-auto-focus")).toHaveAttribute("aria-checked", "false");
-    fireEvent.click(screen.getByTestId("record-auto-focus"));
-    await waitRecordPatch(settingsApi, { autoFocus: true });
+    // Defaults: autoFocus standard, pointer visible, frame/capsule both enabled.
+    expect(screen.getByTestId("record-focus-strength-standard")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("record-show-frame")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("record-show-capsule")).toHaveAttribute("aria-checked", "true");
+    // The merged focus option is the single-row final preference (no old Switch/pair).
+    expect(screen.queryByTestId("record-auto-focus")).not.toBeInTheDocument();
+    const focusCard = screen.getByTestId("record-focus-card");
+    const focusButtons = ["off", "subtle", "standard", "strong"].map((value) =>
+      screen.getByTestId(`record-focus-strength-${value}`)
+    );
+    expect(focusButtons.map((button) => button.textContent)).toEqual(["关闭", "轻微", "标准", "较强"]);
+    expect(focusCard.lastElementChild).toContainElement(focusButtons[2]);
 
+    fireEvent.click(screen.getByTestId("record-focus-strength-off"));
+    await waitRecordPatch(settingsApi, { autoFocus: false });
+    expect(screen.getByTestId("record-focus-strength-off")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByTestId("record-focus-strength-subtle"));
+    await waitRecordPatch(settingsApi, { autoFocus: true, focusStrength: "subtle" });
+    expect(screen.getByTestId("record-focus-strength-subtle")).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(screen.getByTestId("record-focus-strength-strong"));
     await waitRecordPatch(settingsApi, { focusStrength: "strong" });
-    expect(screen.getByTestId("record-focus-strength-strong")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    expect(screen.getByTestId("record-focus-strength-strong")).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(screen.getByTestId("record-show-cursor"));
     await waitRecordPatch(settingsApi, { showCursor: false });
     expect(screen.getByTestId("record-show-cursor")).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(screen.getByTestId("record-show-frame"));
+    await waitRecordPatch(settingsApi, { showRecordingFrame: false });
+    expect(screen.getByTestId("record-show-frame")).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(screen.getByTestId("record-show-capsule"));
+    await waitRecordPatch(settingsApi, { showStatusCapsule: false });
+    expect(screen.getByTestId("record-show-capsule")).toHaveAttribute("aria-checked", "false");
 
     // The FFmpeg configuration is a read-only display of the executable in use;
     // re-check refreshes status without saving anything.
@@ -335,7 +349,7 @@ describe("RecordPanel — settings integration", () => {
     for (const id of ["capture-hotkey", "quick-hotkey", "record-hotkey", "chat-hotkey"]) {
       expect(document.querySelectorAll(`#${id}`), id).toHaveLength(1);
     }
-    expect(document.getElementById("record-hotkey")).toHaveTextContent("Alt + Shift + R");
+    expect(document.getElementById("record-hotkey")).toHaveTextContent("Alt + Q");
     expect(document.getElementById("record-panel-hotkey")).toBeNull();
     expect(screen.queryByTestId("record-hotkey-chip")).not.toBeInTheDocument();
     expect(screen.queryByTestId("record-hotkey-card")).not.toBeInTheDocument();

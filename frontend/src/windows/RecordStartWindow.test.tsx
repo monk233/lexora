@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -337,6 +337,7 @@ describe("RecordStartWindow — source and region selection", () => {
         systemAudioEnabled: true,
         audioMode: "system",
         autoFocus: true,
+        focusStrength: "standard",
       },
     });
     expect(vi.mocked(harness.api.start).mock.calls[0][0]).toEqual({
@@ -384,6 +385,7 @@ describe("RecordStartWindow — quality, audio toggles and submit payload", () =
         systemAudioEnabled: false,
         audioMode: "mute",
         autoFocus: true,
+        focusStrength: "standard",
       },
     });
     expect(vi.mocked(harness.api.start).mock.calls[0][0]).toEqual({
@@ -398,7 +400,7 @@ describe("RecordStartWindow — quality, audio toggles and submit payload", () =
       audioMode: "mute",
     });
     expect(stored?.microphoneId).toBe("");
-    expect(stored?.hotkey).toBe("Alt+Shift+R");
+    expect(stored?.hotkey).toBe("Alt+Q");
     expect(stored?.showCursor).toBe(true);
     expect(stored?.autoFocus).toBe(true);
   });
@@ -466,6 +468,7 @@ describe("RecordStartWindow — quality, audio toggles and submit payload", () =
         systemAudioEnabled: true,
         audioMode: "system",
         autoFocus: true,
+        focusStrength: "standard",
       },
     });
     expect(vi.mocked(harness.api.start).mock.calls[0][0]).toEqual({
@@ -678,32 +681,69 @@ describe("RecordStartWindow — validation, failures, reload and cancel", () => 
         systemAudioEnabled: true,
         audioMode: "system",
         autoFocus: true,
+        focusStrength: "standard",
       },
     });
     expect(harness.settings.state.settings.record?.microphoneId).toBe("mic-usb");
   });
 
-  it("exposes an icon-only auto-focus toggle that defaults on and submits its value", async () => {
+  it("opens the four-mode auto-focus dropdown, grades the icon and submits the chosen mode", async () => {
     const harness = createFakeRecordStartApi();
     await mount(harness);
     await ready();
     const toggle = screen.getByTestId("record-start-autofocus");
     expect(toggle).toHaveTextContent("");
-    expect(toggle).toHaveAttribute("aria-label", "跟随鼠标自动聚焦");
+    expect(toggle).toHaveAttribute("aria-label", "跟随鼠标自动聚焦：标准");
     expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(toggle).toHaveAttribute("data-focus-mode", "standard");
+    expect(screen.queryByTestId("record-start-focus-menu")).not.toBeInTheDocument();
 
     fireEvent.click(toggle);
+    await waitFor(() => expect(lastHeight(harness)).toBe(RECORD_START_HEIGHTS.focusMenu));
+    const menu = screen.getByTestId("record-start-focus-menu");
+    const options = within(menu).getAllByRole("radio");
+    expect(options.map((option) => option.textContent?.trim())).toEqual([
+      "轻微",
+      "标准",
+      "较强",
+      "关闭",
+    ]);
+    expect(menu).toContainElement(screen.getByTestId("record-start-focus-standard"));
+    expect(screen.getByTestId("record-start-focus-standard")).toHaveAttribute("aria-checked", "true");
+
+    fireEvent.click(screen.getByTestId("record-start-focus-subtle"));
+    expect(screen.queryByTestId("record-start-focus-menu")).not.toBeInTheDocument();
+    await waitFor(() => expect(lastHeight(harness)).toBe(72));
+    expect(toggle).toHaveAttribute("data-focus-mode", "subtle");
+    expect(toggle).toHaveAttribute("aria-label", "跟随鼠标自动聚焦：轻微");
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(toggle.querySelector('[data-mode="subtle"] .rst-focus-meter')).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByTestId("record-start-focus-strong"));
+    expect(toggle).toHaveAttribute("data-focus-mode", "strong");
+    expect(toggle).toHaveAttribute("aria-label", "跟随鼠标自动聚焦：较强");
+    expect(toggle.querySelector('[data-mode="strong"] .rst-focus-meter')).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByTestId("record-start-focus-off"));
+    expect(toggle).toHaveAttribute("data-focus-mode", "off");
     expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(toggle).toHaveAttribute("aria-label", "跟随鼠标自动聚焦：关闭");
+    expect(toggle.querySelector(".rst-focus-off-slash")).toBeInTheDocument();
+
     await act(async () => {
       fireEvent.click(screen.getByTestId("record-start-submit"));
       await flushMicrotasks();
     });
     await waitFor(() => expect(harness.api.start).toHaveBeenCalledTimes(1));
     const patch = harness.settings.callsOf("update_settings")[0].args?.patch as {
-      record?: { autoFocus?: boolean };
+      record?: { autoFocus?: boolean; focusStrength?: string };
     };
     expect(patch.record?.autoFocus).toBe(false);
+    expect(patch.record?.focusStrength).toBe("strong");
     expect(harness.settings.state.settings.record?.autoFocus).toBe(false);
+    expect(harness.settings.state.settings.record?.focusStrength).toBe("strong");
   });
 
   it("drags the floating capsule from its grip or surface but not from its controls", async () => {

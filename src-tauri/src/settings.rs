@@ -16,7 +16,7 @@ use crate::secrets::{
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 25;
+pub const SETTINGS_VERSION: u32 = 26;
 /// Tool provider ids currently implemented. The per-capability selection is
 /// stored separately so more providers can be added without reshaping the
 /// capability blocks.
@@ -42,7 +42,7 @@ pub const DEFAULT_REGION_SHORTCUT: &str = "Win+Shift+X";
 /// Default global shortcut that opens the quick-translate panel.
 pub const DEFAULT_QUICK_SHORTCUT: &str = "Alt+X";
 /// Default global shortcut that toggles screen recording.
-pub const DEFAULT_RECORD_SHORTCUT: &str = "Alt+Shift+R";
+pub const DEFAULT_RECORD_SHORTCUT: &str = "Alt+Q";
 /// Target language used by the quick panel when the stored value is missing,
 /// unknown or `auto` (the panel always translates into one concrete language).
 pub const DEFAULT_QUICK_TARGET_LANG: &str = "auto";
@@ -537,6 +537,12 @@ pub struct RecordSettings {
     pub microphone_id: String,
     /// Draw the mouse cursor into captured frames.
     pub show_cursor: bool,
+    /// Draw the theme-accent fluorescent border around the recording source.
+    #[serde(default = "default_true")]
+    pub show_recording_frame: bool,
+    /// Show the countdown/recording/processing status capsule.
+    #[serde(default = "default_true")]
+    pub show_status_capsule: bool,
     /// Re-encode with a smoothed zoom following the mouse after recording.
     pub auto_focus: bool,
     /// `subtle`, `standard` or `strong`.
@@ -564,6 +570,8 @@ impl Default for RecordSettings {
             microphone_enabled: true,
             microphone_id: String::new(),
             show_cursor: true,
+            show_recording_frame: true,
+            show_status_capsule: true,
             auto_focus: true,
             focus_strength: "standard".to_string(),
             countdown_secs: 3,
@@ -1458,6 +1466,9 @@ impl Settings {
         // every backend consumer can map enums directly. The v25 capture
         // toggles are plain booleans (missing keys default true via serde).
         self.record.hotkey = normalize_record_shortcut(&self.record.hotkey);
+        if original_version < 26 && self.record.hotkey == "Alt+Shift+R" {
+            self.record.hotkey = DEFAULT_RECORD_SHORTCUT.to_string();
+        }
         self.record.source_kind = match self.record.source_kind.trim().to_ascii_lowercase().as_str() {
             "window" => "window".to_string(),
             "region" => "region".to_string(),
@@ -2390,7 +2401,7 @@ mod tests {
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 25);
+        assert_eq!(SETTINGS_VERSION, 26);
         let expected = vec![
             "translate",
             "summarize",
@@ -3989,9 +4000,9 @@ mod tests {
     #[test]
     fn schema_25_record_settings_defaults_migrate_and_serialize_camel_case() {
         let defaults = Settings::default().normalize();
-        assert_eq!(SETTINGS_VERSION, 25);
+        assert_eq!(SETTINGS_VERSION, 26);
         assert_eq!(defaults.record, RecordSettings::default());
-        assert_eq!(defaults.record.hotkey, "Alt+Shift+R");
+        assert_eq!(defaults.record.hotkey, "Alt+Q");
         assert_eq!(defaults.record.source_kind, "monitor");
         assert_eq!(defaults.record.source_id, "");
         assert_eq!(defaults.record.source_label, "");
@@ -4003,6 +4014,8 @@ mod tests {
         assert!(defaults.record.microphone_enabled);
         assert_eq!(defaults.record.microphone_id, "");
         assert!(defaults.record.show_cursor);
+        assert!(defaults.record.show_recording_frame);
+        assert!(defaults.record.show_status_capsule);
         assert!(defaults.record.auto_focus);
         assert_eq!(defaults.record.focus_strength, "standard");
         assert_eq!(defaults.record.countdown_secs, 3);
@@ -4018,14 +4031,14 @@ mod tests {
         }))
         .unwrap();
         let migrated = legacy.normalize();
-        assert_eq!(migrated.version, 25);
+        assert_eq!(migrated.version, 26);
         assert_eq!(migrated.record, RecordSettings::default());
         assert_eq!(migrated.capture.region_shortcut, "Ctrl+Alt+P");
         assert_eq!(migrated.app.theme, "dark");
         assert_eq!(migrated.clone().normalize(), migrated);
 
         let value = serde_json::to_value(&migrated).unwrap();
-        assert_eq!(value["record"]["hotkey"], "Alt+Shift+R");
+        assert_eq!(value["record"]["hotkey"], "Alt+Q");
         assert_eq!(value["record"]["sourceKind"], "monitor");
         assert_eq!(value["record"]["audioMode"], "system");
         assert_eq!(value["record"]["systemAudioEnabled"], true);
@@ -4047,7 +4060,7 @@ mod tests {
         }))
         .unwrap();
         let migrated_v24 = legacy_v24.normalize();
-        assert_eq!(migrated_v24.version, 25);
+        assert_eq!(migrated_v24.version, 26);
         assert_eq!(migrated_v24.record.audio_mode, "mute");
         assert_eq!(migrated_v24.record.microphone_id, "mic-usb");
         assert_eq!(migrated_v24.record.fps, 60);
@@ -4055,6 +4068,22 @@ mod tests {
         assert!(migrated_v24.record.system_audio_enabled);
         assert!(migrated_v24.record.microphone_enabled);
         assert_eq!(migrated_v24.clone().normalize(), migrated_v24);
+
+        // Schema 25 users who still had the previous default shortcut move to
+        // the new Alt+Q default; an explicit custom shortcut is preserved.
+        let legacy_v25: Settings = serde_json::from_value(json!({
+            "version": 25,
+            "record": { "hotkey": "Alt+Shift+R", "autoFocus": true }
+        }))
+        .unwrap();
+        let migrated_v25 = legacy_v25.normalize();
+        assert_eq!(migrated_v25.record.hotkey, "Alt+Q");
+        let custom_v25: Settings = serde_json::from_value(json!({
+            "version": 25,
+            "record": { "hotkey": "Ctrl+Alt+R" }
+        }))
+        .unwrap();
+        assert_eq!(custom_v25.normalize().record.hotkey, "Ctrl+Alt+R");
     }
 
     #[test]
@@ -4073,6 +4102,8 @@ mod tests {
             microphone_enabled: true,
             microphone_id: "  mic-id  ".to_string(),
             show_cursor: false,
+            show_recording_frame: false,
+            show_status_capsule: false,
             auto_focus: false,
             focus_strength: "STRONG".to_string(),
             countdown_secs: 99,
@@ -4080,7 +4111,7 @@ mod tests {
             ffmpeg_path: format!("  {}  ", "b".repeat(600)),
         };
         let normalized = settings.normalize();
-        assert_eq!(normalized.record.hotkey, "Alt+Shift+R");
+        assert_eq!(normalized.record.hotkey, "Alt+Q");
         assert_eq!(normalized.record.source_kind, "window");
         assert_eq!(normalized.record.source_id, "12345");
         assert_eq!(normalized.record.source_label, "Demo window");
@@ -4092,6 +4123,8 @@ mod tests {
         assert!(normalized.record.microphone_enabled);
         assert_eq!(normalized.record.microphone_id, "mic-id");
         assert!(!normalized.record.show_cursor);
+        assert!(!normalized.record.show_recording_frame);
+        assert!(!normalized.record.show_status_capsule);
         assert!(!normalized.record.auto_focus);
         assert_eq!(normalized.record.focus_strength, "strong");
         assert_eq!(normalized.record.countdown_secs, 5);

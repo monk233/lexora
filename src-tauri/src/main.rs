@@ -407,6 +407,7 @@ fn main() {
             record::record_stop,
             record::record_state,
             record::record_last_session,
+            record::record_delete_session,
             record::record_open_folder,
             record::record_preview_close,
             record::record_set_hotkey

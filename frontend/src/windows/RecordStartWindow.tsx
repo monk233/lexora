@@ -60,6 +60,7 @@ import {
   resolveRecordSettings,
   type RecordAudioMode,
   type RecordFps,
+  type RecordFocusStrength,
   type RecordQuality,
   type RecordResolution,
   type RecordSettings,
@@ -77,10 +78,30 @@ export const RECORD_START_HEIGHTS = {
   collapsed: 72,
   sourceMenu: 500,
   qualityMenu: 460,
+  focusMenu: 260,
   bubble: 140,
 } as const;
 
-type MenuId = "source" | "quality";
+type MenuId = "source" | "quality" | "focus";
+type FocusMode = "off" | RecordFocusStrength;
+const FOCUS_MODES: FocusMode[] = ["subtle", "standard", "strong", "off"];
+
+function FocusModeIcon({ mode }: { mode: FocusMode }) {
+  return (
+    <span className="rst-focus-icon" data-mode={mode} aria-hidden="true">
+      <Focus size={17} />
+      {mode === "off" ? (
+        <span className="rst-focus-off-slash" />
+      ) : (
+        <span className="rst-focus-meter">
+          <i />
+          <i />
+          <i />
+        </span>
+      )}
+    </span>
+  );
+}
 
 type StartDraft = Pick<
   RecordSettings,
@@ -94,6 +115,7 @@ type StartDraft = Pick<
   | "microphoneEnabled"
   | "systemAudioEnabled"
   | "autoFocus"
+  | "focusStrength"
 >;
 
 function draftFrom(record: RecordSettings): StartDraft {
@@ -108,6 +130,7 @@ function draftFrom(record: RecordSettings): StartDraft {
     microphoneEnabled: record.microphoneEnabled,
     systemAudioEnabled: record.systemAudioEnabled,
     autoFocus: record.autoFocus,
+    focusStrength: record.focusStrength,
   };
 }
 
@@ -206,6 +229,8 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
       ? RECORD_START_HEIGHTS.sourceMenu
       : openMenu === "quality"
         ? RECORD_START_HEIGHTS.qualityMenu
+        : openMenu === "focus"
+          ? RECORD_START_HEIGHTS.focusMenu
         : bubbleVisible
           ? RECORD_START_HEIGHTS.bubble
           : RECORD_START_HEIGHTS.collapsed;
@@ -469,9 +494,14 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
     setDraft((previous) => ({ ...previous, [field]: !previous[field] }));
   };
 
-  const toggleAutoFocus = () => {
+  const selectFocusMode = (mode: FocusMode) => {
     setError(null);
-    setDraft((previous) => ({ ...previous, autoFocus: !previous.autoFocus }));
+    setDraft((previous) =>
+      mode === "off"
+        ? { ...previous, autoFocus: false }
+        : { ...previous, autoFocus: true, focusStrength: mode }
+    );
+    setOpenMenu(null);
   };
 
   const pickRegion = async () => {
@@ -559,6 +589,10 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
     closeMenu: () => setOpenMenu(null),
   };
 
+  const focusMode: FocusMode = draft.autoFocus ? draft.focusStrength : "off";
+  const focusModeLabel = t(`settings.record.focus.${focusMode}`);
+  const focusTriggerLabel = `${t("record.start.autofocus.label")}：${focusModeLabel}`;
+
   const submit = async () => {
     if (submitting || loading || !loaded) return;
     const target = resolveTarget();
@@ -586,6 +620,7 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
           microphoneEnabled: draft.microphoneEnabled,
           systemAudioEnabled: draft.systemAudioEnabled,
           autoFocus: draft.autoFocus,
+          focusStrength: draft.focusStrength,
           audioMode: deriveRecordAudioMode(
             draft.microphoneEnabled,
             draft.systemAudioEnabled
@@ -1101,6 +1136,43 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
           </div>
         ) : null}
 
+        {openMenu === "focus" ? (
+          <div
+            className="rst-menu rst-focus-menu"
+            id="record-start-focus-menu"
+            data-testid="record-start-focus-menu"
+            role="dialog"
+            aria-label={t("record.start.focus.menu")}
+          >
+            <div
+              className="rst-focus-options"
+              role="radiogroup"
+              aria-label={t("record.start.focus.menu")}
+            >
+              {FOCUS_MODES.map((mode) => {
+                const selected = focusMode === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    className={cn("rst-focus-option", selected && "is-selected")}
+                    data-testid={`record-start-focus-${mode}`}
+                    onClick={() => selectFocusMode(mode)}
+                  >
+                    <FocusModeIcon mode={mode} />
+                    <span className="rst-focus-option-label">
+                      {t(`settings.record.focus.${mode}`)}
+                    </span>
+                    {selected ? <Check size={15} aria-hidden="true" /> : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
         <div
           className="rst-capsule"
           role="toolbar"
@@ -1207,12 +1279,16 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
             className="rst-icon-btn rst-autofocus-btn"
             data-testid="record-start-autofocus"
             aria-pressed={draft.autoFocus}
-            aria-label={t("record.start.autofocus.label")}
-            title={t("record.start.autofocus.label")}
+            aria-haspopup="menu"
+            aria-expanded={openMenu === "focus"}
+            aria-controls="record-start-focus-menu"
+            aria-label={focusTriggerLabel}
+            title={focusTriggerLabel}
+            data-focus-mode={focusMode}
             disabled={!loaded || submitting}
-            onClick={() => toggleAutoFocus()}
+            onClick={() => toggleMenu("focus")}
           >
-            <Focus size={17} aria-hidden="true" />
+            <FocusModeIcon mode={focusMode} />
           </button>
 
           <motion.button

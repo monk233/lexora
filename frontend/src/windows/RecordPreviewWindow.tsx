@@ -28,6 +28,7 @@ import {
   Pause,
   Play,
   RefreshCw,
+  Trash2,
   TriangleAlert,
   X,
 } from "lucide-react";
@@ -49,6 +50,7 @@ import {
 } from "@/lib/record/types";
 import { recordWindowControls, runRecordWindowAction } from "@/lib/record/window";
 import { convertFileSrc } from "@/lib/tauri";
+import { cn } from "@/lib/utils";
 
 const previewRecordApi = createRecordApi("record-preview");
 
@@ -85,6 +87,8 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
   const [loadError, setLoadError] = useState("");
   const [runtime, setRuntime] = useState<RecordRuntimeState>(IDLE_RECORD_RUNTIME);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const [videoError, setVideoError] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -122,6 +126,9 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
             : "";
   const runtimeTone =
     runtime.status === "error" ? "error" : runtime.status === "recording" ? "recording" : "processing";
+  const processing = runtime.status === "processing";
+  const processingError = runtime.status === "error" && !!runtime.error;
+  const processingProgress = clamp(runtime.progress ?? 8, 0, 100);
 
   /* ---- Session plumbing -------------------------------------------------- */
 
@@ -176,6 +183,12 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
       offSession();
     };
   }, [api, applySession, loadLastSession]);
+
+  useEffect(() => {
+    if (!confirmingDelete) return;
+    const timer = window.setTimeout(() => setConfirmingDelete(false), 3500);
+    return () => window.clearTimeout(timer);
+  }, [confirmingDelete]);
 
   /* ---- Playback controls ------------------------------------------------- */
 
@@ -311,6 +324,50 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
     }
   };
 
+  const deleteRecording = async () => {
+    if (!session || deleting) return;
+    if (!confirmingDelete) {
+      setActionError(null);
+      setConfirmingDelete(true);
+      return;
+    }
+    setDeleting(true);
+    setActionError(null);
+    const previous = session;
+    // Unmount the <video> first so Windows releases its file handle before the
+    // backend removes the recording.
+    setSession(null);
+    setPhase("ready");
+    setPlaying(false);
+    setCurrentTime(0);
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 80));
+    try {
+      const res = await api.deleteSession();
+      if (!res || res.ok === false) {
+        setSession(previous);
+        setPhase("ready");
+        setActionError(
+          t("record.preview.deleteError", {
+            error: detailOf(res?.error, res?.hint, t("common.unknownError")),
+          })
+        );
+        return;
+      }
+      sessionEventSeqRef.current += 1;
+      setConfirmingDelete(false);
+    } catch (error) {
+      setSession(previous);
+      setPhase("ready");
+      setActionError(
+        t("record.preview.deleteError", {
+          error: errorText(error) || t("common.unknownError"),
+        })
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const closePreview = () => {
     void api.previewClose().catch(() => undefined);
   };
@@ -340,7 +397,7 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
       >
         <div className="rcp-heading">
           <h1 className="rcp-title">{t("record.preview.title")}</h1>
-          {session ? (
+          {session && !processing && !processingError ? (
             <span className="rcp-file" title={session.path} data-testid="record-preview-filename">
               {session.name || t("record.preview.untitled")}
             </span>
@@ -390,7 +447,46 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
         </div>
       </header>
 
-      {phase === "loading" && !session ? (
+      {processing ? (
+        <main
+          className="rcp-processing"
+          data-testid="record-preview-processing"
+          role="status"
+          aria-live="polite"
+        >
+          <span className="rcp-processing-spinner" aria-hidden="true">
+            <LoaderCircle size={30} className="rec-spin" />
+          </span>
+          <h2 className="rcp-processing-title">{t("record.preview.processing.title")}</h2>
+          <p className="rcp-processing-desc">{t("record.preview.processing.desc")}</p>
+          <div
+            className="rcp-progress"
+            role="progressbar"
+            aria-label={t("record.preview.progress")}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(processingProgress)}
+          >
+            <span
+              className="rcp-progress-fill"
+              style={{ width: `${processingProgress}%` }}
+            />
+          </div>
+          <span className="rcp-progress-label" data-testid="record-preview-progress">
+            {Math.round(processingProgress)}%
+          </span>
+        </main>
+      ) : processingError ? (
+        <div className="rcp-state" data-testid="record-preview-processing-error" role="alert">
+          <span className="rcp-state-icon" data-tone="error" aria-hidden="true">
+            <TriangleAlert size={24} />
+          </span>
+          <h2 className="rcp-state-title">{t("record.preview.processing.failed")}</h2>
+          <p className="rcp-state-desc">
+            {detailOf(runtime.error, runtime.hint, t("common.unknownError"))}
+          </p>
+        </div>
+      ) : phase === "loading" && !session ? (
         <div className="rcp-state" data-testid="record-preview-loading" role="status" aria-live="polite">
           <LoaderCircle size={22} className="rec-spin" aria-hidden="true" />
           <p className="rcp-state-desc">{t("record.preview.loading")}</p>
@@ -533,6 +629,27 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
                   </span>
                 ))}
               </div>
+              <div className="rcp-actions">
+              <button
+                type="button"
+                className={cn("rcp-delete", confirmingDelete && "is-confirming")}
+                data-testid="record-delete"
+                disabled={deleting}
+                onClick={() => void deleteRecording()}
+              >
+                {deleting ? (
+                  <LoaderCircle size={14} className="rec-spin" aria-hidden="true" />
+                ) : (
+                  <Trash2 size={14} aria-hidden="true" />
+                )}
+                <span>
+                  {deleting
+                    ? t("record.preview.deleting")
+                    : confirmingDelete
+                      ? t("record.preview.confirmDelete")
+                      : t("record.preview.delete")}
+                </span>
+              </button>
               <button
                 type="button"
                 className="rcp-open-folder"
@@ -542,6 +659,7 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
                 <FolderOpen size={14} aria-hidden="true" />
                 <span>{t("record.preview.openFolder")}</span>
               </button>
+              </div>
             </div>
 
             {actionError ? (

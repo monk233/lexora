@@ -97,6 +97,7 @@ export interface RecordRuntimeState {
   status: RecordStatus;
   sessionId?: string;
   elapsedMs: number;
+  progress?: number;
   remainingMs?: number;
   sourceLabel?: string;
   sourceKind?: string;
@@ -239,6 +240,8 @@ export const DEFAULT_RECORD_SETTINGS: RecordSettings = {
   systemAudioEnabled: true,
   microphoneId: "",
   showCursor: true,
+  showRecordingFrame: true,
+  showStatusCapsule: true,
   autoFocus: true,
   focusStrength: "standard",
   countdownSecs: 3,
@@ -275,6 +278,14 @@ export function resolveRecordSettings(value: unknown): RecordSettings {
   );
   merged.microphoneId = str("microphoneId", DEFAULT_RECORD_SETTINGS.microphoneId);
   merged.showCursor = bool("showCursor", DEFAULT_RECORD_SETTINGS.showCursor);
+  merged.showRecordingFrame = bool(
+    "showRecordingFrame",
+    DEFAULT_RECORD_SETTINGS.showRecordingFrame
+  );
+  merged.showStatusCapsule = bool(
+    "showStatusCapsule",
+    DEFAULT_RECORD_SETTINGS.showStatusCapsule
+  );
   merged.autoFocus = bool("autoFocus", DEFAULT_RECORD_SETTINGS.autoFocus);
   merged.focusStrength = asFocusStrength(
     source.focusStrength,
@@ -368,6 +379,8 @@ export function parseRuntimeState(raw: unknown): RecordRuntimeState | null {
       (source.countdownSecs !== undefined ? Number(source.countdownSecs) * 1000 : undefined)
   );
   if (remaining !== undefined) state.remainingMs = Math.max(0, remaining);
+  const progress = finite(source.progress);
+  if (progress !== undefined) state.progress = Math.max(0, Math.min(100, Math.round(progress)));
   const sourceLabel = text(source.sourceLabel);
   if (sourceLabel) state.sourceLabel = sourceLabel;
   const sourceKind = text(source.sourceKind);

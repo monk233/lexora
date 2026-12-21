@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+### R14 反馈：Alt+Q 默认快捷键、即时预览生成进度与删除、纯文本 FFmpeg、精简录制条、覆盖层开关、四档自动聚焦
+
+- **默认快捷键 Alt+Q**：`DEFAULT_RECORD_SHORTCUT` 改为 `Alt+Q`，schema 升至 **26**；旧设置（version < 26）中仍为旧默认 `Alt+Shift+R` 的录制快捷键迁移为 `Alt+Q`，自定义快捷键保留。前端 `RECORD_FALLBACK`、快捷键提示文案、单测与原生注册测试（VK `0x51`，仅 Alt 无 Shift）同步；探针读取旧 schema fixture 迁移后得到 `Alt+Q`。
+- **预览面板删除**：在「打开所在文件夹」前新增「删除」按钮（`record-delete`）。首次点击进入内联二次确认「确认删除」（3.5s 后自动取消），再次点击调用新命令 `record_delete_session`：仅删除后端追踪的最近录制文件（拒绝在录制/处理中删除），清除 `last_session`/`sessions` 并将运行时状态复位 idle，失败恢复状态并内联报错。前端删除前先卸载 `<video>` 等待 80ms 释放 Windows 文件句柄；成功后显示空状态。E2E 真实录制后两次点击删除，确认文件从磁盘移除且预览切为空状态。
+- **停止后立即打开预览并显示生成进度**：`stop_and_wait` 在请求停止时立即隐藏状态胶囊/荧光边框、显示并聚焦预览窗口；处理循环设置 `processing` 后预览渲染居中的 spinner、`正在生成视频…`、封装说明、主题色进度条与百分比。`RecordRuntimeState` 新增可选 `progress` 字段（8→32→45→58→68→90→96），前端解析并实时更新；完成后预览自动替换为成片视频，处理失败显示错误面板。E2E 捕获 `PROCESSING_PREVIEW`（text 包含正在生成视频、progress=8%、无旧 video，overlay 均隐藏），默认停录→成片约 654ms，强聚焦基准约 1178ms。
+- **FFmpeg 组件纯文本化**：去掉输入框式边框/背景/焦点环，改为 `.rec-ffmpeg-info` 纯文本路径（mono 次级文字）+ 透明无边框的「重新检测」轻量按钮；移除下方整行状态/版本小字及其 i18n 键（每语言 1238），状态仅保留顶部 badge/缺失提示/下载按钮。E2E 计算样式确认 `infoBorder:0px`、无背景无阴影、按钮无边框，版本行与 `record-ffmpeg-status` 均不存在。
+- **录制条缩小**：`record-bar` 窗口由 420×76 缩为 **360×56 logical**（物理 540×84，原630×114），内部 glyph 38→30、标题/计时/来源字号及停止/重试按钮同步缩小；仍填满自身窗口、主题背景/圆角/无透明环。探针验证显示器/窗口/框选定位均以新宽度居中：主屏 `1650,36`、窗口 `1563,419`、框选 `570,186`。
+- **录制偏好新增两开关**：后端 `RecordSettings` 新字段 `show_recording_frame`、`show_status_capsule`（serde 默认 true，前端 `showRecordingFrame`/`showStatusCapsule`），配置页依次在「显示鼠标光标」后新增 **荧光边框** 与 **录制状态胶囊**（命名选用「录制状态胶囊」）两个 Switch；`show_record_bar` 分别控制边框与状态胶囊显示。探针实测 both-off→frame/bar 均隐藏、frame-only→仅边框、bar-only→仅胶囊，全部通过；单测覆盖持久化 patch。
+- **四档自动聚焦（设置页）**：保留 `autoFocus` + `focusStrength` 存储兼容，界面合并为单行 `关闭 | 轻微 | 标准 | 较强` SegmentedControl，位于录制偏好最后一项（在显示鼠标光标、荧光边框、录制状态胶囊之后），无旧 Switch/强度双行；选关闭写 `autoFocus:false`，选强度写 `autoFocus:true, focusStrength`。新增「关闭」文案，移除旧 `strengthLabel` 键。
+- **四档自动聚焦（胶囊）**：自动聚焦图标按钮改为下拉触发器（`aria-haspopup="menu"`/`aria-expanded`/`data-focus-mode`），点击展开固定宽 236px 的 `.rst-focus-menu`，选项顺序 **轻微 | 标准 | 较强 | 关闭**，选中带主题色高亮与对勾，选择后自动收起并更新 draft；提交 patch 新增 `focusStrength`。图标主体统一为 Lucide `Focus`，以右下角 1/2/3 根递增强度条表示轻微/标准/较强，关闭态图标降灰并叠加斜杠。单测与 E2E 验证顺序、选中状态、菜单窗口向上展开、三种强度图标/关闭图标、保存值。
+- **验证**：`typecheck:web` 通过；录屏相关 vitest **61/61**；`cargo check` / `record::tests` **16 passed / 2 ignored**；`settings::tests` **62 passed**；`record-e2e` 默认与 `FOCUS_BENCH` 通过；`settings-e2e` **13/13**；探针通过快捷键迁移、覆盖层可见性四种组合、三类来源定位及 FFmpeg 自动安装。
+
 ### R13 反馈：FFmpeg 路径只读展示与一键自动安装、窗口边框首显修复、录制条按来源定位
 
 - **FFmpeg 配置**：移除手动路径输入框、草稿/保存逻辑和 placeholder 文案；原位置改为只读显示实际使用的 `ffmpeg.exe` 完整路径（后端 `resolve_ffmpeg_program` 将 PATH 中的 `ffmpeg` 解析为真实可执行路径，本机显示 `C:\Users\...\Microsoft\WinGet\Links\ffmpeg.exe`），状态行不再重复显示路径。缺失时按钮名称由「下载 FFmpeg」改为 **「下载」**，不再打开浏览器外链，而是调用新命令 `record_install_ffmpeg`：下载 `ffmpeg-static` b6.0 `ffmpeg-win32-x64.gz`（约 29.6MB，GitHub release），流式写盘后 gzip 解压到 `<dataDir>/tools/ffmpeg/bin/ffmpeg.exe`，用 `probe_ffmpeg` 校验版本并返回；前端将 `record.ffmpegPath` 保存为该路径、flush 队列并刷新状态，完成自动安装与引用。安装中禁用按钮并显示 spinner/「正在安装…」，失败内联显示错误不保存路径。真实探针下载安装耗时 **8.8s**，返回版本 `6.0-essentials_build-www.gyan.dev`，保存后 `record_status` 显示 `ffmpegAvailable:true` 且 `ffmpegPath` 为安装的完整路径。

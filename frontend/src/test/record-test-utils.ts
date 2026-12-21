@@ -122,6 +122,7 @@ export function createFakeRecordApi(overrides: Partial<RecordApi> = {}): FakeRec
     openFolder: vi.fn(async () => ({ ok: true })),
     lastSession: vi.fn(async () => ({ ok: true, session: { ...TEST_SESSION } })),
     previewClose: vi.fn(async () => ({ ok: true })),
+    deleteSession: vi.fn(async () => ({ ok: true })),
     openStart: vi.fn(async () => ({ ok: true })),
     regionContext: vi.fn(async () => ({
       ok: true,

@@ -292,3 +292,12 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - **覆盖层首显**：`show_record_frame`/`show_record_bar` 在 `window.show()` 后重新应用 bounds/position，并启动带 generation 的后台线程按 `[20,60,160,320,650,1200,2400,4000]ms` 重施定位，隐藏/新会话递增 `RECORD_FRAME_GENERATION`/`RECORD_BAR_GENERATION` 取消旧线程；`position_record_frame` 用 `set_hwnd_start_bounds`，bar 用 Tauri `set_position`。
 - **按源定位**：`record_bar_position(bounds, monitor, width, height)` → `x=bounds.x+(bounds.width-width)/2`、`y=bounds.y+24*scale`，clamp 到所在 monitor；显示器/窗口/自由框选共用；`show_record_bar` 从 `monitor_for_point` 取 scale/monitor 后调用。
 - **验证**：probe 三类+两种窗口尺寸全部 frame/bar 精确匹配；真实下载安装 8.8s 成功并保存；vitest 59/59；record::tests 16 passed/2 ignored；record-e2e 与 settings-e2e 通过。
+
+### R14：Alt+Q、预览即时进度/删除、纯文本 FFmpeg、紧凑录制条、四档自动聚焦与覆盖层开关
+
+- **快捷键/迁移**：`SETTINGS_VERSION=26`，`DEFAULT_RECORD_SHORTCUT="Alt+Q"`；`normalize` 中对 `original_version<26 && hotkey=="Alt+Shift+R"` 迁移为 `Alt+Q`，自定义保留；前端 `RECORD_FALLBACK="Alt+Q"` 与提示文案同步。
+- **预览生成流程**：`RecordRuntimeState` 新增 `progress: Option<u8>`（serde default/skip none），`set_processing_progress` 在 raw 停止/音频处理/混音/聚焦/发布阶段更新8→32→45→58→68→90→96并 emit。`stop_and_wait` 的 Wait 分支立即 `hide_record_bar`+`show_record_preview`；pipeline 进入 processing 同样 show preview/hide bar。前端 `RecordPreviewBody` 在 `runtime.status==="processing"` 时以 `.rcp-processing`（spinner/标题/说明/.rcp-progress role=progressbar/百分比）替代旧视频，finished/session-ready 后回到正常播放；处理错误显示独立面板。
+- **删除**：新命令 `record_delete_session`（仅 last_session，拒绝 active/starting），从 `last_session`/`sessions` 移除、finished→idle、emit idle、tray refresh；删除失败恢复会话与状态。预览按钮 `record-delete` 位于 `record-open-folder` 前，二次点击确认；删除前卸载 video 等80ms释放句柄；失败恢复旧 session 并内联 `record-action-error`。
+- **FFmpeg/条/偏好**：FFmpeg 改为 `.rec-ffmpeg-info` 纯文本 + 透明 `.rec-ffmpeg-check`，删除 `record-ffmpeg-status` 与版本小字；i18n 每语言1238。`record-bar` 配置 `360×56` logical，CSS glyph/timer/按钮同比缩小；定位纯函数尺寸泛化自动适配。`RecordSettings` 新增 serde(default=true) `show_recording_frame`/`show_status_capsule`，`show_record_bar(app,bounds,show_bar,show_frame)` 分别控制 frame/bar。设置页偏好顺序：显示鼠标光标、荧光边框、录制状态胶囊、四档聚焦；旧 autoFocus+focusStrength 仍为存储记录，四档 UI 映射 off/subtle/standard/strong。
+- **胶囊聚焦下拉**：`MenuId` 加 `focus`，`RECORD_START_HEIGHTS.focusMenu=260`；`.rst-focus-menu` 宽236、四项轻微/标准/较强/关闭；`FocusModeIcon` 渲染 Focus + 三根强度条或关闭斜杠；`selectFocusMode` 更新 draft.autoFocus/focusStrength 并收起菜单，提交 patch 增 `focusStrength`；`.rst-stack`测量/动画自动包含该菜单。
+- **验证**：typecheck；vitest61/61；record::tests16 passed/2 ignored；settings::tests62 passed；record-e2e默认与FOCUS_BENCH、settings-e2e13/13、探针（迁移Alt+Q、三开关组合、覆盖层定位、FFmpeg安装）均通过。

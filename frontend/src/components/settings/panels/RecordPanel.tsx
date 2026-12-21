@@ -52,7 +52,9 @@ function messageOf(error: string | undefined, hint: string | undefined, fallback
   return extra ? `${main} · ${extra}` : main;
 }
 
-const FOCUS_OPTIONS: Array<{ value: RecordFocusStrength; labelKey: string; testId: string }> = [
+type FocusOptionValue = RecordFocusStrength | "off";
+const FOCUS_OPTIONS: Array<{ value: FocusOptionValue; labelKey: string; testId: string }> = [
+  { value: "off", labelKey: "settings.record.focus.off", testId: "record-focus-strength-off" },
   { value: "subtle", labelKey: "settings.record.focus.subtle", testId: "record-focus-strength-subtle" },
   { value: "standard", labelKey: "settings.record.focus.standard", testId: "record-focus-strength-standard" },
   { value: "strong", labelKey: "settings.record.focus.strong", testId: "record-focus-strength-strong" },
@@ -71,7 +73,7 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
 
   const [statusInfo, setStatusInfo] = useState<RecordStatusResult | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
-  const [statusError, setStatusError] = useState("");
+  const [, setStatusError] = useState("");
   const [runtime, setRuntime] = useState<RecordRuntimeState>(IDLE_RECORD_RUNTIME);
   const [opening, setOpening] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
@@ -128,7 +130,7 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
 
   if (!form.settings) return null;
 
-  const focusStrength: RecordFocusStrength = record.focusStrength;
+  const focusValue: FocusOptionValue = record.autoFocus ? record.focusStrength : "off";
   const outputDirValue = record.outputDir || statusInfo?.outputDir || "";
   const outputDirDisplay = outputDirValue || t("settings.record.output.default");
   const ffmpegDisplayPath = statusInfo?.ffmpegPath || record.ffmpegPath || "ffmpeg";
@@ -154,26 +156,6 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
       : statusInfo.ffmpegAvailable
         ? t("settings.record.status.ready")
         : t("settings.record.status.missing");
-  const ffmpegDetail = (() => {
-    if (statusLoading) return t("settings.record.status.checking");
-    if (!statusInfo) {
-      return `${t("settings.record.status.error")}${statusError ? ` · ${statusError}` : ""}`;
-    }
-    if (!statusInfo.ffmpegAvailable) return t("settings.record.status.missing");
-    const version = statusInfo.ffmpegVersion
-      ? t("settings.record.ffmpeg.version", { version: statusInfo.ffmpegVersion })
-      : "";
-    return [t("settings.record.status.ready"), version].filter(Boolean).join(" · ");
-  })();
-  const ffmpegDotTone =
-    ffmpegState === "available"
-      ? "ok"
-      : ffmpegState === "missing"
-        ? "warn"
-        : ffmpegState === "error"
-          ? "error"
-          : "muted";
-
   const liveState =
     runtime.status === "recording"
       ? { tone: "recording", text: t("settings.record.state.recording") }
@@ -385,34 +367,6 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
       {/* Preferences */}
       <PanelCard data-testid="record-focus-card" title={t("settings.record.focus.title")}>
         <Field
-          label={t("settings.record.focus.autoLabel")}
-          action={
-            <Switch
-              id="record-auto-focus"
-              data-testid="record-auto-focus"
-              size="sm"
-              checked={record.autoFocus}
-              aria-label={t("settings.record.focus.autoLabel")}
-              onCheckedChange={(checked) => saveRecord({ autoFocus: checked === true })}
-            />
-          }
-        />
-        <Field
-          label={t("settings.record.focus.strengthLabel")}
-          data-testid="record-focus-strength-block"
-        >
-          <SegmentedControl<RecordFocusStrength>
-            value={focusStrength}
-            options={FOCUS_OPTIONS.map((option) => ({
-              value: option.value,
-              testId: option.testId,
-              label: t(option.labelKey),
-            }))}
-            onChange={(next) => saveRecord({ focusStrength: next })}
-            ariaLabel={t("settings.record.focus.strengthLabel")}
-          />
-        </Field>
-        <Field
           label={t("settings.record.focus.showCursorLabel")}
           action={
             <Switch
@@ -422,6 +376,52 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
               checked={record.showCursor}
               aria-label={t("settings.record.focus.showCursorLabel")}
               onCheckedChange={(checked) => saveRecord({ showCursor: checked === true })}
+            />
+          }
+        />
+        <Field
+          label={t("settings.record.focus.showFrameLabel")}
+          action={
+            <Switch
+              id="record-show-frame"
+              data-testid="record-show-frame"
+              size="sm"
+              checked={record.showRecordingFrame}
+              aria-label={t("settings.record.focus.showFrameLabel")}
+              onCheckedChange={(checked) => saveRecord({ showRecordingFrame: checked === true })}
+            />
+          }
+        />
+        <Field
+          label={t("settings.record.focus.showCapsuleLabel")}
+          action={
+            <Switch
+              id="record-show-capsule"
+              data-testid="record-show-capsule"
+              size="sm"
+              checked={record.showStatusCapsule}
+              aria-label={t("settings.record.focus.showCapsuleLabel")}
+              onCheckedChange={(checked) => saveRecord({ showStatusCapsule: checked === true })}
+            />
+          }
+        />
+        <Field
+          label={t("settings.record.focus.autoLabel")}
+          action={
+            <SegmentedControl<FocusOptionValue>
+              value={focusValue}
+              options={FOCUS_OPTIONS.map((option) => ({
+                value: option.value,
+                testId: option.testId,
+                label: t(option.labelKey),
+              }))}
+              onChange={(next) =>
+                next === "off"
+                  ? saveRecord({ autoFocus: false })
+                  : saveRecord({ autoFocus: true, focusStrength: next })
+              }
+              ariaLabel={t("settings.record.focus.autoLabel")}
+              className="rec-focus-seg"
             />
           }
         />
@@ -469,7 +469,7 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
 
         <Field label={t("settings.record.ffmpeg.label")}>
           <div className="rec-stack">
-            <div className="rec-ffmpeg-control">
+            <div className="rec-ffmpeg-info">
               <code
                 className="rec-ffmpeg-current"
                 data-testid="record-ffmpeg-path"
@@ -480,7 +480,7 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
               </code>
               <button
                 type="button"
-                className="rec-btn rec-ffmpeg-check"
+                className="rec-ffmpeg-check"
                 data-testid="record-ffmpeg-check"
                 disabled={statusLoading || installingFfmpeg}
                 onClick={() => void refreshStatus()}
@@ -492,20 +492,6 @@ export function RecordPanel({ hidden, api = settingsRecordApi }: RecordPanelProp
                 )}
                 <span>{t("settings.record.ffmpeg.recheck")}</span>
               </button>
-            </div>
-            <div
-              className="rec-ffmpeg-status"
-              data-testid="record-ffmpeg-status"
-              data-state={ffmpegState}
-              role="status"
-              aria-live="polite"
-            >
-              <span
-                className="rec-status-dot"
-                data-tone={ffmpegDotTone}
-                aria-hidden="true"
-              />
-              <span className="rec-ffmpeg-state-text">{ffmpegDetail}</span>
             </div>
             {ffmpegState === "missing" ? (
               <div className="rec-ffmpeg-missing" data-testid="record-ffmpeg-missing">

@@ -54,6 +54,7 @@ export interface RecordApi {
   chooseDir(current?: string): Promise<RecordChooseDirResult>;
   openFolder(path: string): Promise<RecordActionResult>;
   lastSession(): Promise<RecordLastSessionResult>;
+  deleteSession(): Promise<RecordActionResult>;
   previewClose(): Promise<RecordActionResult>;
   openStart(): Promise<RecordActionResult>;
   regionContext(): Promise<RecordRegionContextResult>;
@@ -197,6 +198,10 @@ export function createRecordApi(label: RecordEventTarget): RecordApi {
 
     async previewClose(): Promise<RecordActionResult> {
       return actionResult(await invokeSafe("record_preview_close", {}));
+    },
+
+    async deleteSession(): Promise<RecordActionResult> {
+      return actionResult(await invokeSafe("record_delete_session", {}));
     },
 
     async openStart(): Promise<RecordActionResult> {

@@ -163,6 +163,8 @@ export interface RecordSettings {
   systemAudioEnabled: boolean;
   microphoneId: string;
   showCursor: boolean;
+  showRecordingFrame: boolean;
+  showStatusCapsule: boolean;
   autoFocus: boolean;
   focusStrength: "subtle" | "standard" | "strong";
   countdownSecs: number;
