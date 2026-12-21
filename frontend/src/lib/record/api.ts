@@ -23,8 +23,6 @@ import {
   parseRuntimeState,
   type RecordActionResult,
   type RecordChooseDirResult,
-  type RecordEditInput,
-  type RecordEditResult,
   type RecordLastSessionResult,
   type RecordRegionContextResult,
   type RecordRegionRect,
@@ -53,7 +51,6 @@ export interface RecordApi {
   chooseDir(current?: string): Promise<RecordChooseDirResult>;
   openFolder(path: string): Promise<RecordActionResult>;
   lastSession(): Promise<RecordLastSessionResult>;
-  edit(input: RecordEditInput): Promise<RecordEditResult>;
   previewClose(): Promise<RecordActionResult>;
   openStart(): Promise<RecordActionResult>;
   regionContext(): Promise<RecordRegionContextResult>;
@@ -178,20 +175,6 @@ export function createRecordApi(label: RecordEventTarget): RecordApi {
 
     async lastSession(): Promise<RecordLastSessionResult> {
       const source = raw(await invokeSafe("record_last_session", {}));
-      return {
-        ...actionResult(source),
-        session: normalizeRecordSession(source.session ?? source),
-      };
-    },
-
-    async edit(input: RecordEditInput): Promise<RecordEditResult> {
-      const args: Record<string, unknown> = {};
-      if (input.sessionId) args.sessionId = input.sessionId;
-      if (input.path) args.path = input.path;
-      args.startMs = Math.round(Number(input.startMs) || 0);
-      args.endMs = Math.round(Number(input.endMs) || 0);
-      args.mute = input.mute === true;
-      const source = raw(await invokeSafe("record_edit", args));
       return {
         ...actionResult(source),
         session: normalizeRecordSession(source.session ?? source),

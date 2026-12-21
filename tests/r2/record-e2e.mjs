@@ -44,9 +44,6 @@ async function waitFor(fn, label, timeout = 60000) {
   }
   throw new Error(`timeout ${label}: ${JSON.stringify(last)}`);
 }
-async function uiSet(client, selector, value) {
-  await client.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if(!el) return false; const p = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(p,'value').set.call(el, ${JSON.stringify(String(value))}); el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true})); return true; })()`);
-}
 try {
   dataDir = mkdtempSync(path.join(tmpdir(), "lexora-record-smoke-"));
   const recDir = path.join(dataDir, "recordings"); mkdirSync(recDir, { recursive: true });
@@ -75,7 +72,7 @@ try {
   await settings.evaluate(`document.querySelector('[data-testid="nav-record"]').click(); true`);
   await waitFor(() => settings.evaluate(`!!document.querySelector('[data-testid="record-panel"]') && document.querySelector('[data-testid="record-panel"]').hidden === false`), "record panel visible");
   await delay(700);
-  await shot(settings, "r7-record-settings.png");
+  await shot(settings, "r8-record-settings.png");
   const panelInfo = JSON.parse(await settings.evaluate(`JSON.stringify({ hero: document.querySelector('[data-testid="record-hero"]')?.textContent.slice(0, 120), ffmpegBadge: document.querySelector('[data-testid="record-ffmpeg-badge"]')?.textContent, startDisabled: document.querySelector('[data-testid="record-start"]')?.disabled, hasStartButton: !!document.querySelector('[data-testid="record-start"]'), hotkeyChip: !!document.querySelector('[data-testid="record-hotkey-chip"]'), hotkeyCard: !!document.querySelector('[data-testid="record-hotkey-card"]'), legacySourceCards: document.querySelectorAll('[data-testid^="record-monitor-"], [data-testid^="record-window-"]').length })`));
   console.log("PANEL", JSON.stringify(panelInfo));
   if (!panelInfo.hasStartButton || panelInfo.startDisabled || panelInfo.hotkeyChip || panelInfo.hotkeyCard || panelInfo.legacySourceCards) throw new Error("record settings panel should be slim without shortcut hints/source controls");
@@ -97,13 +94,54 @@ try {
   })`));
   console.log("START_PANEL", JSON.stringify(startInfo));
   if (!startInfo.capsule || !startInfo.sourceTrigger || !startInfo.qualityTrigger || startInfo.micPressed !== "true" || startInfo.volumePressed !== "true" || startInfo.submitText !== "" || startInfo.hasOldAudioDropdown) throw new Error("start capsule controls not as expected");
-  await shot(startPanel, "r7-record-start-capsule.png");
+  await shot(startPanel, "r8-record-start-capsule.png");
+  const startTheme = JSON.parse(await startPanel.evaluate(`(() => {
+    const root = getComputedStyle(document.documentElement);
+    const radius = (sel) => getComputedStyle(document.querySelector(sel)).borderRadius;
+    return JSON.stringify({
+      theme: document.documentElement.dataset.theme || '',
+      tasteRadius: root.getPropertyValue('--taste-radius').trim(),
+      lxBg: root.getPropertyValue('--lx-bg').trim(),
+      capsuleRadius: radius('[data-testid="record-start-capsule"]'),
+      triggerRadius: radius('[data-testid="record-start-source-trigger"]'),
+      micRadius: radius('[data-testid="record-start-mic"]'),
+      submitRadius: radius('[data-testid="record-start-submit"]'),
+      capsuleBg: getComputedStyle(document.querySelector('[data-testid="record-start-capsule"]')).backgroundColor,
+      capsuleShadow: getComputedStyle(document.querySelector('[data-testid="record-start-capsule"]')).boxShadow,
+      submitShadow: getComputedStyle(document.querySelector('[data-testid="record-start-submit"]')).boxShadow
+    });
+  })()`));
+  console.log("START_THEME", JSON.stringify(startTheme));
+  if (!startTheme.tasteRadius || startTheme.capsuleRadius !== startTheme.tasteRadius || startTheme.triggerRadius !== startTheme.tasteRadius || startTheme.micRadius !== startTheme.tasteRadius || startTheme.submitRadius !== startTheme.tasteRadius) throw new Error("start capsule does not follow the active Taste radius");
+  if (startTheme.submitShadow !== "none") throw new Error("start button should not use a fixed colored glow");
+
+  // Switching to a dark Taste palette must repaint the capsule through the same tokens.
+  await startPanel.evaluate(`localStorage.setItem('lexora.taste.theme.v1', JSON.stringify({ styleId: 'horizon', paletteId: 'black-crimson' })); location.reload(); true`);
+  await waitFor(() => startPanel.evaluate(`document.querySelector('[data-testid="record-start-panel"]')?.getAttribute('data-ready') === 'true'`), "dark start panel ready");
+  await delay(450);
+  const startDark = JSON.parse(await startPanel.evaluate(`(() => {
+    const root = getComputedStyle(document.documentElement);
+    const capsule = getComputedStyle(document.querySelector('[data-testid="record-start-capsule"]'));
+    return JSON.stringify({
+      theme: document.documentElement.dataset.theme || '',
+      lxBg: root.getPropertyValue('--lx-bg').trim(),
+      tasteRadius: root.getPropertyValue('--taste-radius').trim(),
+      capsuleBg: capsule.backgroundColor,
+      capsuleRadius: capsule.borderRadius
+    });
+  })()`));
+  console.log("START_THEME_DARK", JSON.stringify(startDark));
+  if (startDark.theme !== "dark" || startDark.capsuleBg === startTheme.capsuleBg || startDark.capsuleRadius !== startDark.tasteRadius) throw new Error("start capsule does not follow a dark Taste theme");
+  await shot(startPanel, "r8-record-start-dark.png");
+  await startPanel.evaluate(`localStorage.removeItem('lexora.taste.theme.v1'); location.reload(); true`);
+  await waitFor(() => startPanel.evaluate(`document.querySelector('[data-testid="record-start-panel"]')?.getAttribute('data-ready') === 'true' && !!document.querySelector('[data-testid="record-start-capsule"]')`), "light start panel restored");
+  await delay(400);
   // Source dropdown: verify monitors/windows/region and height expansion.
   await startPanel.evaluate(`document.querySelector('[data-testid="record-start-source-trigger"]').click(); true`);
   await waitFor(() => startPanel.evaluate(`!!document.querySelector('[data-testid="record-start-source-menu"]') && document.querySelectorAll('[data-testid^="record-start-monitor-"]').length > 0 && ["monitor","window","region"].every((v) => !!document.querySelector('[data-testid="record-start-source-' + v + '"]'))`), "source menu");
   await delay(350);
   console.log("SOURCE_MENU_HEIGHT", await startPanel.evaluate(`window.innerHeight`));
-  await shot(startPanel, "r7-record-start-source.png");
+  await shot(startPanel, "r8-record-start-source.png");
   await startPanel.evaluate(`document.querySelector('[data-testid="record-start-source-trigger"]').click(); true`);
   await waitFor(() => startPanel.evaluate(`!document.querySelector('[data-testid="record-start-source-menu"]')`), "source menu closed");
   // Quality dropdown: verify options and choose values.
@@ -115,13 +153,13 @@ try {
     await startPanel.evaluate(`document.querySelector('[data-testid="${id}"]').click(); true`);
     await delay(120);
   }
-  await shot(startPanel, "r7-record-start-quality.png");
+  await shot(startPanel, "r8-record-start-quality.png");
   await startPanel.evaluate(`document.querySelector('[data-testid="record-start-quality-trigger"]').click(); true`);
   await waitFor(() => startPanel.evaluate(`!document.querySelector('[data-testid="record-start-quality-menu"]')`), "quality menu closed");
   // Mic and volume toggles default on; toggle off/on and confirm icons change via aria-pressed.
   await startPanel.evaluate(`document.querySelector('[data-testid="record-start-mic"]').click(); document.querySelector('[data-testid="record-start-volume"]').click(); true`);
   await waitFor(() => startPanel.evaluate(`document.querySelector('[data-testid="record-start-mic"]')?.getAttribute('aria-pressed') === 'false' && document.querySelector('[data-testid="record-start-volume"]')?.getAttribute('aria-pressed') === 'false'`), "mic/volume off");
-  await shot(startPanel, "r7-record-start-muted.png");
+  await shot(startPanel, "r8-record-start-muted.png");
   await startPanel.evaluate(`document.querySelector('[data-testid="record-start-mic"]').click(); document.querySelector('[data-testid="record-start-volume"]').click(); true`);
   await waitFor(() => startPanel.evaluate(`document.querySelector('[data-testid="record-start-mic"]')?.getAttribute('aria-pressed') === 'true' && document.querySelector('[data-testid="record-start-volume"]')?.getAttribute('aria-pressed') === 'true'`), "mic/volume on");
   await startPanel.evaluate(`document.querySelector('[data-testid="record-start-submit"]').click(); true`);
@@ -134,7 +172,7 @@ try {
   await waitFor(() => bar.evaluate(`!!document.querySelector('[data-testid="record-bar"]')`), "record bar rendered");
   const barInfo = await bar.evaluate(`JSON.stringify({ status: document.querySelector('[data-testid="record-bar"]')?.getAttribute('data-status'), timer: document.querySelector('[data-testid="record-bar-timer"]')?.textContent, source: document.querySelector('[data-testid="record-bar-source"]')?.textContent })`);
   console.log("BAR", barInfo);
-  await shot(bar, "r7-record-bar.png");
+  await shot(bar, "r8-record-bar.png");
   await bar.evaluate(`document.querySelector('[data-testid="record-stop"]').click(); true`);
   const finished = await waitFor(async () => { const r = await invoke(settings, "record_state"); return r.state?.status === "finished" ? r.state : (r.state?.status === "error" ? Promise.reject(new Error(JSON.stringify(r.state))) : null); }, "finished state", 90000);
   console.log("FINISHED", JSON.stringify(finished));
@@ -148,23 +186,65 @@ try {
   const preview = await connect((p) => p === "/record-preview.html", "record-preview", 30000);
   await waitFor(() => preview.evaluate(`!!document.querySelector('[data-testid="record-preview-window"]') && !!document.querySelector('[data-testid="record-video"]')`), "preview rendered");
   await delay(1500);
-  console.log("PREVIEW", await preview.evaluate(`JSON.stringify({ videoSrc: document.querySelector('[data-testid="record-video"]')?.getAttribute('src'), videoReady: document.querySelector('[data-testid="record-video"]')?.readyState, videoError: document.querySelector('[data-testid="record-video"]')?.error?.message || '', start: document.querySelector('[data-testid="record-trim-start"]')?.value, end: document.querySelector('[data-testid="record-trim-end"]')?.value, file: document.querySelector('[data-testid="record-preview-filename"]')?.textContent, state: document.querySelector('[data-testid="record-preview-state"]')?.textContent })`));
-  await shot(preview, "r7-record-preview.png");
+  const previewMetricsExpr = `(() => {
+    const q = (sel) => document.querySelector(sel);
+    const root = getComputedStyle(document.documentElement);
+    const radius = (sel) => q(sel) ? getComputedStyle(q(sel)).borderRadius : null;
+    return JSON.stringify({
+      theme: document.documentElement.dataset.theme || '',
+      videoSrc: q('[data-testid="record-video"]')?.getAttribute('src'),
+      videoReady: q('[data-testid="record-video"]')?.readyState,
+      videoError: q('[data-testid="record-video"]')?.error?.message || '',
+      duration: q('[data-testid="record-video"]')?.duration,
+      file: q('[data-testid="record-preview-filename"]')?.textContent,
+      state: q('[data-testid="record-preview-state"]')?.textContent || '',
+      hasExport: !!q('[data-testid="record-export"]'),
+      hasTrim: !!q('[data-testid="record-trim-panel"]') || !!q('[data-testid="record-trim-start"]') || !!q('[data-testid="record-trim-handle-start"]'),
+      hasMute: !!q('[data-testid="record-mute"]'),
+      hasEditorText: (q('[data-testid="record-preview-window"]')?.textContent || '').includes('剪辑'),
+      tasteRadius: root.getPropertyValue('--taste-radius').trim(),
+      stageRadius: radius('[data-testid="record-stage"]'),
+      openFolderRadius: radius('[data-testid="record-open-folder"]'),
+      transportRadius: radius('[data-testid="record-play"]'),
+      closeRadius: radius('[data-testid="record-preview-close"]'),
+      windowBg: getComputedStyle(q('[data-testid="record-preview-window"]')).backgroundColor,
+      stageBg: getComputedStyle(q('[data-testid="record-stage"]')).backgroundColor,
+      meta: q('[data-testid="record-preview-meta"]')?.textContent || ''
+    });
+  })()`;
+  const previewInfo = JSON.parse(await preview.evaluate(previewMetricsExpr));
+  console.log("PREVIEW", JSON.stringify(previewInfo));
+  if (!previewInfo.videoSrc || previewInfo.videoError || previewInfo.hasExport || previewInfo.hasTrim || previewInfo.hasMute || previewInfo.hasEditorText) throw new Error("preview should be playback-only without editing controls");
+  if (!previewInfo.tasteRadius || previewInfo.stageRadius !== previewInfo.tasteRadius || previewInfo.openFolderRadius !== previewInfo.tasteRadius || previewInfo.transportRadius !== previewInfo.tasteRadius || previewInfo.closeRadius !== previewInfo.tasteRadius) throw new Error("preview surfaces do not follow the active Taste radius");
+  await shot(preview, "r8-record-preview.png");
 
-  // Simple edit through preview UI: trim to 0.4..1.2 and mute.
-  await uiSet(preview, '[data-testid="record-trim-start"]', "0.4");
-  await delay(200);
-  await uiSet(preview, '[data-testid="record-trim-end"]', "1.6");
-  await delay(200);
-  await preview.evaluate(`document.querySelector('[data-testid="record-mute"]').click(); true`);
-  await delay(300);
-  await preview.evaluate(`document.querySelector('[data-testid="record-export"]').click(); true`);
-  const edited = await waitFor(async () => { const r = await invoke(preview, "record_last_session"); return r.session && r.session.path !== session.path && /edited/.test(r.session.path) ? r.session : null; }, "edited export", 90000);
-  console.log("EDITED", JSON.stringify(edited));
-  const probe2 = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration,size:stream=codec_type,codec_name,width,height", "-of", "json", edited.path], { encoding: "utf8" });
-  console.log("EDITED_FFPROBE", probe2.stdout.replace(/\s+/g, " "));
-  console.log("PREVIEW_RESULT", await preview.evaluate(`document.querySelector('[data-testid="record-export-result"]')?.textContent || ''`));
-  await delay(700); await shot(preview, "r7-record-preview-edited.png");
+  let decorated = "unknown";
+  try {
+    decorated = await preview.evaluate(`(async () => { const w = window.__TAURI__?.window?.getCurrentWindow?.(); return w?.isDecorated ? String(await w.isDecorated()) : 'unknown'; })()`);
+  } catch {}
+  console.log("PREVIEW_DECORATED", decorated);
+  if (decorated !== "unknown" && decorated !== "false") throw new Error("preview window should be frameless");
+
+  // Dark theme: the frameless preview and its controls repaint from the palette tokens.
+  await preview.evaluate(`localStorage.setItem('lexora.taste.theme.v1', JSON.stringify({ styleId: 'horizon', paletteId: 'black-crimson' })); location.reload(); true`);
+  await waitFor(() => preview.evaluate(`!!document.querySelector('[data-testid="record-preview-window"]') && !!document.querySelector('[data-testid="record-video"]')`), "dark preview rendered");
+  await delay(1200);
+  const previewDark = JSON.parse(await preview.evaluate(previewMetricsExpr));
+  console.log("PREVIEW_DARK", JSON.stringify({ theme: previewDark.theme, windowBg: previewDark.windowBg, stageBg: previewDark.stageBg, tasteRadius: previewDark.tasteRadius, stageRadius: previewDark.stageRadius }));
+  if (previewDark.theme !== "dark" || previewDark.windowBg === previewInfo.windowBg || previewDark.stageBg === previewInfo.stageBg || previewDark.stageRadius !== previewDark.tasteRadius || previewDark.hasExport || previewDark.hasTrim) throw new Error("preview does not follow a dark Taste theme");
+  await shot(preview, "r8-record-preview-dark.png");
+
+  // Restore the default light theme, then verify real playback still works.
+  await preview.evaluate(`localStorage.removeItem('lexora.taste.theme.v1'); location.reload(); true`);
+  await waitFor(() => preview.evaluate(`!!document.querySelector('[data-testid="record-preview-window"]') && !!document.querySelector('[data-testid="record-video"]')`), "light preview restored");
+  await delay(900);
+  await preview.evaluate(`document.querySelector('[data-testid="record-play"]').click(); true`);
+  await delay(700);
+  const playback = JSON.parse(await preview.evaluate(`JSON.stringify({ paused: document.querySelector('[data-testid="record-video"]').paused, time: document.querySelector('[data-testid="record-video"]').currentTime, label: document.querySelector('[data-testid="record-play"]').getAttribute('aria-label'), progress: document.querySelector('[data-testid="record-video-time"]').textContent })`));
+  console.log("PREVIEW_PLAYBACK", JSON.stringify(playback));
+  if (playback.label !== "暂停" && playback.time <= 0) throw new Error("preview play control did not start playback");
+  await preview.evaluate(`document.querySelector('[data-testid="record-play"]').click(); true`);
+  await delay(250);
   console.log("RECORD SMOKE OK");
 } catch (error) {
   console.error(error?.stack || String(error));

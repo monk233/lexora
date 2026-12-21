@@ -247,5 +247,5 @@
 ## R5 录屏功能与配置界面（实现中）
 
 - 设置 → 录屏：来源（显示器 / 窗口与浏览器标签页 / 自由框选）、分辨率/帧率/画质/倒计时、系统声音/麦克风/静音、输出目录、FFmpeg 检测/路径覆盖、鼠标跟随自动聚焦（zoompan，subtle/standard/strong）、录屏快捷键（默认 Alt+Shift+R，独立热键线程）。
-- `record.rs` / `record_audio.rs`：FFmpeg gdigrab + libx264/AAC 混流、cpal WASAPI loopback/麦克风 → WAV、鼠标遥测、自动聚焦后处理、区域透明覆盖层、`record-bar` 控制条、`record-preview` 深色预览/裁剪/静音导出、asset protocol 本地视频、Job Object + 临时目录清理、与截图/长图互斥。
+- `record.rs` / `record_audio.rs`：FFmpeg gdigrab + libx264/AAC 混流、cpal WASAPI loopback/麦克风 → WAV、鼠标遥测、自动聚焦后处理、区域透明覆盖层、`record-bar` 控制条、`record-preview` 无边框主题化纯播放预览（R8 移除剪辑、静音导出与 `record_edit`）、asset protocol 本地视频、Job Object + 临时目录清理、与截图/长图互斥。
 - 设置 schema 24；前后端单测与真实 CDP 冒烟见 CHANGELOG；已知边界：窗口按当前桌面矩形采集、浏览器仅当前可见标签页、无进程 loopback、FFmpeg 外部依赖。

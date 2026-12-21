@@ -43,27 +43,6 @@ export function formatPlaybackTime(seconds: number | null | undefined): string {
   return `${minutes}:${String(secs).padStart(2, "0")}`;
 }
 
-/** Trim-selection length with tenths, e.g. `0:03.2` / `1:02:03.4`. */
-export function formatClipDuration(ms: number | null | undefined): string {
-  const totalTenths = Math.max(0, Math.round((Number(ms) || 0) / 100));
-  const tenths = totalTenths % 10;
-  const totalSeconds = Math.floor(totalTenths / 10);
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  const tail = `${String(seconds).padStart(2, "0")}.${tenths}`;
-  if (hours > 0) {
-    return `${hours}:${String(minutes).padStart(2, "0")}:${tail}`;
-  }
-  return `${minutes}:${tail}`;
-}
-
-/** Seconds input formatting: two decimals at most, no trailing zeros. */
-export function formatSecondsInput(seconds: number): string {
-  const numeric = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
-  return String(Math.round(numeric * 100) / 100);
-}
-
 export function formatFileSize(bytes: number | null | undefined): string {
   const value = Number(bytes);
   if (!Number.isFinite(value) || value <= 0) return "";
@@ -84,14 +63,6 @@ export function fileBasename(path: string | null | undefined): string {
   const raw = String(path ?? "");
   const parts = raw.split(/[\\/]/).filter((part) => part.length > 0);
   return parts.length > 0 ? parts[parts.length - 1] : "";
-}
-
-/** Parse a seconds input; `null` means the field is not a finite number. */
-export function parseSecondsInput(raw: string): number | null {
-  const text = String(raw ?? "").trim();
-  if (text === "") return null;
-  const value = Number(text);
-  return Number.isFinite(value) ? value : null;
 }
 
 /** Extract `W × H` from a backend label such as `区域 800×600`. */

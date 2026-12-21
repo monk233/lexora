@@ -30,16 +30,6 @@ export const TEST_SESSION: RecordSession = {
   autoFocused: false,
 };
 
-export const EDITED_SESSION: RecordSession = {
-  ...TEST_SESSION,
-  id: "session-edited",
-  path: "C:\\Users\\test\\Videos\\Lexora\\recording-1-edited.mp4",
-  name: "recording-1-edited.mp4",
-  durationMs: 3_500,
-  sizeBytes: 3 * 1024 * 1024,
-  editedFrom: "session-1",
-};
-
 export const TEST_SOURCES: RecordSourcesResult = {
   ok: true,
   monitors: [
@@ -126,7 +116,6 @@ export function createFakeRecordApi(overrides: Partial<RecordApi> = {}): FakeRec
     chooseDir: vi.fn(async () => ({ ok: true, path: "D:\\Recordings" })),
     openFolder: vi.fn(async () => ({ ok: true })),
     lastSession: vi.fn(async () => ({ ok: true, session: { ...TEST_SESSION } })),
-    edit: vi.fn(async () => ({ ok: true, session: { ...EDITED_SESSION } })),
     previewClose: vi.fn(async () => ({ ok: true })),
     openStart: vi.fn(async () => ({ ok: true })),
     regionContext: vi.fn(async () => ({

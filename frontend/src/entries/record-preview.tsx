@@ -8,7 +8,7 @@ import { createRoot } from "react-dom/client";
 import { initSystemTheme } from "@/lib/theme";
 import { RecordPreviewWindow } from "@/windows/RecordPreviewWindow";
 
-/* Framed preview/editor window; the studio surface paints its own dark ground. */
+/* Frameless recording preview; the themed window paints its own chrome. */
 document.documentElement.dataset.window = "record-preview";
 initSystemTheme();
 

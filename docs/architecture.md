@@ -229,14 +229,14 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - **窗口**：`tauri.conf.json` 新增 `record-bar`、`record-select`、`record-preview` 静态隐藏窗口（bar/select 透明无边框置顶，bar capture-excluded/no-activate）；前端入口 `frontend/record-{bar,preview,select}.html` + `src/entries/record-*.tsx` + `src/windows/Record*Window.tsx` 与 `src/styles/record.css`。
 - **设置前端**：`RecordPanel.tsx`（Hero 开始录制、来源、画质、声音、鼠标聚焦、保存/FFmpeg、快捷键）；`nav.ts` 加 record；`HotkeyRecorder/Panel` 加 record target 与 idPrefix；`lib/record/{types,api,format,locale}.ts` 统一 IPC/数据归一化；`lib/tauri.ts` 增加 convertFileSrc。
 - **设计参考**：自动聚焦交互参考 OpenScreen（MIT）光标平滑/相机跟随思路；采用 FFmpeg zoompan 后处理而非自研 GPU 合成器，避免 Electron/native addon 与 GPL 静态链接。配置/动效沿用现有 `@rare-ui/core` + Motion。
-- **已知边界**：FFmpeg 为外部依赖（不内置）；窗口/浏览器窗口按当前桌面矩形采集（遮挡/移动不跟踪）；无进程回环（仅默认输出设备 loopback）；自动聚焦为后处理重编码，长视频耗时与表达式压缩有上限；预览编辑精确重编码。
+- **已知边界**：FFmpeg 为外部依赖（不内置）；窗口/浏览器窗口按当前桌面矩形采集（遮挡/移动不跟踪）；无进程回环（仅默认输出设备 loopback）；自动聚焦为后处理重编码，长视频耗时与表达式压缩有上限；预览只读播放，无剪辑重编码（R8 移除）。
 
 
 ### R5 后续：开始面板与主题化改造
 
 - 新增静态窗口 `record-start` / `frontend/record-start.html` / `entries/record-start.tsx` / `RecordStartWindow.tsx` / `RecordStartWindow.test.tsx`：独立预录制面板承载来源（display/window/browser 窗口/region）、画质、声音与倒计时；`RecordStartApi` 封装 get_state/update_settings/record_sources/record_status/record_start/record_start_close/region API 与 `record-start-open`/`record-region-selected` 订阅。`record_open_start`/`record_start_close` 已注册，热键空闲态打开面板而非直接录制。
 - `RecordPanel` 瘦身：移除来源/画质/声音加载与控件，只保留自动聚焦/光标、输出/FFmpeg、快捷键；hero 主按钮改调 `record_open_start`。导航记录项移到快捷助手（`quick → chat → record`）。
-- `record.css` 全量重写为 Taste 主题 token 基线（默认浅色），RecordBar 用主题玻璃/表面，RecordPreview 改浅色工作台（保留 asset protocol 视频、裁剪/静音/导出/echo 逻辑），RecordSelect 保留功能性遮罩但主题化选区与确认条，去除「Lexora Studio」与重复小字。
+- `record.css` 全量重写为 Taste 主题 token 基线（默认浅色），RecordBar 用主题玻璃/表面，RecordSelect 保留功能性遮罩但主题化选区与确认条，去除「Lexora Studio」与重复小字；RecordPreview 后续在 R8 重做为无边框纯播放预览。
 - 真实 CDP 复测：开始面板控件齐全 → 提交 → 控制条 → 预览 → 裁剪 0.4–1.6s 静音导出成功；区域框选 780×630 → 开始面板确认 → 强自动聚焦输出 594×480 H.264 成功；`settings-e2e` 13/13（无旧实例抢占热键时）。
 
 
@@ -246,3 +246,10 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - 双路音频：`RecordSettings.microphone_enabled/system_audio_enabled` 控制两路 cpal `AudioRecorder`（`audio-mic.wav`/`audio-system.wav`）；两路有效时 `mix_audio_args` 生成 `adelay` + `amix normalize=1` 混音 WAV，再走既有 AAC 混流；失败自动降级单路或无声音；`RecordSession.audioMode` 记录实际组合。
 - `RecordStartWindow.tsx` 重写为 `.rst-window/.rst-stack/.rst-capsule`：胶囊含 `record-start-close`、`record-start-source-trigger`、`record-start-quality-trigger`、`record-start-mic`、`record-start-volume`、`record-start-submit`（icon-only）；dropdown 打开时 `RecordStartApi.setHeight` 调整窗口高度；来源/画质 popover 复用原选项 testids；麦克风/音量本地状态提交时写入两个布尔字段；`RecordPanel.tsx` 删除快捷键 chip 与卡。
 - 关键验证：真实 CDP 走通胶囊打开→source/quality dropdown 高度 500/460→麦克风/音量默认 true 切换 false/true→提交录制→控制条/预览/导出；框选 780×630 + 自动聚焦；`settings-e2e` 13/13（无旧实例时）。
+
+### R8：主题化悬浮胶囊、无边框预览与移除剪辑
+
+- **胶囊/下拉跟随主题形态**：`record.css` 的 `record-start` 区段删除固定 `999px`/`50%`/加大的圆角声明，胶囊、trigger、麦克风/音量开关、开始按钮、错误提示、popover、搜索框、列表 item、tag 与图标容器全部由 `taste.css` 的全局 `--taste-radius` 驱动；胶囊与菜单改为不透明主题表面 + `--lx-shadow-float`，开始按钮去掉彩色发光，展开态使用 `accent-soft`/`accent`，浏览器提示改为无底色的安静辅助行。
+- **无边框预览**：`tauri.conf.json` 的 `record-preview` 改为 `decorations:false`、`shadow:true`（1180×800、min 900×640、resizable）。`RecordPreviewWindow.tsx` 不再使用侧边编辑卡：自定义 `.rcp-header` 通过 `window.__TAURI__.window.getCurrentWindow().startDragging()` 拖动，双击切换最大化，右上角 `Minus/Maximize2/X` 窗口按钮（`record-preview-minimize/maximize/close`）分别调用 minimize/toggleMaximize 与既有 `record_preview_close`；正文为大视频舞台 + 播放/暂停/时间/进度条 + 单行元信息 + 打开所在文件夹，播放结束保持末尾画面并可从头重播。
+- **移除剪辑**：预览删除裁剪区间/双把手/秒数输入、静音开关、导出与结果/错误/echo 逻辑；前端删除 `RecordApi.edit`、`RecordEditInput/Result`、`formatClipDuration`/`formatSecondsInput`/`parseSecondsInput`、`EDITED_SESSION` 与 25 个中英文剪辑文案键。Rust 删除 `record_edit` 注册与 `edit_recording`/`edit_recording_blocking`/`edited_audio_mode`；`RecordSession.editedFrom` 仅作为旧会话兼容字段保留读取。
+- **验证**：`npm run typecheck:web` 通过；录屏相关定向 vitest 51/51；`cargo check` 通过，`cargo test record::tests` 14 passed / 2 ignored；`record-e2e` 通过真实录制 → 预览 `readyState=4`、`isDecorated=false`、可播放、无编辑控件；浅色/深色（`black-crimson`）下胶囊与预览背景、圆角随 token 变化；`settings-e2e` 13/13。

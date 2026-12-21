@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### R8 反馈：悬浮胶囊跟随主题、无边框预览重设计、移除剪辑
+
+- **悬浮胶囊与下拉面板跟随主题形态**：`record.css` 移除胶囊、触发按钮、麦克风/音量开关、开始按钮、错误提示、popover、搜索框、选项卡片与标签上固定写死的 `999px` / `50%` / 加大的圆角，统一交由 Taste 全局 `--taste-radius` 控制；主题切换时圆角、背景、字体与强调色同步变化。胶囊/菜单改用不透明的 `--lx-surface` + 主题浮层阴影，去掉彩色发光与多余半透明层；展开中的 trigger 使用 `accent-soft` / `accent`，浏览器说明收敛为安静的一行辅助文字。
+- **录制预览重设计为纯播放面板（无边框）**：`tauri.conf.json` 的 `record-preview` 改为 `decorations:false`（保留 resize 与系统阴影）；`RecordPreviewWindow.tsx` 重写为自定义无边框窗口：标题栏可拖动、双击最大化，右上角最小化/还原或最大化/关闭图标；正文只保留大幅视频舞台、播放/暂停、时间、可拖动进度条、键盘空格/方向键控制、单行元信息与「打开所在文件夹」。浅色/暗色与任意 Taste 风格直接通过 `--lx-*` / `--taste-*` 重绘，布局更安静、层级更少。
+- **彻底移除剪辑能力**：删除预览窗的「简单剪辑」、双把手裁剪/秒数输入、静音导出、导出结果与相关错误/echo 逻辑；同时移除前端 `RecordApi.edit`、`RecordEditInput/Result`、剪辑格式化/解析辅助函数、`EDITED_SESSION` 测试夹具及 25 个中英文剪辑文案键（i18n 每语言 1224 键）；删除 Rust `record_edit` 命令注册、`edit_recording` / `edit_recording_blocking` 与仅用于剪辑结果音频分类的 `edited_audio_mode`。后端不再暴露剪辑命令，预览只读原录制文件。
+- **验证**：`npm run typecheck:web` 通过；录屏相关定向 vitest（RecordPanel / RecordBar / RecordPreview / RecordSelect / RecordStart / i18n）**51/51**；`cargo check` 通过，`cargo test record::tests` **14 passed / 2 ignored**；`tests/r2/record-e2e.mjs` 通过：真实录制 1280×720 H.264 + AAC 后预览 `readyState=4`、可播放、`isDecorated=false`、无 export/trim/mute/剪辑文案；浅色 `tasteRadius=2px` 下胶囊/触发器/麦克风/开始按钮与预览舞台/按钮圆角均为 `2px`，切换到 `black-crimson` 深色主题后胶囊背景 `rgb(245,245,245)→rgb(15,15,15)`、预览背景 `rgb(253,253,253)→rgb(10,10,10)`；`settings-e2e` **13/13**。截图见 `.tmp-ui/r8-record-*.png`。
+
 ### R5 录屏功能与配置界面
 
 - **设置页「录屏」**：入口移至「快捷助手」分组（快速聊天之后），现代单列卡片精简为：录制偏好（跟随鼠标自动聚焦与强度、显示光标）、保存与编码（输出目录选择/打开、FFmpeg 检测/路径覆盖）、快捷键录制（默认 `Alt+Shift+R`；`HotkeyRecorder` 新增 record 目标，HotkeyPanel 与录屏面板互斥，支持恢复默认与 domId 无冲突）；开始录制先打开独立开始面板。

@@ -9,8 +9,8 @@ import { createRoot } from "react-dom/client";
 import { initSystemTheme } from "@/lib/theme";
 import { RecordStartWindow } from "@/windows/RecordStartWindow";
 
-/* Native framed pre-recording panel; reuses the settings primitives + tokens
- * so light is the default and a dark Taste theme follows automatically. */
+/* Transparent floating pre-recording capsule; reuses the settings primitives
+ * and Taste tokens so every theme's palette, type and shape follow automatically. */
 document.documentElement.dataset.window = "record-start";
 initSystemTheme();
 

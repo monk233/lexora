@@ -4,7 +4,7 @@
  * Field names mirror the Rust contract (camelCase): `record_status`,
  * `record_sources`, `record_state` / the `record-state` event, `record_start`,
  * `record_stop`, `record_choose_dir`, `record_region_*`,
- * `record_last_session`, `record_edit` and `RecordSession`.
+ * `record_last_session` and `RecordSession`.
  *
  * The normalizers below are deliberately tolerant of missing/aliased fields:
  * the backend is implemented in parallel and an older/newer bridge should
@@ -173,18 +173,6 @@ export interface RecordChooseDirResult extends RecordActionResult {
 
 export interface RecordLastSessionResult extends RecordActionResult {
   session?: RecordSession | null;
-}
-
-export interface RecordEditResult extends RecordActionResult {
-  session?: RecordSession | null;
-}
-
-export interface RecordEditInput {
-  sessionId?: string;
-  path?: string;
-  startMs: number;
-  endMs: number;
-  mute: boolean;
 }
 
 export interface RecordStartInput {

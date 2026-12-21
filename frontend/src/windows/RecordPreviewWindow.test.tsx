@@ -2,7 +2,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  EDITED_SESSION,
   TEST_SESSION,
   createFakeRecordApi,
   flushMicrotasks,
@@ -12,6 +11,11 @@ import {
 import { RecordPreviewWindow } from "./RecordPreviewWindow";
 
 const ASSET_PREFIX = "asset://localhost/";
+const windowControls = {
+  startDragging: vi.fn(async () => undefined),
+  minimize: vi.fn(async () => undefined),
+  toggleMaximize: vi.fn(async () => undefined),
+};
 
 beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
@@ -25,6 +29,7 @@ beforeEach(() => {
         convertFileSrc: (path: string) => `${ASSET_PREFIX}${path}`,
       },
       event: { listen: vi.fn(async () => () => undefined) },
+      window: { getCurrentWindow: () => windowControls },
     },
   });
 });
@@ -32,6 +37,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.clearAllMocks();
   delete window.__TAURI__;
 });
 
@@ -45,7 +51,7 @@ async function mount(harness: FakeRecordHarness) {
 }
 
 describe("RecordPreviewWindow", () => {
-  it("loads the last session, renders metadata and exports a muted trimmed clip", async () => {
+  it("loads the last session as a quiet playback-only preview with no editing controls", async () => {
     const harness = createFakeRecordApi();
     const { api } = harness;
     await mount(harness);
@@ -55,81 +61,34 @@ describe("RecordPreviewWindow", () => {
     expect(document.title).toBe("Lexora 录制预览");
     expect(screen.getByTestId("record-preview-filename")).toHaveTextContent("recording-1.mp4");
     expect(screen.getByTestId("record-meta-resolution")).toHaveTextContent("1920 × 1080");
-    expect(screen.getByTestId("record-meta-duration")).toHaveTextContent("0:10.0");
+    expect(screen.getByTestId("record-meta-duration")).toHaveTextContent("0:10");
     expect(screen.getByTestId("record-meta-size")).toHaveTextContent("12 MB");
     expect(screen.getByTestId("record-meta-fps")).toHaveTextContent("30 fps");
     expect(screen.getByTestId("record-meta-source")).toHaveTextContent("显示器 1");
     expect(video).toHaveAttribute("src", `${ASSET_PREFIX}${TEST_SESSION.path}`);
     expect(video).toHaveAttribute("preload", "metadata");
-    expect(screen.getByTestId("record-video")).toHaveAccessibleName("录制视频预览");
+    expect(video).toHaveAccessibleName("录制视频预览");
+    expect(screen.getByTestId("record-video-time")).toHaveTextContent("0:00 / 0:10");
 
-    const start = screen.getByTestId("record-trim-start") as HTMLInputElement;
-    const end = screen.getByTestId("record-trim-end") as HTMLInputElement;
-    expect(start.value).toBe("0");
-    expect(end.value).toBe("10");
-    expect(screen.getByTestId("record-trim-duration")).toHaveTextContent("选区 0:10.0");
-    expect(screen.getByTestId("record-export")).toHaveTextContent("导出剪辑");
-    expect(screen.getByTestId("record-export")).not.toBeDisabled();
-    expect(screen.getByTestId("record-trim-handle-start")).toHaveAttribute("aria-valuenow", "0");
-    expect(screen.getByTestId("record-trim-handle-end")).toHaveAttribute("aria-valuenow", "10");
-
-    fireEvent.change(start, { target: { value: "2" } });
-    fireEvent.change(end, { target: { value: "5.5" } });
-    expect(screen.getByTestId("record-trim-duration")).toHaveTextContent("选区 0:03.5");
-    expect(screen.getByTestId("record-export-summary")).toHaveTextContent("0:03.5 · 保留音轨");
-
-    fireEvent.click(screen.getByTestId("record-mute"));
-    await waitFor(() =>
-      expect(screen.getByTestId("record-export-summary")).toHaveTextContent("无音轨")
-    );
-
-    // Real backend flow: record_edit emits record-session-ready for the edited
-    // session before the command resolves. That echo must not wipe the banner.
-    vi.mocked(api.edit).mockImplementationOnce(async () => {
-      harness.emitSession({ ...EDITED_SESSION });
-      return { ok: true, session: { ...EDITED_SESSION } };
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByTestId("record-export"));
-      await flushMicrotasks();
-    });
-    expect(api.edit).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(api.edit).mock.calls[0][0]).toEqual({
-      sessionId: "session-1",
-      startMs: 2000,
-      endMs: 5500,
-      mute: true,
-    });
-
-    const result = await screen.findByTestId("record-export-result");
-    expect(result).toHaveTextContent(EDITED_SESSION.name);
-    expect(result).toHaveTextContent(EDITED_SESSION.path);
-    expect(result).toHaveAttribute("role", "status");
-    expect(screen.getByTestId("record-preview-filename")).toHaveTextContent(EDITED_SESSION.name);
-    expect(screen.getByTestId("record-meta-edited")).toHaveTextContent("已剪辑");
-    await waitFor(() =>
-      expect(screen.getByTestId("record-video")).toHaveAttribute(
-        "src",
-        `${ASSET_PREFIX}${EDITED_SESSION.path}`
-      )
-    );
-    expect(screen.getByTestId("record-trim-end")).toHaveValue(3.5);
-    expect(screen.getByTestId("record-export")).toHaveTextContent("导出剪辑");
-    expect(screen.getByTestId("record-export")).not.toBeDisabled();
+    // Playback-only surface: no trim / mute / export controls or copy survive.
+    expect(screen.queryByTestId("record-export")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("record-trim-panel")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("record-mute")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("record-trim-start")).not.toBeInTheDocument();
+    expect(screen.queryByText("简单剪辑")).not.toBeInTheDocument();
+    expect(screen.queryByText("导出剪辑")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("record-open-folder"));
-    await waitFor(() => expect(api.openFolder).toHaveBeenCalledWith(EDITED_SESSION.path));
+    await waitFor(() => expect(api.openFolder).toHaveBeenCalledWith(TEST_SESSION.path));
     fireEvent.click(screen.getByTestId("record-preview-close"));
     await waitFor(() => expect(api.previewClose).toHaveBeenCalledTimes(1));
   });
 
-  it("bounds playback to the trim range and rewinds to the selection start at the trim end", async () => {
+  it("plays, pauses, seeks and restarts a finished recording from the beginning", async () => {
     const harness = createFakeRecordApi();
     await mount(harness);
     await screen.findByTestId("record-video");
 
-    fireEvent.change(screen.getByTestId("record-trim-start"), { target: { value: "2" } });
-    fireEvent.change(screen.getByTestId("record-trim-end"), { target: { value: "5" } });
     const video = screen.getByTestId("record-video") as HTMLVideoElement;
     const play = screen.getByTestId("record-play");
     expect(play).toHaveAttribute("aria-label", "播放");
@@ -143,50 +102,106 @@ describe("RecordPreviewWindow", () => {
     await waitFor(() => expect(play).toHaveAttribute("aria-pressed", "true"));
     expect(play).toHaveAttribute("aria-label", "暂停");
 
-    // A time update before the trim end keeps playing.
     video.currentTime = 4;
     await act(async () => {
       fireEvent.timeUpdate(video);
       await flushMicrotasks();
     });
-    expect(play).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("record-video-time")).toHaveTextContent("0:04 / 0:10");
 
-    // Reaching the trim end pauses and jumps back to the selection start.
-    video.currentTime = 5.01;
+    // Clicking pause pauses playback.
     await act(async () => {
-      fireEvent.timeUpdate(video);
+      fireEvent.click(play);
       await flushMicrotasks();
     });
-    expect(video.currentTime).toBe(2);
     expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
     await waitFor(() => expect(play).toHaveAttribute("aria-pressed", "false"));
-    expect(screen.getByTestId("record-video-time")).toHaveTextContent("0:02 / 0:10");
-    expect(screen.getByTestId("record-big-play")).toBeInTheDocument();
+
+    // The scrubber seeks anywhere in the clip, not inside a trim range.
+    fireEvent.change(screen.getByTestId("record-scrub"), { target: { value: "7.5" } });
+    expect(video.currentTime).toBe(7.5);
+    expect(screen.getByTestId("record-video-time")).toHaveTextContent("0:07 / 0:10");
+
+    // Reaching the end keeps the last frame and pauses.
+    video.currentTime = 10;
+    await act(async () => {
+      fireEvent.timeUpdate(video);
+      fireEvent.ended(video);
+      await flushMicrotasks();
+    });
+    expect(play).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("record-video-time")).toHaveTextContent("0:10 / 0:10");
+
+    // Pressing play after the end restarts from zero.
+    await act(async () => {
+      fireEvent.click(play);
+      await flushMicrotasks();
+    });
+    expect(video.currentTime).toBe(0);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("record-video-time")).toHaveTextContent("0:00 / 0:10");
   });
 
-  it("shows an inline export error and keeps the source session when record_edit fails", async () => {
+  it("supports keyboard playback and seeking on the stage", async () => {
     const harness = createFakeRecordApi();
-    vi.mocked(harness.api.edit).mockResolvedValueOnce({
+    await mount(harness);
+    const stage = await screen.findByTestId("record-stage");
+    const video = screen.getByTestId("record-video") as HTMLVideoElement;
+
+    await act(async () => {
+      fireEvent.keyDown(stage, { key: " " });
+      await flushMicrotasks();
+    });
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(stage, { key: "ArrowRight" });
+    expect(video.currentTime).toBe(1);
+    fireEvent.keyDown(stage, { key: "ArrowRight", shiftKey: true });
+    expect(video.currentTime).toBe(6);
+    fireEvent.keyDown(stage, { key: "ArrowLeft" });
+    expect(video.currentTime).toBe(5);
+  });
+
+  it("drags from the header and drives the frameless window buttons", async () => {
+    const harness = createFakeRecordApi();
+    await mount(harness);
+    await screen.findByTestId("record-video");
+
+    fireEvent.mouseDown(screen.getByTestId("record-preview-filename"), { button: 0 });
+    expect(windowControls.startDragging).toHaveBeenCalledTimes(1);
+
+    fireEvent.mouseDown(screen.getByTestId("record-preview-close"), { button: 0 });
+    expect(windowControls.startDragging).toHaveBeenCalledTimes(1);
+
+    fireEvent.doubleClick(screen.getByTestId("record-preview-filename"));
+    expect(windowControls.toggleMaximize).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId("record-preview-minimize"));
+    expect(windowControls.minimize).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId("record-preview-maximize"));
+    expect(windowControls.toggleMaximize).toHaveBeenCalledTimes(2);
+  });
+
+  it("surfaces a show-in-folder error without leaving the preview", async () => {
+    const harness = createFakeRecordApi();
+    vi.mocked(harness.api.openFolder).mockResolvedValueOnce({
       ok: false,
-      error: "编码失败",
-      hint: "检查磁盘空间",
+      error: "资源管理器不可用",
+      hint: "请稍后再试",
     });
     await mount(harness);
     await screen.findByTestId("record-video");
 
     await act(async () => {
-      fireEvent.click(screen.getByTestId("record-export"));
+      fireEvent.click(screen.getByTestId("record-open-folder"));
       await flushMicrotasks();
     });
-    const error = await screen.findByTestId("record-export-error");
-    expect(error).toHaveTextContent("导出失败");
-    expect(error).toHaveTextContent("编码失败");
-    expect(error).toHaveTextContent("检查磁盘空间");
-    expect(screen.queryByTestId("record-export-result")).not.toBeInTheDocument();
+    const error = await screen.findByTestId("record-action-error");
+    expect(error).toHaveTextContent("无法打开文件夹");
+    expect(error).toHaveTextContent("资源管理器不可用");
+    expect(error).toHaveTextContent("请稍后再试");
     expect(screen.getByTestId("record-preview-filename")).toHaveTextContent(TEST_SESSION.name);
-    expect(screen.getByTestId("record-export")).not.toBeDisabled();
-    expect(screen.getByTestId("record-export")).toHaveTextContent("导出剪辑");
   });
 
   it("renders the empty state and then adopts record-session-ready and record-state events", async () => {
@@ -206,7 +221,6 @@ describe("RecordPreviewWindow", () => {
       name: "recording-2.mp4",
       path: "C:\\Videos\\recording-2.mp4",
       durationMs: 6000,
-      editedFrom: undefined,
     };
     await act(async () => {
       harness.emitSession(next);
@@ -215,8 +229,7 @@ describe("RecordPreviewWindow", () => {
     const video = (await screen.findByTestId("record-video")) as HTMLVideoElement;
     expect(video).toHaveAttribute("src", `${ASSET_PREFIX}${next.path}`);
     expect(screen.getByTestId("record-preview-filename")).toHaveTextContent("recording-2.mp4");
-    expect(screen.getByTestId("record-trim-end")).toHaveValue(6);
-    expect(screen.getByTestId("record-export")).toBeInTheDocument();
+    expect(screen.getByTestId("record-video-time")).toHaveTextContent("0:00 / 0:06");
 
     await act(async () => {
       harness.emitState({ status: "recording", elapsedMs: 0, sourceLabel: "新录制" });
