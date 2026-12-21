@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### R35：快捷笔记默认（非全宽）阅读列加宽
+
+- **阅读列加宽**：默认（未开启全宽）时标题区与编辑区由 `min(760px, 100%)` 加宽到 `min(1000px, 100%)`，左右留白由固定 `48px` 改为 `clamp(32px, 4vw, 56px)` 自适应；全宽模式（`is-fullwidth`）逻辑不变，仍铺满预览区。
+- **实测尺寸**（headless Chrome 加载构建产物 + 模拟 Tauri bridge）：1920×1080 视口下预览区 1662px，阅读列 1000px、正文 888px（此前 760/664，正文 +34%，占预览区 53.4%）；1600×1000 下阅读列 1000px、正文 888px（占 66.2%）；默认 1060×720 窗口下正文 717px（此前 664px）；760px 窄窗保留 28px 边距、正文 480px。开启目录（1600 宽）时正文 776px，右侧留目录位；全宽 + 目录时预览区 1342px，正文 1090px；全宽无目录 1214px，均与改动前一致。
+- **验证**：`npm run build:web` 成功；`.tmp-ui/probe-notes-r35.mjs` 在 1060/1600/1920/760 四档宽度与全宽/目录组合下量测标题区、编辑区与正文边界，无前端异常；截图 `r35-default-1060.png`、`r35-default-1600.png`、`r35-default-1920.png`。
+
 ### R34：快捷笔记大文档响应、全宽铺满、目录即时跳转与 Markdown 排版打磨
 
 - **外观切换性能**：BlockNoteView 隔离进 `memo(NotesEditor)`；外观/布局 class 从编辑器移到外层 `.nt-editor-wrap`，切换字体/小字号/全宽/目录时不再重渲染 ProseMirror 整棵树；保存改为到 550ms flush 时才序列化 Markdown，而不是每次按键都 `blocksToMarkdownLossy`；仅首次开启目录/目录开启时编辑才扫描 headings。真实 92KB CHANGELOG（375 blocks、58 headings）探针：字体切换 133ms、小字号 63ms、全宽 21ms、目录 63ms；650KB/10881 blocks 合成压力探针为秒级纯浏览器布局重排极限，未崩溃且功能正常。

@@ -19,6 +19,10 @@ html[data-window="notes"] body {
 
 .nt-shell {
   --nt-rail: color-mix(in srgb, var(--lx-surface-muted) 72%, var(--lx-bg));
+  /* Reading measure for the default (non-full-width) layout: wider than the
+   * old 760px column but still a centred, comfortable measure on big screens. */
+  --nt-measure: 1000px;
+  --nt-gutter: clamp(32px, 4vw, 56px);
   display: grid;
   grid-template-rows: 44px minmax(0, 1fr);
   width: 100vw;
@@ -699,9 +703,9 @@ html[data-window="notes"] body {
 
 .nt-doc-head {
   flex: 0 0 auto;
-  width: min(760px, 100%);
+  width: min(var(--nt-measure), 100%);
   margin: 0 auto;
-  padding: 42px 48px 14px;
+  padding: 42px var(--nt-gutter) 14px;
   box-sizing: border-box;
 }
 
@@ -793,9 +797,9 @@ html[data-window="notes"] body {
 }
 
 .nt-editor {
-  width: min(760px, 100%);
+  width: min(var(--nt-measure), 100%);
   margin: 0 auto;
-  padding: 0 48px;
+  padding: 0 var(--nt-gutter);
   box-sizing: border-box;
 }
 

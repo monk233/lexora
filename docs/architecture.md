@@ -429,3 +429,8 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - NotesEditor=memo(BlockNoteView)，style classes 移到 nt-editor-wrap；flushSave 延迟 blocksToMarkdownLossy；updateHeadings 仅目录需要时执行，TOC 点击按 heading id 索引当前 DOM 并直接设置 nt-editor-wrap.scrollTop（瞬时）。
 - CSS：fullwidth width100/max-width:none padding clamp；主题排版 H1-H6/链接/行内代码/列表/待办/引用/分割线/代码块/表格/媒体；loadEditor 兼容修复 ^+- 列表伪影。
 - 92KB CHANGELOG 探针切换 20-133ms；650KB 压力 10881 blocks 可用但重排秒级。
+
+### R35：默认阅读列加宽
+
+- `.nt-shell` 新增 `--nt-measure: 1000px` 与 `--nt-gutter: clamp(32px, 4vw, 56px)`；`.nt-doc-head`、`.nt-editor` 的宽度与左右内边距改用这两个变量，非全宽时居中且更宽；全宽规则（`width:100% !important`、`padding-inline: clamp(28px,4vw,72px)`）不变。
+- headless Chrome + mock Tauri bridge 探针：1920 视口正文 888px（此前 664px），1600 视口正文占预览区 66.2%，1060 默认窗口正文 717px，760 窄窗正文 480px；全宽/目录几何不变。
