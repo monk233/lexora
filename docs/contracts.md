@@ -1057,3 +1057,7 @@ editor.renderToPng(rectCss) -> string|null
 ### R21：Canvas UI Ripple 点击特效
 
 - `RecordClickWindow` 使用 vendored Canvas UI Ripple（WebGL2）`createRipple`；参数见 architecture R21；主题色 `tint` 为本地最小适配；组件许可证文件保留。lwkripple 不在依赖中。
+
+### R22：Canvas UI Ripple 适配契约
+
+- 透明水波纹只显示内部圆形区域：glint阈值+径向edgeMask，预乘alpha，离屏WebGL转可见2D canvas，显示canvas圆形clip；120×100逻辑窗（宽度可能被系统最小宽钳制为约135）；仍透明置顶点击穿透可录制，950ms隐藏。E2E RIPPLE_ALPHA断言四角alpha0且透明背景。

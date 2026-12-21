@@ -208,6 +208,8 @@ export interface RippleOptions {
   interval?: number;
   /** Optional accent used by transparent-overlay glints (no content texture). Defaults to white. */
   tint?: string;
+  /** Keep the WebGL framebuffer readable for a 2D compositor bridge (default false). */
+  preserveDrawingBuffer?: boolean;
 }
 
 export interface RippleElements {
@@ -235,6 +237,7 @@ const DEFAULTS: Required<RippleOptions> = {
   trigger: "click",
   interval: 0,
   tint: "#ffffff",
+  preserveDrawingBuffer: false,
 };
 
 const MAX_RIPPLES = 12;
@@ -311,9 +314,16 @@ void main () {
   float shade = pow(clamp(-g * 1.6, 0.0, 1.0), 2.0) * uShine * 0.3;
 
   if (uHasContent < 0.5) {
-    float a = clamp(glint * 0.9 + shade * 0.5, 0.0, 0.85);
+    // Transparent overlay mode: keep only the clearly lit crests and fade
+    // the wide Gaussian tail to zero alpha, so no faint haze or rectangular
+    // canvas backdrop is visible around the ripple.
+    float glintMask = smoothstep(0.03, 0.28, glint);
+    vec2 fromCenter = (pUv - vec2(0.5)) * uResolution;
+    float radiusNorm = length(fromCenter) / max(0.5 * min(uResolution.x, uResolution.y), 1.0);
+    float edgeMask = 1.0 - smoothstep(0.62, 0.94, radiusNorm);
+    float a = clamp(glint * 0.95, 0.0, 0.85) * glintMask * edgeMask;
     vec3 rippleTint = mix(uTint, vec3(1.0), clamp(glint * 0.35, 0.0, 1.0));
-    outColor = vec4(rippleTint * (glint * 0.95), a);
+    outColor = vec4(rippleTint * a, a);
     return;
   }
 
@@ -360,6 +370,7 @@ export function createRipple(
     stencil: false,
     antialias: false,
     premultipliedAlpha: true,
+    preserveDrawingBuffer: options.preserveDrawingBuffer === true,
   });
   if (!gl || gl.isContextLost()) return null;
 
@@ -546,6 +557,8 @@ export function createRipple(
     gl!.uniform1f(uniforms.uMaxX, contentMaxX);
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
     gl!.viewport(0, 0, output.width, output.height);
+    gl!.clearColor(0, 0, 0, 0);
+    gl!.clear(gl!.COLOR_BUFFER_BIT);
     gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
   }
 

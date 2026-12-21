@@ -502,7 +502,7 @@ fn show_record_click_effect(app: &AppHandle, x: i32, y: i32) {
     let Some(window) = app.get_webview_window(RECORD_CLICK_LABEL) else {
         return;
     };
-    let size = window.outer_size().unwrap_or(PhysicalSize::new(300, 300));
+    let size = window.outer_size().unwrap_or(PhysicalSize::new(180, 150));
     let left = x - size.width as i32 / 2;
     let top = y - size.height as i32 / 2;
     let generation = RECORD_CLICK_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;

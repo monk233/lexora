@@ -482,6 +482,11 @@ try {
   const clickPoint = { x: settingsFrame.x + settingsFrame.width * 0.42, y: settingsFrame.y + settingsFrame.height * 0.035 };
   systemClick(clickPoint);
   console.log("CLICK_EFFECT_POINT", JSON.stringify(clickPoint));
+  const ripplePage = await connect((p) => p === "/record-click.html", "record-click", 5000);
+  await delay(140);
+  const rippleAlpha = JSON.parse(await ripplePage.evaluate(`JSON.stringify((() => { const c = document.querySelector('.rec-click-water'); const ctx = c.getContext('2d'); const w = c.width, h = c.height; const d = ctx.getImageData(0, 0, w, h).data; let nonzero = 0, maxA = 0, cornerMax = 0; const cx = w / 2, cy = h / 2, rad = Math.min(w, h) / 2 - 2; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const a = d[(y * w + x) * 4 + 3]; if (a > 0) nonzero++; if (a > maxA) maxA = a; const dx = x + 0.5 - cx, dy = y + 0.5 - cy; if (dx * dx + dy * dy > rad * rad && a > cornerMax) cornerMax = a; } return { w, h, nonzero, maxA, cornerMax, ratio: nonzero / (w * h), cssWidth: c.clientWidth, cssHeight: c.clientHeight, background: getComputedStyle(c).backgroundColor }; })())`));
+  console.log("RIPPLE_ALPHA", JSON.stringify(rippleAlpha));
+  if (rippleAlpha.cssWidth < 100 || rippleAlpha.cssWidth > 140 || Math.abs(rippleAlpha.cssHeight - 100) > 1 || rippleAlpha.nonzero === 0 || rippleAlpha.maxA < 20 || rippleAlpha.ratio > 0.60 || rippleAlpha.cornerMax > 2 || rippleAlpha.background !== "rgba(0, 0, 0, 0)") throw new Error("water ripple should be a compact transparent overlay with visible glints only inside the circle: " + JSON.stringify(rippleAlpha));
   const recordFrame = await connect((p) => p === "/record-frame.html", "record-frame", 15000);
   await waitFor(() => recordFrame.evaluate(`!!document.querySelector('[data-testid="record-frame"]')`), "record frame rendered");
   const recordingMonitor = sources.monitors.find((m) => m.id === "monitor-0") || sources.monitors[0];

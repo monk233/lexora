@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### R22：水波纹缩小、2D 透明桥接与径向边缘遮罩，彻底去掉方形/残留底色
+
+- **特效过大**：`record-click` 覆盖窗由200×200缩至逻辑 **120×100**（Windows 最小宽约135，实测135×100 CSS px）；Canvas UI Ripple 参数收紧为 amplitude0.9、speed0.55、wavelength20、rings3、decay1.7、shine1.9，水波圈更小更快衰减。
+- **背景仍有底色/方形根因**：官方 WebGL Ripple 在透明覆盖模式下用宽 Gaussian 波尾的 glints+shade 直接输出 alpha，整块画布尾部并非全透明；且 WebGL canvas 直接放进 WebView2 透明窗在部分 GPU 上会泄漏矩形合成底。修复：
+  - 透明模式 no-content 着色器只保留明确高光 crest（`smoothstep(0.03,0.28,glint)`），并按到画布中心距离乘 `edgeMask = 1 - smoothstep(0.62,0.94,radiusNorm)`，半径超出后 alpha 精确归0；正确预乘输出 `rgb*a, a`，每帧 `clearColor(0,0,0,0)+clear`。
+  - `createRipple` 增加 `preserveDrawingBuffer` 选项；WebGL 画布仅作为离屏源（opacity0），每帧复制到可见的 **2D canvas** 再交给 WebView2 合成；显示 canvas 额外 `clip-path: circle(50% at 50% 50%)` + `border-radius:50%`，杜绝方形外框；动画结束后清空并停止复制。
+  - 页面实测 `RIPPLE_ALPHA`：canvas 203×150 物理像素中仅18.6%像素 alpha>0，`cornerMax=0`、`background=rgba(0,0,0,0)`、maxA217；E2E 断言可见水波存在且四角/边缘完全透明。
+- **验证**：`typecheck:web` 通过；录屏相关 vitest **61/61**；`record::tests` **16 passed / 2 ignored**；默认 E2E（真实系统点击+alpha像素统计+成片抽帧）通过，停止→成片约928ms。成片抽帧可见点击处约小尺寸红色多层水波纹，背景与四周保持原桌面无矩形底。
+
 ### R21：点击特效正式改用网上现成的 Canvas UI Ripple（WebGL 水波组件）
 
 - 移除此前试用的 `lwkripple` 依赖与集成；改用 **Canvas UI Ripple**（[canvasui.dev/docs/components/ripple](https://canvasui.dev/docs/components/ripple)，[GitHub](https://github.com/DavidHDev/canvas-ui)，约6k stars 的开源组件库）。官方描述为「Click anywhere and water ripples spread across the page, bending the content like a pond surface」。

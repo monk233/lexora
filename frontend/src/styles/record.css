@@ -1426,10 +1426,22 @@ html[data-window="record-select"] body {
   display: block;
   width: 100%;
   height: 100%;
+  clip-path: circle(50% at 50% 50%);
+  border-radius: 50% !important;
   background: transparent !important;
   box-shadow: none !important;
   filter: none !important;
   backdrop-filter: none !important;
+}
+
+.rec-click-gl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .rec-click-source,

@@ -358,3 +358,10 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - 仅在官方源码新增可选 `tint` 选项与 `uTint` uniform：无内容纹理透明模式下 glint 颜色与当前 `--lx-accent` 混合，保留原波动模拟/色散/高光着色器与组件 API。
 - `RecordClickWindow` 调用导出 `createRipple`，参数 amplitude1.15/speed0.72/wavelength42/rings3/decay1.05/refraction0/dispersion0.25/shine1.65/trigger none/interval0/tint 主题色；点击事件 `setOptions({tint})`+ `splash(width/2,height/2,1.2)`。输出 canvas 位于透明200×200覆盖窗，约950ms隐藏；source/content 隐藏不显示。
 - 验证：typecheck、vitest61/61、record tests16/2 ignored、默认E2E真实点击成片抽帧为多层红色水波高光、无矩形背景。
+
+### R22：水波纹透明桥接/边缘遮罩/缩小
+
+- record-click 窗口逻辑120×100（Windows最小宽实测135CSS），Canvas UI Ripple参数 amplitude0.9/speed0.55/wavelength20/rings3/decay1.7/shine1.9。
+- Ripple.tsx透明模式：glintMask smoothstep(0.03,0.28,glint) + edgeMask 1-smoothstep(0.62,0.94,radiusNorm基于min(uResolution)/2) + 预乘输出；每帧clear。新增 preserveDrawingBuffer。
+- RecordClickWindow：WebGL输出离屏opacity0，2D可见canvas逐rAF drawImage桥接（burstEnd=performance.now()+1400，结束clear并停）；显示canvas clip-path circle + border-radius50%。E2E读2D canvas ImageData验证cornerMax0、alpha非零比18.6%、bg transparent、maxA217。
+- 验证：typecheck、vitest61/61、record tests16/2 ignored、默认E2E通过 stop→finish928ms。
