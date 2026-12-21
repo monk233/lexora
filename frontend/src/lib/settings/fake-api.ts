@@ -51,7 +51,7 @@ export interface FakeSettingsApiOptions {
     state: StatePayload
   ) => { ok: boolean; error?: string } | undefined;
   hotkeyHook?: (
-    target: "capture" | "quick" | "chat" | "record",
+    target: "capture" | "quick" | "chat" | "record" | "notes",
     shortcut: string
   ) => HotkeyResult | undefined;
   checkUpdateResult?: UpdateCheckResult;
@@ -286,6 +286,7 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
         })),
       },
       record: { ...DEFAULT_RECORD_SETTINGS },
+      notes: { hotkey: "Alt+R" },
       tools: {
         webProvider: "deepseek",
         ttsProvider: "deepseek",
@@ -594,6 +595,16 @@ export function createFakeSettingsApi(options: FakeSettingsApiOptions = {}): Fak
         ...(current.settings.record ?? DEFAULT_RECORD_SETTINGS),
         hotkey: saved,
       };
+      for (const listener of Array.from(listeners.state)) listener(clone(current));
+      return { ok: true, shortcut: saved };
+    },
+
+    async setNotesHotkey(shortcut): Promise<HotkeyResult> {
+      record("notes_set_hotkey", { shortcut });
+      const hook = options.hotkeyHook?.("notes", shortcut);
+      if (hook && hook.ok === false) return hook;
+      const saved = hook?.shortcut || shortcut;
+      current.settings.notes = { ...(current.settings.notes ?? { hotkey: "Alt+R" }), hotkey: saved };
       for (const listener of Array.from(listeners.state)) listener(clone(current));
       return { ok: true, shortcut: saved };
     },

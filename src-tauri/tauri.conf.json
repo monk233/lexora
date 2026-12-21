@@ -90,7 +90,7 @@
       },
       {
         "label": "chat",
-        "title": "Lexora 快速聊天",
+        "title": "Lexora 快捷聊天",
         "url": "chat.html",
         "width": 456,
         "height": 640,
@@ -105,6 +105,26 @@
         "center": true,
         "focus": true,
         "skipTaskbar": true,
+        "dragDropEnabled": false,
+        "backgroundColor": "#00000000"
+      },
+      {
+        "label": "notes",
+        "title": "Lexora 快捷笔记",
+        "url": "notes.html",
+        "width": 1060,
+        "height": 720,
+        "minWidth": 760,
+        "minHeight": 520,
+        "resizable": true,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": false,
+        "visible": false,
+        "center": true,
+        "focus": true,
+        "skipTaskbar": false,
         "dragDropEnabled": false,
         "backgroundColor": "#00000000"
       },
@@ -235,7 +255,11 @@
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset: http://asset.localhost; font-src 'self' data:; media-src 'self' blob: data: asset: http://asset.localhost; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'self'",
       "assetProtocol": {
         "enable": true,
-        "scope": ["$DATA/**", "$APPDATA/**", "$RESOURCE/**"]
+        "scope": [
+          "$DATA/**",
+          "$APPDATA/**",
+          "$RESOURCE/**"
+        ]
       }
     }
   },

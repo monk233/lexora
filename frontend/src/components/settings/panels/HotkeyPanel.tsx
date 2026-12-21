@@ -19,6 +19,7 @@ import { useI18n } from "@/lib/i18n";
 import {
   CAPTURE_FALLBACK,
   CHAT_FALLBACK,
+  NOTES_FALLBACK,
   QUICK_FALLBACK,
   RECORD_FALLBACK,
 } from "@/lib/settings/hotkeys";
@@ -40,11 +41,15 @@ export function HotkeyPanel({ hidden }: { hidden?: boolean }) {
   const recordRecordingChange = useCallback((active: boolean) => {
     setRecording((current) => (active ? "record" : current === "record" ? null : current));
   }, []);
+  const notesRecordingChange = useCallback((active: boolean) => {
+    setRecording((current) => (active ? "notes" : current === "notes" ? null : current));
+  }, []);
 
   const captureValue = form.settings?.capture?.regionShortcut ?? "";
   const quickValue = form.settings?.quick?.hotkey ?? "";
   const chatValue = form.settings?.chat?.hotkey ?? "";
   const recordValue = form.settings?.record?.hotkey ?? "";
+  const notesValue = form.settings?.notes?.hotkey ?? "";
 
   return (
     <div
@@ -114,6 +119,22 @@ export function HotkeyPanel({ hidden }: { hidden?: boolean }) {
             blocked={recording !== null && recording !== "chat"}
             onRecordingChange={chatRecordingChange}
             onSave={(shortcut) => form.api.setChatHotkey(shortcut)}
+            onSaved={() => undefined}
+          />
+        </Field>
+
+        <Field
+          label={t("settings.field.notesHotkey")}
+          hint={t("settings.hint.notesHotkey")}
+        >
+          <HotkeyRecorder
+            target="notes"
+            labelKey="settings.hotkey.notesLabel"
+            value={notesValue}
+            fallback={NOTES_FALLBACK}
+            blocked={recording !== null && recording !== "notes"}
+            onRecordingChange={notesRecordingChange}
+            onSave={(shortcut) => form.api.setNotesHotkey(shortcut)}
             onSaved={() => undefined}
           />
         </Field>

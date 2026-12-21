@@ -435,7 +435,7 @@ async function main() {
     assert(info.title.length > 0 && info.lang.startsWith("zh"), `标题或语言异常: ${info.title}/${info.lang}`);
     assert(info.shell === true, "settings shell 未填满窗口");
     assert(info.side >= 180 && info.main > info.side, `左右布局尺寸异常: ${JSON.stringify(info)}`);
-    assert(info.nav.join(",") === "overview,quick,chat,record,picker,provider,tools,hotkey,app,about", `导航项不完整: ${info.nav.join(",")}`);
+    assert(info.nav.join(",") === "overview,quick,chat,record,notes,picker,provider,tools,hotkey,app,about", `导航项不完整: ${info.nav.join(",")}`);
     assert(info.groups.length >= 2, `分组导航缺少可见分组标签: ${info.groups.join(" / ")}`);
     assert(info.visiblePanels.join(",") === "overview", `初始应只显示 overview: ${info.visiblePanels.join(",")}`);
     assert(info.bodyBg !== "rgba(0, 0, 0, 0)" && info.bodyBg !== "transparent", `普通窗口背景透明异常: ${info.bodyBg}`);
@@ -950,10 +950,14 @@ async function main() {
 const initialCapture = await readSettings("r.settings.capture.regionShortcut");
 const initialQuick = await readSettings("r.settings.quick.hotkey");
 assert(initialCapture === "Win+Shift+X" && initialQuick === "Alt+X", `快捷键初始值异常: ${initialCapture}/${initialQuick}`);
-await waitFor(
-"chat hotkey recorder rendered",
-`document.querySelector('#chat-hotkey')?.textContent.includes('Alt + Space')`
-);
+    await waitFor(
+      "chat hotkey recorder rendered",
+      `document.querySelector('#chat-hotkey')?.textContent.includes('Alt + Space')`
+    );
+    await waitFor(
+      "notes hotkey recorder rendered with Alt+R default",
+      `document.querySelector('#notes-hotkey')?.textContent.includes('Alt + R')`
+    );
 
     /* 开始录制 → 仅按修饰键继续等待 → 无修饰键报错 → Esc 取消保留旧值 */
     await click("#capture-hotkey");
@@ -1181,7 +1185,7 @@ await waitFor(
     await waitFor("online panel visible again", `!document.querySelector('#provider-online').hidden && !!document.querySelector('[data-testid="provider-badge"]')`);
   });
 
-  await check("H2 快速聊天：启用开关与系统提示词编辑器保存/恢复默认", async () => {
+  await check("H2 快捷聊天：启用开关与系统提示词编辑器保存/恢复默认", async () => {
     await click('[data-testid="nav-chat"]');
     await waitFor(
       "chat panel visible",

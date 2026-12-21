@@ -9,6 +9,7 @@ const entries = [
   "picker",
   "quicktranslate",
   "chat",
+  "notes",
   "capture",
   "longshot",
   "longshot-bar",

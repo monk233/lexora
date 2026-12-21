@@ -51,6 +51,7 @@ export const CAPTURE_FALLBACK = "Win+Shift+X";
 export const QUICK_FALLBACK = "Alt+X";
 export const CHAT_FALLBACK = "Alt+Space";
 export const RECORD_FALLBACK = "Alt+Q";
+export const NOTES_FALLBACK = "Alt+R";
 
 export type HotkeyEvent = Pick<
   KeyboardEvent,

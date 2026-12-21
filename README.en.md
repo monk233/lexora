@@ -33,6 +33,7 @@ Lexora is a desktop AI translation and understanding tool for Windows. Select te
 **Highlights of the 0.4.5 / screen recording + quick chat & free tool services**
 
 - **Screen recording**: independent capsule with source/quality/focus dropdowns, fixed transparent canvas with no expand flicker, region select and in-preview rendering progress, four auto-focus modes with theme-colored circular click ripples, compact control bar, FFmpeg auto-install and plain-text path.
+- **Quick notes (R31)**: press `Alt+R` for the frameless notes workspace: collapsible searchable sidebar with favorites, folders, drag reorder and drag in/out; Notion-style BlockNote editor with Markdown autosave, inline rename, locked preview and `/` slash commands. Notes live as `.md/.markdown/.txt` under `notes/` in the data folder.
 - **Quick chat mini window**: multi-session history with renaming, image chat, slash commands, regenerate/branch, persisted failed turns and per-request current-time context; user text messages also get copy and read-aloud icon buttons beneath the bubble (same TTS/system fallback and speaking animation; no regenerate/branch on user turns); a Rare UI Rail TOC-inspired conversation map with a paper-plane animation, hover previews and click-anywhere navigation.
 - **Model service**: `/models` metadata trims context and uses provider-default max output; bundled local Qwen3.5 models now run at **32K context / 4096 max output** (vision included) with budgeted tool results; DeepSeek, OpenAI, Kimi, Zhipu and OpenCode presets with per-provider profiles.
 - **Tool service**: DeepSeek Search / Fetch / TTS plus free or free-tier **SearXNG, Wikipedia, Tavily** web search and **Google Translate TTS, VoiceRSS** speech; provider selectors use each service's official brand marks (SearXNG, Wikipedia, Tavily, Google Translate, VoiceRSS, DeepSeek) instead of a generic globe, and the Google TTS label follows the UI language (Google 翻译 in Chinese → Google Translate in English); each provider's API-key editor sits directly below its selector, and every key is stored with Windows DPAPI.
@@ -109,6 +110,7 @@ Lexora is a desktop AI translation and understanding tool for Windows. Select te
 - History keeps the latest 500 translations with search, single-item delete, confirmed clear and click-to-refill. Window height adapts smoothly, and the window hides on blur unless pinned.
 - UI language changes apply immediately, with complete Chinese and English interface copy.
 
+- **Quick notes (R31)**: press `Alt+R` for the frameless notes workspace: collapsible searchable sidebar with favorites, folders, drag reorder and drag in/out; Notion-style BlockNote editor with Markdown autosave, inline rename, locked preview and `/` slash commands. Notes live as `.md/.markdown/.txt` under `notes/` in the data folder.
 ### Quick chat mini window
 
 - Press **Alt+Space** (remappable in Settings → Keyboard shortcuts) to open a frameless Taste-styled chat mini window. The header Pin keeps it pinned on top (pinned by default; when unpinned it hides on blur); drag to move, `Esc` to hide, and reopen to resume the conversation.

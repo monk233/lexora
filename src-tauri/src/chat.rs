@@ -1059,7 +1059,7 @@ fn request_command(command: HotkeyCommand) -> Result<(), EngineError> {
     let thread_id = HOTKEY_THREAD_ID.load(Ordering::SeqCst);
     if thread_id == 0 {
         return Err(EngineError::new(
-            "快速聊天快捷键服务尚未就绪。",
+            "快捷聊天快捷键服务尚未就绪。",
             "请重启程序后重试。",
         ));
     }
@@ -1073,7 +1073,7 @@ fn request_command(command: HotkeyCommand) -> Result<(), EngineError> {
     if posted.is_err() {
         *lock(&PENDING_HOTKEY) = None;
         return Err(EngineError::new(
-            "无法通知快速聊天快捷键服务。",
+            "无法通知快捷聊天快捷键服务。",
             "请重试；若仍失败请重启程序。",
         ));
     }

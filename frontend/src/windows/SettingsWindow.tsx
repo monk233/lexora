@@ -20,6 +20,7 @@ import {
   Server,
   SlidersHorizontal,
   Video,
+  FileText,
   Wrench,
   Zap,
   type LucideIcon,
@@ -36,6 +37,7 @@ import { OverviewPanel } from "@/components/settings/panels/OverviewPanel";
 import { PickerPanel } from "@/components/settings/panels/PickerPanel";
 import { ProviderPanel } from "@/components/settings/panels/ProviderPanel";
 import { QuickPanel } from "@/components/settings/panels/QuickPanel";
+import { NotesPanel } from "@/components/settings/panels/NotesPanel";
 import { RecordPanel } from "@/components/settings/panels/RecordPanel";
 import { SettingsFormProvider, useSettingsForm } from "@/hooks/useSettingsForm";
 import { I18nProvider, useI18n, type Locale } from "@/lib/i18n";
@@ -70,6 +72,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: "quick", labelKey: "settings.quick.title", icon: Zap },
       { id: "chat", labelKey: "settings.chat.title", icon: MessageCircle },
       { id: "record", labelKey: "settings.record.nav", icon: Video },
+      { id: "notes", labelKey: "settings.notes.nav", icon: FileText },
     ],
   },
   {
@@ -269,6 +272,7 @@ useEffect(() => {
               <ProviderPanel hidden={section !== "provider"} />
               <ToolsPanel hidden={section !== "tools"} />
               <RecordPanel hidden={section !== "record"} />
+              <NotesPanel hidden={section !== "notes"} />
               <PickerPanel hidden={section !== "picker"} />
               <QuickPanel hidden={section !== "quick"} />
               <ChatPanel hidden={section !== "chat"} />

@@ -19,6 +19,7 @@ mod engine;
 mod locale;
 mod logger;
 mod longshot;
+mod notes;
 mod notification;
 mod paths;
 mod pin;
@@ -108,6 +109,7 @@ fn main() {
             crate::quicktranslate::start_hotkey_listener(app.handle().clone());
             crate::chat::start_hotkey_listener(app.handle().clone());
             crate::record::start_hotkey_listener(app.handle().clone());
+            crate::notes::start_hotkey_listener(app.handle().clone());
             crate::updater::start_automatic_update_checker(app.handle().clone());
 
             // The picker/settings windows are shown and hidden all the time; a
@@ -209,6 +211,10 @@ fn main() {
                     api.prevent_close();
                     crate::chat::hide(window.app_handle());
                 }
+                crate::notes::NOTES_LABEL => {
+                    api.prevent_close();
+                    crate::notes::hide(window.app_handle());
+                }
                 label if label.starts_with(crate::pin::PIN_PREFIX) => {
                     // A pinned window is closed through `pin_close` (buttons,
                     // double click, Esc, Alt+F4) so the registry is cleaned up.
@@ -260,6 +266,9 @@ fn main() {
                 }
                 if window.label() == crate::chat::CHAT_LABEL {
                     crate::chat::handle_destroyed(window.app_handle());
+                }
+                if window.label() == crate::notes::NOTES_LABEL {
+                    crate::notes::handle_destroyed(window.app_handle());
                 }
                 if let Some(id) = crate::pin::pin_id_from_label(window.label()) {
                     crate::pin::forget(id);
@@ -372,6 +381,20 @@ fn main() {
             commands::chat_drag_panel,
             commands::chat_set_pinned,
             commands::chat_set_hotkey,
+            commands::notes_set_hotkey,
+            commands::notes_show,
+            commands::notes_hide,
+            notes::notes_list,
+            notes::notes_read,
+            notes::notes_create,
+            notes::notes_save,
+            notes::notes_rename,
+            notes::notes_delete,
+            notes::notes_set_favorite,
+            notes::notes_create_folder,
+            notes::notes_delete_folder,
+            notes::notes_move,
+            notes::notes_reorder,
             commands::chat_open_settings,
             commands::chat_copy,
             commands::chat_save_session,

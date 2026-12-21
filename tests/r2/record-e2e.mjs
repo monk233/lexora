@@ -131,7 +131,7 @@ try {
   if (!panelInfo.hasStartButton || panelInfo.startDisabled || panelInfo.hotkeyChip || panelInfo.hotkeyCard || panelInfo.legacySourceCards) throw new Error("record settings panel should be slim without shortcut hints/source controls");
   const navRecordLabel = await settings.evaluate(`document.querySelector('[data-testid="nav-record"]')?.textContent.trim() || ''`);
   console.log("NAV_RECORD_LABEL", navRecordLabel);
-  if (navRecordLabel !== "快速录屏") throw new Error("recording nav should be renamed to 快速录屏: " + navRecordLabel);
+  if (navRecordLabel !== "快捷录屏") throw new Error("recording nav should be renamed to 快捷录屏: " + navRecordLabel);
   const ffmpegStyle = JSON.parse(await settings.evaluate(`JSON.stringify((() => {
     const control = document.querySelector('.rec-ffmpeg-info');
     const display = document.querySelector('[data-testid="record-ffmpeg-path"]');

@@ -407,3 +407,10 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 
 - ChatWindow canCopy now applies to both roles when !streaming && content.trim().length>0; showActions = !streaming && (canCopy || !isUser); user actions use data-testid chat-user-copy/chat-user-speak, aria labels chat.userCopy/chat.userSpeak, same copyMessage/toggleSpeak; regenerate/branch only assistant. CSS cx-msg-row.is-user .cx-msg-actions right aligned opacity.72 visible default, hover/focus/pressed opacity1.
 - i18n count1241. 验证 typecheck、ChatWindow/i18n30/30、chat-e2e12/12（用户复制真实API+地图真实鼠标悬停）。
+
+### R31：快捷助手与快捷笔记
+
+- 设置导航/标题：快捷聊天、快捷录屏、快捷笔记（NotesPanel 占位）；HotkeyTarget 增加 notes，默认 Alt+R；notes hotkey 线程独立 HOTKEY_ID 0x4E54，notes_set_hotkey/sync_hotkey/broadcast_state 接入；tauri.conf 新增无边框 notes 窗口（1060×720, min760×520, visible false, transparent），capability 白名单加入 notes，关闭隐藏。
+- notes.rs：数据目录 notes/ 扫描子目录与 md/markdown/txt；sidecar .lexora-notes.json 保存 favorites/noteOrder/folderOrder；命令 notes_list/read/create/save/rename/delete/set_favorite/create_folder/delete_folder/move/reorder，路径校验拒绝 ..、隐藏/绝对路径，重命名/移动处理重名。
+- NotesWindow.tsx：BlockNoteView+useCreateBlockNote（zh/en 词典），Markdown 加载/550ms 防抖保存；侧栏收藏/全量搜索/文件夹折叠/DnD HTML5；锁定状态 editable=false；I18nProvider 从 get_state 同步 locale；NotesWindow.css 主题覆盖（无红焦点框、Mantine 菜单/斜杠菜单主题化）。
+- 验证见 CHANGELOG R31；BlockNote/Mantine 依赖 MPL-2.0。

@@ -5,9 +5,9 @@
 //! * 显示设置 — opens/focuses the settings window;
 //! * 启用划词 — check item, mirrors `settings.picker.enabled`, toggles and
 //!   persists on click;
-//! * 快速翻译 / 快速聊天 — opens the existing quick-translation / chat window
+//! * 快速翻译 / 快捷聊天 — opens the existing quick-translation / chat window
 //!   when that feature is enabled in settings;
-//! * 快速录屏 — opens the pre-recording capsule (same entry as Alt+Q);
+//! * 快捷录屏 — opens the pre-recording capsule (same entry as Alt+Q);
 //! * 退出 — quits the app (local engines are stopped from `main.rs` on exit).
 //! Local model start/stop is intentionally managed from the local-model page
 //! (lazy on-demand loading) instead of a tray command.
@@ -60,8 +60,8 @@ fn labels_for(english: bool) -> TrayLabels {
             show_settings: "显示设置",
             toggle_picker: "启用划词",
             quick_translate: "快速翻译",
-            quick_chat: "快速聊天",
-            start_record: "快速录屏",
+            quick_chat: "快捷聊天",
+            start_record: "快捷录屏",
             quit: "退出 Lexora",
         }
     }
@@ -284,8 +284,8 @@ mod tests {
         assert_eq!(zh.show_settings, "显示设置");
         assert_eq!(zh.toggle_picker, "启用划词");
         assert_eq!(zh.quick_translate, "快速翻译");
-        assert_eq!(zh.quick_chat, "快速聊天");
-        assert_eq!(zh.start_record, "快速录屏");
+        assert_eq!(zh.quick_chat, "快捷聊天");
+        assert_eq!(zh.start_record, "快捷录屏");
         assert_eq!(zh.quit, "退出 Lexora");
         assert_eq!(en.show_settings, "Open settings");
         assert_eq!(en.quick_translate, "Quick translate");

@@ -24,7 +24,7 @@ import {
 } from "@/lib/settings/hotkeys";
 import { cn } from "@/lib/utils";
 
-export type HotkeyTarget = "capture" | "quick" | "chat" | "record";
+export type HotkeyTarget = "capture" | "quick" | "chat" | "record" | "notes";
 
 export interface HotkeySaveResult {
   ok: boolean;
@@ -93,6 +93,11 @@ export const HOTKEY_DOM_IDS: Record<
     button: "record-hotkey",
     restore: "record-hotkey-restore",
     error: "record-hotkey-error",
+  },
+  notes: {
+    button: "notes-hotkey",
+    restore: "notes-hotkey-restore",
+    error: "notes-hotkey-error",
   },
 };
 

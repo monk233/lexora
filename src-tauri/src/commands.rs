@@ -215,6 +215,9 @@ pub fn update_settings(
     if settings.record != previous.record {
         crate::record::sync_hotkey(&app, &settings);
     }
+    if settings.notes.hotkey != previous.notes.hotkey {
+        crate::notes::sync_hotkey(&app, &settings);
+    }
     // The panel lives outside the settings window: push the resolved language
     // when the patch actually switched it (raw `system` may resolve the same).
     if previous_language != settings.effective_language() {
@@ -295,6 +298,9 @@ pub fn reset_settings(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result
     }
     if settings.record != previous.record {
         crate::record::sync_hotkey(&app, &settings);
+    }
+    if settings.notes.hotkey != previous.notes.hotkey {
+        crate::notes::sync_hotkey(&app, &settings);
     }
     if previous_language != settings.effective_language() {
         notify_quick_locale(&app, settings.effective_language());
@@ -2064,6 +2070,34 @@ pub fn chat_set_hotkey(app: AppHandle, shortcut: String) -> Value {
             "hint": hint,
         }),
     }
+}
+
+#[tauri::command]
+pub fn notes_set_hotkey(app: AppHandle, shortcut: String) -> Value {
+    match crate::notes::set_hotkey(&app, &shortcut) {
+        crate::notes::SetHotkeyOutcome::Applied { shortcut, warning } => match warning {
+            Some(warning) => json!({ "ok": true, "shortcut": shortcut, "hint": warning }),
+            None => json!({ "ok": true, "shortcut": shortcut }),
+        },
+        crate::notes::SetHotkeyOutcome::Failed { shortcut, error, hint } => json!({
+            "ok": false,
+            "shortcut": shortcut,
+            "error": error,
+            "hint": hint,
+        }),
+    }
+}
+
+#[tauri::command]
+pub fn notes_show(app: AppHandle) -> Value {
+    crate::notes::show(&app);
+    json!({ "ok": true })
+}
+
+#[tauri::command]
+pub fn notes_hide(app: AppHandle) -> Value {
+    crate::notes::hide(&app);
+    json!({ "ok": true })
 }
 
 #[tauri::command]

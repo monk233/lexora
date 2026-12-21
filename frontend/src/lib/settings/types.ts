@@ -136,6 +136,10 @@ export interface ChatSettings {
   instructions: ChatInstruction[];
 }
 
+export interface NotesSettings {
+  hotkey: string;
+}
+
 export interface ChatInstruction {
   id: string;
   /** Custom command name; built-in presets keep this empty and use i18n. */
@@ -188,6 +192,7 @@ export interface Settings {
   chat: ChatSettings;
   tools?: ToolsSettings;
   record?: RecordSettings;
+  notes?: NotesSettings;
 }
 
 export interface ToolsSettings {

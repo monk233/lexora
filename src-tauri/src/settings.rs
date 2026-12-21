@@ -43,6 +43,8 @@ pub const DEFAULT_REGION_SHORTCUT: &str = "Win+Shift+X";
 pub const DEFAULT_QUICK_SHORTCUT: &str = "Alt+X";
 /// Default global shortcut that toggles screen recording.
 pub const DEFAULT_RECORD_SHORTCUT: &str = "Alt+Q";
+/// Default global shortcut that toggles the quick-notes panel.
+pub const DEFAULT_NOTES_SHORTCUT: &str = "Alt+R";
 /// Target language used by the quick panel when the stored value is missing,
 /// unknown or `auto` (the panel always translates into one concrete language).
 pub const DEFAULT_QUICK_TARGET_LANG: &str = "auto";
@@ -243,6 +245,10 @@ pub struct Settings {
     /// Screen-recording preferences (`v24`).
     #[serde(default)]
     pub record: RecordSettings,
+    /// Quick-notes preferences (hotkey default Alt+R); notes themselves live
+    /// as Markdown files under `<data-dir>/notes`.
+    #[serde(default)]
+    pub notes: NotesSettings,
     /// Optional DeepSeek tool services (web search/fetch + TTS, schema `v20`).
     #[serde(default)]
     pub tools: ToolsSettings,
@@ -585,6 +591,19 @@ impl Default for RecordSettings {
     }
 }
 
+/// Quick-notes panel preferences. The note files live under `<data>/notes`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct NotesSettings {
+    pub hotkey: String,
+}
+
+impl Default for NotesSettings {
+    fn default() -> Self {
+        Self { hotkey: DEFAULT_NOTES_SHORTCUT.to_string() }
+    }
+}
+
 /// IDs of the built-in quick-chat slash instructions. Their display names and
 /// default prompt text are localized by the renderer; `prompt` stores only an
 /// optional user override.
@@ -898,6 +917,7 @@ impl Default for Settings {
             quick: QuickSettings::default(),
             chat: ChatSettings::default(),
             record: RecordSettings::default(),
+            notes: NotesSettings::default(),
             tools: ToolsSettings::default(),
         }
     }
@@ -1470,6 +1490,7 @@ impl Settings {
         // every backend consumer can map enums directly. The v25 capture
         // toggles are plain booleans (missing keys default true via serde).
         self.record.hotkey = normalize_record_shortcut(&self.record.hotkey);
+        self.notes.hotkey = normalize_notes_shortcut(&self.notes.hotkey);
         if original_version < 26 && self.record.hotkey == "Alt+Shift+R" {
             self.record.hotkey = DEFAULT_RECORD_SHORTCUT.to_string();
         }
@@ -1781,6 +1802,13 @@ pub fn normalize_record_shortcut(raw: &str) -> String {
     parse_shortcut(raw)
         .map(|shortcut| shortcut.label())
         .unwrap_or_else(|| DEFAULT_RECORD_SHORTCUT.to_string())
+}
+
+/// Normalizes the quick-notes hotkey; invalid values fall back to `Alt+R`.
+pub fn normalize_notes_shortcut(raw: &str) -> String {
+    parse_shortcut(raw)
+        .map(|shortcut| shortcut.label())
+        .unwrap_or_else(|| DEFAULT_NOTES_SHORTCUT.to_string())
 }
 
 /// Thread-safe settings holder with atomic persistence.

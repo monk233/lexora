@@ -284,7 +284,7 @@ async function main() {
   await waitFor("chat window visible", `window.__TAURI__.window.getCurrentWindow().isVisible()`);
   await waitFor("chat ready", `document.querySelector('[data-testid="chat-provider"]')?.textContent.includes('mock-qwen') && !!document.querySelector('[data-testid="chat-empty"]')`);
 
-  await check("A 初始挂载：快速聊天小窗、本地 mock 在线服务与默认快捷键", async () => {
+  await check("A 初始挂载：快捷聊天小窗、本地 mock 在线服务与默认快捷键", async () => {
     const info = JSON.parse(
       await evalPage(`JSON.stringify({
         title: document.title,
@@ -301,7 +301,7 @@ async function main() {
         noStarters: document.querySelectorAll('.cx-starter').length === 0
       })`)
     );
-    assert(info.title === "Lexora 快速聊天" && info.empty === true, `初始标题或空态错误: ${JSON.stringify(info)}`);
+    assert(info.title === "Lexora 快捷聊天" && info.empty === true, `初始标题或空态错误: ${JSON.stringify(info)}`);
     assert(info.provider.includes("mock-qwen"), `服务状态错误: ${JSON.stringify(info)}`);
     assert(info.viewport[0] === 456 && info.viewport[1] === 640, `聊天窗口尺寸错误: ${JSON.stringify(info.viewport)}`);
     assert(info.pin === "true" && info.input === true, `置顶按钮或 Rare ChatInput 缺失: ${JSON.stringify(info)}`);

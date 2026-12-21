@@ -322,6 +322,7 @@ describe("RecordPanel — settings integration", () => {
       "quick",
       "chat",
       "record",
+      "notes",
       "picker",
       "provider",
       "tools",
@@ -335,11 +336,11 @@ describe("RecordPanel — settings integration", () => {
       ".st-nav-group"
     ) as HTMLElement;
     const recordItem = within(assistants).getByTestId("nav-record");
-    expect(recordItem).toHaveTextContent("快速录屏");
+    expect(recordItem).toHaveTextContent("快捷录屏");
     const labels = Array.from(assistants.querySelectorAll<HTMLElement>(".st-nav-item")).map(
       (item) => item.getAttribute("data-nav")
     );
-    expect(labels).toEqual(["quick", "chat", "record"]);
+    expect(labels).toEqual(["quick", "chat", "record", "notes"]);
     const appGroup = within(nav).getByText(zh("settings.nav.groupApp")).closest(
       ".st-nav-group"
     ) as HTMLElement;
@@ -351,9 +352,9 @@ describe("RecordPanel — settings integration", () => {
     fireEvent.click(screen.getByTestId("nav-record"));
     expect(screen.getByTestId("record-panel")).not.toHaveAttribute("hidden");
     expect(screen.getByTestId("record-hero")).toBeInTheDocument();
-    expect(document.getElementById("workspace-title")).toHaveTextContent("快速录屏");
+    expect(document.getElementById("workspace-title")).toHaveTextContent("快捷录屏");
 
-    for (const id of ["capture-hotkey", "quick-hotkey", "record-hotkey", "chat-hotkey"]) {
+    for (const id of ["capture-hotkey", "quick-hotkey", "record-hotkey", "chat-hotkey", "notes-hotkey"]) {
       expect(document.querySelectorAll(`#${id}`), id).toHaveLength(1);
     }
     expect(document.getElementById("record-hotkey")).toHaveTextContent("Alt + Q");
