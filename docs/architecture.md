@@ -392,3 +392,8 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 ### R27：项目许可证 MITNC-1.0
 
 - 根 LICENSE = MIT + NO CLAUDE License (MITNC-1.0) 官方全文（the-shop/mitnc），版权行 Lexora contributors；SPDX LicenseRef-MITNC-1.0。package.json license=SEE LICENSE IN LICENSE；Cargo.toml license-file=../LICENSE；commands app.license=MITNC-1.0；AboutPanel/SettingsWindow/fake-api/测试同步。第三方许可不改。
+
+### R28：划词工具栏静置自动隐藏修复
+
+- R24 deferred show 后，resize_picker_surface 实际 window.show() 时重置 LAST_SHOWN=Instant::now()，使 FOCUS_GUARD 从实际显示开始；否则旧时间戳过期会让非激活窗的 Focused(false) 触发 hide_picker/hide_toolbar。
+- 验证 windows::tests4 passed；picker-e2e15/15。

@@ -1083,3 +1083,7 @@ editor.renderToPng(rectCss) -> string|null
 ### R27：许可证契约
 
 - app state license 返回 MITNC-1.0；关于页/侧栏显示 MITNC-1.0，协议文字 MIT + NO CLAUDE License (MITNC-1.0)。根 LICENSE 为 MITNC-1.0 全文，第三方组件与依赖保留原许可证。
+
+### R28：显示守卫时间
+
+- 划词窗口延迟首次显示时，失焦保护期必须从实际 show 时刻起算；正常的外部点击/键盘/滚轮/失焦关闭语义不变。

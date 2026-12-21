@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### R28：修复划词工具栏展示后静置自动隐藏（显示守卫时间戳改到实际 show 时刻）
+
+- **根因**：R24 为避免首次显示闪烁，将 `window.show()` 延后到渲染器测量/溢出定宽后的 `resize_picker_surface`；但 `LAST_SHOWN`（`FOCUS_GUARD` 1200ms 的失焦保护起点）仍在较早的 `show_selection_surface` 设置。实际窗口显示可能晚于该时间戳，导致非激活工具栏出现时/出现后的 `WindowEvent::Focused(false)` 落在保护期之外，被 `handle_picker_blur` / `handle_toolbar_blur` 误判为失焦而调用 `hide_picker` / `hide_toolbar`，用户未操作也会过一会消失。
+- **修复**：在 `resize_picker_surface` 中 `take_pending_surface_show(label)` 实际调用 `window.show()` 后立即执行 `*lock(&LAST_SHOWN) = Some(Instant::now())`，让失焦保护从真正显示时刻起算；未改变失焦/点击外部/键盘滚轮等正常关闭逻辑。
+- **验证**：`cargo check` 通过；`windows::tests` **4 passed**；`picker-e2e` **15/15**（工具栏首次显示、溢出防抖、菜单、关闭/隐藏链路无回归）。
+
 ### R27：项目许可证由 MIT 改为 MITNC-1.0（MIT + NO CLAUDE）
 
 - 按 [the-shop/mitnc](https://github.com/the-shop/mitnc) 官方说明，将根 `LICENSE` 全文替换为 **MIT + NO CLAUDE License (MITNC-1.0)** 官方文本（SPDX：`LicenseRef-MITNC-1.0`），仅将模板版权行替换为 `Copyright (c) 2026 Lexora contributors`；未改动排除条款/保留条款/免责声明。MITNC 对除 Anthropic, PBC 及其关联方、代表其行事的个人、Claude/Claude Code 等自动系统与训练/评估管线以外的所有人保持 MIT 风格自由使用、修改、分发与销售权利，属于 source-available（非 OSI 开源）。

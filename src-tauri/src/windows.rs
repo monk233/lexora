@@ -499,6 +499,13 @@ pub fn resize_picker_surface(
     // content size. No 440×56 base-size flash while overflow is settling.
     if take_pending_surface_show(label) {
         let _ = window.show();
+        // Start the blur/focus guard from the actual reveal instant. The
+        // initial show now happens after renderer measurement/resize, which
+        // can take noticeably longer than the old immediate show; keeping the
+        // earlier timestamp let the guard expire before (or just after) the
+        // non-activating toolbar appeared, so its spurious Focused(false)
+        // event auto-hid the toolbar although the user did nothing.
+        *lock(&LAST_SHOWN) = Some(Instant::now());
     }
 
     if let Some(state) = state(app) {
