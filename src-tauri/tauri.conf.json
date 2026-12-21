@@ -139,7 +139,7 @@
         "minHeight": 640,
         "resizable": true,
         "decorations": false,
-        "shadow": true,
+        "shadow": false,
         "visible": false,
         "center": true,
         "focus": true,

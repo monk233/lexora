@@ -48,6 +48,7 @@ import {
   type RecordRuntimeState,
   type RecordSession,
 } from "@/lib/record/types";
+import { recordWindowControls, runRecordWindowAction } from "@/lib/record/window";
 import { convertFileSrc } from "@/lib/tauri";
 
 const previewRecordApi = createRecordApi("record-preview");
@@ -55,32 +56,6 @@ const previewRecordApi = createRecordApi("record-preview");
 export interface RecordPreviewWindowProps {
   api?: RecordApi;
   initialLocale?: Locale;
-}
-
-/** The slice of the global Tauri window API used by the frameless chrome. */
-interface PreviewWindowControls {
-  startDragging?: () => Promise<void> | void;
-  minimize?: () => Promise<void> | void;
-  toggleMaximize?: () => Promise<void> | void;
-}
-
-function previewWindowControls(): PreviewWindowControls | undefined {
-  const globalWindow = window as unknown as {
-    __TAURI__?: { window?: { getCurrentWindow?: () => PreviewWindowControls } };
-  };
-  try {
-    return globalWindow.__TAURI__?.window?.getCurrentWindow?.();
-  } catch {
-    return undefined;
-  }
-}
-
-function runWindowAction(action: (() => Promise<void> | void) | undefined): void {
-  try {
-    void Promise.resolve(action?.()).catch(() => undefined);
-  } catch {
-    /* window controls are optional outside Tauri */
-  }
 }
 
 export function RecordPreviewWindow({
@@ -298,27 +273,27 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
     if (event.button !== 0 || event.detail > 1) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest("button, a, input, [data-no-drag]")) return;
-    const controls = previewWindowControls();
+    const controls = recordWindowControls();
     if (!controls?.startDragging) return;
     event.preventDefault();
-    runWindowAction(() => controls.startDragging?.());
+    runRecordWindowAction(() => controls.startDragging?.());
   };
 
   const onHeaderDoubleClick = (event: ReactMouseEvent<HTMLElement>) => {
     const target = event.target as HTMLElement | null;
     if (target?.closest("button, a, input, [data-no-drag]")) return;
-    const controls = previewWindowControls();
-    runWindowAction(() => controls?.toggleMaximize?.());
+    const controls = recordWindowControls();
+    runRecordWindowAction(() => controls?.toggleMaximize?.());
   };
 
   const minimizeWindow = () => {
-    const controls = previewWindowControls();
-    runWindowAction(() => controls?.minimize?.());
+    const controls = recordWindowControls();
+    runRecordWindowAction(() => controls?.minimize?.());
   };
 
   const toggleMaximizeWindow = () => {
-    const controls = previewWindowControls();
-    runWindowAction(() => controls?.toggleMaximize?.());
+    const controls = recordWindowControls();
+    runRecordWindowAction(() => controls?.toggleMaximize?.());
   };
 
   const openFolder = async () => {
@@ -584,13 +559,6 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
                 <span>{t("record.preview.openFolder")}</span>
               </button>
             </div>
-
-            {session.error ? (
-              <p className="rcp-error" role="alert">
-                <TriangleAlert size={13} aria-hidden="true" />
-                <span>{session.error}</span>
-              </p>
-            ) : null}
 
             {actionError ? (
               <p className="rcp-error" role="alert" data-testid="record-action-error">

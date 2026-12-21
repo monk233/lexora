@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### R9 反馈：录屏预览与悬浮胶囊交互修复
+
+- **修复预览大播放按钮点击不播放**：Taste 全局 `button:active` 的 `scale(0.975)` 会覆盖按钮自身的 `transform: translate(-50%,-50%)`，按下时按钮向右下位移，`mouseup` 落到视频上导致不触发 `click`。改为 `inset:0; margin:auto` 居中并移除 hover 缩放/transform 过渡，按下缩放不再移动命中区域；保留底部播放按钮，真实鼠标点击大按钮已验证成功播放。
+- **移除透明边框/阴影并支持拖动**：`record-start` 窗口 CSS 去掉外圈 padding 与浮层阴影，胶囊 `660×72` 铺满整个窗口，新增 `GripVertical` 拖动柄（`record-start-drag`），胶囊空白/拖动柄均可拖拽；Tauri capabilities 增加 `allow-start-dragging`、`allow-minimize`、`allow-toggle-maximize` 与读取窗口几何/状态的权限，`record-preview` 关闭系统阴影（`shadow:false`）且标题栏真实拖动成功、最大化/还原/最小化按钮实际生效。
+- **移除预览系统声音警告横幅**：预览不再渲染 `session.error`；录制结果仍保留该字段用于状态/日志，预览只显示操作失败（如打开文件夹）错误。
+- **友好显示器名称**：`enumerate_monitors` 优先使用 EDID 友好名（实测 `P275MV PLUS`），忽略 `Unknown/Generic PnP Monitor` 并回退把 `\\.\DISPLAY2` 清洗为 `显示器 2`；胶囊、录制 `sourceLabel` 与预览元信息不再显示设备路径。
+- **胶囊下拉去透明空隙与闪烁**：窗口按实际渲染的菜单+胶囊内容高度自适应（实测 source 198 / quality 268 逻辑 px，而非固定 500/460），菜单与胶囊零间隙合并、同表面/无阴影，宽度铺满 660；Rust 以单次 `SetWindowPos` 原子移动+缩放替代分步 `set_size`/`set_position`，并让 `record_start_set_height` 保留当前（可能已拖动）的底部锚点，打开/关闭下拉不再跳回主屏底部或闪现空白。
+- **验证**：`npm run typecheck:web` 通过；录屏相关定向 vitest **53/53**；`cargo check` 通过，`cargo test record::tests` **15 passed / 2 ignored**；`record-e2e` 通过：Windows 级真实鼠标拖动胶囊（(1425,1986)→(1260,1866)）与预览标题栏（(1035,444)→(1125,512)）、拖动后打开 source 高度 108→296 physical 保持底边 1974、关闭回 108；真实鼠标点击大播放按钮后 `paused=false`、进度前进；预览最大化/还原/最小化状态依次验证；胶囊与预览浅/深色主题、无阴影/警告横幅/剪辑控件所有断言通过；`settings-e2e` **13/13**（需停止旧 release 实例避免热键占用）。截图见 `.tmp-ui/r9-record-*.png`。
+
 ### R8 反馈：悬浮胶囊跟随主题、无边框预览重设计、移除剪辑
 
 - **悬浮胶囊与下拉面板跟随主题形态**：`record.css` 移除胶囊、触发按钮、麦克风/音量开关、开始按钮、错误提示、popover、搜索框、选项卡片与标签上固定写死的 `999px` / `50%` / 加大的圆角，统一交由 Taste 全局 `--taste-radius` 控制；主题切换时圆角、背景、字体与强调色同步变化。胶囊/菜单改用不透明的 `--lx-surface` + 主题浮层阴影，去掉彩色发光与多余半透明层；展开中的 trigger 使用 `accent-soft` / `accent`，浏览器说明收敛为安静的一行辅助文字。

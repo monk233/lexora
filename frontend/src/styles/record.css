@@ -405,7 +405,7 @@ html[data-window="record-start"] #root {
   justify-content: flex-end;
   width: 100vw;
   height: 100vh;
-  padding: 0 8px 10px;
+  padding: 0;
   overflow: hidden;
   background: transparent;
   color: var(--lx-ink);
@@ -419,25 +419,48 @@ html[data-window="record-start"] #root {
 .rst-stack {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 0;
+  flex: 0 0 auto;
   width: 100%;
   min-height: 0;
-  max-height: 100%;
 }
 
 .rst-capsule {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 2px;
   flex: 0 0 auto;
+  width: 100%;
+  height: 72px;
   max-width: 100%;
-  padding: 7px 8px;
+  padding: 0 14px;
   border: 1px solid var(--lx-border);
   background: var(--lx-surface);
   color: var(--lx-ink);
-  box-shadow: var(--lx-shadow-float);
+}
+
+.rst-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 36px;
+  flex: 0 0 22px;
+  margin-right: 2px;
+  color: var(--lx-ink-muted);
+  cursor: grab;
+  touch-action: none;
+}
+
+.rst-drag-handle:hover {
+  color: var(--lx-ink);
+}
+
+.rst-drag-handle:active {
+  cursor: grabbing;
 }
 
 .rst-trigger {
@@ -613,6 +636,8 @@ html[data-window="record-start"] #root {
   gap: 8px;
   flex: 0 0 auto;
   max-width: min(100%, 600px);
+  align-self: center;
+  margin-bottom: 8px;
   padding: 7px 12px;
   border: 1px solid color-mix(in srgb, var(--lx-danger) 32%, var(--lx-border));
   background: var(--lx-surface);
@@ -620,7 +645,7 @@ html[data-window="record-start"] #root {
   font-size: 11.5px;
   font-weight: 550;
   line-height: 1.45;
-  box-shadow: var(--lx-shadow-float);
+  box-shadow: none;
 }
 
 .rst-error-pill > svg {
@@ -668,24 +693,46 @@ html[data-window="record-start"] #root {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
+  width: 100%;
   min-height: 0;
   padding: 12px;
   overflow: hidden;
   border: 1px solid var(--lx-border);
+  border-bottom: 0;
+  border-radius: var(--taste-radius, 10px) var(--taste-radius, 10px) 0 0 !important;
   background: var(--lx-surface);
   color: var(--lx-ink);
-  box-shadow: var(--lx-shadow-float);
+  box-shadow: none;
 }
 
 .rst-source-menu {
-  width: min(100%, 620px);
+  width: 100%;
 }
 
 .rst-quality-menu {
-  width: min(100%, 372px);
+  width: 100%;
   gap: 9px;
-  padding: 13px 14px;
+  padding: 16px 24px;
+}
+
+.rst-quality-menu .rst-option-row {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.rst-window[data-expanded="source"] .rst-capsule,
+.rst-window[data-expanded="quality"] .rst-capsule {
+  border-top: 0;
+  border-radius: 0 0 var(--taste-radius, 10px) var(--taste-radius, 10px) !important;
+}
+
+/* Absorb the sub-pixel viewport rounding at fractional DPI scales with the
+ * menu's own surface, so no transparent hairline appears above the popover. */
+.rst-window[data-expanded="source"],
+.rst-window[data-expanded="quality"] {
+  background: var(--lx-surface);
 }
 
 .rst-seg {
@@ -1703,24 +1750,21 @@ html[data-window="record-select"] body {
 .rcp-big-play {
   position: absolute;
   z-index: 2;
-  top: 50%;
-  left: 50%;
+  inset: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 58px;
   height: 58px;
+  margin: auto;
   padding: 0;
-  transform: translate(-50%, -50%);
   appearance: none;
   border: 0;
   background: var(--lx-accent);
   color: var(--lx-accent-ink);
   cursor: pointer;
   box-shadow: var(--lx-shadow-float);
-  transition:
-    transform 180ms var(--taste-motion-ease, ease),
-    background-color 180ms var(--taste-motion-ease, ease);
+  transition: background-color 180ms var(--taste-motion-ease, ease);
 }
 
 .rcp-big-play svg {
@@ -1728,7 +1772,6 @@ html[data-window="record-select"] body {
 }
 
 .rcp-big-play:hover {
-  transform: translate(-50%, -50%) scale(1.04);
   background: var(--lx-accent-hover);
 }
 
@@ -2361,7 +2404,6 @@ html[data-window="record-select"] body {
     transition: none !important;
   }
 
-  .rcp-big-play:hover,
   .rec-btn:active:not(:disabled),
   .rcp-btn:active:not(:disabled),
   .rcp-transport-btn:hover:not(:disabled),
@@ -2373,9 +2415,6 @@ html[data-window="record-select"] body {
     transform: none;
   }
 
-  .rcp-big-play:hover {
-    transform: translate(-50%, -50%);
-  }
 }
 
 html[data-animations="off"] .rec-spin,

@@ -268,4 +268,21 @@ describe("RecordPreviewWindow", () => {
     expect(screen.queryByTestId("record-preview-error")).not.toBeInTheDocument();
     expect(harness.api.lastSession).toHaveBeenCalledTimes(2);
   });
+
+  it("keeps recording-delivery warnings out of the preview", async () => {
+    const harness = createFakeRecordApi();
+    vi.mocked(harness.api.lastSession).mockResolvedValueOnce({
+      ok: true,
+      session: {
+        ...TEST_SESSION,
+        error: "系统声音未采集到有效音频数据，已继续保留视频。",
+      },
+    });
+    await mount(harness);
+
+    expect(await screen.findByTestId("record-video")).toBeInTheDocument();
+    expect(screen.getByTestId("record-preview-window")).not.toHaveTextContent("系统声音未采集");
+    expect(screen.getByTestId("record-preview-window")).not.toHaveTextContent("已继续保留视频");
+    expect(screen.queryByTestId("record-action-error")).not.toBeInTheDocument();
+  });
 });

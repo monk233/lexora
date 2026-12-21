@@ -21,6 +21,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
@@ -34,6 +35,7 @@ import {
   Circle,
   Crosshair,
   Globe2,
+  GripVertical,
   LoaderCircle,
   Mic,
   MicOff,
@@ -64,6 +66,7 @@ import {
   type RecordSourcesResult,
   type RecordWindowSource,
 } from "@/lib/record/types";
+import { recordWindowControls, runRecordWindowAction } from "@/lib/record/window";
 import { cn } from "@/lib/utils";
 
 const startRecordApi = createRecordStartApi();
@@ -171,6 +174,9 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [openMenu, setOpenMenu] = useState<MenuId | null>(null);
+  const [measuredHeight, setMeasuredHeight] = useState<{ key: string; height: number } | null>(
+    null
+  );
 
   const loadedRef = useRef(false);
   const loadSeqRef = useRef(0);
@@ -182,12 +188,14 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
     close: () => undefined,
     closeMenu: () => undefined,
   });
+  const stackRef = useRef<HTMLDivElement | null>(null);
 
   /* A submission error or a failed initial load gets a compact pill above the
    * capsule; the native window grows just enough to show it. */
   const loadFailed = !loading && !loaded;
   const bubbleVisible = !!error || loadFailed;
-  const desiredHeight =
+  const layoutKey = `${openMenu ?? "none"}:${bubbleVisible ? "bubble" : "plain"}`;
+  const fallbackHeight =
     openMenu === "source"
       ? RECORD_START_HEIGHTS.sourceMenu
       : openMenu === "quality"
@@ -195,16 +203,46 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
         : bubbleVisible
           ? RECORD_START_HEIGHTS.bubble
           : RECORD_START_HEIGHTS.collapsed;
+  const measured =
+    measuredHeight?.key === layoutKey
+      ? Math.min(540, Math.max(RECORD_START_HEIGHTS.collapsed, measuredHeight.height))
+      : null;
+  // Real webviews size the native window to the exact rendered stack (menu +
+  // capsule) so no transparent margin exists; jsdom (zero layout height) keeps
+  // the fixed fallback heights asserted by tests.
+  const desiredHeight = measured ?? fallbackHeight;
+
+  useLayoutEffect(() => {
+    const element = stackRef.current;
+    if (!element) return;
+    const measure = () => {
+      const height = Math.ceil(element.getBoundingClientRect().height);
+      if (height <= 0) return;
+      setMeasuredHeight((previous) =>
+        previous?.key === layoutKey && previous.height === height
+          ? previous
+          : { key: layoutKey, height }
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [layoutKey]);
 
   useEffect(() => {
     document.title = t("record.start.windowTitle");
   }, [t]);
 
   useEffect(() => {
+    const element = stackRef.current;
+    const hasRealLayout = !!element && element.getBoundingClientRect().height > 0;
+    if (hasRealLayout && measuredHeight?.key !== layoutKey) return;
     void api
       .setHeight(desiredHeight)
       .catch(() => undefined);
-  }, [api, desiredHeight]);
+  }, [api, desiredHeight, layoutKey, measuredHeight]);
 
   const reload = useCallback(async () => {
     const seq = ++loadSeqRef.current;
@@ -592,6 +630,18 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
     if (error) setError(null);
   };
 
+  /* The capsule surface and its grip drag the frameless window; controls keep
+   * their normal click behaviour. */
+  const onCapsuleMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("button, input, a")) return;
+    const controls = recordWindowControls();
+    if (!controls?.startDragging) return;
+    event.preventDefault();
+    runRecordWindowAction(() => controls.startDragging?.());
+  };
+
   const submitDisabled = submitting || loading || !loaded;
   const bubbleText = loadFailed
     ? t("record.start.loadError", { error: loadError || t("common.unknownError") })
@@ -605,7 +655,7 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
       data-expanded={openMenu ?? "none"}
       onClick={onRootClick}
     >
-      <div className="rst-stack">
+      <div className="rst-stack" ref={stackRef}>
         {bubbleVisible ? (
           <div
             className="rst-error-pill"
@@ -1019,7 +1069,17 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
           role="toolbar"
           aria-label={t("record.start.windowTitle")}
           data-testid="record-start-capsule"
+          onMouseDown={onCapsuleMouseDown}
         >
+          <span
+            className="rst-drag-handle"
+            data-testid="record-start-drag"
+            title={t("record.start.drag")}
+            aria-hidden="true"
+          >
+            <GripVertical size={15} aria-hidden="true" />
+          </span>
+
           <button
             type="button"
             className="rst-icon-btn rst-close-btn"

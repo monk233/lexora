@@ -943,33 +943,75 @@ fn primary_recording_monitor() -> Result<MonitorInfo, RecordError> {
 /// every show (collapsed 660×72) and by `record_start_set_height` (bottom edge
 /// pinned). No window animation is used because DWM transitions are disabled
 /// for this window during setup.
+/// Moves and resizes the capsule in ONE SetWindowPos call. Tauri's separate
+/// set_size/set_position calls briefly painted the expanded window at the old
+/// top-left (jumping upward before the position update), which showed as a
+/// flicker every time a dropdown opened.
+fn set_start_panel_bounds(
+    window: &tauri::WebviewWindow,
+    geometry: &StartPanelGeometry,
+) -> Result<(), String> {
+    let hwnd = window.hwnd().map_err(|error| error.to_string())?;
+    unsafe {
+        windows::Win32::UI::WindowsAndMessaging::SetWindowPos(
+            hwnd,
+            None,
+            geometry.x,
+            geometry.y,
+            geometry.width as i32,
+            geometry.height as i32,
+            windows::Win32::UI::WindowsAndMessaging::SWP_NOACTIVATE
+                | windows::Win32::UI::WindowsAndMessaging::SWP_NOZORDER,
+        )
+        .map_err(|error| error.to_string())
+    }
+}
+
 fn apply_start_panel_geometry(
     app: &AppHandle,
     window: &tauri::WebviewWindow,
     logical_height: f64,
 ) -> Result<(StartPanelGeometry, MonitorInfo), RecordError> {
+    place_start_panel(app, window, logical_height, false)
+}
+
+/// Resize while keeping the bottom edge at its current (possibly dragged)
+/// position, so opening a dropdown grows upward from the capsule instead of
+/// snapping it back to the primary display's bottom center.
+fn apply_start_panel_height_preserving_anchor(
+    app: &AppHandle,
+    window: &tauri::WebviewWindow,
+    logical_height: f64,
+) -> Result<(StartPanelGeometry, MonitorInfo), RecordError> {
+    place_start_panel(app, window, logical_height, true)
+}
+
+fn place_start_panel(
+    app: &AppHandle,
+    window: &tauri::WebviewWindow,
+    logical_height: f64,
+    preserve_anchor: bool,
+) -> Result<(StartPanelGeometry, MonitorInfo), RecordError> {
     let monitor = primary_recording_monitor()?;
-    let geometry = start_panel_geometry(&monitor, logical_height).ok_or_else(|| {
+    let mut geometry = start_panel_geometry(&monitor, logical_height).ok_or_else(|| {
         RecordError::new("录制面板高度无效。", "请提供 72 到 540 之间的有限数值。")
     })?;
+    if preserve_anchor {
+        if let (Ok(position), Ok(size)) = (window.outer_position(), window.outer_size()) {
+            if size.width > 0 && size.height > 0 {
+                geometry.x = position.x;
+                geometry.y = position.y + size.height as i32 - geometry.height as i32;
+            }
+        }
+    }
     let _ = window.unminimize();
     let _ = window.set_always_on_top(true);
-    window
-        .set_size(PhysicalSize::new(geometry.width, geometry.height))
-        .map_err(|error| {
-            RecordError::new(
-                "无法调整录制面板尺寸。",
-                format!("请重试或重启程序（{error}）。"),
-            )
-        })?;
-    window
-        .set_position(PhysicalPosition::new(geometry.x, geometry.y))
-        .map_err(|error| {
-            RecordError::new(
-                "无法定位录制面板。",
-                format!("请重试或重启程序（{error}）。"),
-            )
-        })?;
+    set_start_panel_bounds(window, &geometry).map_err(|error| {
+        RecordError::new(
+            "无法调整录制面板尺寸。",
+            format!("请重试或重启程序（{error}）。"),
+        )
+    })?;
     if let Some(state) = app.try_state::<Arc<AppState>>() {
         state.log.info(&format!(
             "record: start panel on primary {} at ({}, {}) {}x{} physical (logical 660x{:.1}, scale {:.3}, bottom margin 44)",
@@ -1072,7 +1114,7 @@ pub fn record_start_set_height(
             "请重启程序后重试。",
         ));
     };
-    match apply_start_panel_geometry(&app, &window, applied) {
+    match apply_start_panel_height_preserving_anchor(&app, &window, applied) {
         Ok((geometry, _monitor)) => {
             state.log.info(&format!(
                 "record: start panel height requested={height:.1} applied={applied:.1} logical ({} physical px)",
@@ -2973,6 +3015,30 @@ fn normalize_path_for_compare(path: &str) -> String {
 // Monitor enumeration / region geometry (pure helpers tested)
 // ---------------------------------------------------------------------------
 
+/// User-facing display name: prefer the EDID friendly model name, otherwise
+/// turn a raw Windows device like `\\.\DISPLAY2` into `显示器 2` instead of
+/// showing the device path in the capsule.
+fn friendly_monitor_name(friendly: Option<&str>, device: Option<&str>, index: usize) -> String {
+    if let Some(name) = friendly.map(str::trim).filter(|name| {
+        let lower = name.to_ascii_lowercase();
+        !name.is_empty()
+            && !lower.starts_with("unknown monitor")
+            && !lower.starts_with("generic pnp monitor")
+    }) {
+        return name.to_string();
+    }
+    let raw = device.map(str::trim).unwrap_or("");
+    if let Some(number) = raw.rsplit_once("DISPLAY").map(|(_, tail)| tail).filter(|tail| {
+        !tail.is_empty() && tail.chars().all(|character| character.is_ascii_digit())
+    }) {
+        return format!("显示器 {number}");
+    }
+    if !raw.is_empty() {
+        return raw.to_string();
+    }
+    format!("显示器 {}", index + 1)
+}
+
 fn enumerate_monitors() -> Result<Vec<MonitorInfo>, RecordError> {
     let monitors = xcap::Monitor::all().map_err(|error| {
         RecordError::new(
@@ -2987,12 +3053,11 @@ fn enumerate_monitors() -> Result<Vec<MonitorInfo>, RecordError> {
         if width == 0 || height == 0 {
             continue;
         }
-        let name = monitor
-            .name()
-            .ok()
-            .filter(|value| !value.trim().is_empty())
-            .or_else(|| monitor.friendly_name().ok())
-            .unwrap_or_else(|| format!("显示器 {}", index + 1));
+        let name = friendly_monitor_name(
+            monitor.friendly_name().ok().as_deref(),
+            monitor.name().ok().as_deref(),
+            index,
+        );
         let scale = monitor
             .scale_factor()
             .ok()
@@ -5689,6 +5754,30 @@ mod tests {
         let graph = arg_after(&both_zero, "-filter_complex");
         assert!(graph.starts_with("[0:a]anull[sys];[1:a]anull[mic];"));
         assert!(!graph.contains("adelay"));
+    }
+
+    #[test]
+    fn monitor_names_prefer_friendly_edid_and_clean_raw_windows_devices() {
+        assert_eq!(
+            friendly_monitor_name(Some("DELL U2720Q"), Some("\\\\.\\DISPLAY2"), 1),
+            "DELL U2720Q"
+        );
+        assert_eq!(
+            friendly_monitor_name(Some("Generic PnP Monitor"), Some("\\\\.\\DISPLAY2"), 1),
+            "显示器 2"
+        );
+        assert_eq!(
+            friendly_monitor_name(None, Some("\\\\.\\DISPLAY1"), 0),
+            "显示器 1"
+        );
+        assert_eq!(
+            friendly_monitor_name(None, Some("Custom Screen"), 0),
+            "Custom Screen"
+        );
+        assert_eq!(
+            friendly_monitor_name(Some("Unknown Monitor 7"), None, 2),
+            "显示器 3"
+        );
     }
 
     #[test]

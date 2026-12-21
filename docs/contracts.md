@@ -969,3 +969,12 @@ editor.renderToPng(rectCss) -> string|null
 - `record-preview` 无边框自定义标题栏：`.rcp-header` 左键 `startDragging()`、双击 `toggleMaximize()`；窗口按钮 `data-testid="record-preview-minimize|maximize|close"`，关闭仍走 `record_preview_close`。DOM 只保留 `record-preview-window/header/filename/state/loading/error/empty/retry/main/stage/video/big-play/video-error/play/scrub/video-time/meta/open-folder/action-error/close` 等播放与窗口节点；`record-trim-*`、`record-mute`、`record-export*`、`record-timeline` 全部不存在。
 - 剪辑能力移除：删除 `record_edit` 命令及 `edit_recording`/`edit_recording_blocking`/`edited_audio_mode` Rust 实现；前端删除 `RecordApi.edit`、`RecordEditInput`/`RecordEditResult`、剪辑专用格式化/解析函数与中英文各 25 个文案键（i18n 每语言 1224 键，`i18n.test.tsx` 同步）。`RecordSession.editedFrom` 保留为旧数据兼容读取字段，不再由任何写路径产生。
 - 主题验证：`record-e2e` 检查浅色 `--taste-radius=2px` 时胶囊/trigger/麦克风/开始按钮与预览 stage/play/open-folder/close 计算圆角一致为 `2px`，切换 `black-crimson` 后 `dataset.theme=dark` 且 `record-start` 胶囊背景与 `record-preview` 窗口/stage 背景切换为深色调色板；`isDecorated()===false`、预览视频 `readyState=4` 且实际播放进度前进。
+
+### R9：录屏窗口交互与命名
+
+- `tauri.conf.json`：`record-preview` 仍 `decorations:false`，`shadow:false`；`record-start` 仍 660×72 logical 初始窗口、透明/无阴影/专注。`capabilities/default.json` 增加 `core:window:allow-start-dragging`、`allow-minimize`、`allow-toggle-maximize`、`allow-outer-position`、`allow-outer-size`、`allow-is-maximized`、`allow-is-minimized`，使 frameless 窗口按钮与拖动真正可用。
+- `record_sources().monitors[].name`：优先 EDID 友好名（过滤 `Unknown Monitor …` / `Generic PnP Monitor`），其次把 `\\.\DISPLAYn` 变为 `显示器 n`；同一名称进入 `record_start.sourceLabel`、`RecordSession.sourceLabel` 与预览元信息。
+- `record_start_set_height({height})`：保持 660 逻辑宽，高度 clamp 72..540；新增保留当前 outer_position 的水平 x 与底边（拖动后展开仍保持锚点）。窗口几何通过 Win32 `SetWindowPos` 原子移动+缩放。
+- 前端：`RecordStartWindow` 增加 `record-start-drag`，`.rst-capsule` 的空白/拖动柄 mousedown 调 `startDragging`；菜单与胶囊全宽贴合、无阴影/透明间隙，窗口按测量高度自适应（150% DPI 实测 source 198、quality 268 逻辑 px）。`RecordPreviewWindow` 大播放按钮改用 `inset:0;margin:auto` 居中且无 hover transform；header 拖动与最大化/还原/最小化按钮走 `recordWindowControls()`；预览不再显示 `session.error`（仍保留字段与后端数据），仅保留操作错误。
+- i18n 新增 `record.start.drag`（zh 拖动录制面板 / en Drag recording panel），每语言 1225 键。
+- 测试：`record-e2e.mjs` 使用 OS 级物理鼠标拖动并断言窗口 outerPosition 变化、拖动后下拉高度/底边锚点、真实大按钮播放、`isMaximized/isMinimized` 状态；预览与胶囊无 `.rcp-error` 警告/阴影，显示器名不含 DISPLAY 设备路径。

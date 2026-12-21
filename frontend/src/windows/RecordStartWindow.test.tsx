@@ -678,4 +678,29 @@ describe("RecordStartWindow — validation, failures, reload and cancel", () => 
     });
     expect(harness.settings.state.settings.record?.microphoneId).toBe("mic-usb");
   });
+
+  it("drags the floating capsule from its grip or surface but not from its controls", async () => {
+    const startDragging = vi.fn(async () => undefined);
+    Object.defineProperty(window, "__TAURI__", {
+      configurable: true,
+      writable: true,
+      value: {
+        window: { getCurrentWindow: () => ({ startDragging }) },
+      } as unknown as Window["__TAURI__"],
+    });
+    try {
+      const harness = createFakeRecordStartApi();
+      await mount(harness);
+      await ready();
+
+      fireEvent.mouseDown(screen.getByTestId("record-start-drag"), { button: 0 });
+      expect(startDragging).toHaveBeenCalledTimes(1);
+      fireEvent.mouseDown(screen.getByTestId("record-start-capsule"), { button: 0 });
+      expect(startDragging).toHaveBeenCalledTimes(2);
+      fireEvent.mouseDown(screen.getByTestId("record-start-mic"), { button: 0 });
+      expect(startDragging).toHaveBeenCalledTimes(2);
+    } finally {
+      delete window.__TAURI__;
+    }
+  });
 });
