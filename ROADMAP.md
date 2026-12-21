@@ -285,3 +285,5 @@
 - R25：工具服务服务商选择器换用官方品牌图标（含 Tavily/Google 翻译/VoiceRSS 官网资源，Wikipedia 适配深浅主题），Google 翻译名称随界面语言切换为 Google Translate。
 
 - R26：托盘右键菜单更新为显示设置/启用划词/快速翻译/快速聊天/快速录屏/退出并支持中英文；移除启动/停止本地模型选项，本地模型保持按需加载与闲置卸载。
+
+- R27：项目许可证改为 MITNC-1.0（MIT + NO CLAUDE，SPDX LicenseRef-MITNC-1.0），同步 LICENSE、npm/Cargo 元数据、应用关于/侧栏显示、README/贡献指南与测试；保留第三方原许可声明。

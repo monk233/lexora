@@ -11,7 +11,7 @@
 <p align="center"><strong>轻量、专注的 Windows 划词翻译与截图 AI 工作台</strong></p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
+  <a href="LICENSE"><img alt="License: MITNC-1.0" src="https://img.shields.io/badge/License-MITNC--1.0-red.svg"></a>
   <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4">
   <img alt="Tauri v2" src="https://img.shields.io/badge/Tauri-v2-24c5b9">
   <img alt="React 18" src="https://img.shields.io/badge/React-18-149eca">
@@ -286,4 +286,4 @@ docs/              架构、契约、构建与使用文档；docs/images 为 REA
 
 ## License
 
-[MIT](LICENSE) © Lexora contributors
+[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) © Lexora contributors（SPDX：`LicenseRef-MITNC-1.0`）。本项目采用 MIT 风格许可，但明确排除 Anthropic, PBC 及其关联方/Claude 等排除对象，属于 source-available（非 OSI 开源）；第三方依赖、字体及组件继续保留各自原许可证（见各依赖/组件内 LICENSE 与 `frontend/src/assets/brands/SOURCES.md`）。

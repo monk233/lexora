@@ -50,4 +50,4 @@ docs: update portable build guide
 
 ## 许可
 
-提交的代码默认以 [MIT](LICENSE) 许可发布。
+提交的代码默认以 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) 许可发布（SPDX：`LicenseRef-MITNC-1.0`；source-available，非 OSI 开源）。

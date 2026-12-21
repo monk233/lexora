@@ -294,7 +294,7 @@ describe("about and updater panel", () => {
   it("renders build information, folders and repository links", async () => {
     const { api } = await renderSettings({
       state: {
-        app: { version: "0.4.3", portable: true, packaged: false, license: "MIT" },
+        app: { version: "0.4.3", portable: true, packaged: false, license: "MITNC-1.0" },
         engine: {
           mode: "online",
           ready: false,
@@ -307,7 +307,7 @@ describe("about and updater panel", () => {
     go("about");
     expect(byId("about-version")).toHaveTextContent("v0.4.3");
     expect(byId("about-platform")).toHaveTextContent("Windows · 便携版");
-    expect(byId("about-license")).toHaveTextContent("MIT");
+    expect(byId("about-license")).toHaveTextContent("MITNC-1.0");
     expect(byId("about-engine")).toHaveTextContent(
       `${zh("settings.about.engineInstalled")} · ${zh("settings.about.onlineNotReady")}`
     );

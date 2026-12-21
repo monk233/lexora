@@ -226,7 +226,7 @@ useEffect(() => {
           <span className="st-side-version">
             {form.state?.app?.version ? `v${form.state.app.version}` : "—"}
           </span>
-          <span className="st-side-license">{form.state?.app?.license || "MIT"}</span>
+          <span className="st-side-license">{form.state?.app?.license || "MITNC-1.0"}</span>
         </div>
       </aside>
 

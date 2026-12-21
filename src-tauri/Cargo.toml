@@ -3,6 +3,7 @@ name = "lexora"
 version = "0.4.5"
 description = "Lexora desktop shell: selection translator for Windows"
 edition = "2021"
+license-file = "../LICENSE"
 # whatlang 0.18 (offline language detection) requires rustc >= 1.85; CI uses
 # `rust-toolchain@stable`, so this only documents the real minimum.
 rust-version = "1.85"

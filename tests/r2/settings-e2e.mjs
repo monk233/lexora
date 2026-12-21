@@ -1077,10 +1077,11 @@ await waitFor(
 
   await check("G 关于：真实版本/数据目录、更新检查、Markdown 安全渲染与展开/忽略", async () => {
     await click('[data-testid="nav-about"]');
-    const about = JSON.parse(await evalPage(`JSON.stringify({ version: document.querySelector('#about-version').textContent.trim(), platform: document.querySelector('#about-platform').textContent.trim(), engine: document.querySelector('#about-engine').textContent.trim(), dataDir: document.querySelector('#about-data-dir').textContent.trim(), models: document.querySelector('#about-models').textContent.trim() })`));
+    const about = JSON.parse(await evalPage(`JSON.stringify({ version: document.querySelector('#about-version').textContent.trim(), platform: document.querySelector('#about-platform').textContent.trim(), engine: document.querySelector('#about-engine').textContent.trim(), dataDir: document.querySelector('#about-data-dir').textContent.trim(), models: document.querySelector('#about-models').textContent.trim(), license: document.querySelector('#about-license').textContent.trim(), sideLicense: document.querySelector('.st-side-license').textContent.trim(), licenseCopy: Array.from(document.querySelectorAll('.st-about-url')).map((el) => el.textContent.trim()).filter((text) => text.includes('License')).join(' ') })`));
     assert(/^v\d+\.\d+\.\d+/.test(about.version), `版本格式异常: ${about.version}`);
     assert(about.platform.length > 0 && about.engine.length > 0 && about.models.length > 0, `关于信息缺失: ${JSON.stringify(about)}`);
     assert(about.dataDir.includes("lexora-r2-settings-"), `数据目录未显示真实路径: ${about.dataDir}`);
+    assert(about.license === "MITNC-1.0" && about.sideLicense === "MITNC-1.0" && about.licenseCopy.includes("MIT + NO CLAUDE License (MITNC-1.0)"), `关于页/侧栏许可证未更新为 MITNC-1.0: ${JSON.stringify({ license: about.license, sideLicense: about.sideLicense, licenseCopy: about.licenseCopy })}`);
 
     const channelInitial = JSON.parse(await evalPage(`JSON.stringify({ stable: document.querySelector('#update-channel-stable').getAttribute('aria-pressed'), preview: document.querySelector('#update-channel-preview').getAttribute('aria-pressed'), hint: document.querySelector('#update-channel-hint').textContent.trim(), value: document.querySelector('#update-channel-stable').textContent.trim() })`));
     assert(channelInitial.stable === "true" && channelInitial.preview === "false" && channelInitial.hint.length > 0 && channelInitial.value === "正式版", `更新渠道默认应选择正式版: ${JSON.stringify(channelInitial)}`);

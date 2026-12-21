@@ -388,3 +388,7 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 
 - tray.rs: MENU_TOGGLE_LOCAL/toggle_local_engine removed; labels_for(english) TrayLabels localized; build_menu items show settings, picker check, separator, quick translate(enabled quick), quick chat(enabled chat), start record always, separator, quit; setup tooltip localized; handle_menu_event quicktranslate::show/chat::show/record::open_start_panel; open_recording_panel logs rejection.
 - 单测 tray::tests tray_labels_follow_language_and_omit_manual_local_model_start。
+
+### R27：项目许可证 MITNC-1.0
+
+- 根 LICENSE = MIT + NO CLAUDE License (MITNC-1.0) 官方全文（the-shop/mitnc），版权行 Lexora contributors；SPDX LicenseRef-MITNC-1.0。package.json license=SEE LICENSE IN LICENSE；Cargo.toml license-file=../LICENSE；commands app.license=MITNC-1.0；AboutPanel/SettingsWindow/fake-api/测试同步。第三方许可不改。

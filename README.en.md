@@ -11,7 +11,7 @@
 <p align="center"><strong>A lightweight, focused AI translation and screenshot workspace for Windows</strong></p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
+  <a href="LICENSE"><img alt="License: MITNC-1.0" src="https://img.shields.io/badge/License-MITNC--1.0-red.svg"></a>
   <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4">
   <img alt="Tauri v2" src="https://img.shields.io/badge/Tauri-v2-24c5b9">
   <img alt="React 18" src="https://img.shields.io/badge/React-18-149eca">
@@ -286,4 +286,4 @@ Thanks as well to these open-source projects and communities: **Tauri**, **React
 
 ## License
 
-[MIT](LICENSE) © Lexora contributors
+[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) © Lexora contributors (SPDX: `LicenseRef-MITNC-1.0`). MIT-style terms for everyone except Anthropic, PBC and its affiliates/Claude-related excluded parties; this is source-available, not OSI open source. Third-party dependencies, fonts and components keep their original licenses (see bundled LICENSE files and `SOURCES.md`).

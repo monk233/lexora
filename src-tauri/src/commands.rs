@@ -102,7 +102,7 @@ pub fn build_state(app: &AppHandle, state: &AppState) -> StatePayload {
             models_dir: state.paths.models_dir.to_string_lossy().to_string(),
             logs_dir: state.paths.logs_dir.to_string_lossy().to_string(),
             repo_url: "https://github.com/monk233/lexora".to_string(),
-            license: "MIT".to_string(),
+            license: "MITNC-1.0".to_string(),
             locale: settings.effective_language().to_string(),
             language_setting: settings.app.language.clone(),
         },

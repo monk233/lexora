@@ -255,7 +255,7 @@ lexora/
 {
   "app": { "name":"Lexora", "version":"0.1.0", "platform":"windows", "packaged":true, "portable":false,
            "dataDir":"...", "modelsDir":"...", "logsDir":"...",
-           "repoUrl":"https://github.com/monk233/lexora", "license":"MIT",
+           "repoUrl":"https://github.com/monk233/lexora", "license":"MITNC-1.0",
            "locale":"zh",                 // 生效界面语言（zh|en，已解析 system）
            "languageSetting":"system" },  // 原始设置（system|zh|en），设置页回显
   "settings": { /* §4 */ },
@@ -476,7 +476,7 @@ pub struct SelectionService {
 - 划词行为：启用开关、紧凑模式开关（紧跟启用开关、右对齐）、面板模式（紧跟紧凑模式：滚动/自适应，保存 `picker.panelMode`）、技能开关 + 拖拽排序（无上下箭头）…（其余同前）。**技能按「文字技能 / 图片技能」两个 Tab 分类展示（第四轮修正）：文字技能 Tab = 内置文字技能 + 「截图」入口技能 + 自定义文字技能；图片技能 Tab = 单一列表（截图工具条全部有序条目：钉在桌面 / 形状 / 箭头 / 画笔 / 文字 / 序号 / 马赛克 / 提取文字 / 翻译 / 解释图片 / 长截图 + 自定义图片技能，顺序与开关保存 `picker.captureSkills`，可全部关闭；“翻译/解释图片”可编辑系统提示词 `picker.capturePrompts`，其余条目无提示词按钮；不再有「复制」条目）；文字技能 Tab 的「截图」行不带「图片」徽标**；两个分类各自独立开关与排序，Tab 内拖动只重排该分类并保留另一分类相对顺序）、每行显示技能图标（内置用 `LP.SKILL_MAP[id].icon`，自定义用自定义图标）、技能提示词编辑（行内展开 textarea，默认填充系统默认英文提示词，支持重置默认；translate 支持 `{target}` 占位符；支持 translate/summarize/explain/polish）、自定义技能管理（[添加技能] 打开内联表单：**图标选择器默认紧凑显示当前图标预览 +「更换图标」，点击展开 200 个 Lucide 图标 + 名称搜索过滤**；名称 ≤20、提示词必填 ≤4000、变量提示 `{text}/{target}/{language}/{program}/{app}`；支持编辑、删除二次确认）、搜索配置（搜索行「配置」按钮展开 Google/百度/Bing，保存 `picker.searchEngine`）、默认目标语言（auto 显示「自动识别」，共 38 种语言）、黑名单 chip 输入（回车添加/可删除）。截图快捷键可配置（见 §10.4）。恢复默认设置保留自定义技能与已下载模型/引擎。「开机自启」「关闭窗口后驻留托盘」两个开关行与划词开关一致：标签/开关垂直居中、开关靠右。
 - 快捷键（第二轮反馈起独立成卡片，不再放在「划词行为」内）：卡片头「快捷键」+ 说明「配置 Lexora 的全局快捷键。」；内含「截图快捷键」录制器——显示当前组合（如「Win + Shift + X」），点击后提示「请按下新的快捷键…（Esc 取消）」，按下「修饰键 + 主键」即调用 `capture_set_hotkey` 保存并立即生效；Esc 取消；冲突时内联提示并保留旧值；「恢复默认」还原 `Win+Shift+X`；保存 `capture.regionShortcut`。同一卡片在截图快捷键之后还有「呼出快捷翻译」录制器：默认显示 `Alt + Space`，录制/取消/冲突提示与截图快捷键一致（冲突时内联提示并保留旧值），「恢复默认」还原 `Alt+Space`，保存走 `quick_set_hotkey`。
 - 应用与启动：开机自启（portable 不支持时置灰说明）、关闭窗口后驻留托盘、界面语言（跟随系统 / 简体中文 / English，保存 `app.language`，选择后立即重新渲染各窗口文案，不重启）、打开数据/模型/日志/引擎目录、退出程序。
-- 关于：版本、Tauri/Rust 版本、MIT、GitHub 链接、引擎与模型状态。
+- 关于：版本、Tauri/Rust 版本、MITNC-1.0（MIT + NO CLAUDE License）、GitHub 链接、引擎与模型状态。
 - 关于 → 检查更新：按钮调用 `check_update`；有新版本时展示版本号/更新说明（截断）/大小/发布时间，并提供「下载并更新」「稍后」；下载中显示进度条（`update-progress`），完成后提示「应用即将重启」；失败展示可操作错误与 hint。更新过程替换当前 exe 并自动重启（`--show` 打开设置）。
 - 交互：改动即自动保存（文本 500ms 防抖），顶部短暂「已保存」；错误内联不弹模态；下载进度实时更新。
 - 视觉：系统字体栈 `Segoe UI`/`Microsoft YaHei UI`；背景 `#f6f7f9`，卡片白 + 1px `#e5e7eb` 边框 + 12px 圆角；主色 `#4f46e5`；支持 `prefers-color-scheme: dark`；控件高 32–36px；不用渐变/大阴影。
@@ -1079,3 +1079,7 @@ editor.renderToPng(rectCss) -> string|null
 ### R26：系统托盘菜单项目
 
 - 菜单顺序固定为设置、启用划词、分隔线、快速翻译、快速聊天、快速录屏、分隔线、退出；无本地模型启停项。快速翻译/聊天根据对应 enabled 设置置灰；本地化随 settings.app.language。
+
+### R27：许可证契约
+
+- app state license 返回 MITNC-1.0；关于页/侧栏显示 MITNC-1.0，协议文字 MIT + NO CLAUDE License (MITNC-1.0)。根 LICENSE 为 MITNC-1.0 全文，第三方组件与依赖保留原许可证。

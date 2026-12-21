@@ -195,7 +195,7 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
       modelsDir: `${dataDir}\\models`,
       logsDir: `${dataDir}\\logs`,
       repoUrl: "https://github.com/monk233/lexora",
-      license: "MIT",
+      license: "MITNC-1.0",
       locale,
       languageSetting: "system",
     },

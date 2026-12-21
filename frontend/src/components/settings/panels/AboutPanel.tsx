@@ -434,7 +434,7 @@ export function AboutPanel({ hidden }: { hidden?: boolean }) {
           <div>
             <dt>{t("settings.about.license")}</dt>
             <dd id="about-license" data-testid="about-license">
-              {app.license || "MIT"}
+              {app.license || "MITNC-1.0"}
             </dd>
           </div>
           <div>
@@ -501,7 +501,7 @@ export function AboutPanel({ hidden }: { hidden?: boolean }) {
           <span aria-hidden="true" className="st-about-sep">
             ·
           </span>
-          <span className="st-about-url">MIT License</span>
+          <span className="st-about-url">MIT + NO CLAUDE License (MITNC-1.0)</span>
         </div>
       </PanelCard>
 

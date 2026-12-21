@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### R27：项目许可证由 MIT 改为 MITNC-1.0（MIT + NO CLAUDE）
+
+- 按 [the-shop/mitnc](https://github.com/the-shop/mitnc) 官方说明，将根 `LICENSE` 全文替换为 **MIT + NO CLAUDE License (MITNC-1.0)** 官方文本（SPDX：`LicenseRef-MITNC-1.0`），仅将模板版权行替换为 `Copyright (c) 2026 Lexora contributors`；未改动排除条款/保留条款/免责声明。MITNC 对除 Anthropic, PBC 及其关联方、代表其行事的个人、Claude/Claude Code 等自动系统与训练/评估管线以外的所有人保持 MIT 风格自由使用、修改、分发与销售权利，属于 source-available（非 OSI 开源）。
+- **元数据**：`package.json` 的 `license` 改为官方建议的 `"SEE LICENSE IN LICENSE"`（`package-lock.json` 根条目同步）；`src-tauri/Cargo.toml` 增加 `license-file = "../LICENSE"`（不再声明 MIT `license`），`cargo metadata` 验证 `license_file=../LICENSE`。
+- **应用内显示**：`commands.rs` 的 `app.license` 值改为 `MITNC-1.0`；关于页面/侧栏 fallback 与测试 fixture 同步，关于页底部协议文字改为 `MIT + NO CLAUDE License (MITNC-1.0)`；`settings-e2e` G 断言 `#about-license`、侧栏与协议文本均为新许可证。
+- **文档**：中英文 README 徽章改为 `License: MITNC-1.0`（红色 badge），页脚/许可区块改为 MIT + NO CLAUDE License (MITNC-1.0) + SPDX 及 source-available 说明；`CONTRIBUTING.md` 更新贡献许可；`docs/contracts.md`、`docs/r2/parity/settings.md` 同步状态字段/关于页文案。
+- **第三方许可保留**：本项目移除自身的普通 MIT 声明，但未更改第三方依赖、字体、Rare UI、Canvas UI Ripple（随附 `Ripple.LICENSE.md`）、品牌图标（`SOURCES.md`）等各自许可证/商标说明；`SECURITY.md` 中 llama.cpp MIT 等第三方依赖声明保持不变。
+- **验证**：`cargo metadata --no-deps` 显示 `license_file=../LICENSE`；`cargo check` 通过；将运行 `cargo test tray::tests`、相关前端单测与 `settings-e2e`（断言新许可证文案）。
+
 ### R26：更新系统托盘右键菜单：移除本地模型启停，加入快速翻译/聊天/录屏并跟随界面语言
 
 - **移除「启动本地模型 / 停止本地模型」**：删除 `MENU_TOGGLE_LOCAL`、`toggle_local_engine` 及托盘菜单中的本地模型项与对应分隔线；本地模型继续由设置页/首次本地请求按需加载与闲置卸载，退出应用仍由 `main.rs` 统一停止引擎。

@@ -104,7 +104,7 @@
 
 ## I. 关于与更新
 
-- [x] I1 构建信息：版本 `v<version>` 或 `—`；平台按 `platformLabel`（Windows/未知平台 + 便携版/安装版/开发版）；license（缺省 MIT）；引擎摘要 `engineInstalled/Missing · localRunning/localStarting/localStopped` 或 `onlineReady/onlineNotReady`；数据目录全文 + title；本地模型摘要 `modelsCount{count,name}`/`modelsNone`；随 state-changed 更新。（U：含 model 数变化）
+- [x] I1 构建信息：版本 `v<version>` 或 `—`；平台按 `platformLabel`（Windows/未知平台 + 便携版/安装版/开发版）；license（缺省 MITNC-1.0）；引擎摘要 `engineInstalled/Missing · localRunning/localStarting/localStopped` 或 `onlineReady/onlineNotReady`；数据目录全文 + title；本地模型摘要 `modelsCount{count,name}`/`modelsNone`；随 state-changed 更新。（U：含 model 数变化）
 - [x] I2 数据目录「打开」`#open-data-dir` → `open_dir{which:"data"}`；非 live 仅预览 toast 不调用命令；仓库按钮 `#open-repo` → `open_external{url:state.app.repoUrl||REPO_URL}`，非 live 仅预览 toast。（U；E2E 不点击外链/目录以免启动外部程序）
 - [x] I3 检查更新 `#check-update`：调用 `check_update`；防重入与 downloading/ready 期间禁用；`checking` 状态禁用按钮 + `status.checkingUpdate`；`latest` 显示 `update.latest{version}` 或 `latestNoVersion`；`available` 显示 `update.available*{version,current}`（三条版本 key 按旧分支选择）、更新 notes、meta（本地时间 `publishedAt` 格式化、`formatBytes(sizeBytes)`、title=assetName）、操作按钮（安装/稍后）；成功且 `hasUpdate` 时调用一次 `notify_update_available{version}`；`latest`/失败不调用。（U：available、latest、error、rejected；E2E：真实 mock release）
 - [x] I4 Release notes：`updateNotesText` 统一 CRLF，并在无真实换行时解码字面 `\r\n|\n|\r`；`renderMarkdown` 安全渲染（HTML 先转义、仅允许 http(s) 链接）；notes 超过 240 字符时显示展开/收起按钮（`aria-expanded`、`is-clamped` 淡出遮罩）；展开/收起仅切换 class 与按钮文案；短 notes 不显示按钮；notes 内链接点击拦截并走 `open_external`，不在 WebView 内导航；raw `<script>` 被转义不执行。（U：长 notes 展开/链接打开/HTML 转义；E2E：真实 release payload）
@@ -181,7 +181,7 @@ R2 新增 UI（导航分组、Overview、主题）无专用 key，按要求复�
 - Overview 卡片动作按钮：`settings.action.open`（"打开" / "Open"）+ `aria-label="打开 <目标>"`。
 - 主题切换组无障碍标签：`capture.background`（"背景" / "Background"）；三选项 `aria-label/title` 分别复用 `common.followSystem`（跟随系统）、`capture.color.white`（白色 / White → 浅色）、`capture.color.black`（黑色 / Black → 深色）。语义为"白色/黑色"而非"浅色/深色"，为语言包缺失下的折中；顶栏太阳/月亮/显示器图标承载直观语义，`data-theme-option`/`id=theme-*` 供自动化定位。
 - 应用语言下拉选项：`common.followSystem`、`language.zh`（"中文" / "Chinese"）、`language.en`（"英语" / "English"），而非旧硬编码的「简体中文 / English」。
-- 关于页 URL/协议文本（`github.com/monk233/lexora`、`MIT License`）与 API 占位示例（`https://api.example.com/v1`、`sk-...`、`deepseek-chat`）为技术常量/示例，沿用旧实现硬编码。
+- 关于页 URL/协议文本（`github.com/monk233/lexora`、`MIT + NO CLAUDE License (MITNC-1.0)`）与 API 占位示例（`https://api.example.com/v1`、`sk-...`、`deepseek-chat`）为技术常量/示例，沿用旧实现硬编码。
 - API 层兜底字符串 `操作失败`/`应用状态格式无效`/`测试连接失败` 为旧 `tauri-api.js` 桥的中文协议字符串（后端错误类文本），按旧行为保留。
 
 ## O. 与旧 `web/settings.js` 的差异/等价说明（需评审确认）
