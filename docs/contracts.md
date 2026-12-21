@@ -1075,3 +1075,7 @@ editor.renderToPng(rectCss) -> string|null
 
 - web/tts provider id 对应官方图标：deepseek svg、searxng svg、wikipedia svg(currentColor)、tavily svg、google PNG、voicerss PNG；选择器内不得出现 Globe2 fallback。
 - tts google 显示名由 settings.tools.ttsProviderName.google 提供（zh: Google 翻译, en: Google Translate）。
+
+### R26：系统托盘菜单项目
+
+- 菜单顺序固定为设置、启用划词、分隔线、快速翻译、快速聊天、快速录屏、分隔线、退出；无本地模型启停项。快速翻译/聊天根据对应 enabled 设置置灰；本地化随 settings.app.language。

@@ -383,3 +383,8 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - ProviderIcon.tsx: BRAND_SVGS add searxng/wikipedia/tavily raw svg; BRAND_IMAGES map google→official Google gstatic 48x48 PNG, voicerss→official voicerss.org favicon PNG; render img inside cx-provider-official-icon size15 with data-brand; wikipedia fill currentColor; assets SOURCES.md records URLs. Unknown providers still fallback Globe2.
 - ToolsPanel TTS_PROVIDERS google adds nameKey settings.tools.ttsProviderName.google; providerOptions renders t(nameKey) or name; zh Google翻译 / en Google Translate; i18n count1239.
 - 验证：typecheck；i18n17/17；settings-e2e13/13 断言7个provider均有icon无globe回退及English显示Google Translate；截图r4-tools-web/tts。
+
+### R26：系统托盘菜单更新
+
+- tray.rs: MENU_TOGGLE_LOCAL/toggle_local_engine removed; labels_for(english) TrayLabels localized; build_menu items show settings, picker check, separator, quick translate(enabled quick), quick chat(enabled chat), start record always, separator, quit; setup tooltip localized; handle_menu_event quicktranslate::show/chat::show/record::open_start_panel; open_recording_panel logs rejection.
+- 单测 tray::tests tray_labels_follow_language_and_omit_manual_local_model_start。

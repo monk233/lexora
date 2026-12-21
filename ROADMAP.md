@@ -283,3 +283,5 @@
 - R24：划词 picker/picker-toolbar 原生窗口延迟到前端测量完成、首次 resize 后一次性显示；相同尺寸/位置不再重复 SetWindowPos，消除工具栏出现时连续闪烁。
 
 - R25：工具服务服务商选择器换用官方品牌图标（含 Tavily/Google 翻译/VoiceRSS 官网资源，Wikipedia 适配深浅主题），Google 翻译名称随界面语言切换为 Google Translate。
+
+- R26：托盘右键菜单更新为显示设置/启用划词/快速翻译/快速聊天/快速录屏/退出并支持中英文；移除启动/停止本地模型选项，本地模型保持按需加载与闲置卸载。

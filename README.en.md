@@ -180,7 +180,7 @@ Lexora is a desktop AI translation and understanding tool for Windows. Select te
 ## Quick start
 
 1. Download `Lexora-<version>-win-x64.exe` from [Releases](https://github.com/monk233/lexora/releases), place it in any writable folder and double-click it. The first launch is silent — no window appears.
-2. Right-click the tray icon or double-click it and choose “Show settings”. Closing Settings keeps Lexora running in the tray; use “Quit” in Settings or the tray menu to exit completely.
+2. Right-click the tray icon or double-click it and choose “Show settings”. Closing Settings keeps Lexora running in the tray; use “Quit Lexora” in Settings or the tray menu to exit completely. The refreshed tray menu follows the UI language (Open settings, Enable selection translation, Quick translate, Quick chat, Start recording, Quit Lexora); the old manual local-model start/stop entry is removed because local models load on demand and unload when idle.
 3. Open **Settings → Application → Model service**:
    - **Online API**: choose a provider preset, enter the API key, click “Fetch models” to pick a model (or type one), then “Test connection”.
    - **Local models**: switch to Local model, download or import a GGUF model, manually select a Qwen3.5 model and click “Start”. The engine and models stay local and work offline.

@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+### R26：更新系统托盘右键菜单：移除本地模型启停，加入快速翻译/聊天/录屏并跟随界面语言
+
+- **移除「启动本地模型 / 停止本地模型」**：删除 `MENU_TOGGLE_LOCAL`、`toggle_local_engine` 及托盘菜单中的本地模型项与对应分隔线；本地模型继续由设置页/首次本地请求按需加载与闲置卸载，退出应用仍由 `main.rs` 统一停止引擎。
+- **更新菜单为当前工作流快捷入口**：
+  1. 显示设置 / Open settings
+  2. 启用划词（复选，镜像 `picker.enabled`）
+  3. 分隔线
+  4. 快速翻译 / Quick translate（启用 quick 时可用，点击 `quicktranslate::show` 显示/置顶现有快捷翻译窗口）
+  5. 快速聊天 / Quick chat（启用 chat 时可用，点击 `chat::show` 显示/聚焦聊天窗口）
+  6. 快速录屏 / Start recording（点击 `record::open_start_panel`，打开与 Alt+Q 相同的悬浮开始胶囊；录制/截图中被拒绝时写日志）
+  7. 分隔线
+  8. 退出 Lexora / Quit Lexora
+- **本地化**：新增 `TrayLabels` 中文/English 两套标签；`labels_for(tray_english(app))` 根据 `settings.app.language` 决定显示语言，托盘 tooltip 同步本地化，设置变化后的 `tray::refresh` 会重建本地化菜单；新增 tray 单测验证中英文标签且不含本地模型启停文案。
+- **验证**：`cargo check` 通过；`tray::tests` **1 passed**（`tray_labels_follow_language_and_omit_manual_local_model_start`）。
+
 ### R25：工具服务全部换用官网品牌图标，Google TTS 名称跟随界面语言
 
 - **官方品牌图标**：`ProviderIcon` 增加工具服务商映射并支持 SVG/PNG 两种官方资源；`frontend/src/assets/brands/SOURCES.md` 记录每个图标的官方/品牌来源。
