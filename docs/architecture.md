@@ -419,3 +419,7 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 
 - notes.rs NotesMeta 增加 created/styles；NoteStyle{font,smallFont,fullWidth,toc}；NoteSummary/NoteContent 输出 createdAt/updatedAt/style；notes_set_style；移动/重命名/删除同步 maps。
 - NotesWindow：自定义确认 alertdialog；笔记三点菜单（外观布局/删除）；收藏 filter 渲染修复；排序 select+方向；未分类移到文件夹后；创建/更新时间展示；最大化按钮；目录提取 h1-h3；BlockNote uploadFile data URL + sideMenu hoverMargin140；notes.css 去边框/focus ring、代码块主题化、TOC、菜单/弹窗样式、侧边控件 26px。
+
+### R33：笔记收藏分区/右侧菜单/主题排序
+
+- NotesWindow：全部筛选不渲染 favorites section，favorites 只在收藏 tab；unpinned=非收藏，all 只显示非收藏；更多按钮移到 .nt-main 顶层 .nt-doc-more + .nt-doc-menu，作用于 activeNote；文件夹删除仅在 folderTotal===0 时渲染；锁定移除 unlock-hint 按钮；排序改为自定义 nt-sort-menu（button/listbox），CSS 跟随 theme tokens。

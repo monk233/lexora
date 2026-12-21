@@ -89,6 +89,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
   const [sortBy, setSortBy] = useState<"manual" | "created" | "updated">("manual");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [menuNoteId, setMenuNoteId] = useState<string | null>(null);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [maximized, setMaximized] = useState(false);
@@ -238,6 +239,8 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
       setActiveId(note.id);
       setActiveNote(note);
       setTitleDraft(note.title);
+      setMenuNoteId(null);
+      setAppearanceOpen(false);
       setLocked(false);
       setSaveState("idle");
       setEditorLoading(true);
@@ -334,6 +337,8 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
     setActiveId(note.id);
     setActiveNote(note);
     setTitleDraft(note.title);
+    setMenuNoteId(null);
+    setAppearanceOpen(false);
     setLocked(false);
     setSaveState("saved");
     setEditorLoading(true);
@@ -482,6 +487,23 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [confirmTarget]);
+
+  useEffect(() => {
+    if (!sortMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if ((event.target as HTMLElement).closest(".nt-sort-picker")) return;
+      setSortMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSortMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [sortMenuOpen]);
 
   useEffect(() => {
     void dragWindow()?.isMaximized?.().then((value) => setMaximized(Boolean(value))).catch(() => undefined);
@@ -658,97 +680,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
           >
             <Star size={13} fill={note.favorite ? "currentColor" : "none"} aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            className="nt-row-icon nt-note-more"
-            aria-label={t("notes.moreActions")}
-            aria-haspopup="menu"
-            aria-expanded={menuNoteId === note.id}
-            data-testid="notes-more"
-            onClick={(event) => {
-              event.stopPropagation();
-              if (note.id !== activeIdRef.current) void openNote(note.id);
-              setAppearanceOpen(false);
-              setMenuNoteId((current) => (current === note.id ? null : note.id));
-            }}
-          >
-            <MoreHorizontal size={15} aria-hidden="true" />
-          </button>
         </div>
-        {menuNoteId === note.id ? (
-          <div className="nt-note-menu" role="menu" onPointerDown={(event) => event.stopPropagation()} data-testid="notes-note-menu">
-            <button
-              type="button"
-              className="nt-menu-item"
-              role="menuitem"
-              aria-expanded={appearanceOpen}
-              data-testid="notes-menu-appearance"
-              onClick={() => setAppearanceOpen((open) => !open)}
-            >
-              <span>{t("notes.appearanceAndLayout")}</span>
-              {appearanceOpen ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
-            </button>
-            {appearanceOpen ? (
-              <div className="nt-appearance" data-testid="notes-appearance">
-                <div className="nt-appearance-label">{t("notes.fontStyle")}</div>
-                <div className="nt-font-options" role="group" aria-label={t("notes.fontStyle")}>
-                  {(["default", "serif", "mono"] as const).map((font) => (
-                    <button
-                      key={font}
-                      type="button"
-                      className={cn("nt-font-option", `is-${font}`, (note.style?.font || "default") === font && "is-active")}
-                      aria-pressed={(note.style?.font || "default") === font}
-                      data-testid={`notes-font-${font}`}
-                      onClick={() => void updateStyle({ font })}
-                    >
-                      <span className="nt-font-sample">Ag</span>
-                      <span>{t(`notes.font.${font}`)}</span>
-                    </button>
-                  ))}
-                </div>
-                <div className="nt-appearance-label">{t("notes.appearanceLabel")}</div>
-                {([
-                  ["smallFont", "notes.fontSmall", "notes.fontSmallDesc"],
-                  ["fullWidth", "notes.fullWidth", "notes.fullWidthDesc"],
-                  ["toc", "notes.toc", "notes.tocDesc"],
-                ] as const).map(([key, labelKey, descKey]) => (
-                  <div className="nt-switch-row" key={key}>
-                    <span>
-                      <span className="nt-switch-label">{t(labelKey)}</span>
-                      <span className="nt-switch-desc">{t(descKey)}</span>
-                    </span>
-                    <button
-                      type="button"
-                      role="switch"
-                      className="nt-switch"
-                      aria-checked={Boolean(note.style?.[key])}
-                      aria-label={t(labelKey)}
-                      data-testid={`notes-style-${key}`}
-                      onClick={() => void updateStyle({ [key]: !note.style?.[key] })}
-                    >
-                      <span />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-            <div className="nt-menu-sep" aria-hidden="true" />
-            <button
-              type="button"
-              className="nt-menu-item is-danger"
-              role="menuitem"
-              data-testid="notes-menu-delete"
-              onClick={() => {
-                setMenuNoteId(null);
-                setAppearanceOpen(false);
-                setConfirmTarget({ kind: "note", id: note.id, title: note.title });
-              }}
-            >
-              <Trash2 size={13} aria-hidden="true" />
-              <span>{t("notes.delete")}</span>
-            </button>
-          </div>
-        ) : null}
       </li>
     );
   };
@@ -971,17 +903,53 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
 
             <div className="nt-sort-row">
               <ArrowUpDown size={12} aria-hidden="true" />
-              <select
-                className="nt-sort-select"
-                aria-label={t("notes.sortLabel")}
-                value={sortBy}
-                onChange={(event) => setSortBy(event.target.value as "manual" | "created" | "updated")}
-                data-testid="notes-sort-key"
-              >
-                <option value="manual">{t("notes.sortManual")}</option>
-                <option value="updated">{t("notes.sortUpdated")}</option>
-                <option value="created">{t("notes.sortCreated")}</option>
-              </select>
+              <div className="nt-sort-picker">
+                <button
+                  type="button"
+                  className="nt-sort-select"
+                  aria-label={t("notes.sortLabel")}
+                  aria-haspopup="listbox"
+                  aria-expanded={sortMenuOpen}
+                  data-testid="notes-sort-key"
+                  onClick={() => setSortMenuOpen((open) => !open)}
+                >
+                  <span>
+                    {sortBy === "manual"
+                      ? t("notes.sortManual")
+                      : sortBy === "updated"
+                        ? t("notes.sortUpdated")
+                        : t("notes.sortCreated")}
+                  </span>
+                  <ChevronDown size={13} aria-hidden="true" />
+                </button>
+                {sortMenuOpen ? (
+                  <div className="nt-sort-menu" role="listbox" aria-label={t("notes.sortLabel")} data-testid="notes-sort-menu">
+                    {(
+                      [
+                        ["manual", "notes.sortManual"],
+                        ["updated", "notes.sortUpdated"],
+                        ["created", "notes.sortCreated"],
+                      ] as const
+                    ).map(([value, labelKey]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        role="option"
+                        aria-selected={sortBy === value}
+                        className={cn("nt-sort-option", sortBy === value && "is-active")}
+                        data-testid={`notes-sort-option-${value}`}
+                        onClick={() => {
+                          setSortBy(value);
+                          setSortMenuOpen(false);
+                        }}
+                      >
+                        <span>{t(labelKey)}</span>
+                        {sortBy === value ? <Check size={12} aria-hidden="true" /> : null}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
               <button
                 type="button"
                 className="nt-sort-dir"
@@ -1006,7 +974,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
                 <div className="nt-list-empty nt-list-empty-soft">{t("notes.listEmpty")}</div>
               ) : null}
 
-              {(filter === "all" || filter === "favorites") && favoriteNotes.length > 0 ? (
+              {filter === "favorites" && favoriteNotes.length > 0 ? (
                 <section className="nt-section" data-testid="notes-favorites-section">
                   <div className="nt-section-label">
                     <Star size={12} aria-hidden="true" />
@@ -1022,6 +990,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
                     .filter((folder) => !searching || folderNoteMap.has(folder.path))
                     .map((folder) => {
                       const list = folderNoteMap.get(folder.path) ?? [];
+                      const folderTotal = notes.filter((note) => note.folder === folder.path).length;
                       const isCollapsed = collapsed.has(folder.path);
                       const drop = dropTarget?.kind === "folder" && dropTarget.folder === folder.path;
                       return (
@@ -1056,14 +1025,17 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
                             >
                               +
                             </button>
-                            <button
-                              type="button"
-                              className="nt-folder-delete"
-                              aria-label={t("notes.deleteFolder")}
-                              onClick={() => setConfirmTarget({ kind: "folder", path: folder.path, name: folder.name })}
-                            >
-                              <Trash2 size={11} aria-hidden="true" />
-                            </button>
+                            {folderTotal === 0 ? (
+                              <button
+                                type="button"
+                                className="nt-folder-delete"
+                                aria-label={t("notes.deleteFolder")}
+                                data-testid="notes-folder-delete"
+                                onClick={() => setConfirmTarget({ kind: "folder", path: folder.path, name: folder.name })}
+                              >
+                                <Trash2 size={11} aria-hidden="true" />
+                              </button>
+                            ) : null}
                           </div>
                           {!isCollapsed ? (
                             <ul className={cn("nt-note-list nt-folder-drop", drop && "is-drop-target", list.length === 0 && "is-empty")} {...folderDropProps(folder.path)}>
@@ -1117,6 +1089,99 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
         </aside>
 
         <main className={cn("nt-main", activeNote?.style?.fullWidth && "is-fullwidth")} data-testid="notes-main">
+          {activeNote ? (
+            <>
+              <button
+                type="button"
+                className="nt-title-icon nt-doc-more"
+                aria-label={t("notes.moreActions")}
+                aria-haspopup="menu"
+                aria-expanded={menuNoteId === activeNote.id}
+                data-testid="notes-more"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setAppearanceOpen(false);
+                  setMenuNoteId((current) => (current === activeNote.id ? null : activeNote.id));
+                }}
+              >
+                <MoreHorizontal size={17} aria-hidden="true" />
+              </button>
+              {menuNoteId === activeNote.id ? (
+                <div className="nt-note-menu nt-doc-menu" role="menu" onPointerDown={(event) => event.stopPropagation()} data-testid="notes-note-menu">
+                  <button
+                    type="button"
+                    className="nt-menu-item"
+                    role="menuitem"
+                    aria-expanded={appearanceOpen}
+                    data-testid="notes-menu-appearance"
+                    onClick={() => setAppearanceOpen((open) => !open)}
+                  >
+                    <span>{t("notes.appearanceAndLayout")}</span>
+                    {appearanceOpen ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
+                  </button>
+                  {appearanceOpen ? (
+                    <div className="nt-appearance" data-testid="notes-appearance">
+                      <div className="nt-appearance-label">{t("notes.fontStyle")}</div>
+                      <div className="nt-font-options" role="group" aria-label={t("notes.fontStyle")}>
+                        {(["default", "serif", "mono"] as const).map((font) => (
+                          <button
+                            key={font}
+                            type="button"
+                            className={cn("nt-font-option", "is-" + font, (activeNote.style?.font || "default") === font && "is-active")}
+                            aria-pressed={(activeNote.style?.font || "default") === font}
+                            data-testid={"notes-font-" + font}
+                            onClick={() => void updateStyle({ font })}
+                          >
+                            <span className="nt-font-sample">Ag</span>
+                            <span>{t("notes.font." + font)}</span>
+                          </button>
+                        ))}
+                      </div>
+                      <div className="nt-appearance-label">{t("notes.appearanceLabel")}</div>
+                      {([
+                        ["smallFont", "notes.fontSmall", "notes.fontSmallDesc"],
+                        ["fullWidth", "notes.fullWidth", "notes.fullWidthDesc"],
+                        ["toc", "notes.toc", "notes.tocDesc"],
+                      ] as const).map(([key, labelKey, descKey]) => (
+                        <div className="nt-switch-row" key={key}>
+                          <span>
+                            <span className="nt-switch-label">{t(labelKey)}</span>
+                            <span className="nt-switch-desc">{t(descKey)}</span>
+                          </span>
+                          <button
+                            type="button"
+                            role="switch"
+                            className="nt-switch"
+                            aria-checked={Boolean(activeNote.style?.[key])}
+                            aria-label={t(labelKey)}
+                            data-testid={"notes-style-" + key}
+                            onClick={() => void updateStyle({ [key]: !activeNote.style?.[key] })}
+                          >
+                            <span />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                  <div className="nt-menu-sep" aria-hidden="true" />
+                  <button
+                    type="button"
+                    className="nt-menu-item is-danger"
+                    role="menuitem"
+                    data-testid="notes-menu-delete"
+                    onClick={() => {
+                      setMenuNoteId(null);
+                      setAppearanceOpen(false);
+                      setConfirmTarget({ kind: "note", id: activeNote.id, title: activeNote.title });
+                    }}
+                  >
+                    <Trash2 size={13} aria-hidden="true" />
+                    <span>{t("notes.delete")}</span>
+                  </button>
+                </div>
+              ) : null}
+            </>
+          ) : null}
           {!sidebarOpen ? (
             <button
               type="button"
@@ -1192,17 +1257,6 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
                   className={cn("nt-editor", locked && "is-locked", (activeNote.style?.font || "default") === "serif" && "is-serif", (activeNote.style?.font || "default") === "mono" && "is-mono", activeNote.style?.smallFont && "is-small", activeNote.style?.fullWidth && "is-fullwidth", activeNote.style?.toc && "has-toc")}
                   data-testid="notes-editor"
                 />
-                {locked ? (
-                  <button
-                    type="button"
-                    className="nt-unlock-hint"
-                    onClick={() => setLocked(false)}
-                    data-testid="notes-unlock"
-                  >
-                    <LockOpen size={13} aria-hidden="true" />
-                    {t("notes.unlockHint")}
-                  </button>
-                ) : null}
               </div>
               {activeNote.style?.toc && headings.length > 0 ? (
                 <aside className="nt-toc" aria-label={t("notes.toc")} data-testid="notes-toc">
