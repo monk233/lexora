@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### R16 反馈：聚焦浮层锚定按钮与更轻动画、胶囊稳定不抖动、FFmpeg 强制换行、更小录制条、错误移出录制条、增强聚焦放大、弱核显性能优化
+
+- **下拉动画与面板稳定**：`record_start_set_height` 增加 `animate: Option<bool>`；`RecordStartWindow` 所有布局更新传 `animate=false`，原生窗口立即切换高度/宽度，胶囊本身不做补间动画。菜单改为独立 CSS 入场 `rst-menu-in`（仅 120ms 淡入 + 3px 轻微上移，强度明显降低）；关闭/切换菜单只重绘菜单卡片。胶囊宽度在展开菜单期间锁定为折叠时窗口宽度（用 `--rst-capsule-width` 固定并在关闭时移除），同时 `ResizeObserver` 观察 `.rst-capsule-inner`，主题重载/字体变化后不会锁到旧宽度；胶囊不移动、不缩放，来源/画质浮层独立悬浮。E2E 验证原生高度无多帧补间、胶囊宽510不变、菜单动画0.12s。
+- **聚焦下拉锚定与自适应宽度**：`.rst-focus-menu` 改为内容自适应（`width:max-content`，实测约108px，原固定208px）；新增触发按钮/菜单 ref，在布局测量中计算偏移，将菜单中心对齐聚焦强度按钮中心并在窗口内 clamp。E2E 实测菜单中心434.39 vs按钮中心434.36、右缘488.5<510，不再固定在窗口正中。同时去掉微小强度条后保留干净 Focus 图标（递增描边/淡填充、关闭斜杠）。
+- **FFmpeg 长路径真正完整换行**：`.rec-ffmpeg-current` 使用 `flex:1 1 0; width:0; min-width:0` + `white-space:normal !important; overflow-wrap:anywhere !important; word-break:break-all !important; text-overflow:clip !important; overflow:visible`。E2E 注入141字符真实风格路径验证渲染为两行（height≈39.6px、clientWidth=scrollWidth=537、scrollHeight=clientHeight=40），截图确认无省略号/截断。
+- **录制条再缩且不显示错误**：`record-bar` 由280×44 缩至 **220×36 logical**（物理330×54~56，实测 DOM 220×38、窗口330×56，最初630×114）；图标20、timer13px、来源8.5px，停止/重试按钮高22、倒计时环22/核心17。`RecordBarWindow` 移除 boot/stop/state 错误文案、重试按钮及录制条内错误状态 UI；错误只由预览面板（processing error）或设置页承载，状态 error 时不渲染条内容；停止命令失败保持正常计时且不显示错误。单测更新验证条内无 `record-bar-error`/重试/错误文字。
+- **聚焦放大更强**：`focus_zoom` 三档由 subtle1.18 / standard1.32 / strong1.48 提升为 **subtle1.30 / standard1.50 / strong1.85**（约放大10%/14%/25%的视觉尺度），更强主体放大仍保持边界安全；单测同步。
+- **弱核显/4K 性能进一步优化**：原始采集 FFmpeg 使用 `BELOW_NORMAL_PRIORITY_CLASS`，优先保障前台操作响应；`record-frame` 移除全屏 inset glow/box-shadow，改为轻量3px主题实色边框（降低核显合成负载）；生成阶段新增真实尺寸基准在 CPU ultrafast 与已验证硬件编码器之间择优（`benchmark_focus_encoder`，60帧 testsrc2，同尺寸/帧率/画质；硬件更快才使用并缓存；结果记日志 `focus encoder=...`），硬件聚焦使用 CBR 输出。本机实测：默认录制日志 `focus encoder=libx264 | raw capture encoder=h264_amf`，停录→成片约924–927ms；FOCUS_BENCH（1080p60 balanced强聚焦）`focus=libx264 | raw=h264_amf`，停录→成片约1186ms；真实应用4K60高质量+较强聚焦：`raw=h264_amf 3840x2160@60 high`，`focus=libx264`，3.117s 成片187帧=60fps无缺帧，停录→成片约1822ms，约0.94MB，提取帧清晰。无可用硬件仍回退优化后的CPU路径；NVENC/QSV仍未在本机实测。新增日志便于用户机器定位实际编码器。
+- **验证**：`typecheck:web` 通过；录屏相关 vitest **61/61**；`cargo check` / `record::tests` **17 passed / 2 ignored**；`record-e2e` 默认与 `FOCUS_BENCH`、`settings-e2e` **13/13** 均通过。
+
 ### R15 反馈：独立浮层下拉与清晰聚焦图标、FFmpeg 路径完整换行、更小录制条、删除即关闭预览、硬件编码与性能优化
 
 - **下拉浮层独立于胶囊**：`.rst-window` 改为透明背景；菜单改为自身带完整四边边框、完整主题圆角、`margin-bottom:8px` 间隙的独立浮卡，不再与胶囊拼成整宽面板。来源(620px)/画质(520px)展开时胶囊保持贴合自身宽度居中（不再 `width:100%` 拉满）；聚焦菜单仅 208px 宽，居中悬浮在 510px 胶囊上方，原生窗口保持胶囊宽度（实测 innerWidth510、menuWidth208、rootBg透明、圆角=themeRadius）。折叠态胶囊仍填满自身窗口。E2E 验证来源/画质/聚焦三种浮层均为独立圆角卡、8px 间隙与透明底。

@@ -78,7 +78,7 @@ export interface RecordStartApi {
   start(input: RecordStartInput): Promise<RecordStartResult>;
   close(): Promise<RecordActionResult>;
   /** Animate the floating start window to its content-fitted size (center/bottom anchored). */
-  setHeight(height: number, width?: number): Promise<RecordActionResult>;
+  setHeight(height: number, width?: number, animate?: boolean): Promise<RecordActionResult>;
   beginRegionSelect(): Promise<RecordActionResult>;
   onOpen(callback: () => void): Unsubscribe;
   onRegionSelected(callback: (info: RegionSelectionInfo) => void): Unsubscribe;
@@ -326,7 +326,7 @@ export function createRecordStartApi(): RecordStartApi {
       return actionResult(await invokeSafe("record_start_close", {}));
     },
 
-    async setHeight(height: number, width?: number): Promise<RecordActionResult> {
+    async setHeight(height: number, width?: number, animate?: boolean): Promise<RecordActionResult> {
       const args: Record<string, unknown> = {
         height: Math.round(Number(height) || 0),
       };
@@ -334,6 +334,7 @@ export function createRecordStartApi(): RecordStartApi {
       if (Number.isFinite(numericWidth) && numericWidth > 0) {
         args.width = Math.round(numericWidth);
       }
+      if (typeof animate === "boolean") args.animate = animate;
       return actionResult(await invokeSafe("record_start_set_height", args));
     },
 

@@ -71,6 +71,7 @@ static RECORD_FRAME_GENERATION: AtomicU64 = AtomicU64::new(0);
 static RECORD_BAR_GENERATION: AtomicU64 = AtomicU64::new(0);
 static FFMPEG_INSTALLING: AtomicBool = AtomicBool::new(false);
 static H264_ENCODER_CACHE: OnceLock<Mutex<Option<(String, H264RawEncoder)>>> = OnceLock::new();
+static FOCUS_ENCODER_CACHE: OnceLock<Mutex<Option<(String, H264RawEncoder)>>> = OnceLock::new();
 
 const MIN_REGION_SIDE: f64 = 64.0;
 const MAX_KEYFRAMES: usize = 300;
@@ -1366,6 +1367,7 @@ pub fn record_start_set_height(
     state: State<'_, Arc<AppState>>,
     height: f64,
     width: Option<f64>,
+    animate: Option<bool>,
 ) -> Value {
     let Some(applied) = normalize_start_panel_height(height) else {
         state.log.warn(&format!(
@@ -1430,7 +1432,7 @@ pub fn record_start_set_height(
         let center_x = current.x as f64 + current.width as f64 / 2.0;
         geometry.x = (center_x - geometry.width as f64 / 2.0).round() as i32;
         geometry.y = current.y + current.height as i32 - geometry.height as i32;
-        let duplicate = lock(start_panel_target_slot()).map_or(false, |previous| {
+        let duplicate = animate != Some(false) && lock(start_panel_target_slot()).map_or(false, |previous| {
             previous.x == geometry.x
                 && previous.y == geometry.y
                 && previous.width == geometry.width
@@ -1439,7 +1441,7 @@ pub fn record_start_set_height(
         if duplicate {
             return json!({ "ok": true, "height": applied, "width": target_width });
         }
-        if !window.is_visible().unwrap_or(false) {
+        if animate == Some(false) || !window.is_visible().unwrap_or(false) {
             START_PANEL_ANIMATION_GENERATION.fetch_add(1, Ordering::SeqCst);
             if let Err(error) = set_start_panel_bounds(&window, &geometry) {
                 return failure(&RecordError::new(
@@ -1664,6 +1666,7 @@ struct StartPlan {
     output_dir: PathBuf,
     width: u32,
     height: u32,
+    focus_encoder: H264RawEncoder,
 }
 
 fn start_recording(
@@ -1741,6 +1744,19 @@ fn start_recording(
             source.bounds.height,
             &effective.resolution,
         );
+        let focus_encoder = if effective.auto_focus {
+            select_focus_encoder(&tool, width, height, effective.fps, &effective.quality)
+        } else {
+            H264RawEncoder::X264
+        };
+        state.log.info(&format!(
+            "record: focus encoder={} target={}x{}@{} quality={}",
+            focus_encoder.codec(),
+            width,
+            height,
+            effective.fps,
+            effective.quality
+        ));
         let raw_output_dir = record_output_dir(&state.paths, &effective);
         fs::create_dir_all(&raw_output_dir).map_err(|error| {
             RecordError::new(
@@ -1766,6 +1782,7 @@ fn start_recording(
             output_dir,
             width,
             height,
+            focus_encoder,
         })
     };
 
@@ -2096,6 +2113,7 @@ fn start_capture_resources(
             return Err(error);
         }
     };
+    lower_process_priority(child.id());
     *lock(child_slot) = Some(child);
     let recording_started = Instant::now();
     let created_at = now_epoch_ms();
@@ -2946,11 +2964,15 @@ async fn run_pipeline(
             plan.settings.fps,
         ) {
             let focused_path = temp_dir.join("focused.mp4");
-            let args = focus_args(
+            let args = focus_args_with_encoder(
                 &candidate_path,
                 &focused_path,
                 &filter,
                 &plan.settings.quality,
+                plan.focus_encoder,
+                plan.width,
+                plan.height,
+                plan.settings.fps,
             );
             match run_ffmpeg_async(
                 plan.tool.clone(),
@@ -4409,9 +4431,9 @@ fn quality_crf(quality: &str) -> u8 {
 
 fn focus_zoom(strength: &str) -> f64 {
     match strength.trim().to_ascii_lowercase().as_str() {
-        "subtle" => 1.18,
-        "strong" => 1.48,
-        _ => 1.32,
+        "subtle" => 1.30,
+        "strong" => 1.85,
+        _ => 1.50,
     }
 }
 
@@ -4599,6 +4621,113 @@ fn detect_raw_h264_encoder(tool: &FfmpegTool) -> H264RawEncoder {
     }
     *lock(H264_ENCODER_CACHE.get_or_init(|| Mutex::new(None))) =
         Some((tool.program.clone(), selected));
+    selected
+}
+
+fn focus_profile(quality: &str) -> (&'static str, &'static str, &'static str) {
+    match quality.trim().to_ascii_lowercase().as_str() {
+        "high" => ("21", "12M", "24M"),
+        "compact" => ("25", "6M", "12M"),
+        _ => ("23", "8M", "16M"),
+    }
+}
+
+fn benchmark_focus_encoder(
+    tool: &FfmpegTool,
+    encoder: H264RawEncoder,
+    width: u32,
+    height: u32,
+    fps: u32,
+    quality: &str,
+) -> Option<Duration> {
+    let w = width.max(2) & !1;
+    let h = height.max(2) & !1;
+    let frames = fps.clamp(24, 60);
+    let source = format!("testsrc2=size={w}x{h}:rate={fps}");
+    let mut args: Vec<String> = vec![
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nostats",
+        "-f",
+        "lavfi",
+        "-i",
+        &source,
+        "-frames:v",
+        &frames.to_string(),
+        "-an",
+    ]
+    .into_iter()
+    .map(str::to_string)
+    .collect();
+    if encoder == H264RawEncoder::X264 {
+        let (crf, maxrate, bufsize) = focus_profile(quality);
+        for value in [
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-tune",
+            "zerolatency",
+            "-crf",
+            crf,
+            "-maxrate",
+            maxrate,
+            "-bufsize",
+            bufsize,
+            "-pix_fmt",
+            "yuv420p",
+        ] {
+            args.push(value.to_string());
+        }
+    } else {
+        let (bitrate, maxrate, bufsize) = raw_hardware_bitrates(w, h, fps, quality);
+        append_hardware_h264_args(&mut args, encoder, &bitrate, &maxrate, &bufsize);
+    }
+    args.extend(["-f", "null", "-"].into_iter().map(str::to_string));
+    let started = Instant::now();
+    let status = hidden_command(&tool.program)
+        .args(&args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .ok()?;
+    if !status.success() {
+        return None;
+    }
+    Some(started.elapsed())
+}
+
+/// For the post-recording focus pass, use a working hardware encoder only when
+/// a short real-size benchmark shows it is faster than CPU ultrafast. On fast
+/// CPUs this keeps CPU x264; on weaker laptops with a capable iGPU it avoids
+/// multi-second 4K re-encodes on the CPU.
+fn select_focus_encoder(
+    tool: &FfmpegTool,
+    width: u32,
+    height: u32,
+    fps: u32,
+    quality: &str,
+) -> H264RawEncoder {
+    let hardware = detect_raw_h264_encoder(tool);
+    if hardware == H264RawEncoder::X264 {
+        return H264RawEncoder::X264;
+    }
+    let key = format!("{}|{}x{}@{}|{}", tool.program, width, height, fps, quality);
+    if let Some((cached_key, encoder)) = lock(FOCUS_ENCODER_CACHE.get_or_init(|| Mutex::new(None))).clone() {
+        if cached_key == key {
+            return encoder;
+        }
+    }
+    let selected = match (
+        benchmark_focus_encoder(tool, H264RawEncoder::X264, width, height, fps, quality),
+        benchmark_focus_encoder(tool, hardware, width, height, fps, quality),
+    ) {
+        (Some(cpu), Some(hw)) if hw < cpu => hardware,
+        _ => H264RawEncoder::X264,
+    };
+    *lock(FOCUS_ENCODER_CACHE.get_or_init(|| Mutex::new(None))) = Some((key, selected));
     selected
 }
 
@@ -4890,6 +5019,55 @@ fn focus_args(
     args
 }
 
+fn focus_args_with_encoder(
+    input_path: &Path,
+    output_path: &Path,
+    filter: &str,
+    quality: &str,
+    encoder: H264RawEncoder,
+    width: u32,
+    height: u32,
+    fps: u32,
+) -> Vec<String> {
+    if encoder == H264RawEncoder::X264 {
+        return focus_args(input_path, output_path, filter, quality);
+    }
+    let (bitrate, maxrate, bufsize) = raw_hardware_bitrates(width, height, fps, quality);
+    let mut args: Vec<String> = vec![
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nostats",
+        "-y",
+        "-filter_threads",
+        "0",
+        "-i",
+        &input_path.to_string_lossy(),
+        "-vf",
+        filter,
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a:0?",
+    ]
+    .into_iter()
+    .map(str::to_string)
+    .collect();
+    append_hardware_h264_args(&mut args, encoder, &bitrate, &maxrate, &bufsize);
+    args.extend(
+        [
+            "-c:a",
+            "copy",
+            "-movflags",
+            "+faststart",
+            &output_path.to_string_lossy(),
+        ]
+        .into_iter()
+        .map(str::to_string),
+    );
+    args
+}
+
 /// Accurate trim + re-encode: `-ss`/`-t` around the input, libx264
 /// veryfast/crf20/yuv420p, `+faststart`, AAC 160k when not muted, `-an` when
 /// muted. Source resolution and frame rate are preserved (no scale/rate).
@@ -5023,6 +5201,21 @@ fn spawn_ffmpeg(
     })?;
     bind_child_to_kill_job(&child);
     Ok(child)
+}
+
+/// Keep live capture/encode below the foreground app so the desktop stays
+/// responsive while FFmpeg is recording.
+fn lower_process_priority(pid: u32) {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        OpenProcess, SetPriorityClass, BELOW_NORMAL_PRIORITY_CLASS, PROCESS_SET_INFORMATION,
+    };
+    unsafe {
+        if let Ok(handle) = OpenProcess(PROCESS_SET_INFORMATION, false, pid) {
+            let _ = SetPriorityClass(handle, BELOW_NORMAL_PRIORITY_CLASS);
+            let _ = CloseHandle(handle);
+        }
+    }
 }
 
 fn read_log_tail(path: &Path, max_chars: usize) -> String {
@@ -6174,9 +6367,9 @@ mod tests {
         assert_eq!(quality_crf("balanced"), 22);
         assert_eq!(quality_crf("compact"), 26);
         assert_eq!(quality_crf("unknown"), 22);
-        assert_eq!(focus_zoom("subtle"), 1.18);
-        assert_eq!(focus_zoom("standard"), 1.32);
-        assert_eq!(focus_zoom("strong"), 1.48);
+        assert_eq!(focus_zoom("subtle"), 1.30);
+        assert_eq!(focus_zoom("standard"), 1.50);
+        assert_eq!(focus_zoom("strong"), 1.85);
 
         assert_eq!(compute_output_size(1920, 1080, "source"), (1920, 1080));
         assert_eq!(compute_output_size(2560, 1440, "720p"), (1280, 720));

@@ -194,6 +194,7 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [openMenu, setOpenMenu] = useState<MenuId | null>(null);
+  const [focusMenuOffset, setFocusMenuOffset] = useState(0);
   const [measuredLayout, setMeasuredLayout] = useState<{
     key: string;
     width: number;
@@ -212,6 +213,9 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
   });
   const stackRef = useRef<HTMLDivElement | null>(null);
   const capsuleInnerRef = useRef<HTMLDivElement | null>(null);
+  const focusTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const focusMenuRef = useRef<HTMLDivElement | null>(null);
+  const capsuleLockWidthRef = useRef<number | null>(null);
 
   /* A submission error or a failed initial load gets a compact pill above the
    * capsule; the native window grows just enough to show it. */
@@ -257,14 +261,37 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
         (parseFloat(style.borderRightWidth) || 0);
       const menu = element.querySelector<HTMLElement>(".rst-menu");
       const pill = element.querySelector<HTMLElement>(".rst-error-pill");
+      const capsuleWidth = Math.ceil(inner.getBoundingClientRect().width + chrome);
+      if (openMenu !== null) {
+        if (capsuleLockWidthRef.current === null) {
+          capsuleLockWidthRef.current = Math.max(1, Math.round(window.innerWidth));
+        }
+        element.style.setProperty("--rst-capsule-width", `${capsuleLockWidthRef.current}px`);
+      } else {
+        capsuleLockWidthRef.current = null;
+        element.style.removeProperty("--rst-capsule-width");
+      }
       const width = Math.ceil(
         Math.max(
-          inner.getBoundingClientRect().width + chrome,
+          capsuleWidth,
           menu?.getBoundingClientRect().width ?? 0,
           (pill?.getBoundingClientRect().width ?? 0) + 2
         )
       );
       if (width <= 0) return;
+      if (openMenu === "focus" && focusTriggerRef.current && focusMenuRef.current) {
+        const triggerRect = focusTriggerRef.current.getBoundingClientRect();
+        const menuRect = focusMenuRef.current.getBoundingClientRect();
+        const viewportWidth = window.innerWidth;
+        const triggerCenter = triggerRect.left + triggerRect.width / 2;
+        const desiredLeft = triggerCenter - menuRect.width / 2;
+        const clampedLeft = Math.max(0, Math.min(desiredLeft, Math.max(0, viewportWidth - menuRect.width)));
+        const centeredLeft = (viewportWidth - menuRect.width) / 2;
+        const offset = Math.round((clampedLeft - centeredLeft) * 10) / 10;
+        setFocusMenuOffset((previous) => (Math.abs(previous - offset) > 0.5 ? offset : previous));
+      } else {
+        setFocusMenuOffset(0);
+      }
       setMeasuredLayout((previous) =>
         previous?.key === layoutKey &&
         previous.width === width &&
@@ -277,6 +304,7 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     observer.observe(element);
+    if (capsuleInnerRef.current) observer.observe(capsuleInnerRef.current);
     return () => observer.disconnect();
   }, [layoutKey]);
 
@@ -289,7 +317,7 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
     const hasRealLayout = !!element && element.getBoundingClientRect().height > 0;
     if (hasRealLayout && measuredLayout?.key !== layoutKey) return;
     void api
-      .setHeight(desiredHeight, desiredWidth)
+      .setHeight(desiredHeight, desiredWidth, false)
       .catch(() => undefined);
   }, [api, desiredHeight, desiredWidth, layoutKey, measuredLayout]);
 
@@ -1137,6 +1165,8 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
             data-testid="record-start-focus-menu"
             role="dialog"
             aria-label={t("record.start.focus.menu")}
+            ref={focusMenuRef}
+            style={{ left: focusMenuOffset }}
           >
             <div
               className="rst-focus-options"
@@ -1270,6 +1300,7 @@ function RecordStartBody({ api, onLocale }: StartBodyProps) {
 
           <button
             type="button"
+            ref={focusTriggerRef}
             className="rst-icon-btn rst-autofocus-btn"
             data-testid="record-start-autofocus"
             aria-pressed={draft.autoFocus}

@@ -311,3 +311,13 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - **删除关闭**：RecordPreview delete 成功在 `deleteSession` 后 `await api.previewClose()`，后端 hide_record_preview。
 - **硬件编码**：`H264RawEncoder{Amf,Nvenc,Qsv,X264}`；`detect_raw_h264_encoder` 解析 `-encoders` 并对候选做 lavfi 256×144三帧试编码，结果按 tool.program 缓存于 `H264_ENCODER_CACHE`。`append_hardware_h264_args`：AMF h264_amf quality speed/usage lowlatency_high_quality/rc cbr/nv12；NVENC p1/tune ll/cbr/bufsize/zerolatency/yuv420p；QSV veryfast/look_ahead0/cbr/bufsize/nv12。`raw_hardware_bitrates` bpp high0.06 balanced0.04 compact0.025、min high4000/balanced2500/compact1500 kbps。`raw_capture_args_with_encoder` 硬件分支写入 CBR 参数；X264 fallback 依据像素与 fps 选择 ultrafast/superfast/veryfast + `-tune zerolatency`。`start_capture_resources` 使用检测结果并记录 `raw capture encoder=...`。`focus_args` 增 `-filter_threads 0`、`-tune zerolatency`。
 - **验证**：见 CHANGELOG R15；E2E 默认/聚焦基准/设置页、4K60高质量强聚焦真实应用探针 187帧无缺帧、成片提取帧无可见花屏。
+
+### R16：聚焦浮层锚点与轻动画、稳定胶囊、强制换行、220×36条、无条内错误、增强聚焦与自适应性能
+
+- **胶囊布局**：`record_start_set_height(height,width,animate?)`；前端传 `animate=false` 即立即 set bounds 并 bump generation；菜单只保留 CSS 120ms `rst-menu-in`（opacity+translateY3px）。`RecordStartWindow` 展开时用 `capsuleLockWidthRef` 把折叠窗口宽度写入 `--rst-capsule-width` 锁住胶囊，关闭移除；ResizeObserver 同时观察 stack 与 capsuleInner。
+- **聚焦菜单**：`focusTriggerRef/focusMenuRef/focusMenuOffset`，测得 trigger/menu rect 后按 `triggerCenter - menuWidth/2` clamp 到视口再转换为相对居中位置的 `left`；避免反馈环使用 `(innerWidth-menuWidth)/2` 作为 base。CSS width:max-content，实测108px。
+- **FFmpeg**：`.rec-ffmpeg-current` flex1 1 0/width0/min-width0 + 强制 normal/anywhere/break-all/clip；E2E注入141字符验证两行。
+- **录制条/错误**：config220×36；CSS尺寸更新；RecordBarWindow 删除 bootError/stopError/detailOf/错误分支/retry，error状态return null；失败静默保留正常计时。
+- **聚焦**：focus_zoom subtle1.30/standard1.50/strong1.85（原1.18/1.32/1.48）。
+- **性能**：raw child SetPriorityClass BELOW_NORMAL_PRIORITY_CLASS；`.rec-frame` border3px accent、box-shadow none。`FOCUS_ENCODER_CACHE` + `select_focus_encoder` 在真实输出尺寸用60帧testsrc2基准CPU ultrafast vs已验证硬件CBR，择优缓存；`focus_args_with_encoder`硬件分支用raw_hardware_bitrates + append_hardware_h264_args，再复制音频/faststart；StartPlan.focus_encoder记录；日志 `focus encoder=...`。
+- **验证**：typecheck、vitest61、record tests17/2 ignored、E2E默认/FOCUS_BENCH、settings13/13；4K60高质量强聚焦实测 frames187等。

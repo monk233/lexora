@@ -1023,3 +1023,10 @@ editor.renderToPng(rectCss) -> string|null
 - 聚焦图标：DOM `.rst-focus-icon[data-mode]` 内为单个 Lucide Focus `svg`（stroke-width 1.5/2.05/2.7/1.7），off 加 `.rst-focus-off-slash`。
 - FFmpeg路径完整换行；`record-bar` 280×44 logical；预览删除确认成功调用 `record_preview_close` 直接隐藏预览。
 - 录制原始编码探测顺序 AMF→NVENC→QSV→libx264，实际使用记日志；硬件编码 CBR 低延迟，软件回退 zerolatency+自适应预设；聚焦生成 zerolatency+filter_threads0。
+
+### R16：浮层锚点/无原生动画、220×36条与条外错误、聚焦增强与自适应编码
+
+- `record_start_set_height` 新可选参数 `animate: bool`；false 时原生窗口立即到位，不播放补间。菜单入场动画120ms（opacity+3px translateY）；聚焦菜单内容自适应并锚定聚焦触发按钮中心，clamp窗口内。
+- 录制条220×36 logical；条内不渲染错误文本/重试/错误状态，错误仅在预览/设置页；`record-bar-error`/`record-bar-retry` 不再产生。
+- focus_zoom: subtle1.30、standard1.50、strong1.85；FFmpeg长路径自动换行不截断。
+- 原始采集FFmpeg低优先级；边框3px无glow；生成聚焦编码器按真实尺寸基准在CPU ultrafast与硬件间选择并缓存，日志记录 raw capture encoder / focus encoder。

@@ -129,17 +129,17 @@ describe("RecordBarWindow", () => {
       error: "编码器崩溃",
       hint: "请重试",
     });
-    expect(screen.getByTestId("record-bar")).toHaveAttribute("data-status", "error");
-    expect(screen.getByTestId("record-bar-error")).toHaveTextContent("编码器崩溃");
-    expect(screen.getByTestId("record-bar-error")).toHaveTextContent("请重试");
-    expect(screen.getByTestId("record-bar-error")).toHaveAttribute("role", "alert");
+    // Errors are surfaced outside the recording bar (preview/settings), never inside it.
+    expect(screen.queryByTestId("record-bar")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("record-bar-error")).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("编码器崩溃");
 
     await emit(harness, { status: "idle", elapsedMs: 0, sourceLabel: "" });
     expect(screen.getByTestId("record-bar")).toHaveAttribute("data-status", "idle");
     expect(screen.queryByTestId("record-stop")).not.toBeInTheDocument();
   });
 
-  it("disables stop while the command is pending and keeps recording with an inline error on failure", async () => {
+  it("disables stop while pending and keeps recording without showing failures inside the bar", async () => {
     const harness = createFakeRecordApi();
     vi.mocked(harness.api.state).mockResolvedValueOnce({
       ok: true,
@@ -169,13 +169,12 @@ describe("RecordBarWindow", () => {
     });
     await waitFor(() => expect(button).not.toBeDisabled());
     expect(button).toHaveTextContent("停止");
-    const error = screen.getByTestId("record-bar-error");
-    expect(error).toHaveTextContent("停止失败");
-    expect(error).toHaveTextContent("稍后重试");
+    expect(screen.queryByTestId("record-bar-error")).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("停止失败");
     expect(screen.getByTestId("record-bar")).toHaveAttribute("data-status", "recording");
   });
 
-  it("shows a retry action when record_state fails at boot and recovers on retry", async () => {
+  it("never shows boot errors or retry controls inside the recording bar", async () => {
     const harness = createFakeRecordApi();
     vi.mocked(harness.api.state)
       .mockResolvedValueOnce({ ok: false, error: "状态服务离线" })
@@ -185,20 +184,12 @@ describe("RecordBarWindow", () => {
       });
     await mount(harness);
 
-    expect(screen.getByTestId("record-bar")).toHaveAttribute("data-status", "error");
-    expect(screen.getByTestId("record-bar-error")).toHaveTextContent("状态服务离线");
-    expect(screen.getByTestId("record-bar")).toHaveTextContent("无法读取录制状态");
-    const retry = screen.getByTestId("record-bar-retry");
-    expect(retry).toHaveTextContent("重试");
-
-    await act(async () => {
-      fireEvent.click(retry);
-      await flushMicrotasks();
-    });
-    await waitFor(() =>
-      expect(screen.getByTestId("record-bar")).toHaveAttribute("data-status", "idle")
-    );
-    expect(harness.api.state).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("record-bar")).toHaveAttribute("data-status", "idle");
+    expect(screen.queryByTestId("record-bar-error")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("record-bar-retry")).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("状态服务离线");
+    expect(document.body).not.toHaveTextContent("无法读取录制状态");
+    expect(harness.api.state).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId("record-bar-retry")).not.toBeInTheDocument();
   });
 });
