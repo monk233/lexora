@@ -1049,3 +1049,7 @@ editor.renderToPng(rectCss) -> string|null
 - record-click 仅两圈主题色圆形描边（14→112px，3/2px，460/500ms，延迟75ms），无中心点、无box-shadow/背景/模糊。
 - 停止录屏：预览窗在原始 gdigrab/FFmpeg 子进程退出前保持隐藏；bar/frame capture-excluded可继续显示直到raw退出；停止命令不提前显示预览。
 - quality_crf high16 balanced19 compact24；focus_args high CRF16 maxrate100M buf200M、balanced19/50M/100M、compact24/20M/40M。
+
+### R20：点击水波纹组件
+
+- 新增运行时依赖 `lwkripple=0.1.0`（MIT）；record-click 内容以 `ripple()` controller 实现真实水波，`preset pond`，仅 click-effect 事件触发 `drop(中心)`，高光/阴影由当前主题 `--lx-accent` 动态计算，无 color 填充；覆盖窗200×200，隐藏延时950ms。

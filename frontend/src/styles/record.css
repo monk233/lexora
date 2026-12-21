@@ -1408,73 +1408,34 @@ html[data-window="record-select"] body {
     inset 0 0 18px color-mix(in srgb, var(--lx-accent) 50%, transparent);
 }
 
-/* Recorded circular click halo; colors come from the active theme accent.
- * Crisp stroke-only rings: no glow, blur, rectangular backdrop or center dot.
- * Animating width/height instead of scaling keeps the circle sharp and avoids
- * promoting a composited layer that can leave a rectangular blur on WebView2. */
-.rec-click,
-.rec-click-burst {
+/* Recorded click water ripple (lwkripple canvas); fully transparent overlay. */
+.rec-click {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
   background: transparent !important;
   box-shadow: none !important;
   filter: none !important;
   backdrop-filter: none !important;
-  pointer-events: none;
 }
 
-.rec-click {
-  position: fixed;
-  inset: 0;
-}
-
-.rec-click-burst {
+.rec-click-water {
   position: relative;
   width: 100%;
   height: 100%;
-  overflow: hidden;
+  background: transparent !important;
+  box-shadow: none !important;
+  filter: none !important;
+  backdrop-filter: none !important;
 }
 
-.rec-click-ring {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 14px;
-  height: 14px;
-  margin-left: -7px;
-  margin-top: -7px;
-  box-sizing: border-box;
-  border: 3px solid var(--lx-accent);
-  border-radius: 50% !important;
-  background: transparent;
-  box-shadow: none;
-  filter: none;
-  opacity: 0;
-  animation: rec-click-ripple 460ms cubic-bezier(0.16, 0.8, 0.32, 1) forwards;
-}
-
-.rec-click-ring-two {
-  border-width: 2px;
-  animation-delay: 75ms;
-  animation-duration: 500ms;
-}
-
-@keyframes rec-click-ripple {
-  0% {
-    width: 14px;
-    height: 14px;
-    margin-left: -7px;
-    margin-top: -7px;
-    opacity: 0.95;
-  }
-  65% {
-    opacity: 0.6;
-  }
-  100% {
-    width: 112px;
-    height: 112px;
-    margin-left: -56px;
-    margin-top: -56px;
-    opacity: 0;
-  }
+html[data-window="record-click"] canvas {
+  background: transparent !important;
+  box-shadow: none !important;
+  filter: none !important;
+  backdrop-filter: none !important;
+  pointer-events: none !important;
 }
 
 .rec-bar-stage {

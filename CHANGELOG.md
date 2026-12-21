@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### R20：点击特效改用现成开源水波纹动效库 `lwkripple`（真实波动模拟，不再手写圆环关键帧）
+
+- 项目原有依赖中没有水波纹点击组件；新增 MIT 许可的零依赖开源库 **`lwkripple@0.1.0`**（基于波动方程实时求解涟漪、反射/吸收与高光阴影，WebGL2 渲染并自动回退 Canvas 2D），替换原先手写的 CSS 圆环 `@keyframes`。
+- `RecordClickWindow` 现在创建 `ripple(host, { preset: 'pond', hover:false, click:false, auto:false, layer:'over', intensity:1.15, radius:17, strength:1.25, speed:1.35, lifetime:0.72, edges:'absorb', renderer:'auto', reducedMotion:'ignore', pauseOffscreen:false })`；真实点击事件到来时解析当前主题 `--lx-accent` 计算高光（提亮）与阴影（压暗）颜色，调用 `controller.update({highlight,shadow})` 后 `controller.drop(centerX, centerY, 1.0, 17)`。
+- **不填充水体底色**：不传 `color`，水面平静处 alpha 为0，只有波峰/波谷的折射明暗与主题色高光/阴影可见，彻底没有矩形底、粉红色块、中心圆点或光晕。录制覆盖窗仍为透明、置顶、点击穿透、不抢焦点、可被原始采集录下；尺寸增至 200×200 logical（约300px物理）以容纳水波扩散，后端约950ms后隐藏，水波按配置约0.72s自然衰减。
+- 移除手写 `.rec-click-ring/.rec-click-ring-two/.rec-click-core` 与 `rec-click-ripple` 关键帧；保留透明宿主/画布样式；依赖写入 `package.json`/`package-lock.json`。真实 E2E 系统点击成片1.05–1.25s抽帧已验证：点击处为主题红色调的真实水波折射环，无矩形背景、无中心点。
+
 ### R19：框选去除顶部提示、点击光圈去底点/去光晕、停止后先停采集再显示预览、高画质码率提升
 
 - **自由框选移除屏幕顶部提示**：不再渲染 `.rsel-hint`（「点击窗口吸附 · 拖动自由框选 · Enter 确认 · Esc 取消」）及 `MousePointer2` 图标，删除对应 CSS 与中英文 `record.select.hint` 词条；框选高亮、吸附、拖拽/缩放、操作条与 Esc/Enter 行为不变。

@@ -344,3 +344,10 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - **停止时序**：LoopExit::Stop 初始只 hide_record_click_effect，保持 capture-excluded bar/frame；child wait 退出后若 generation 匹配，log `raw capture stopped after … ms; preview revealed after FFmpeg exit`，再 hide_record_bar + show_record_preview；stop_and_wait StopAction::Wait 不再立刻 show_preview/hide_bar，仅隐藏 click；之后音频收尾/mux/focus 继续向预览发进度。
 - **质量**：quality_crf high16/balanced19/compact24；focus_args high(crf16,maxrate100M,buf200M)/balanced(19,50M,100M)/compact(24,20M,40M)，preset ultrafast 不变；raw preset veryfast 不变。测试更新。
 - **验证**：typecheck、vitest61、record tests16/2 ignored、默认E2E（stop→finished约898ms、RAW_STOP_PREVIEW_ORDER日志、实际点击帧两圈无点/无底）、4K60高质量强聚焦探针187帧。
+
+### R20：点击水波纹采用现成开源 lwkripple
+
+- 依赖：`lwkripple@0.1.0`（MIT，zero-dependency；wave-equation simulation，WebGL2 优先、Canvas2D 回退）。
+- `RecordClickWindow`：mount 时 `ripple(host,{preset:'pond',hover:false,click:false,auto:false,layer:'over',zIndex:0,opacity:1,intensity:1.15,radius:17,strength:1.25,speed:1.35,lifetime:0.72,edges:'absorb',renderer:'auto',reducedMotion:'ignore',pauseOffscreen:false,highlight,shadow})`；不传 color，保持透明水体。收到 `record-click-effect` 时解析 `--lx-accent` 计算主题色高光/阴影，`controller.update` 后 `controller.drop(center,center,1.0,17)`，销毁时 destroy。
+- 覆盖窗200×200逻辑尺寸；`show_record_click_effect` generation 950ms隐藏；保留透明、置顶、点击穿透、可录制属性；删除手写圆环CSS。
+- 验证：typecheck、vitest61/61、record tests16/2 ignored、E2E真实系统点击成片抽帧为水波纹、无矩形底。
