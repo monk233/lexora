@@ -391,6 +391,7 @@ fn main() {
             notes::notes_rename,
             notes::notes_delete,
             notes::notes_set_favorite,
+            notes::notes_set_style,
             notes::notes_create_folder,
             notes::notes_delete_folder,
             notes::notes_move,

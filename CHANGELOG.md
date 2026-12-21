@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+### R32：快捷笔记交互修复与能力完善（边框/三点菜单/外观布局/排序/时间/最大化/媒体粘贴上传/代码块主题）
+
++- **边框与焦点**：笔记面板输入框/搜索/新建按钮/列表激活行/文件夹切换统一移除边框、outline 与 focus ring；BlockNote 格式工具条与侧边控件按钮去掉点击/聚焦边框，仅保留柔和的填充反馈。
++- **三点菜单**：列表移除删除/垃圾桶按钮，悬停或激活行右侧显示三个点；下拉含「外观与布局」「删除」。外观与布局展开：字体样式（默认/衬线体/等宽体）、小字号、全宽、目录 4 项；样式按笔记保存在 sidecar（新增 notes_set_style / NoteStyle），右侧实时响应并持久化。目录模式基于编辑器 h1-h3 生成可点击目录导航。
++- **自定义删除确认**：笔记删除与文件夹删除均改为 Lexora 自定义 alertdialog（警示图标、标题、说明、取消/删除按钮、遮罩点击/Esc 关闭），不使用系统 confirm。
++- **收藏与星色**：修复收藏筛选 (Favorites tab) 下收藏笔记不渲染的问题；列表星标与右侧标题栏星标统一使用主题 accent 色。
++- **时间与排序**：后端 NoteSummary/NoteContent 增加 createdAt/updatedAt（sidecar created + 文件 modified 时间）；右侧标题下显示创建时间与更新时间。侧栏新增排序 select（手动排序/创建时间/更新时间）+ 升序/降序切换按钮；时间排序按所选字段排序。
++- **未分类置底**：侧栏顺序为收藏 → 文件夹 → 未分类，未分类始终最下方。
++- **最大化**：标题栏最小化右侧新增最大化/还原按钮，支持双击标题栏切换；最大化时去除窗口圆角与外边框。
++- **Block 控件更好点**：BlockNote sideMenu hoverMargin 提升至 140px，侧边 +/拖柄可点击区域增大到 26×26 并提高可见度。
++- **代码块可读性**：codeBlock/pre/.bn-inline-content 强制使用主题 ink 文字色与主题混合背景（浅色/暗色主题均可读），代码字体为等宽字体，不再白字白底融合。
++- **媒体上传/粘贴**：BlockNote useCreateBlockNote 接入 uploadFile（FileReader→data URL）；支持图片/视频/文件本地上传与剪贴板粘贴图片，CSP 的 data: img/media 允许；Markdown 自动保存 data URL 图片。
++- **验证**：typecheck、i18n17/17、notes::tests2 passed；真实 debug 探针：自定义确认（笔记/文件夹取消不删除）；更多菜单/外观布局文字与样式类；serif+small+fullwidth+目录（章节一入目录）；收藏筛选 1 行且两处星色均为 rgb(209,21,10)；排序切到创建时间且方向切升序；最大化 isMaximized=true/aria-pressed=true；粘贴 1×1 PNG 生成 data:image/png block 并保存到 .md；无前端异常。截图 r32-notes-appearance.png / r32-notes-style.png / r32-notes-confirm.png。
++
 ### R31：快捷助手改版，新增快捷笔记（Notion 风格 BlockNote 编辑器 + Alt+R 面板）
 
 +- **名称统一**：快捷助手中的「快速聊天」「快速录屏」全部改为「快捷聊天」「快捷录屏」；快捷键字段「呼出快速聊天」改为「呼出快捷聊天」；托盘菜单/窗口标题/提示同步。

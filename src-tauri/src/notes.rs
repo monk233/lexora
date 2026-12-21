@@ -5,6 +5,7 @@
 //! picked up on the next `notes_list`. Favorites/order live in a tiny sidecar
 //! `.lexora-notes.json` inside the same directory (never in user note files).
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -42,6 +43,23 @@ struct NotesMeta {
     favorites: Vec<String>,
     note_order: Vec<String>,
     folder_order: Vec<String>,
+    created: HashMap<String, u64>,
+    styles: HashMap<String, NoteStyle>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct NoteStyle {
+    pub font: String,
+    pub small_font: bool,
+    pub full_width: bool,
+    pub toc: bool,
+}
+
+impl Default for NoteStyle {
+    fn default() -> Self {
+        Self { font: "default".to_string(), small_font: false, full_width: false, toc: false }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -51,9 +69,11 @@ struct NoteSummary {
     title: String,
     folder: String,
     favorite: bool,
+    created_at: u64,
     updated_at: u64,
     excerpt: String,
     search_text: String,
+    style: NoteStyle,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -228,6 +248,33 @@ fn plain_text(md: &str) -> String {
         .join(" ")
 }
 
+fn system_ms(time: std::io::Result<SystemTime>) -> u64 {
+    time.ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn modified_ms(path: &Path) -> u64 {
+    path.metadata().map(|m| system_ms(m.modified())).unwrap_or(0)
+}
+
+fn created_ms(path: &Path, meta: &NotesMeta, id: &str) -> u64 {
+    if let Some(value) = meta.created.get(id) {
+        return *value;
+    }
+    path.metadata()
+        .map(|m| {
+            let created = system_ms(m.created());
+            if created > 0 { created } else { system_ms(m.modified()) }
+        })
+        .unwrap_or(0)
+}
+
+fn note_style(meta: &NotesMeta, id: &str) -> NoteStyle {
+    meta.styles.get(id).cloned().unwrap_or_default()
+}
+
 fn build_listing(root: &Path) -> Value {
     let meta = load_meta(root);
     let mut folders = Vec::new();
@@ -253,22 +300,19 @@ fn build_listing(root: &Path) -> Value {
         .filter_map(|(id, path)| {
             let content = fs::read_to_string(&path).unwrap_or_default();
             let plain = plain_text(&content);
-            let updated_at = path
-                .metadata()
-                .and_then(|m| m.modified())
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0);
+            let updated_at = modified_ms(&path);
+            let created_at = created_ms(&path, &meta, &id);
             let folder = id.rsplit_once('/').map(|(f, _)| f.to_string()).unwrap_or_default();
             Some(NoteSummary {
                 id: id.clone(),
                 title: title_from_path(&path),
                 folder,
                 favorite: meta.favorites.iter().any(|f| f == &id),
+                created_at,
                 updated_at,
                 excerpt: plain.chars().take(120).collect(),
                 search_text: plain.chars().take(8000).collect(),
+                style: note_style(&meta, &id),
             })
         })
         .collect();
@@ -316,8 +360,12 @@ pub fn notes_read(id: String, state: State<'_, Arc<AppState>>) -> Value {
         Err(error) => return error_value(format!("无法读取笔记：{error}")),
     };
     let folder = id.rsplit_once('/').map(|(f, _)| f.to_string()).unwrap_or_default();
-    let favorite = load_meta(&root).favorites.iter().any(|f| f == &id);
-    json!({ "ok": true, "note": { "id": id, "title": title_from_path(&path), "folder": folder, "favorite": favorite, "content": content } })
+    let meta = load_meta(&root);
+    let favorite = meta.favorites.iter().any(|f| f == &id);
+    let created_at = created_ms(&path, &meta, &id);
+    let updated_at = modified_ms(&path);
+    let style = note_style(&meta, &id);
+    json!({ "ok": true, "note": { "id": id, "title": title_from_path(&path), "folder": folder, "favorite": favorite, "content": content, "createdAt": created_at, "updatedAt": updated_at, "style": style } })
 }
 
 #[tauri::command]
@@ -340,8 +388,11 @@ pub fn notes_create(folder: Option<String>, state: State<'_, Arc<AppState>>) -> 
     let id = rel_string(&root, &path);
     let mut meta = load_meta(&root);
     meta.note_order.insert(0, id.clone());
+    meta.created.insert(id.clone(), now_millis());
+    meta.styles.insert(id.clone(), NoteStyle::default());
     let _ = save_meta(&root, &meta);
-    json!({ "ok": true, "note": { "id": id, "title": title_from_path(&path), "folder": folder.unwrap_or_default(), "favorite": false, "content": "" }, "listing": build_listing(&root) })
+    let created_at = created_ms(&path, &meta, &id);
+    json!({ "ok": true, "note": { "id": id, "title": title_from_path(&path), "folder": folder.unwrap_or_default(), "favorite": false, "content": "", "createdAt": created_at, "updatedAt": modified_ms(&path), "style": NoteStyle::default() }, "listing": build_listing(&root) })
 }
 
 #[tauri::command]
@@ -358,6 +409,29 @@ pub fn notes_save(id: String, content: String, state: State<'_, Arc<AppState>>) 
         Ok(()) => json!({ "ok": true, "updatedAt": now_millis() }),
         Err(error) => error_value(format!("无法保存笔记：{error}")),
     }
+}
+
+fn replace_meta_key(meta: &mut NotesMeta, old: &str, new: &str) {
+    for list in [&mut meta.favorites, &mut meta.note_order] {
+        for item in list.iter_mut() {
+            if item == old {
+                *item = new.to_string();
+            }
+        }
+    }
+    if let Some(value) = meta.created.remove(old) {
+        meta.created.insert(new.to_string(), value);
+    }
+    if let Some(value) = meta.styles.remove(old) {
+        meta.styles.insert(new.to_string(), value);
+    }
+}
+
+fn normalize_style(mut style: NoteStyle) -> NoteStyle {
+    if !matches!(style.font.as_str(), "default" | "serif" | "mono") {
+        style.font = "default".to_string();
+    }
+    style
 }
 
 #[tauri::command]
@@ -384,15 +458,7 @@ pub fn notes_rename(id: String, title: String, state: State<'_, Arc<AppState>>) 
     }
     let new_id = rel_string(&root, &new_path);
     let mut meta = load_meta(&root);
-    let replace = |list: &mut Vec<String>| {
-        for item in list.iter_mut() {
-            if item == &id {
-                *item = new_id.clone();
-            }
-        }
-    };
-    replace(&mut meta.favorites);
-    replace(&mut meta.note_order);
+    replace_meta_key(&mut meta, &id, &new_id);
     let _ = save_meta(&root, &meta);
     json!({ "ok": true, "id": new_id, "title": title_from_path(&new_path), "listing": build_listing(&root) })
 }
@@ -413,6 +479,8 @@ pub fn notes_delete(id: String, state: State<'_, Arc<AppState>>) -> Value {
     let mut meta = load_meta(&root);
     meta.favorites.retain(|item| item != &id);
     meta.note_order.retain(|item| item != &id);
+    meta.created.remove(&id);
+    meta.styles.remove(&id);
     let _ = save_meta(&root, &meta);
     json!({ "ok": true, "listing": build_listing(&root) })
 }
@@ -431,6 +499,27 @@ pub fn notes_set_favorite(id: String, favorite: bool, state: State<'_, Arc<AppSt
     if favorite {
         meta.favorites.push(id);
     }
+    if let Err(error) = save_meta(&root, &meta) {
+        return error_value(error);
+    }
+    json!({ "ok": true, "listing": build_listing(&root) })
+}
+
+#[tauri::command]
+pub fn notes_set_style(
+    id: String,
+    style: NoteStyle,
+    state: State<'_, Arc<AppState>>,
+) -> Value {
+    let root = match root_from_state(&state) {
+        Ok(root) => root,
+        Err(error) => return error_value(error),
+    };
+    if let Err(error) = valid_existing_note(&root, &id) {
+        return error_value(error);
+    }
+    let mut meta = load_meta(&root);
+    meta.styles.insert(id, normalize_style(style));
     if let Err(error) = save_meta(&root, &meta) {
         return error_value(error);
     }
@@ -514,15 +603,7 @@ pub fn notes_move(id: String, folder: Option<String>, state: State<'_, Arc<AppSt
     }
     let new_id = rel_string(&root, &new_path);
     let mut meta = load_meta(&root);
-    let replace = |list: &mut Vec<String>| {
-        for item in list.iter_mut() {
-            if item == &id {
-                *item = new_id.clone();
-            }
-        }
-    };
-    replace(&mut meta.favorites);
-    replace(&mut meta.note_order);
+    replace_meta_key(&mut meta, &id, &new_id);
     let _ = save_meta(&root, &meta);
     json!({ "ok": true, "id": new_id, "folder": folder.unwrap_or_default(), "listing": build_listing(&root) })
 }
@@ -848,7 +929,7 @@ mod tests {
         fs::create_dir_all(root.join("工作")).unwrap();
         fs::write(root.join("root.md"), "# 根笔记\n正文").unwrap();
         fs::write(root.join("工作/会议.txt"), "会议记录").unwrap();
-        let meta = NotesMeta { favorites: vec!["工作/会议.txt".into()], note_order: vec!["工作/会议.txt".into(), "root.md".into()], folder_order: vec!["工作".into()] };
+        let meta = NotesMeta { favorites: vec!["工作/会议.txt".into()], note_order: vec!["工作/会议.txt".into(), "root.md".into()], folder_order: vec!["工作".into()], ..Default::default() };
         save_meta(&root, &meta).unwrap();
         let listing = build_listing(&root);
         let notes = listing["notes"].as_array().unwrap();

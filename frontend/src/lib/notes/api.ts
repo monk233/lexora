@@ -5,9 +5,18 @@ export interface NoteSummary {
   title: string;
   folder: string;
   favorite: boolean;
+  createdAt: number;
   updatedAt: number;
   excerpt: string;
   searchText: string;
+  style: NoteStyle;
+}
+
+export interface NoteStyle {
+  font: "default" | "serif" | "mono";
+  smallFont: boolean;
+  fullWidth: boolean;
+  toc: boolean;
 }
 
 export interface NoteFolder {
@@ -21,6 +30,9 @@ export interface NoteContent {
   folder: string;
   favorite: boolean;
   content: string;
+  createdAt: number;
+  updatedAt: number;
+  style: NoteStyle;
 }
 
 export interface NotesListing {
@@ -39,6 +51,7 @@ export interface NotesApi {
   rename(id: string, title: string): Promise<{ ok: boolean; id?: string; title?: string; listing?: NotesListing; error?: string }>;
   remove(id: string): Promise<{ ok: boolean; listing?: NotesListing; error?: string }>;
   favorite(id: string, favorite: boolean): Promise<{ ok: boolean; listing?: NotesListing; error?: string }>;
+  setStyle(id: string, style: NoteStyle): Promise<{ ok: boolean; listing?: NotesListing; error?: string }>;
   createFolder(name: string): Promise<{ ok: boolean; folder?: string; listing?: NotesListing; error?: string }>;
   deleteFolder(path: string): Promise<{ ok: boolean; listing?: NotesListing; error?: string }>;
   move(id: string, folder: string | null): Promise<{ ok: boolean; id?: string; folder?: string; listing?: NotesListing; error?: string }>;
@@ -57,6 +70,7 @@ export const notesAPI: NotesApi = {
   rename: (id, title) => invoke("notes_rename", { id, title }),
   remove: (id) => invoke("notes_delete", { id }),
   favorite: (id, favorite) => invoke("notes_set_favorite", { id, favorite }),
+  setStyle: (id, style) => invoke("notes_set_style", { id, style }),
   createFolder: (name) => invoke("notes_create_folder", { name }),
   deleteFolder: (path) => invoke("notes_delete_folder", { path }),
   move: (id, folder) => invoke("notes_move", { id, folder }),

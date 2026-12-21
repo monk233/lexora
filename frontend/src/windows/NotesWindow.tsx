@@ -3,6 +3,9 @@ import { BlockNoteView } from "@blocknote/mantine";
 import { useCreateBlockNote } from "@blocknote/react";
 import { zh as blockNoteZh, en as blockNoteEn } from "@blocknote/core/locales";
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Check,
   ChevronDown,
   ChevronRight,
@@ -14,17 +17,21 @@ import {
   LoaderCircle,
   Lock,
   LockOpen,
+  Maximize2,
   Minus,
+  Minimize2,
+  MoreHorizontal,
   NotebookPen,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
   Star,
+  TriangleAlert,
   Trash2,
   X,
 } from "lucide-react";
 
-import { notesAPI, type NoteContent, type NotesApi, type NoteSummary } from "@/lib/notes/api";
+import { notesAPI, type NoteContent, type NotesApi, type NoteStyle, type NoteSummary } from "@/lib/notes/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -34,8 +41,30 @@ type DropTarget = { kind: "note"; id: string } | { kind: "folder"; folder: strin
 const DEFAULT_NOTE_CONTENT = "";
 
 function dragWindow() {
-  const api = (window as unknown as { __TAURI__?: { window?: { getCurrentWindow?: () => { startDragging?: () => Promise<void>; minimize?: () => Promise<void> } } } }).__TAURI__?.window?.getCurrentWindow?.();
+  const api = (window as unknown as { __TAURI__?: { window?: { getCurrentWindow?: () => { startDragging?: () => Promise<void>; minimize?: () => Promise<void>; toggleMaximize?: () => Promise<void>; isMaximized?: () => Promise<boolean> } } } }).__TAURI__?.window?.getCurrentWindow?.();
   return api;
+}
+
+const DEFAULT_STYLE: NoteStyle = { font: "default", smallFont: false, fullWidth: false, toc: false };
+
+function readFileAsDataURL(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(reader.error || new Error("File read failed"));
+    reader.readAsDataURL(file);
+  });
+}
+
+function formatNoteTime(ms: number | undefined, locale: string): string {
+  if (!ms) return "—";
+  try {
+    return new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : "en-US", {
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+    }).format(new Date(ms));
+  } catch {
+    return new Date(ms).toLocaleString();
+  }
 }
 
 export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
@@ -58,6 +87,17 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
   const [toast, setToast] = useState<string | null>(null);
   const [dragNote, setDragNote] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
+  const [sortBy, setSortBy] = useState<"manual" | "created" | "updated">("manual");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [menuNoteId, setMenuNoteId] = useState<string | null>(null);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [maximized, setMaximized] = useState(false);
+  const [headings, setHeadings] = useState<{ id: string; text: string; level: number }[]>([]);
+  const [confirmTarget, setConfirmTarget] = useState<
+    | { kind: "note"; id: string; title: string }
+    | { kind: "folder"; path: string; name: string }
+    | null
+  >(null);
   const [theme, setTheme] = useState<"light" | "dark">(() =>
     typeof document !== "undefined" && document.documentElement.dataset.theme === "dark" ? "dark" : "light"
   );
@@ -76,7 +116,14 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
   foldersRef.current = folders;
 
   const dictionary = locale === "zh" ? blockNoteZh : blockNoteEn;
-  const editor = useCreateBlockNote({ dictionary }, [locale]);
+  const editor = useCreateBlockNote(
+    {
+      dictionary,
+      sideMenu: { hoverMargin: 140 },
+      uploadFile: (file: File) => readFileAsDataURL(file),
+    },
+    [locale]
+  );
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -89,6 +136,15 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
     setFolders(listing.folders);
     notesRef.current = listing.notes;
     foldersRef.current = listing.folders;
+  }, []);
+
+  const updateHeadings = useCallback(() => {
+    const elements = Array.from(document.querySelectorAll<HTMLElement>(".nt-editor .bn-editor h1, .nt-editor .bn-editor h2, .nt-editor .bn-editor h3"));
+    const next = elements.map((element, index) => {
+      element.dataset.ntHeading = `nt-h-${index}`;
+      return { id: `nt-h-${index}`, text: element.textContent || "", level: Number(element.tagName.slice(1)) };
+    });
+    setHeadings(next);
   }, []);
 
   const loadEditor = useCallback(
@@ -105,8 +161,9 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
         suppressChangeRef.current = false;
         dirtyRef.current = false;
       }
+      window.requestAnimationFrame(updateHeadings);
     },
-    [editor]
+    [editor, updateHeadings]
   );
 
   const scheduleSave = useCallback(() => {
@@ -136,6 +193,14 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
         return false;
       }
       if (activeIdRef.current === id) setSaveState("saved");
+      const now = Date.now();
+      notesRef.current = notesRef.current.map((note) => (note.id === id ? { ...note, updatedAt: now } : note));
+      setNotes((prev) => prev.map((note) => (note.id === id ? { ...note, updatedAt: now } : note)));
+      if (activeNoteRef.current?.id === id) {
+        const updated = { ...activeNoteRef.current, updatedAt: now };
+        activeNoteRef.current = updated;
+        setActiveNote(updated);
+      }
       return true;
     } catch (error) {
       dirtyRef.current = true;
@@ -152,7 +217,8 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
     dirtyRef.current = true;
     setSaveState("saving");
     scheduleSave();
-  }, [editor, scheduleSave]);
+    window.requestAnimationFrame(updateHeadings);
+  }, [editor, scheduleSave, updateHeadings]);
 
   const openNote = useCallback(
     async (id: string) => {
@@ -335,7 +401,6 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
   };
 
   const deleteNote = async (id: string) => {
-    if (!window.confirm(t("notes.deleteNoteConfirm"))) return;
     if (id === activeIdRef.current) await flushSave();
     const result = await api.remove(id);
     if (!result.ok) {
@@ -353,7 +418,6 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
   };
 
   const deleteFolder = async (path: string) => {
-    if (!window.confirm(t("notes.deleteFolderConfirm"))) return;
     const result = await api.deleteFolder(path);
     if (!result.ok) {
       showToast(result.error || "Cannot delete folder");
@@ -361,6 +425,67 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
     }
     if (result.listing) applyListing(result.listing);
   };
+
+  const updateStyle = async (patch: Partial<NoteStyle>) => {
+    const current = activeNoteRef.current;
+    if (!current) return;
+    const next: NoteStyle = { ...DEFAULT_STYLE, ...(current.style || {}), ...patch };
+    const optimistic = { ...current, style: next };
+    activeNoteRef.current = optimistic;
+    setActiveNote(optimistic);
+    const result = await api.setStyle(current.id, next);
+    if (!result.ok) {
+      activeNoteRef.current = current;
+      setActiveNote(current);
+      showToast(result.error || "Cannot update layout");
+      return;
+    }
+    if (result.listing) applyListing(result.listing);
+    window.requestAnimationFrame(updateHeadings);
+  };
+
+  const executeConfirmedDelete = async () => {
+    const target = confirmTarget;
+    if (!target) return;
+    setConfirmTarget(null);
+    if (target.kind === "note") await deleteNote(target.id);
+    else await deleteFolder(target.path);
+  };
+
+  useEffect(() => {
+    if (!menuNoteId) return;
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+      if (target.closest(".nt-note-menu") || target.closest(".nt-note-more")) return;
+      setMenuNoteId(null);
+      setAppearanceOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuNoteId(null);
+        setAppearanceOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuNoteId]);
+
+  useEffect(() => {
+    if (!confirmTarget) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setConfirmTarget(null);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [confirmTarget]);
+
+  useEffect(() => {
+    void dragWindow()?.isMaximized?.().then((value) => setMaximized(Boolean(value))).catch(() => undefined);
+  }, []);
 
   const afterMoveOrReorder = async (
     draggedId: string,
@@ -436,9 +561,20 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
     await afterMoveOrReorder(dragged, folder, desired);
   };
 
+  const sortedNotes = useMemo(() => {
+    if (sortBy === "manual") return notes;
+    const direction = sortDir === "asc" ? 1 : -1;
+    const field = sortBy === "created" ? "createdAt" : "updatedAt";
+    return [...notes].sort((a, b) => {
+      const left = Number(a[field] || 0);
+      const right = Number(b[field] || 0);
+      return (left - right) * direction || a.title.localeCompare(b.title);
+    });
+  }, [notes, sortBy, sortDir]);
+
   const filteredNotes = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return notes.filter((note) => {
+    return sortedNotes.filter((note) => {
       if (filter === "favorites" && !note.favorite) return false;
       if (!q) return true;
       return (
@@ -447,7 +583,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
         note.searchText.toLowerCase().includes(q)
       );
     });
-  }, [notes, query, filter]);
+  }, [sortedNotes, query, filter]);
 
   const favoriteNotes = filteredNotes.filter((n) => n.favorite);
   const unpinned = filteredNotes.filter((n) => !n.favorite);
@@ -524,17 +660,95 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
           </button>
           <button
             type="button"
-            className="nt-row-icon nt-row-delete"
-            aria-label={t("notes.deleteNote")}
-            data-testid="notes-delete"
+            className="nt-row-icon nt-note-more"
+            aria-label={t("notes.moreActions")}
+            aria-haspopup="menu"
+            aria-expanded={menuNoteId === note.id}
+            data-testid="notes-more"
             onClick={(event) => {
               event.stopPropagation();
-              void deleteNote(note.id);
+              if (note.id !== activeIdRef.current) void openNote(note.id);
+              setAppearanceOpen(false);
+              setMenuNoteId((current) => (current === note.id ? null : note.id));
             }}
           >
-            <Trash2 size={13} aria-hidden="true" />
+            <MoreHorizontal size={15} aria-hidden="true" />
           </button>
         </div>
+        {menuNoteId === note.id ? (
+          <div className="nt-note-menu" role="menu" onPointerDown={(event) => event.stopPropagation()} data-testid="notes-note-menu">
+            <button
+              type="button"
+              className="nt-menu-item"
+              role="menuitem"
+              aria-expanded={appearanceOpen}
+              data-testid="notes-menu-appearance"
+              onClick={() => setAppearanceOpen((open) => !open)}
+            >
+              <span>{t("notes.appearanceAndLayout")}</span>
+              {appearanceOpen ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
+            </button>
+            {appearanceOpen ? (
+              <div className="nt-appearance" data-testid="notes-appearance">
+                <div className="nt-appearance-label">{t("notes.fontStyle")}</div>
+                <div className="nt-font-options" role="group" aria-label={t("notes.fontStyle")}>
+                  {(["default", "serif", "mono"] as const).map((font) => (
+                    <button
+                      key={font}
+                      type="button"
+                      className={cn("nt-font-option", `is-${font}`, (note.style?.font || "default") === font && "is-active")}
+                      aria-pressed={(note.style?.font || "default") === font}
+                      data-testid={`notes-font-${font}`}
+                      onClick={() => void updateStyle({ font })}
+                    >
+                      <span className="nt-font-sample">Ag</span>
+                      <span>{t(`notes.font.${font}`)}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="nt-appearance-label">{t("notes.appearanceLabel")}</div>
+                {([
+                  ["smallFont", "notes.fontSmall", "notes.fontSmallDesc"],
+                  ["fullWidth", "notes.fullWidth", "notes.fullWidthDesc"],
+                  ["toc", "notes.toc", "notes.tocDesc"],
+                ] as const).map(([key, labelKey, descKey]) => (
+                  <div className="nt-switch-row" key={key}>
+                    <span>
+                      <span className="nt-switch-label">{t(labelKey)}</span>
+                      <span className="nt-switch-desc">{t(descKey)}</span>
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      className="nt-switch"
+                      aria-checked={Boolean(note.style?.[key])}
+                      aria-label={t(labelKey)}
+                      data-testid={`notes-style-${key}`}
+                      onClick={() => void updateStyle({ [key]: !note.style?.[key] })}
+                    >
+                      <span />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            <div className="nt-menu-sep" aria-hidden="true" />
+            <button
+              type="button"
+              className="nt-menu-item is-danger"
+              role="menuitem"
+              data-testid="notes-menu-delete"
+              onClick={() => {
+                setMenuNoteId(null);
+                setAppearanceOpen(false);
+                setConfirmTarget({ kind: "note", id: note.id, title: note.title });
+              }}
+            >
+              <Trash2 size={13} aria-hidden="true" />
+              <span>{t("notes.delete")}</span>
+            </button>
+          </div>
+        ) : null}
       </li>
     );
   };
@@ -544,6 +758,17 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
     const target = event.target as HTMLElement;
     if (target.closest("button, input, textarea, a, [contenteditable], [role='button']")) return;
     void dragWindow()?.startDragging?.().catch(() => undefined);
+  };
+
+  const toggleMaximize = async () => {
+    const win = dragWindow();
+    try {
+      await win?.toggleMaximize?.();
+      const value = await win?.isMaximized?.();
+      setMaximized(Boolean(value));
+    } catch {
+      /* ignore */
+    }
   };
 
   const folderDropProps = (folder: string) => ({
@@ -559,8 +784,16 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
   const rootDropActive = dropTarget?.kind === "folder" && dropTarget.folder === "";
 
   return (
-    <div className={cn("nt-shell", !sidebarOpen && "is-sidebar-closed")} data-testid="notes-window">
-      <header className="nt-titlebar" data-tauri-drag-region onMouseDown={onTitleBarMouseDown}>
+    <div className={cn("nt-shell", !sidebarOpen && "is-sidebar-closed", maximized && "is-maximized")} data-testid="notes-window">
+      <header
+        className="nt-titlebar"
+        data-tauri-drag-region
+        onMouseDown={onTitleBarMouseDown}
+        onDoubleClick={(event) => {
+          if ((event.target as HTMLElement).closest("button, input, textarea")) return;
+          void toggleMaximize();
+        }}
+      >
         <div className="nt-titlebar-brand">
           <span className="nt-brand-mark" aria-hidden="true">
             <NotebookPen size={15} strokeWidth={1.9} />
@@ -607,6 +840,16 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
             onClick={() => void dragWindow()?.minimize?.().catch(() => undefined)}
           >
             <Minus size={15} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="nt-title-icon"
+            aria-label={maximized ? t("notes.restore") : t("notes.maximize")}
+            aria-pressed={maximized}
+            data-testid="notes-maximize"
+            onClick={() => void toggleMaximize()}
+          >
+            {maximized ? <Minimize2 size={14} aria-hidden="true" /> : <Maximize2 size={14} aria-hidden="true" />}
           </button>
           <button
             type="button"
@@ -726,6 +969,31 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
               </button>
             </div>
 
+            <div className="nt-sort-row">
+              <ArrowUpDown size={12} aria-hidden="true" />
+              <select
+                className="nt-sort-select"
+                aria-label={t("notes.sortLabel")}
+                value={sortBy}
+                onChange={(event) => setSortBy(event.target.value as "manual" | "created" | "updated")}
+                data-testid="notes-sort-key"
+              >
+                <option value="manual">{t("notes.sortManual")}</option>
+                <option value="updated">{t("notes.sortUpdated")}</option>
+                <option value="created">{t("notes.sortCreated")}</option>
+              </select>
+              <button
+                type="button"
+                className="nt-sort-dir"
+                aria-label={sortDir === "asc" ? t("notes.sortAsc") : t("notes.sortDesc")}
+                disabled={sortBy === "manual"}
+                onClick={() => setSortDir((dir) => (dir === "asc" ? "desc" : "asc"))}
+                data-testid="notes-sort-dir"
+              >
+                {sortDir === "asc" ? <ArrowUp size={13} aria-hidden="true" /> : <ArrowDown size={13} aria-hidden="true" />}
+              </button>
+            </div>
+
             <div className="nt-note-scroll" data-testid="notes-list">
               {loading ? (
                 <div className="nt-list-loading">
@@ -738,7 +1006,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
                 <div className="nt-list-empty nt-list-empty-soft">{t("notes.listEmpty")}</div>
               ) : null}
 
-              {filter === "all" && favoriteNotes.length > 0 ? (
+              {(filter === "all" || filter === "favorites") && favoriteNotes.length > 0 ? (
                 <section className="nt-section" data-testid="notes-favorites-section">
                   <div className="nt-section-label">
                     <Star size={12} aria-hidden="true" />
@@ -746,34 +1014,6 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
                     <span className="nt-count">{favoriteNotes.length}</span>
                   </div>
                   <ul className="nt-note-list">{favoriteNotes.map(renderNoteRow)}</ul>
-                </section>
-              ) : null}
-
-              {filter === "all" ? (
-                <section className="nt-section" data-testid="notes-root-section">
-                  <div
-                    className={cn("nt-section-label", rootDropActive && "is-drop-target")}
-                    {...folderDropProps("")}
-                  >
-                    <FileText size={12} aria-hidden="true" />
-                    <span>{t("notes.noFolder")}</span>
-                    <span className="nt-count">{rootNotes.length}</span>
-                    <button
-                      type="button"
-                      className="nt-section-add"
-                      aria-label={t("notes.newNoteRoot")}
-                      onClick={() => void newNote()}
-                    >
-                      +
-                    </button>
-                  </div>
-                  <ul
-                    className={cn("nt-note-list nt-root-drop", rootDropActive && "is-drop-target", rootNotes.length === 0 && "is-empty")}
-                    {...folderDropProps("")}
-                    data-testid="notes-root-drop"
-                  >
-                    {rootNotes.length ? rootNotes.map(renderNoteRow) : <li className="nt-drop-hint">{t("notes.dropRootHint")}</li>}
-                  </ul>
                 </section>
               ) : null}
 
@@ -820,7 +1060,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
                               type="button"
                               className="nt-folder-delete"
                               aria-label={t("notes.deleteFolder")}
-                              onClick={() => void deleteFolder(folder.path)}
+                              onClick={() => setConfirmTarget({ kind: "folder", path: folder.path, name: folder.name })}
                             >
                               <Trash2 size={11} aria-hidden="true" />
                             </button>
@@ -835,6 +1075,34 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
                     })
                 : null}
 
+              {filter === "all" ? (
+                <section className="nt-section" data-testid="notes-root-section">
+                  <div
+                    className={cn("nt-section-label", rootDropActive && "is-drop-target")}
+                    {...folderDropProps("")}
+                  >
+                    <FileText size={12} aria-hidden="true" />
+                    <span>{t("notes.noFolder")}</span>
+                    <span className="nt-count">{rootNotes.length}</span>
+                    <button
+                      type="button"
+                      className="nt-section-add"
+                      aria-label={t("notes.newNoteRoot")}
+                      onClick={() => void newNote()}
+                    >
+                      +
+                    </button>
+                  </div>
+                  <ul
+                    className={cn("nt-note-list nt-root-drop", rootDropActive && "is-drop-target", rootNotes.length === 0 && "is-empty")}
+                    {...folderDropProps("")}
+                    data-testid="notes-root-drop"
+                  >
+                    {rootNotes.length ? rootNotes.map(renderNoteRow) : <li className="nt-drop-hint">{t("notes.dropRootHint")}</li>}
+                  </ul>
+                </section>
+              ) : null}
+
               {filter === "favorites" && favoriteNotes.length === 0 ? (
                 <div className="nt-list-empty">{t("notes.noFavorites")}</div>
               ) : null}
@@ -848,7 +1116,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
           </div>
         </aside>
 
-        <main className="nt-main" data-testid="notes-main">
+        <main className={cn("nt-main", activeNote?.style?.fullWidth && "is-fullwidth")} data-testid="notes-main">
           {!sidebarOpen ? (
             <button
               type="button"
@@ -903,6 +1171,11 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
                     </span>
                   ) : null}
                 </div>
+                <div className="nt-doc-times" data-testid="notes-times">
+                  <span>{t("notes.createdAt", { time: formatNoteTime(activeNote.createdAt, locale) })}</span>
+                  <span className="nt-doc-meta-sep" aria-hidden="true">·</span>
+                  <span>{t("notes.updatedAt", { time: formatNoteTime(activeNote.updatedAt, locale) })}</span>
+                </div>
               </div>
 
               <div className={cn("nt-editor-wrap", locked && "is-locked")} data-testid="notes-editor-wrap">
@@ -916,7 +1189,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
                   theme={theme}
                   editable={!locked}
                   onChange={handleEditorChange}
-                  className={cn("nt-editor", locked && "is-locked")}
+                  className={cn("nt-editor", locked && "is-locked", (activeNote.style?.font || "default") === "serif" && "is-serif", (activeNote.style?.font || "default") === "mono" && "is-mono", activeNote.style?.smallFont && "is-small", activeNote.style?.fullWidth && "is-fullwidth", activeNote.style?.toc && "has-toc")}
                   data-testid="notes-editor"
                 />
                 {locked ? (
@@ -931,6 +1204,26 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
                   </button>
                 ) : null}
               </div>
+              {activeNote.style?.toc && headings.length > 0 ? (
+                <aside className="nt-toc" aria-label={t("notes.toc")} data-testid="notes-toc">
+                  <div className="nt-toc-title">{t("notes.toc")}</div>
+                  <nav>
+                    {headings.map((heading) => (
+                      <button
+                        key={heading.id}
+                        type="button"
+                        className={cn("nt-toc-item", "is-level-" + heading.level)}
+                        onClick={() => {
+                          const element = document.querySelector<HTMLElement>('[data-nt-heading="' + heading.id + '"]');
+                          element?.scrollIntoView({ block: "start", behavior: "smooth" });
+                        }}
+                      >
+                        {heading.text || "—"}
+                      </button>
+                    ))}
+                  </nav>
+                </aside>
+              ) : null}
             </>
           ) : (
             <div className="nt-empty" data-testid="notes-empty">
@@ -958,6 +1251,38 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
           )}
         </main>
       </div>
+
+      {confirmTarget ? (
+        <div
+          className="nt-modal-backdrop"
+          data-testid="notes-confirm-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setConfirmTarget(null);
+          }}
+        >
+          <div className="nt-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="nt-confirm-title" data-testid="notes-confirm-dialog">
+            <span className="nt-confirm-icon" aria-hidden="true">
+              <TriangleAlert size={20} strokeWidth={1.7} />
+            </span>
+            <h2 id="nt-confirm-title">
+              {confirmTarget.kind === "note" ? t("notes.confirmDeleteNoteTitle") : t("notes.confirmDeleteFolderTitle")}
+            </h2>
+            <p>
+              {confirmTarget.kind === "note"
+                ? t("notes.confirmDeleteNoteMessage", { name: confirmTarget.title })
+                : t("notes.confirmDeleteFolderMessage", { name: confirmTarget.name })}
+            </p>
+            <div className="nt-confirm-actions">
+              <button type="button" className="nt-confirm-cancel" onClick={() => setConfirmTarget(null)} data-testid="notes-confirm-cancel">
+                {t("notes.cancel")}
+              </button>
+              <button type="button" className="nt-confirm-delete" onClick={() => void executeConfirmedDelete()} data-testid="notes-confirm-delete">
+                {t("notes.delete")}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {toast ? (
         <div className="nt-toast" role="status" data-testid="notes-toast">

@@ -414,3 +414,8 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - notes.rs：数据目录 notes/ 扫描子目录与 md/markdown/txt；sidecar .lexora-notes.json 保存 favorites/noteOrder/folderOrder；命令 notes_list/read/create/save/rename/delete/set_favorite/create_folder/delete_folder/move/reorder，路径校验拒绝 ..、隐藏/绝对路径，重命名/移动处理重名。
 - NotesWindow.tsx：BlockNoteView+useCreateBlockNote（zh/en 词典），Markdown 加载/550ms 防抖保存；侧栏收藏/全量搜索/文件夹折叠/DnD HTML5；锁定状态 editable=false；I18nProvider 从 get_state 同步 locale；NotesWindow.css 主题覆盖（无红焦点框、Mantine 菜单/斜杠菜单主题化）。
 - 验证见 CHANGELOG R31；BlockNote/Mantine 依赖 MPL-2.0。
+
+### R32：笔记交互打磨
+
+- notes.rs NotesMeta 增加 created/styles；NoteStyle{font,smallFont,fullWidth,toc}；NoteSummary/NoteContent 输出 createdAt/updatedAt/style；notes_set_style；移动/重命名/删除同步 maps。
+- NotesWindow：自定义确认 alertdialog；笔记三点菜单（外观布局/删除）；收藏 filter 渲染修复；排序 select+方向；未分类移到文件夹后；创建/更新时间展示；最大化按钮；目录提取 h1-h3；BlockNote uploadFile data URL + sideMenu hoverMargin140；notes.css 去边框/focus ring、代码块主题化、TOC、菜单/弹窗样式、侧边控件 26px。
