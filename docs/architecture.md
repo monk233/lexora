@@ -372,3 +372,8 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - PickerMenu: height toolbar+menu+8+padding; resize promise then two rAF setVisible; width content-fit; PickerWindow root data-menu-open; stage width100vw/height100vh/max prevents Chromium min-layout320 overflow clipping.
 - CSS pk-menu min-width0, max-width340, width max-content, margin-top2 margin-right7, theme radius, box-shadow none; stage menu-open hides toolbar shadow; 120ms ease-out opacity+translateY3; taste override box-shadow none too.
 - E2E: overflow sampler visible stage only [5 skills,388px]; menu right282.9<290, labels<=290, bottom<innerHeight, shadow none. picker-e2e15/15; vitest44/44.
+
+### R24：划词表面延迟首次显示，消除 WebView2 透明窗显示/反复 resize 闪烁
+
+- windows.rs PENDING_SURFACE_SHOW (Mutex<Vec<String>>), mark/take/clear helpers. show_selection_surface: if visible hide; mark pending; set base size/position while hidden; no immediate show. resize_picker_surface: compare outer_size/outer_position, skip identical SetWindowPos; take pending -> show once at measured final size. hide_toolbar/hide_picker clear pending. Frontend R23 settled guard unchanged.
+- 验证：picker-e2e15/15（溢出可见阶段仅5项宽388、菜单 right282.9<290）；windows::tests4 passed；picker/controller vitest44/44。

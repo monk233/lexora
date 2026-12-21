@@ -1066,3 +1066,7 @@ editor.renderToPng(rectCss) -> string|null
 
 - 工具栏 data-settled=false 时不可见；只有原生窗口 resize 与防裁切检查通过后首次可见，可见后同一数据下按钮数量不变。
 - 更多菜单为无阴影独立主题圆角卡片（宽max-content约146px、gap8px、右对齐更多按钮），stage100vw防止窄窗裁切；仅菜单120ms ease-out opacity+translateY(3px→0)，原生窗口先resize后两帧重绘再揭示。
+
+### R24：Picker 首次显示时机
+
+- show_picker/show_toolbar 不再直接显示透明窗口；渲染器调用 picker_resize 后，窗口才在最终测量几何首次显示。resize相同尺寸/位置跳过原生设置；隐藏表面清理 pending。

@@ -11,7 +11,7 @@
 //!   when the panel would leave the work area it flips above the anchor and is
 //!   clamped back inside.
 
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -48,6 +48,33 @@ const EVENT_PICKER_DATA: &str = "picker-data";
 const EVENT_PICKER_HIDDEN: &str = "picker-hidden";
 const EVENT_TOOLBAR_DATA: &str = "picker-toolbar-data";
 const EVENT_TOOLBAR_HIDDEN: &str = "picker-toolbar-hidden";
+/// Picker surfaces shown after their renderer has measured and resized them
+/// to the final content size. This prevents the transparent WebView2 window
+/// from being displayed at the 440×56 base size and flashing while it is
+/// resized several times during overflow settling.
+static PENDING_SURFACE_SHOW: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+
+fn mark_pending_surface_show(label: &str) {
+    let mut pending = lock(PENDING_SURFACE_SHOW.get_or_init(|| Mutex::new(Vec::new())));
+    if !pending.iter().any(|item| item == label) {
+        pending.push(label.to_string());
+    }
+}
+
+fn take_pending_surface_show(label: &str) -> bool {
+    let mut pending = lock(PENDING_SURFACE_SHOW.get_or_init(|| Mutex::new(Vec::new())));
+    if let Some(index) = pending.iter().position(|item| item == label) {
+        pending.remove(index);
+        true
+    } else {
+        false
+    }
+}
+
+fn clear_pending_surface_show(label: &str) {
+    lock(PENDING_SURFACE_SHOW.get_or_init(|| Mutex::new(Vec::new())))
+        .retain(|item| item != label);
+}
 
 /// Payload pushed to the picker renderer, contract §5.3.
 #[derive(Debug, Clone, Serialize)]
@@ -230,12 +257,15 @@ fn show_selection_surface(
         (x, y, placement)
     };
 
+    let was_visible = window.is_visible().unwrap_or(false);
+    if was_visible {
+        // Never resize a visible picker surface to the 440×56 base geometry;
+        // hide it first and reveal it once at its measured content size.
+        let _ = window.hide();
+    }
+    mark_pending_surface_show(label);
     let _ = window.set_size(PhysicalSize::new(width as u32, height as u32));
     let _ = window.set_position(PhysicalPosition::new(x, y));
-    let was_visible = window.is_visible().unwrap_or(false);
-    if !was_visible {
-        let _ = window.show();
-    }
     *lock(&LAST_SHOWN) = Some(Instant::now());
     Some((x, y, width, height, scale, was_visible, placement))
 }
@@ -316,6 +346,7 @@ pub fn hide_toolbar(app: &tauri::AppHandle) -> bool {
         let _ = window.hide();
     }
     *lock(&TOOLBAR_PENDING) = None;
+    clear_pending_surface_show(PICKER_TOOLBAR_LABEL);
     let _ = app.emit_to(
         PICKER_TOOLBAR_LABEL,
         EVENT_TOOLBAR_HIDDEN,
@@ -333,6 +364,7 @@ pub fn hide_toolbar(app: &tauri::AppHandle) -> bool {
 pub fn hide_picker(app: &tauri::AppHandle) -> bool {
     *lock(&CENTERED_PICKER) = None;
     let toolbar_visible = hide_toolbar(app);
+    clear_pending_surface_show(PICKER_LABEL);
     let Some(window) = app.get_webview_window(PICKER_LABEL) else {
         return toolbar_visible;
     };
@@ -447,11 +479,27 @@ pub fn resize_picker_surface(
         win32::clamp_to_virtual_screen(current.x, current.y, physical_width, physical_height)
     };
 
-    let _ = window.set_size(PhysicalSize::new(
-        physical_width as u32,
-        physical_height as u32,
-    ));
-    let _ = window.set_position(PhysicalPosition::new(x, y));
+    let requested_size = PhysicalSize::new(physical_width as u32, physical_height as u32);
+    let size_matches = window
+        .outer_size()
+        .map(|size| size.width == requested_size.width && size.height == requested_size.height)
+        .unwrap_or(false);
+    if !size_matches {
+        let _ = window.set_size(requested_size);
+    }
+    let requested_position = PhysicalPosition::new(x, y);
+    let position_matches = window
+        .outer_position()
+        .map(|position| position.x == requested_position.x && position.y == requested_position.y)
+        .unwrap_or(false);
+    if !position_matches {
+        let _ = window.set_position(requested_position);
+    }
+    // First show happens only here, after the renderer has measured its final
+    // content size. No 440×56 base-size flash while overflow is settling.
+    if take_pending_surface_show(label) {
+        let _ = window.show();
+    }
 
     if let Some(state) = state(app) {
         state.log.info(&format!(

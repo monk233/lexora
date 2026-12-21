@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### R24：划词工具栏首次出现不再闪烁（原生窗口延迟到最终尺寸才首次显示）
+
+- 根因：R23 虽然先用 `visibility:hidden` 隐藏了工具栏内容，但后端 `show_selection_surface` 仍在数据到达前就把透明 WebView2 窗口按440×56基础尺寸 `show()`；随后前端测量、溢出重算与多次 `resize` 都会改变已显示的原生窗口，透明窗在显示/改尺寸时出现多次空白闪烁。
+- **原生窗口延迟首次显示**：新增 `PENDING_SURFACE_SHOW`；`show_selection_surface` 不再立即 `window.show()`，而是先隐藏旧表面（若可见）、标记 pending，并在窗口不可见状态下设置基础位置/尺寸后发送数据；只有渲染进程测量/溢出计算完成并调用 `picker_resize` 后才在最终内容尺寸首次 `show()`。`hide_picker`/`hide_toolbar` 清理 pending，避免陈旧显示请求。
+- **避免重复原生几何操作**：`resize_picker_surface` 先比较当前 `outer_size` / `outer_position`，相同则跳过 `set_size`/`set_position`；pending 首次显示仍然执行，从而消除前端 `toolbarResizeNonce` 等导致同尺寸重复 SetWindowPos 的闪动。
+- 前端 R23 的 `data-settled` 隐藏测量、溢出防抖与更多菜单样式保持不变；E2E 高密度技能采样仍只在可见阶段出现最终 **5个技能、宽388px**，菜单完整不裁切。`picker-e2e` **15/15**；`windows::tests` **4 passed**；`picker/controller` vitest **44/44**；`typecheck:web` 通过。
+
 ### R23：划词工具栏溢出不再抖动，更多下拉改为独立悬浮卡片与轻量展开动画
 
 - **溢出前隐藏测量，首次可见即最终形态**：`PickerToolbar` 新增 `settled` 状态，工具栏带 `data-settled`；每次技能/语言/紧凑/溢出偏置变化时先隐藏工具栏（`visibility:hidden`），完成测量→`overflowBias`/`cutoff` 计算→原生窗口 `resize`→`rAF` 防裁切检查后才设为 `settled=true`；若 `guardToolbarClipping` 仍需把技能移入更多，则保持隐藏进入下一轮，绝不显示中间宽度或中间按钮数量。测量 strip 继续独立隐藏，不影响布局。真实 E2E 高密度13个技能采样：隐藏阶段12帧，首次可见到最后始终 **5个技能、宽388px** 不变；`TOOLBAR_OVERFLOW_SAMPLES` 断言可见阶段 settled=true 且技能数量唯一。
