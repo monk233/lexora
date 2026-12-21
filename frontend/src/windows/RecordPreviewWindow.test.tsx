@@ -332,6 +332,7 @@ describe("RecordPreviewWindow", () => {
 
     fireEvent.click(del);
     await waitFor(() => expect(harness.api.deleteSession).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(harness.api.previewClose).toHaveBeenCalledTimes(1));
     expect(await screen.findByTestId("record-preview-empty")).toBeInTheDocument();
     expect(screen.queryByTestId("record-video")).not.toBeInTheDocument();
 

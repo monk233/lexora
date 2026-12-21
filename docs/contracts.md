@@ -1016,3 +1016,10 @@ editor.renderToPng(rectCss) -> string|null
 - 新命令 `record_delete_session() -> {ok}` 删除 last_session 文件并清空会话/状态；预览 `record-delete` 位于 `record-open-folder` 前，二次点击确认。
 - `record-bar` 窗口360×56 logical（物理540×84 @1.5），DOM填满；FFmpeg配置无input/主题边框/版本状态行，纯文本code路径+轻量重新检测按钮；缺失时下载按钮/自动安装逻辑保持。
 - 胶囊聚焦按钮 `record-start-autofocus` 变为下拉 trigger（data-focus-mode/aria-expanded），菜单 `record-start-focus-menu` 选项 testid `record-start-focus-{subtle,standard,strong,off}`，顺序轻微/标准/较强/关闭；提交 patch 增加 `focusStrength`。
+
+### R15：浮层/图标/FFmpeg换行/条尺寸/删除关闭/硬件录制
+
+- 浮层视觉：source/quality/focus 菜单均为独立圆角浮层（margin-bottom8px），胶囊不因来源/画质菜单拉宽；focus 菜单208px宽，原生窗口保持胶囊宽度；点击外部/Esc关闭行为不变。
+- 聚焦图标：DOM `.rst-focus-icon[data-mode]` 内为单个 Lucide Focus `svg`（stroke-width 1.5/2.05/2.7/1.7），off 加 `.rst-focus-off-slash`。
+- FFmpeg路径完整换行；`record-bar` 280×44 logical；预览删除确认成功调用 `record_preview_close` 直接隐藏预览。
+- 录制原始编码探测顺序 AMF→NVENC→QSV→libx264，实际使用记日志；硬件编码 CBR 低延迟，软件回退 zerolatency+自适应预设；聚焦生成 zerolatency+filter_threads0。

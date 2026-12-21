@@ -70,6 +70,7 @@ static KILL_JOB: OnceLock<usize> = OnceLock::new();
 static RECORD_FRAME_GENERATION: AtomicU64 = AtomicU64::new(0);
 static RECORD_BAR_GENERATION: AtomicU64 = AtomicU64::new(0);
 static FFMPEG_INSTALLING: AtomicBool = AtomicBool::new(false);
+static H264_ENCODER_CACHE: OnceLock<Mutex<Option<(String, H264RawEncoder)>>> = OnceLock::new();
 
 const MIN_REGION_SIDE: f64 = 64.0;
 const MAX_KEYFRAMES: usize = 300;
@@ -2071,12 +2072,22 @@ fn start_capture_resources(
     })?;
     let raw_path = temp_dir.join("raw.mp4");
     let raw_log = temp_dir.join("ffmpeg.log");
-    let args = raw_capture_args(
+    let raw_encoder = detect_raw_h264_encoder(&plan.tool);
+    log.info(&format!(
+        "record: raw capture encoder={} target={}x{}@{} quality={}",
+        raw_encoder.codec(),
+        plan.width,
+        plan.height,
+        plan.settings.fps,
+        plan.settings.quality
+    ));
+    let args = raw_capture_args_with_encoder(
         &plan.source.bounds,
         plan.width,
         plan.height,
         &plan.settings,
         &raw_path,
+        raw_encoder,
     );
     let child = match spawn_ffmpeg(&plan.tool, &args, true, &raw_log) {
         Ok(child) => child,
@@ -4437,12 +4448,203 @@ fn push_args(args: &mut Vec<String>, values: &[&str]) {
 /// gdigrab captures a rectangle of the virtual desktop in physical pixels.
 /// `raw.mp4` is video-only H.264 (yuv420p) with `+faststart`; audio is muxed
 /// later so a failed audio device never blocks video recording.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum H264RawEncoder {
+    Amf,
+    Nvenc,
+    Qsv,
+    X264,
+}
+
+impl H264RawEncoder {
+    fn codec(self) -> &'static str {
+        match self {
+            Self::Amf => "h264_amf",
+            Self::Nvenc => "h264_nvenc",
+            Self::Qsv => "h264_qsv",
+            Self::X264 => "libx264",
+        }
+    }
+}
+
+fn append_hardware_h264_args(
+    args: &mut Vec<String>,
+    encoder: H264RawEncoder,
+    bitrate: &str,
+    maxrate: &str,
+    bufsize: &str,
+) {
+    let values: &[&str] = match encoder {
+        H264RawEncoder::Amf => &[
+            "-c:v",
+            "h264_amf",
+            "-quality",
+            "speed",
+            "-usage",
+            "lowlatency_high_quality",
+            "-rc",
+            "cbr",
+            "-b:v",
+            bitrate,
+            "-maxrate",
+            maxrate,
+            "-pix_fmt",
+            "nv12",
+        ],
+        H264RawEncoder::Nvenc => &[
+            "-c:v",
+            "h264_nvenc",
+            "-preset",
+            "p1",
+            "-tune",
+            "ll",
+            "-rc",
+            "cbr",
+            "-b:v",
+            bitrate,
+            "-maxrate",
+            maxrate,
+            "-bufsize",
+            bufsize,
+            "-zerolatency",
+            "1",
+            "-pix_fmt",
+            "yuv420p",
+        ],
+        H264RawEncoder::Qsv => &[
+            "-c:v",
+            "h264_qsv",
+            "-preset",
+            "veryfast",
+            "-look_ahead",
+            "0",
+            "-rc",
+            "cbr",
+            "-b:v",
+            bitrate,
+            "-maxrate",
+            maxrate,
+            "-bufsize",
+            bufsize,
+            "-pix_fmt",
+            "nv12",
+        ],
+        H264RawEncoder::X264 => &[],
+    };
+    for value in values {
+        args.push((*value).to_string());
+    }
+}
+
+fn hardware_encoder_works(tool: &FfmpegTool, encoder: H264RawEncoder) -> bool {
+    let mut args: Vec<String> = vec![
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=black:s=256x144:r=30",
+        "-frames:v",
+        "3",
+        "-an",
+    ]
+    .into_iter()
+    .map(str::to_string)
+    .collect();
+    append_hardware_h264_args(&mut args, encoder, "2M", "2M", "4M");
+    args.extend(["-f", "null", "-"].into_iter().map(str::to_string));
+    hidden_command(&tool.program)
+        .args(&args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+
+/// Pick a real-time-friendly hardware H.264 encoder for raw capture, verified
+/// with a tiny encode so merely being listed in `-encoders` is not enough.
+fn detect_raw_h264_encoder(tool: &FfmpegTool) -> H264RawEncoder {
+    if let Some((program, encoder)) = lock(H264_ENCODER_CACHE.get_or_init(|| Mutex::new(None))).clone() {
+        if program == tool.program {
+            return encoder;
+        }
+    }
+    let listed = hidden_command(&tool.program)
+        .args(["-hide_banner", "-encoders"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+        .unwrap_or_default();
+    let has_codec = |codec: &str| {
+        listed
+            .lines()
+            .any(|line| line.split_whitespace().any(|token| token == codec))
+    };
+    let mut selected = H264RawEncoder::X264;
+    for candidate in [
+        H264RawEncoder::Amf,
+        H264RawEncoder::Nvenc,
+        H264RawEncoder::Qsv,
+    ] {
+        if has_codec(candidate.codec()) && hardware_encoder_works(tool, candidate) {
+            selected = candidate;
+            break;
+        }
+    }
+    *lock(H264_ENCODER_CACHE.get_or_init(|| Mutex::new(None))) =
+        Some((tool.program.clone(), selected));
+    selected
+}
+
+fn raw_hardware_bitrates(width: u32, height: u32, fps: u32, quality: &str) -> (String, String, String) {
+    let bits_per_pixel = match quality.trim().to_ascii_lowercase().as_str() {
+        "high" => 0.06,
+        "compact" => 0.025,
+        _ => 0.04,
+    };
+    let min_kbps = match quality.trim().to_ascii_lowercase().as_str() {
+        "high" => 4000.0,
+        "compact" => 1500.0,
+        _ => 2500.0,
+    };
+    let kbps = ((f64::from(width) * f64::from(height) * f64::from(fps) * bits_per_pixel) / 1000.0)
+        .max(min_kbps)
+        .round() as u64;
+    let bitrate = format!("{kbps}k");
+    let bufsize = format!("{}k", kbps.saturating_mul(2));
+    (bitrate.clone(), bitrate, bufsize)
+}
+
 fn raw_capture_args(
     bounds: &SourceBounds,
     output_width: u32,
     output_height: u32,
     settings: &RecordSettings,
     raw_path: &Path,
+) -> Vec<String> {
+    raw_capture_args_with_encoder(
+        bounds,
+        output_width,
+        output_height,
+        settings,
+        raw_path,
+        H264RawEncoder::X264,
+    )
+}
+
+fn raw_capture_args_with_encoder(
+    bounds: &SourceBounds,
+    output_width: u32,
+    output_height: u32,
+    settings: &RecordSettings,
+    raw_path: &Path,
+    encoder: H264RawEncoder,
 ) -> Vec<String> {
     let fps = settings.fps.to_string();
     let crf = quality_crf(&settings.quality).to_string();
@@ -4481,24 +4683,44 @@ fn raw_capture_args(
         let filter = format!("scale={target_w}:{target_h}:flags=lanczos");
         push_args(&mut args, &["-vf", &filter]);
     }
-    push_args(
-        &mut args,
-        &[
-            "-c:v",
-            "libx264",
-            "-preset",
-            "veryfast",
-            "-crf",
-            &crf,
-            "-pix_fmt",
-            "yuv420p",
-            "-r",
-            &fps,
-            "-movflags",
-            "+faststart",
-            &raw_path.to_string_lossy(),
-        ],
-    );
+    if encoder == H264RawEncoder::X264 {
+        let pixels = u64::from(target_w) * u64::from(target_h);
+        let preset = if pixels >= 3840 * 2160 && settings.fps >= 30 {
+            "ultrafast"
+        } else if pixels >= 1920 * 1080 && settings.fps >= 60 {
+            "superfast"
+        } else {
+            "veryfast"
+        };
+        push_args(
+            &mut args,
+            &[
+                "-c:v",
+                "libx264",
+                "-preset",
+                preset,
+                "-tune",
+                "zerolatency",
+                "-crf",
+                &crf,
+                "-pix_fmt",
+                "yuv420p",
+                "-r",
+                &fps,
+                "-movflags",
+                "+faststart",
+                &raw_path.to_string_lossy(),
+            ],
+        );
+    } else {
+        let (bitrate, maxrate, bufsize) =
+            raw_hardware_bitrates(target_w, target_h, settings.fps, &settings.quality);
+        append_hardware_h264_args(&mut args, encoder, &bitrate, &maxrate, &bufsize);
+        push_args(
+            &mut args,
+            &["-r", &fps, "-movflags", "+faststart", &raw_path.to_string_lossy()],
+        );
+    }
     args
 }
 
@@ -4520,6 +4742,8 @@ fn mux_args(
             "error",
             "-nostats",
             "-y",
+            "-filter_threads",
+            "0",
             "-i",
             &raw_path.to_string_lossy(),
         ],
@@ -4646,6 +4870,8 @@ fn focus_args(
             "libx264",
             "-preset",
             "ultrafast",
+            "-tune",
+            "zerolatency",
             "-crf",
             crf,
             "-maxrate",
@@ -6420,6 +6646,37 @@ mod tests {
             friendly_monitor_name(Some("Unknown Monitor 7"), None, 2),
             "显示器 3"
         );
+    }
+
+    #[test]
+    fn hardware_raw_args_are_low_latency_and_bitrate_scales_with_quality() {
+        let mut args = Vec::new();
+        append_hardware_h264_args(&mut args, H264RawEncoder::Amf, "12000k", "12000k", "24000k");
+        assert!(args.windows(2).any(|pair| pair == ["-c:v", "h264_amf"]));
+        assert!(args.windows(2).any(|pair| pair == ["-usage", "lowlatency_high_quality"]));
+        assert!(args.windows(2).any(|pair| pair == ["-rc", "cbr"]));
+        assert!(args.windows(2).any(|pair| pair == ["-pix_fmt", "nv12"]));
+        let mut nvenc = Vec::new();
+        append_hardware_h264_args(&mut nvenc, H264RawEncoder::Nvenc, "8000k", "8000k", "16000k");
+        assert!(nvenc.windows(2).any(|pair| pair == ["-c:v", "h264_nvenc"]));
+        assert!(nvenc.windows(2).any(|pair| pair == ["-zerolatency", "1"]));
+        let (high, maxrate, _) = raw_hardware_bitrates(3840, 2160, 60, "high");
+        assert_eq!(high, maxrate);
+        assert!(high.ends_with('k'));
+        assert!(high.trim_end_matches('k').parse::<u64>().unwrap() > 20_000);
+        let (compact, _, _) = raw_hardware_bitrates(1280, 720, 30, "compact");
+        assert_eq!(compact, "1500k");
+        let mut software = raw_capture_args(
+            &SourceBounds { x: 0, y: 0, width: 3840, height: 2160 },
+            3840,
+            2160,
+            &RecordSettings { fps: 60, quality: "high".to_string(), show_cursor: false, ..RecordSettings::default() },
+            Path::new("C:\\tmp\\raw.mp4"),
+        );
+        assert!(software.windows(2).any(|pair| pair == ["-preset", "ultrafast"]));
+        assert!(software.windows(2).any(|pair| pair == ["-tune", "zerolatency"]));
+        assert!(software.iter().all(|value| value != "veryfast"));
+        software.clear();
     }
 
     #[test]

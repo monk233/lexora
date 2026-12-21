@@ -301,3 +301,13 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - **FFmpeg/条/偏好**：FFmpeg 改为 `.rec-ffmpeg-info` 纯文本 + 透明 `.rec-ffmpeg-check`，删除 `record-ffmpeg-status` 与版本小字；i18n 每语言1238。`record-bar` 配置 `360×56` logical，CSS glyph/timer/按钮同比缩小；定位纯函数尺寸泛化自动适配。`RecordSettings` 新增 serde(default=true) `show_recording_frame`/`show_status_capsule`，`show_record_bar(app,bounds,show_bar,show_frame)` 分别控制 frame/bar。设置页偏好顺序：显示鼠标光标、荧光边框、录制状态胶囊、四档聚焦；旧 autoFocus+focusStrength 仍为存储记录，四档 UI 映射 off/subtle/standard/strong。
 - **胶囊聚焦下拉**：`MenuId` 加 `focus`，`RECORD_START_HEIGHTS.focusMenu=260`；`.rst-focus-menu` 宽236、四项轻微/标准/较强/关闭；`FocusModeIcon` 渲染 Focus + 三根强度条或关闭斜杠；`selectFocusMode` 更新 draft.autoFocus/focusStrength 并收起菜单，提交 patch 增 `focusStrength`；`.rst-stack`测量/动画自动包含该菜单。
 - **验证**：typecheck；vitest61/61；record::tests16 passed/2 ignored；settings::tests62 passed；record-e2e默认与FOCUS_BENCH、settings-e2e13/13、探针（迁移Alt+Q、三开关组合、覆盖层定位、FFmpeg安装）均通过。
+
+### R15：独立浮层菜单与聚焦图标、FFmpeg 长路径换行、紧凑录制条、删除关闭预览、硬件编码
+
+- **胶囊浮层**：`.rst-window` 透明；`.rst-menu` 改独立完整圆角/四边边框 + `margin-bottom:8px`；折叠胶囊 `width:100%` 填满自身窗口，source/quality 展开时胶囊 `width:fit-content` 保持内容宽度居中；focus 菜单宽208px 保持在510px胶囊上方、原生窗口不增宽。
+- **聚焦图标**：`FocusModeIcon` 移除 meter bars，统一 Lucide Focus，按 mode 设置 strokeWidth 1.5/2.05/2.7/1.7 与 fillOpacity 0.08/0.16/0.3/0；off 叠加 `.rst-focus-off-slash`。
+- **FFmpeg**：`.rec-ffmpeg-current` block + white-space normal + overflow-wrap anywhere + word-break break-word，完整换行；`.rec-ffmpeg-info` align flex-start。
+- **录制条**：config 280×44 logical；CSS glyph24/title11/timer14/sub9/ring26±core20/buttons24。
+- **删除关闭**：RecordPreview delete 成功在 `deleteSession` 后 `await api.previewClose()`，后端 hide_record_preview。
+- **硬件编码**：`H264RawEncoder{Amf,Nvenc,Qsv,X264}`；`detect_raw_h264_encoder` 解析 `-encoders` 并对候选做 lavfi 256×144三帧试编码，结果按 tool.program 缓存于 `H264_ENCODER_CACHE`。`append_hardware_h264_args`：AMF h264_amf quality speed/usage lowlatency_high_quality/rc cbr/nv12；NVENC p1/tune ll/cbr/bufsize/zerolatency/yuv420p；QSV veryfast/look_ahead0/cbr/bufsize/nv12。`raw_hardware_bitrates` bpp high0.06 balanced0.04 compact0.025、min high4000/balanced2500/compact1500 kbps。`raw_capture_args_with_encoder` 硬件分支写入 CBR 参数；X264 fallback 依据像素与 fps 选择 ultrafast/superfast/veryfast + `-tune zerolatency`。`start_capture_resources` 使用检测结果并记录 `raw capture encoder=...`。`focus_args` 增 `-filter_threads 0`、`-tune zerolatency`。
+- **验证**：见 CHANGELOG R15；E2E 默认/聚焦基准/设置页、4K60高质量强聚焦真实应用探针 187帧无缺帧、成片提取帧无可见花屏。

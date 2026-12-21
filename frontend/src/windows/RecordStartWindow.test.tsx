@@ -717,13 +717,13 @@ describe("RecordStartWindow — validation, failures, reload and cancel", () => 
     expect(toggle).toHaveAttribute("data-focus-mode", "subtle");
     expect(toggle).toHaveAttribute("aria-label", "跟随鼠标自动聚焦：轻微");
     expect(toggle).toHaveAttribute("aria-pressed", "true");
-    expect(toggle.querySelector('[data-mode="subtle"] .rst-focus-meter')).toBeInTheDocument();
+    expect(toggle.querySelector('[data-mode="subtle"] svg')).toHaveAttribute("stroke-width", "1.5");
 
     fireEvent.click(toggle);
     fireEvent.click(screen.getByTestId("record-start-focus-strong"));
     expect(toggle).toHaveAttribute("data-focus-mode", "strong");
     expect(toggle).toHaveAttribute("aria-label", "跟随鼠标自动聚焦：较强");
-    expect(toggle.querySelector('[data-mode="strong"] .rst-focus-meter')).toBeInTheDocument();
+    expect(toggle.querySelector('[data-mode="strong"] svg')).toHaveAttribute("stroke-width", "2.7");
 
     fireEvent.click(toggle);
     fireEvent.click(screen.getByTestId("record-start-focus-off"));

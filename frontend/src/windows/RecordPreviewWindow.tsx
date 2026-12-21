@@ -355,6 +355,8 @@ function RecordPreviewBody({ api }: { api: RecordApi }) {
       }
       sessionEventSeqRef.current += 1;
       setConfirmingDelete(false);
+      // Deleting the clip closes the preview window immediately.
+      await api.previewClose().catch(() => undefined);
     } catch (error) {
       setSession(previous);
       setPhase("ready");

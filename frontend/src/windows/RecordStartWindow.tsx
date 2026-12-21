@@ -87,18 +87,12 @@ type FocusMode = "off" | RecordFocusStrength;
 const FOCUS_MODES: FocusMode[] = ["subtle", "standard", "strong", "off"];
 
 function FocusModeIcon({ mode }: { mode: FocusMode }) {
+  const strokeWidth = mode === "subtle" ? 1.5 : mode === "standard" ? 2.05 : mode === "strong" ? 2.7 : 1.7;
+  const fillOpacity = mode === "subtle" ? 0.08 : mode === "standard" ? 0.16 : mode === "strong" ? 0.3 : 0;
   return (
     <span className="rst-focus-icon" data-mode={mode} aria-hidden="true">
-      <Focus size={17} />
-      {mode === "off" ? (
-        <span className="rst-focus-off-slash" />
-      ) : (
-        <span className="rst-focus-meter">
-          <i />
-          <i />
-          <i />
-        </span>
-      )}
+      <Focus size={18} strokeWidth={strokeWidth} fill="currentColor" fillOpacity={fillOpacity} />
+      {mode === "off" ? <span className="rst-focus-off-slash" /> : null}
     </span>
   );
 }

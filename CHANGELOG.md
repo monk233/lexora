@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### R15 反馈：独立浮层下拉与清晰聚焦图标、FFmpeg 路径完整换行、更小录制条、删除即关闭预览、硬件编码与性能优化
+
+- **下拉浮层独立于胶囊**：`.rst-window` 改为透明背景；菜单改为自身带完整四边边框、完整主题圆角、`margin-bottom:8px` 间隙的独立浮卡，不再与胶囊拼成整宽面板。来源(620px)/画质(520px)展开时胶囊保持贴合自身宽度居中（不再 `width:100%` 拉满）；聚焦菜单仅 208px 宽，居中悬浮在 510px 胶囊上方，原生窗口保持胶囊宽度（实测 innerWidth510、menuWidth208、rootBg透明、圆角=themeRadius）。折叠态胶囊仍填满自身窗口。E2E 验证来源/画质/聚焦三种浮层均为独立圆角卡、8px 间隙与透明底。
+- **聚焦图标重绘**：去掉遮在 `Focus` 图标右下角的微小强度条；统一使用干净的 Lucide `Focus` 图标，通过递增描边粗细与中心淡填充表达轻微(1.5)/标准(2.05)/较强(2.7)，关闭态降灰并叠加带表面描边的清晰斜杠；下拉行仍带文字标签与选中对勾，宽 208px、行高34、选中主题色软底。
+- **FFmpeg 路径不截断**：`.rec-ffmpeg-current` 改 `white-space:normal; overflow:visible; overflow-wrap:anywhere; word-break:break-word; text-overflow:clip`，任意长路径完整换行显示；重新检测按钮顶端对齐。E2E 验证 `whiteSpace:normal`、`overflowWrap:anywhere`、`scrollWidth<=clientWidth` 且路径文本/标题完整。
+- **录制条再次缩小**：`record-bar` 由 360×56 缩至 **280×44 logical**（物理 420×66，最初630×114），glyph24、字号11/14/9、倒计时环26/核心20、停止/重试按钮高24，仍填满窗口且保持主题/定位。E2E 实测 DOM 280×44、窗口420×66、主屏居中 `1710,36`。
+- **删除确认后直接关闭预览**：二次点击「确认删除」成功调用 `record_delete_session` 后立即调用 `previewClose()` 隐藏预览窗口，不再停留空状态；删除失败仍恢复预览并报错。E2E 实测最小化与确认删除后 `previewVisible:false` 且录制文件已从磁盘删除；单测验证 previewClose 被调用。
+- **录制卡顿/花屏与生成速度优化**：原始录制新增真实硬件 H.264 探测：解析 `ffmpeg -encoders` 并对 AMF/NVENC/QSV 逐一做 256×144 三帧试编码，选首个可用者并缓存；原始捕获使用低延迟硬件 CBR（AMF `h264_amf -quality speed -usage lowlatency_high_quality -rc cbr`，NVENC `p1/tune ll/zerolatency`，QSV `veryfast/look_ahead 0`），码率按分辨率×帧率×画质动态计算（high 0.06、balanced0.04、compact0.025 bpp，并有最低码率），避免 CPU 在高质量/4K 时被 x264 占满造成掉帧/花屏；无可用硬件时回退 libx264 并自动升为 veryfast/superfast/ultrafast + `-tune zerolatency`。聚焦生成保持 CPU ultrafast，增加 `-tune zerolatency` 与 `-filter_threads 0`。实测：E2E 默认日志 `raw capture encoder=h264_amf target=1280x720@30`，停录→成片约675ms；强聚焦基准 `h264_amf target=1920x1080@60 balanced`，停录→成片约926ms（R14约1178ms）；真实应用录制 **4K60 高质量+较强自动聚焦**：`h264_amf target=3840x2160@60 quality=high`，3.117s 成片输出 `3840×2160@60`，解码帧数 **187 = 3.117×60**（无缺帧），停录→成片 **1688ms**，成片约1.06MB，提取帧画面清晰无可见花屏；FFmpeg CLI 4K60 捕获180帧/3s，CPU x264 veryfast3.25s、AMF3.18s；4K聚焦12s CPU ultrafast约2.86s（AMF较慢，故保留CPU聚焦）。NVENC/QSV 路径已实现探测与参数但本机仅 AMD GPU，未硬件实测。
+- **验证**：`typecheck:web` 通过；录屏相关 vitest **61/61**；`cargo check` / `record::tests` **17 passed / 2 ignored**；`settings::tests` **62 passed**；`record-e2e` 默认与 `FOCUS_BENCH`、`settings-e2e` **13/13** 均通过。
+
 ### R14 反馈：Alt+Q 默认快捷键、即时预览生成进度与删除、纯文本 FFmpeg、精简录制条、覆盖层开关、四档自动聚焦
 
 - **默认快捷键 Alt+Q**：`DEFAULT_RECORD_SHORTCUT` 改为 `Alt+Q`，schema 升至 **26**；旧设置（version < 26）中仍为旧默认 `Alt+Shift+R` 的录制快捷键迁移为 `Alt+Q`，自定义快捷键保留。前端 `RECORD_FALLBACK`、快捷键提示文案、单测与原生注册测试（VK `0x51`，仅 Alt 无 Shift）同步；探针读取旧 schema fixture 迁移后得到 `Alt+Q`。
