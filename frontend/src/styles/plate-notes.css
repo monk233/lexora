@@ -49,7 +49,7 @@
   position: relative;
   margin: 0 !important;
   color: var(--lx-ink) !important;
-  font-family: var(--lx-font-ui);
+  font-family: inherit;
   font-weight: 650;
   letter-spacing: -0.022em;
 }
@@ -876,4 +876,45 @@
 .nt-ai-btn:disabled {
   cursor: default;
   opacity: 0.42;
+}
+
+/* ---- Appearance modes carried over from R34/R38 --------------------------- */
+.nt-editor-wrap.is-serif .nt-plate-content {
+  font-family: Georgia, "Times New Roman", "Songti SC", SimSun, serif;
+}
+
+.nt-editor-wrap.is-mono .nt-plate-content {
+  font-family: "Cascadia Code", Consolas, "Courier New", monospace;
+  font-size: 13.5px;
+}
+
+.nt-editor-wrap.is-mono .nt-plate-content .slate-h1,
+.nt-editor-wrap.is-mono .nt-plate-content .slate-h2,
+.nt-editor-wrap.is-mono .nt-plate-content .slate-h3,
+.nt-editor-wrap.is-mono .nt-plate-content .slate-h4,
+.nt-editor-wrap.is-mono .nt-plate-content .slate-h5,
+.nt-editor-wrap.is-mono .nt-plate-content .slate-h6 {
+  letter-spacing: -0.015em;
+}
+
+.nt-editor-wrap.is-small .nt-plate-content {
+  font-size: 13px;
+  line-height: 1.68;
+}
+
+.nt-editor-wrap.is-small .nt-plate-content .slate-h1 {
+  font-size: 1.55em !important;
+}
+
+.nt-editor-wrap.is-small .nt-plate-content .slate-h2 {
+  font-size: 1.28em !important;
+}
+
+.nt-editor-wrap.is-small .nt-plate-content .slate-h3 {
+  font-size: 1.1em !important;
+}
+
+.nt-editor-wrap.is-locked .nt-plate-toolbar,
+.nt-editor-wrap.is-locked .nt-ai-panel {
+  display: none !important;
 }
