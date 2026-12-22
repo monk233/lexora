@@ -1296,7 +1296,6 @@ export function NotesWindow({
                   onChange={handleEditorChange}
                 />
               </div>
-              <div id="nt-ai-dock" className="nt-ai-dock" data-testid="ai-dock" />
               {activeNote.style?.toc && headings.length > 0 ? (
                 <aside className="nt-toc" aria-label={t("notes.toc")} data-testid="notes-toc">
                   <div className="nt-toc-title">{t("notes.toc")}</div>

@@ -23,6 +23,7 @@ import {
   ListMinus,
   ListPlus,
   Loader2Icon,
+  MoreHorizontal,
   PauseIcon,
   PenLine,
   SmileIcon,
@@ -242,6 +243,75 @@ function getDockedConfirmationAnchor(editor: any): AIAnchorRect {
   };
 }
 
+/** Block element that owns the active inline suggestions (edit mode). */
+function getAiSuggestionBlock(): HTMLElement | null {
+  const root = document.querySelector<HTMLElement>('.nt-plate-content');
+  if (!root) return null;
+  const leaves = Array.from(
+    root.querySelectorAll<HTMLElement>(
+      '.slate-suggestion, [class*="bg-emerald-100"], [class*="bg-red-100"]'
+    )
+  );
+  for (let index = leaves.length - 1; index >= 0; index--) {
+    const leaf = leaves[index];
+    if (!(leaf.textContent || '').trim()) continue;
+    const block = leaf.closest<HTMLElement>('[data-slate-node="element"]');
+    if (block) return block;
+  }
+  return null;
+}
+
+/** Block element for the current selection/caret; fallback to a suggestion
+ * block or the last top-level block. */
+function getAiCurrentBlock(editor: any): HTMLElement | null {
+  const root = document.querySelector<HTMLElement>('.nt-plate-content');
+  if (!root) return null;
+  try {
+    const blockEntry = editor.api.block({
+      at: editor.selection ?? undefined,
+    });
+    if (blockEntry) {
+      const dom = editor.api.toDOMNode(blockEntry[0]) as HTMLElement | null;
+      if (dom && root.contains(dom)) return dom;
+    }
+  } catch {
+    /* fall through */
+  }
+  const suggestionBlock = getAiSuggestionBlock();
+  if (suggestionBlock) return suggestionBlock;
+  const selection = window.getSelection();
+  const node = selection?.anchorNode;
+  if (node && root.contains(node)) {
+    const element =
+      node.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : node.parentElement;
+    const block = element?.closest<HTMLElement>('[data-slate-node="element"]');
+    if (block && root.contains(block)) return block;
+  }
+  const blocks = root.querySelectorAll<HTMLElement>(
+    '[data-slate-node="element"].slate-p, [data-slate-node="element"].slate-h1, [data-slate-node="element"].slate-h2, [data-slate-node="element"].slate-h3'
+  );
+  return blocks.length ? blocks[blocks.length - 1] : null;
+}
+
+type InlineAiReservation = {
+  el: HTMLElement;
+  editor: HTMLElement | null;
+  marginBottom: string;
+  paddingBottom: string;
+  baseMargin: number;
+  basePad: number;
+};
+
+function restoreAiInlineReservation(
+  reservation: InlineAiReservation | null
+): void {
+  if (!reservation) return;
+  reservation.el.style.marginBottom = reservation.marginBottom;
+  if (reservation.editor) {
+    reservation.editor.style.paddingBottom = reservation.paddingBottom;
+  }
+}
+
 export function AIMenu() {
   const { api, editor } = useEditorPlugin(AIChatPlugin);
   const { t } = useI18n();
@@ -259,8 +329,17 @@ export function AIMenu() {
   const chat = usePluginOption(AIChatPlugin, 'chat');
   const skills = useNotesAiSkills();
   const [dockEl, setDockEl] = React.useState<HTMLElement | null>(null);
+  const [moreOpen, setMoreOpen] = React.useState(false);
+  const [panelPosition, setPanelPosition] = React.useState<{
+    top: number;
+    left: number;
+    width: number;
+  } | null>(null);
+  const panelRef = React.useRef<HTMLDivElement | null>(null);
+  const targetBlockRef = React.useRef<HTMLElement | null>(null);
+  const reservationRef = React.useRef<InlineAiReservation | null>(null);
   React.useEffect(() => {
-    setDockEl(document.getElementById('nt-ai-dock'));
+    setDockEl(document.getElementById('nt-ai-inline-layer'));
   }, []);
 
   const { messages, status } = chat;
@@ -305,6 +384,143 @@ export function AIMenu() {
     toolName === 'edit' &&
     !!(messages && messages.length > 0) &&
     !!content?.trim();
+  const inlinePanelVisible =
+    !!dockEl &&
+    open &&
+    toolName !== 'comment' &&
+    !(isLoading && mode === 'insert') &&
+    !(isLoading && !!skillRun) &&
+    !(
+      !isLoading &&
+      messages &&
+      messages.length > 0 &&
+      (mode === 'insert' || (toolName === 'generate' && mode !== 'chat'))
+    );
+
+  React.useEffect(() => {
+    if (!inlinePanelVisible || isLoading) setMoreOpen(false);
+  }, [inlinePanelVisible, isLoading]);
+
+  React.useLayoutEffect(() => {
+    if (!inlinePanelVisible || !dockEl) {
+      setPanelPosition(null);
+      return;
+    }
+    const layerRect = dockEl.getBoundingClientRect();
+    const hasSuggestionResult =
+      (messages && messages.length > 0 && mode === 'chat' && toolName === 'edit') ||
+      isEditConfirmation;
+    const target =
+      (hasSuggestionResult ? getAiSuggestionBlock() : null) ??
+      getAiCurrentBlock(editor);
+    if (!target) {
+      setPanelPosition(null);
+      return;
+    }
+    const blockRect = target.getBoundingClientRect();
+    const left = Math.max(0, Math.round(blockRect.left - layerRect.left));
+    const width = Math.max(
+      240,
+      Math.min(
+        Math.round(blockRect.width || layerRect.width),
+        Math.round(layerRect.width - left)
+      )
+    );
+    const top = Math.round(blockRect.bottom - layerRect.top + 8);
+    targetBlockRef.current = target;
+    setPanelPosition((previous) =>
+      previous &&
+      previous.top === top &&
+      previous.left === left &&
+      previous.width === width
+        ? previous
+        : { top, left, width }
+    );
+  }, [
+    dockEl,
+    inlinePanelVisible,
+    isLoading,
+    content,
+    mode,
+    toolName,
+    messages,
+    isEditConfirmation,
+    moreOpen,
+    editor,
+  ]);
+
+  React.useLayoutEffect(() => {
+    if (!inlinePanelVisible || !panelPosition) return;
+    const panel = panelRef.current;
+    const block = targetBlockRef.current;
+    if (!panel || !block) return;
+    const applyReservation = () => {
+      const height = panel.getBoundingClientRect().height;
+      if (!height) return;
+      let reservation = reservationRef.current;
+      if (!reservation || reservation.el !== block) {
+        restoreAiInlineReservation(reservation);
+        const editorEl = block.closest<HTMLElement>('.nt-editor');
+        reservation = {
+          el: block,
+          editor: editorEl,
+          marginBottom: block.style.marginBottom,
+          paddingBottom: editorEl?.style.paddingBottom ?? '',
+          baseMargin: Number.parseFloat(getComputedStyle(block).marginBottom) || 0,
+          basePad: editorEl
+            ? Number.parseFloat(getComputedStyle(editorEl).paddingBottom) || 0
+            : 0,
+        };
+        reservationRef.current = reservation;
+      }
+      block.style.marginBottom = `${reservation.baseMargin + height + 10}px`;
+      if (reservation.editor) {
+        reservation.editor.style.paddingBottom = `${
+          reservation.basePad + height + 14
+        }px`;
+      }
+      window.requestAnimationFrame(() => {
+        if (!panel.isConnected) return;
+        const wrap = document.querySelector<HTMLElement>('.nt-editor-wrap');
+        if (!wrap) return;
+        const panelRect = panel.getBoundingClientRect();
+        const wrapRect = wrap.getBoundingClientRect();
+        if (panelRect.bottom > wrapRect.bottom - 10) {
+          wrap.scrollTop += panelRect.bottom - (wrapRect.bottom - 10);
+        } else if (panelRect.top < wrapRect.top + 10) {
+          wrap.scrollTop -= wrapRect.top + 10 - panelRect.top;
+        }
+      });
+    };
+    applyReservation();
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(applyReservation);
+      observer.observe(panel);
+    }
+    return () => observer?.disconnect();
+  }, [
+    inlinePanelVisible,
+    panelPosition,
+    moreOpen,
+    isLoading,
+    messages,
+    content,
+  ]);
+
+  React.useEffect(() => {
+    if (inlinePanelVisible) return;
+    restoreAiInlineReservation(reservationRef.current);
+    reservationRef.current = null;
+  }, [inlinePanelVisible]);
+
+  React.useEffect(
+    () => () => {
+      restoreAiInlineReservation(reservationRef.current);
+      reservationRef.current = null;
+    },
+    []
+  );
 
   React.useEffect(() => {
     if (dockEl || isLoading || !content || !open) return;
@@ -439,6 +655,7 @@ export function AIMenu() {
   const submitDockPrompt = (raw: string) => {
     const text = raw.trim();
     if (!text) return;
+    setMoreOpen(false);
     const selectionEdit = isSelecting || (mode === 'chat' && toolName === 'edit');
     addCrashBreadcrumb('ai.manual.submit', {
       mode: selectionEdit ? 'chat' : 'insert',
@@ -459,6 +676,7 @@ export function AIMenu() {
   };
 
   const runDockSkill = (skill: (typeof skills)[number]) => {
+    setMoreOpen(false);
     const prompt = getNotesAiSkillPrompt(t, skill);
     addCrashBreadcrumb('ai.skill.submit', {
       skill: skill.id,
@@ -474,6 +692,7 @@ export function AIMenu() {
   };
 
   const acceptDockResult = () => {
+    setMoreOpen(false);
     if (
       mode === 'chat' &&
       toolName === 'edit' &&
@@ -487,12 +706,14 @@ export function AIMenu() {
   };
 
   const discardDockResult = () => {
+    setMoreOpen(false);
     discardLexoraEditSuggestions(editor);
     editor.getTransforms(AIPlugin).ai.undo();
     api.aiChat.hide();
   };
 
   const insertDockResultBelow = () => {
+    setMoreOpen(false);
     const aiEditorOption = editor.getOption(AIChatPlugin, 'aiEditor');
     if (toolName === 'edit' && mode === 'chat') {
       discardLexoraEditSuggestions(editor);
@@ -507,6 +728,7 @@ export function AIMenu() {
   };
 
   const retryDockResult = () => {
+    setMoreOpen(false);
     discardLexoraEditSuggestions(editor);
     editor.setOption(AIChatPlugin, '_blockPath', null);
     editor.setOption(AIChatPlugin, '_blockChunks', '');
@@ -547,7 +769,7 @@ export function AIMenu() {
     const inputNode = (
       <input
         aria-label={t('notes.editor.ai.placeholder')}
-        autoFocus={!showingConfirmation}
+        autoFocus={!showingConfirmation || moreOpen}
         className="nt-ai-input"
         data-ai-dock-input=""
         data-plate-focus
@@ -568,34 +790,40 @@ export function AIMenu() {
     );
     return createPortal(
       <div
-        className="nt-ai-dock-inner"
+        className="nt-ai-inline-panel"
+        data-ai-inline-panel=""
         data-ai-dock-mode={panelMode}
-        data-testid="ai-dock-panel"
+        data-testid="ai-inline-panel"
+        ref={panelRef}
+        style={{
+          top: panelPosition?.top ?? 0,
+          left: panelPosition?.left ?? 0,
+          width: panelPosition?.width ?? 280,
+          visibility: panelPosition ? 'visible' : 'hidden',
+        }}
       >
         {isLoading ? (
-          <div className="flex min-h-9 flex-wrap items-center gap-2">
+          <div className="nt-ai-capsule nt-ai-loading-capsule">
             <span
               aria-hidden="true"
-              className="size-4 shrink-0 animate-spin rounded-full border-2 border-muted-foreground border-t-transparent"
+              className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-muted-foreground border-t-transparent"
             />
-            <span className="min-w-0 flex-1 text-sm text-muted-foreground">
+            <span className="nt-ai-loading-text">
               {content
                 ? t('notes.editor.ai.editing')
                 : t('notes.editor.ai.thinking')}
             </span>
-            <Button
-              className="h-8 shrink-0 gap-1.5"
+            <button
+              className="nt-ai-pill-btn"
               onClick={() => {
                 addCrashBreadcrumb('ai.dock.stop');
                 api.aiChat.stop();
               }}
-              size="sm"
               type="button"
-              variant="ghost"
             >
-              <PauseIcon className="h-4 w-4" />
+              <PauseIcon />
               {t('notes.editor.ai.stop')}
-            </Button>
+            </button>
           </div>
         ) : (
           <>
@@ -606,87 +834,108 @@ export function AIMenu() {
                 <AIChatEditor content={content} />
               </div>
             ) : null}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="nt-ai-input-wrap">{inputNode}</div>
-              {showingConfirmation ? (
-                <div
-                  className="flex flex-wrap items-center gap-1"
-                  data-testid="ai-dock-actions"
-                >
-                  <Button
-                    className="h-8 gap-1.5 px-2.5 text-xs"
-                    onClick={acceptDockResult}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    <Check className="size-3.5" />
-                    {t('notes.editor.ai.accept')}
-                  </Button>
-                  <Button
-                    className="h-8 gap-1.5 px-2.5 text-xs"
-                    onClick={discardDockResult}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <X className="size-3.5" />
-                    {t('notes.editor.ai.discard')}
-                  </Button>
-                  <Button
-                    className="h-8 gap-1.5 px-2.5 text-xs"
-                    onClick={insertDockResultBelow}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <ListEnd className="size-3.5" />
-                    {t('notes.editor.ai.insertBelow')}
-                  </Button>
-                  <Button
-                    className="h-8 gap-1.5 px-2.5 text-xs"
-                    onClick={retryDockResult}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <CornerUpLeft className="size-3.5" />
-                    {t('notes.editor.ai.tryAgain')}
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-            {!showingConfirmation ? (
+            {showingConfirmation ? (
               <div
-                className="nt-ai-dock-chiprow"
-                data-testid="ai-dock-skills"
+                className={cn(
+                  'nt-ai-capsule',
+                  moreOpen && 'is-expanded'
+                )}
               >
-                <span className="shrink-0 pr-1 text-[11px] font-medium text-muted-foreground">
-                  {t(
-                    isSelecting
-                      ? 'notes.editor.ai.group.selection'
-                      : 'notes.editor.ai.group.cursor'
-                  )}
-                </span>
-                {availableSkills.map((skill) => (
+                <div
+                  className="nt-ai-capsule-row"
+                  data-testid="ai-inline-actions"
+                >
                   <button
-                    className="nt-ai-skill-chip"
-                    data-skill-id={skill.id}
-                    key={skill.id}
-                    onClick={() => runDockSkill(skill)}
+                    className="nt-ai-pill-btn is-accept"
+                    onClick={acceptDockResult}
                     type="button"
                   >
-                    {skillIcon(skill.id)}
-                    <span>{getNotesAiSkillName(t, skill)}</span>
+                    <Check />
+                    {t('notes.editor.ai.accept')}
                   </button>
-                ))}
-                {availableSkills.length === 0 ? (
-                  <span className="text-xs text-muted-foreground">
-                    {t('notes.editor.ai.noSkills')}
-                  </span>
+                  <button
+                    className="nt-ai-pill-btn"
+                    onClick={discardDockResult}
+                    type="button"
+                  >
+                    <X />
+                    {t('notes.editor.ai.discard')}
+                  </button>
+                  <button
+                    className="nt-ai-pill-btn"
+                    onClick={retryDockResult}
+                    type="button"
+                  >
+                    <CornerUpLeft />
+                    {t('notes.editor.ai.tryAgain')}
+                  </button>
+                  <span className="nt-ai-pill-sep" aria-hidden="true" />
+                  <button
+                    aria-expanded={moreOpen}
+                    aria-label={t('notes.editor.ai.more')}
+                    className="nt-ai-pill-btn nt-ai-more-btn"
+                    data-testid="ai-inline-more-toggle"
+                    onClick={() => setMoreOpen((open) => !open)}
+                    title={t('notes.editor.ai.more')}
+                    type="button"
+                  >
+                    <MoreHorizontal />
+                  </button>
+                </div>
+                {moreOpen ? (
+                  <div
+                    className="nt-ai-capsule-expand"
+                    data-testid="ai-inline-more"
+                  >
+                    <div className="nt-ai-input-wrap">{inputNode}</div>
+                    <button
+                      className="nt-ai-pill-btn nt-ai-expand-action"
+                      onClick={insertDockResultBelow}
+                      type="button"
+                    >
+                      <ListEnd />
+                      {t('notes.editor.ai.insertBelow')}
+                    </button>
+                  </div>
                 ) : null}
               </div>
-            ) : null}
+            ) : (
+              <div
+                className="nt-ai-composer"
+                data-testid="ai-inline-composer"
+              >
+                <div className="nt-ai-input-wrap">{inputNode}</div>
+                <div
+                  className="nt-ai-dock-chiprow"
+                  data-testid="ai-inline-skills"
+                >
+                  <span className="shrink-0 pr-1 text-[11px] font-medium text-muted-foreground">
+                    {t(
+                      isSelecting
+                        ? 'notes.editor.ai.group.selection'
+                        : 'notes.editor.ai.group.cursor'
+                    )}
+                  </span>
+                  {availableSkills.map((skill) => (
+                    <button
+                      className="nt-ai-skill-chip"
+                      data-skill-id={skill.id}
+                      key={skill.id}
+                      onClick={() => runDockSkill(skill)}
+                      type="button"
+                    >
+                      {skillIcon(skill.id)}
+                      <span>{getNotesAiSkillName(t, skill)}</span>
+                    </button>
+                  ))}
+                  {availableSkills.length === 0 ? (
+                    <span className="text-xs text-muted-foreground">
+                      {t('notes.editor.ai.noSkills')}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+            )}
           </>
         )}
       </div>,

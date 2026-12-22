@@ -558,3 +558,9 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - `NotesWindow.tsx` 在 `.nt-editor-wrap` 后渲染 `#nt-ai-dock.nt-ai-dock`；CSS `flex:0 0 auto`，`:empty{display:none}`，`notes.css` 提供 `.nt-ai-dock-inner`（居中 measure 卡片）、`.nt-ai-input-wrap`、`.nt-ai-skill-chip`、`.nt-ai-dock-chiprow` 样式。编辑区 flex:1 随之缩短，无覆盖。
 - `AIMenu` hook `useNotesAiSkills` + `getElementById('nt-ai-dock')` → `createPortal`：command（输入+横向 skill chips）、loading（spinner+stop）、confirm（输入+Accept/Discard/Insert below/Try again）。`dockEl` 存在时旧 anchor/padding effects 直接跳过；无 dock 环境保留旧 Popover fallback。
 - `NotesPlateEditor.getMarkdown()` 在 pending suggestion 时使用 `originalChildrenWithoutAiDraft()`（drop insert text nodes, strip suggestion* keys）临时替换 children 后序列化并恢复，避免 debounce timer 把红/绿草稿落盘。
+
+### R39.18：行内极简胶囊（替代 footer dock）
+
+- 布局：`NotesPlateEditor` `.nt-editor` 内新增 `#nt-ai-inline-layer.nt-ai-inline-layer`（absolute inset0，pointer-events:none，z-index:30）；实际面板 `.nt-ai-inline-panel` 在其中 absolute 并以内容坐标 `top=blockRect.bottom-layerRect.top+8, left=blockRect.left-layerRect.left, width≈blockRect.width` 定位，随滚动内容一起移动。`AIMenu` 将 portal 目标从已删除的 `#nt-ai-dock` 改为 `#nt-ai-inline-layer`。
+- 预留：`getAiSuggestionBlock()` 取最后一个 suggestion leaf 的最近 `[data-slate-node="element"]`；`getAiCurrentBlock(editor)` 优先 editor.api.block(toDOMNode) 再 selection/fallback。layout effect 测量 panel 高度后设置目标块 `marginBottom = base + height + 10`、`.nt-editor.paddingBottom = base + height + 14`；ResizeObserver 在 More/loading/confirm 高度变化时重算。关闭/卸载恢复原始 inline style。`requestAnimationFrame` 检查 panel 与 `.nt-editor-wrap` 可视区域并调整 scrollTop。
+- 组件/样式：command 用 `.nt-ai-composer` + input + chips；confirm 用 `.nt-ai-capsule`，默认只有 `✓接受 / ✕丢弃 / ↩重试 / ⋯`，More 展开 `.nt-ai-capsule-expand`（输入框 + 插入下方）；loading 用单行小胶囊。保留旧 Radix fallback 仅当 `#nt-ai-inline-layer` 不存在（lab 无 notes wrapper）。

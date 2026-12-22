@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+### R39.18：按选定方案改为极简行内胶囊（红/绿建议末尾）
+
+- **用户选择 A**：不再使用底部大条 footer；改回贴近内容的极简行内胶囊。参考 [Notion AI](https://www.notion.com/help/guides/notion-ai-for-docs) / [ReadMe inline agent](https://docs.readme.com/main/docs/inline-ai) / [Nomi PR](https://github.com/aqm857886159/Nomi/pull/1264) 的 inline edit 审阅模式：结果以红/绿写在正文，确认操作轻量地跟着建议。
+- **无浮层裁切/遮挡**：`NotesPlateEditor` 在 `.nt-editor`（position:relative）内增加 `#nt-ai-inline-layer` 绝对定位层；`AIMenu` 通过 `createPortal` 渲染到该层。面板坐标按**目标块底部 + 8px** 内容坐标计算（随文档一起滚动，不 fixed，不依赖窗口坐标/碰撞翻转），并为目标块临时增加 `margin-bottom = 原值 + 面板高度 + 10px`、`.nt-editor` 临时增加 `padding-bottom` 预留真实空间，后文被顶下去；超出视口时自动调整 `.nt-editor-wrap.scrollTop` 显示完整面板。关闭/切换时恢复原 margin/padding。
+- **视觉与交互**：
+  - `data-testid="ai-inline-composer"`：选区/光标初始提问面板——小圆角 surface 卡片内含单行输入框 + 横向胶囊技能 chips（`.nt-ai-skill-chip`），贴在当前块下方。
+  - `data-testid="ai-inline-panel"` + `data-ai-dock-mode="confirm"`：完成后只在红/绿建议末尾显示**极简胶囊**：`✓ 接受`（accent 浅底）、`✕ 丢弃`、`↩ 重试`、`⋯ 更多`；不再直接铺开大输入框与 Insert below。
+  - 点击 `⋯` 才展开输入行 +「插入下方」；点击外部/提交/接受/丢弃后收起或关闭。`⋯` 为 28px 圆形 icon button，有 `aria-expanded`/`aria-label="更多"`。
+  - `loading`：单行小胶囊 spinner + `思考中…/编辑中…` + Stop；手动选区提问使用 inline 胶囊。技能请求加载仍走底部状态条；紫色 AI command 仍走底部居中确认胶囊。
+  - 新增 zh/en `notes.editor.ai.more`（i18n 计数 1452）。
+- **验证**：
+  - `1200×760`：command panel `[305,328,1151,419]`，target block bottom=319、tail top=420，`overlapParagraphs=false`；confirm 胶囊 `[305,328,1151,364]`、tail top=365；点击 More 后 panel `[305,328,1151,445]`、tail top=446，全部无重叠。
+  - `1200×360` 矮窗口：command `[305,258,1151,349]`、wrap scrollTop=70；confirm `[305,265,1151,301]`、wrap scrollTop=63；More `[305,232,1151,349]`、scrollTop=96；`inside=true`、`overlapParagraphs=false`、errors 0。
+  - 操作回归：Accept → 最终文本/保存；Discard → 原文恢复；Retry → `sends=2`、loading 后确认胶囊重现且 saved 仍原文；More→Insert below → 原文保留、下方插入结果并保存；手动选区 Enter → loading 小胶囊 → 红/绿 confirm；光标 `/ai` → 行内 composer 光标技能 chips → 紫色内容 + 底部胶囊。`typecheck:web`、`build:web` 通过。
+
 ### R39.17：调研后重构为底部 AI 编辑栏（非浮层、非遮挡、不可截断）
 
 - **调研思路**：

@@ -276,6 +276,11 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
               placeholder="Type / for commands, or start writing…"
               readOnly={!editable}
             />
+            <div
+              id="nt-ai-inline-layer"
+              className="nt-ai-inline-layer"
+              data-testid="ai-inline-layer"
+            />
             {/* afterContainer slots only render in PlateContainer; our notes
                 wrapper supplies its own scroller/container, so mount the
                 official AI status bar here inside the Plate context. */}
