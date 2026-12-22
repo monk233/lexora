@@ -15,9 +15,18 @@ export function ToggleElement(props: PlateElementProps) {
   const element = props.element;
   const state = useToggleButtonState(element.id as string);
   const { buttonProps, open } = useToggleButton(state);
+  const headingLevel = typeof element.level === "number" ? element.level : 0;
 
   return (
-    <PlateElement {...props} className="pl-6">
+    <PlateElement
+      {...props}
+      className={
+        "pl-6" +
+        (headingLevel
+          ? ` nt-toggle-heading nt-toggle-level-${Math.min(6, Math.max(1, headingLevel))}`
+          : "")
+      }
+    >
       <Button
         size="icon"
         variant="ghost"

@@ -1,4 +1,5 @@
-import { propsToAttributes } from "@platejs/markdown";
+import { propsToAttributes, serializeMd } from "@platejs/markdown";
+import { TogglePlugin } from "@platejs/toggle/react";
 
 /**
  * Cross-format media compatibility for the Plate quick-notes editor.
@@ -96,6 +97,38 @@ export const NOTES_MEDIA_MARKDOWN_RULES: AnyNode = {
         mdxElement("a", { href: url }, [{ type: "text", value: name || url }]),
         mdxElement("figcaption", {}, [{ type: "text", value: caption }]),
       ]);
+    },
+  },
+  toggle: {
+    serialize: (node: AnyNode, options: AnyNode) => {
+      const children = Array.isArray(node.children) ? node.children : [];
+      const first = children[0];
+      const title = first && Array.isArray(first.children)
+        ? first.children.map((item: AnyNode) => (typeof item.text === "string" ? item.text : "")).join("")
+        : "";
+      const level = Math.min(6, Math.max(1, Number(node.level) || 3));
+      const rest = children.slice(1);
+      const escapedTitle = title.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      let body = "";
+      if (options.editor && rest.length) {
+        try {
+          body = serializeMd(options.editor, { value: rest }).trim();
+        } catch (error) {
+          console.warn("[notes] nested toggle serialization failed", error);
+        }
+      }
+      let isOpen = node.open !== false;
+      try {
+        const toggleOptions = (options as AnyNode).editor?.getOptions?.(TogglePlugin);
+        if (toggleOptions?.openIds instanceof Set && typeof node.id === "string") {
+          isOpen = toggleOptions.openIds.has(node.id);
+        }
+      } catch {
+        // fall back to the node's own open flag
+      }
+      const openAttr = isOpen ? " open" : "";
+      const html = `<details${openAttr}>\n<summary><h${level}>${escapedTitle}</h${level}></summary>${body ? `\n\n${body}` : ""}\n</details>`;
+      return { type: "html", value: html };
     },
   },
 };
