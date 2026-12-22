@@ -15,6 +15,7 @@
   - AI 菜单不再使用写死的 `cursorCommand/selectionCommand`，改为配置技能。**划词技能**以 `mode: 'chat'` 提交：AIChatEditor 预览，Accept/Discard/Insert below/Try again；**光标技能**以 `mode: 'insert'` 提交：光标处 inline 流式插入，Accept/Discard/Try again。结果态继续使用官方 suggestion 菜单（已本地化）。
   - 修复技能不工作根因：`use-chat.ts` 的 `buildLexoraPrompt` 之前把 `{editor}` 原样发给模型（Continue writing / Add a summary / Explain 的内置提示词都含占位符）。现在把 `{editor}` 替换为 `extractNotesAiContext` 得到的选中文本/当前段落/全文尾部上下文；无占位符的 prompt 仍自动附加上下文。实测 mock 流下光标 `continueWrite`、`generateMarkdownSample`、`summarize` 发送的 prompt 已不含 `{editor}`，分别带当前上下文/重要内容；划词自定义技能返回预览并展示 `Accept/Discard/Insert below/Try again`；自定义 `notes-custom-long` 与内置提示词覆盖均从配置读取生效，禁用技能从菜单隐藏。
 - **跟随界面语言多语言**：新增 `lib/i18n/notesMessages.ts`（zh/en 各 118 个键，合并入 `MESSAGES`；`i18n.test.tsx` 计数更新为 1444，17 项通过）。已本地化：编辑器划词工具栏 `Ask AI` 与格式/评论/建议/链接/公式/More；官方斜线 Command 面板分组与全部条目；Turn into 下拉与 tooltip；AI 菜单输入占位、等待/编辑/写入/停止、结果操作、技能名称与提示词；Link 浮层占位/编辑；Date 日历（date-fns `zhCN/enUS`）与 Today/Yesterday/Tomorrow/Pick a date；Excalidraw `langCode`。`NotesRoot` 在 focus/notes-show 重新同步 locale 与技能，切换界面语言后编辑器文案随之更新。实测 `locale=en` 显示 `Selection rewrite / Improve writing / Ask AI anything...`，`locale=zh` 显示 `光标续写 / 续写 / 添加摘要 / 解释说明`。
+- **发布**：`npm run build` 生成 Windows x64 release `23,570,432 bytes`，SHA-256 `085750564BA26FE495D8D62241FDF1B7AA902628D33C4EBCAF50BDD1BDA0DFC4`。
 
 ### R39.5：Command 层级、斜体/Suggestion、Date、语法高亮、Excalidraw/Code Drawing
 
