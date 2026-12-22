@@ -477,3 +477,10 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - `use-chat.ts`（覆盖为 Lexora 版本）：用 `@ai-sdk/react useChat` + `DefaultChatTransport` 自定义 fetch；把 `notesAiAPI` 事件转成 AI SDK UIMessage SSE（chunk → text-delta）。从请求 `ctx` 的 children/selection 提取上下文（临时 Plate editor），最终提示词由 `extractNotesAiContext` + 任务文本构造。`notes_ai_send` 与 `notes_ai_abort` IPC 语义不变。
 - `NotesPlateEditor` 只保留编辑器外壳与选区工具栏，AI 按钮/`/ai` 调用 `AIChatPlugin.show()`；AI 草稿由 AIKit `withoutSaving` 写入，`handleChange` 在 streaming 或 `!isSaving()` 时不立即保存，零延迟检查后若 AI 节点已清空（Accept/Discard）再通知 NotesWindow 保存；`AIAnchorElement` 渲染隐藏 children 消除 React Slate 警告。
 - 默认 AI 菜单语义：选区命令→chat 模式预览 `AIChatEditor`，Accept 调 `replaceSelectionAIChat`；光标命令→insert 模式 `streamInsertChunk` 内联预览；菜单项 `toolName` 统一 generate（不实现 comments/diff 工具）。验证见 CHANGELOG R39.2。
+
+### R39.3：Plate Playground 官方 UI/EditorKit 全量对齐
+
+- `frontend/src/registry/` 从官方 `plate-playground-template` 同步 UI / plugins / hooks / lib；`plate-kit.ts` 按官方 `EditorKit` 装配（省略 `CopilotKit`，其余 AI/BasicBlocks/CodeBlock/Table/Toggle/Toc/Media/Callout/Column/Math/Date/Link/Mention/BasicMarks/Font/List/Align/LineHeight/Discussion/Comment/Suggestion/Slash/Autoformat/CursorOverlay/BlockMenu/Dnd/Emoji/ExitBreak/TrailingBlock/Docx/BlockPlaceholder/FixedToolbar/FloatingToolbar 全在）；`MarkdownPlugin` 仍用 Lexora GFM-only + raw HTML 媒体规则，`use-chat.ts` 仍用 Lexora transport，`ai-kit` 与 `ai-menu` 保留 toolName generate/隐藏 Comment 的补丁。`media-file-node` 保留 data URL 允许；`toggle-node` 改为官方视觉 + 原生 toggle openIds + legacy details 本地回退。
+- `NotesPlateEditor.tsx` 不再包含自定义工具栏/斜线菜单/皮肤；渲染官方 `Editor`（`@/registry/ui/editor`）挂载 EditorKit 的 Fixed/Floating toolbar 插件输出。`plate-notes.css` 删除；`plate-shell.css` 只有布局宽度、外观模式、锁定隐藏工具栏与 Pretext 属性规则。
+- `PlatePretextBlockLayout` 已适配官方 wrappers（`root > .relative.group > .slate-blockWrapper > div > [data-slate-node="element"]`）：只对纯文本段落/标题加 `content-visibility:auto`，跳过列表/复杂块；`CHANGELOG` 67/428 文本块获得估算，误差 ≤0.01px；dirty-only MutationObserver 与 8ms 时间片保留。切换/编辑门控、媒体、AI 草稿保存语义沿用 R39.1/R39.2。
+- 验证见 CHANGELOG R39.3；已知未接：CopilotKit、Excalidraw/Code Drawing 交互、真实 LLM E2E。

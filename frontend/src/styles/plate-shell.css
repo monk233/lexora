@@ -1,0 +1,55 @@
+/* Lexora quick-notes wrapper around the official Plate Playground UI.
+ * Block/menu/toolbar visuals come from the upstream copied registry
+ * components; this file only carries the app's appearance options and the
+ * Pretext estimate hook. */
+
+.nt-plate-content [data-nt-plate-est="1"] {
+  content-visibility: auto;
+  contain-intrinsic-block-size: var(--nt-plate-est-h, auto);
+}
+
+.nt-editor-wrap .nt-editor.nt-plate-editor {
+  width: min(var(--nt-measure, 1000px), 100%);
+  margin: 0 auto;
+  padding: 0 var(--nt-gutter, 56px);
+  box-sizing: border-box;
+}
+
+.nt-editor-wrap.is-serif .nt-plate-content {
+  font-family: Georgia, "Times New Roman", "Songti SC", SimSun, serif;
+}
+
+.nt-editor-wrap.is-mono .nt-plate-content {
+  font-family: "Cascadia Code", Consolas, "Courier New", monospace;
+}
+
+.nt-editor-wrap.is-small .nt-plate-content {
+  font-size: 13px;
+}
+
+.nt-editor-wrap.is-small .nt-plate-content .slate-h1 {
+  font-size: 24px !important;
+}
+
+.nt-editor-wrap.is-small .nt-plate-content .slate-h2 {
+  font-size: 19px !important;
+}
+
+.nt-editor-wrap.is-small .nt-plate-content .slate-h3 {
+  font-size: 16px !important;
+}
+
+.nt-editor-wrap.is-locked .nt-plate-content [role="toolbar"],
+.nt-editor-wrap.is-locked .nt-plate-content .slate-gutterLeft {
+  display: none !important;
+}
+
+.nt-main.is-fullwidth .nt-editor-wrap .nt-editor.nt-plate-editor {
+  width: 100% !important;
+  max-width: none !important;
+  padding-inline: clamp(28px, 4vw, 72px) !important;
+}
+
+.nt-main.is-fullwidth:has(.nt-toc) .nt-editor-wrap .nt-editor.nt-plate-editor {
+  padding-right: 188px !important;
+}

@@ -1,10 +1,7 @@
 // @ts-nocheck
-import * as React from 'react';
-
-import type { SlateElementProps } from 'platejs/static';
-
 import { FileUp } from 'lucide-react';
-import { type TFileElement, type TSuggestionData, sanitizeUrl } from 'platejs';
+import { sanitizeUrl, type TFileElement, type TSuggestionData } from 'platejs';
+import type { SlateElementProps } from 'platejs/static';
 import { SlateElement } from 'platejs/static';
 
 import { cn } from '@/lib/utils';

@@ -2,7 +2,7 @@
 'use client';
 
 import { SlashInputPlugin, SlashPlugin } from '@platejs/slash-command/react';
-import { type SlateEditor, KEYS } from 'platejs';
+import { KEYS, type SlateEditor } from 'platejs';
 
 import { SlashInputElement } from '@/registry/ui/slash-node';
 

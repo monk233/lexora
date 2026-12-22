@@ -1,23 +1,21 @@
 // @ts-nocheck
 'use client';
 
-import * as React from 'react';
+import { getMentionOnSelectItem } from '@platejs/mention';
 
 import type { TComboboxInputElement, TMentionElement } from 'platejs';
-import type { PlateElementProps } from 'platejs/react';
-
-import { getMentionOnSelectItem } from '@platejs/mention';
 import { IS_APPLE, KEYS } from 'platejs';
+import type { PlateElementProps } from 'platejs/react';
 import {
   PlateElement,
   useFocused,
   useReadOnly,
   useSelected,
 } from 'platejs/react';
-
-import { cn } from '@/lib/utils';
+import * as React from 'react';
 import { useMounted } from '@/registry/hooks/use-mounted';
 import { inlineSuggestionVariants } from '@/registry/lib/suggestion';
+import { cn } from '@/lib/utils';
 
 import {
   InlineCombobox,
@@ -42,6 +40,12 @@ export function MentionElement(
   return (
     <PlateElement
       {...props}
+      attributes={{
+        ...props.attributes,
+        contentEditable: false,
+        'data-slate-value': element.value,
+        draggable: true,
+      }}
       className={cn(
         'inline-block rounded-md bg-muted px-1.5 py-0.5 align-baseline font-medium text-sm',
         inlineSuggestionVariants(),
@@ -51,12 +55,6 @@ export function MentionElement(
         element.children[0][KEYS.italic] === true && 'italic',
         element.children[0][KEYS.underline] === true && 'underline'
       )}
-      attributes={{
-        ...props.attributes,
-        contentEditable: false,
-        'data-slate-value': element.value,
-        draggable: true,
-      }}
     >
       {mounted && IS_APPLE ? (
         // Mac OS IME https://github.com/ianstormtaylor/slate/issues/3490
@@ -88,11 +86,11 @@ export function MentionInputElement(
   return (
     <PlateElement {...props} as="span">
       <InlineCombobox
-        value={search}
         element={element}
         setValue={setSearch}
         showTrigger={false}
         trigger="@"
+        value={search}
       >
         <span className="inline-block rounded-md bg-muted px-1.5 py-0.5 align-baseline text-sm ring-ring focus-within:ring-2">
           <InlineComboboxInput />
@@ -105,8 +103,8 @@ export function MentionInputElement(
             {MENTIONABLES.map((item) => (
               <InlineComboboxItem
                 key={item.key}
-                value={item.text}
                 onClick={() => onSelectItem(editor, item, search)}
+                value={item.text}
               >
                 {item.text}
               </InlineComboboxItem>

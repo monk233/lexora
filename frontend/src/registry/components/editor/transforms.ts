@@ -1,12 +1,11 @@
 // @ts-nocheck
 'use client';
 
-import type { PlateEditor } from 'platejs/react';
-
 import { insertCallout } from '@platejs/callout';
 import { insertCodeBlock, toggleCodeBlock } from '@platejs/code-block';
 import { insertCodeDrawing } from '@platejs/code-drawing';
 import { insertDate } from '@platejs/date';
+import { insertExcalidraw } from '@platejs/excalidraw';
 import { insertFootnote } from '@platejs/footnote';
 import { insertColumnGroup, toggleColumnGroup } from '@platejs/layout';
 import { triggerFloatingLink } from '@platejs/link/react';
@@ -17,15 +16,17 @@ import {
   insertMedia,
   insertVideoPlaceholder,
 } from '@platejs/media';
+import { SuggestionPlugin } from '@platejs/suggestion/react';
 import { TablePlugin } from '@platejs/table/react';
 import { insertToc } from '@platejs/toc';
 import {
+  KEYS,
   type NodeEntry,
   type Path,
-  type TElement,
-  KEYS,
   PathApi,
+  type TElement,
 } from 'platejs';
+import type { PlateEditor } from 'platejs/react';
 
 const ACTION_THREE_COLUMNS = 'action_three_columns';
 const ACTION_FOOTNOTE = 'action_footnote';
@@ -68,6 +69,7 @@ const insertBlockMap: Record<
   [KEYS.codeDrawing]: (editor) =>
     insertCodeDrawing(editor, {}, { select: true }),
   [KEYS.equation]: (editor) => insertEquation(editor, { select: true }),
+  [KEYS.excalidraw]: (editor) => insertExcalidraw(editor, {}, { select: true }),
   [KEYS.file]: (editor) => insertFilePlaceholder(editor, { select: true }),
   [KEYS.img]: (editor) =>
     insertMedia(editor, {
@@ -128,7 +130,9 @@ export const insertBlock = (
       editor.tf.insertNodes(createBlockquote(editor), { at: insertPath });
 
       if (!isSameBlockType && isCurrentBlockEmpty) {
-        editor.tf.removeNodes({ at: path });
+        editor.getApi(SuggestionPlugin).suggestion.withoutSuggestions(() => {
+          editor.tf.removeNodes({ at: path });
+        });
       }
 
       selectBlockquoteStart(
@@ -148,7 +152,9 @@ export const insertBlock = (
     }
 
     if (!isSameBlockType) {
-      editor.tf.removeNodes({ previousEmptyBlock: true });
+      editor.getApi(SuggestionPlugin).suggestion.withoutSuggestions(() => {
+        editor.tf.removeNodes({ previousEmptyBlock: true });
+      });
     }
   });
 };

@@ -1,7 +1,7 @@
 // @ts-nocheck
 'use client';
 
-import * as React from 'react';
+import { SuggestionPlugin } from '@platejs/suggestion/react';
 
 import { cva } from 'class-variance-authority';
 import { CornerDownLeftIcon } from 'lucide-react';
@@ -18,13 +18,11 @@ import type {
   PlateLeafProps,
   RenderNodeWrapper,
 } from 'platejs/react';
-
-import { SuggestionPlugin } from '@platejs/suggestion/react';
 import { PlateLeaf, useEditorPlugin, usePluginOption } from 'platejs/react';
-
-import { cn } from '@/lib/utils';
+import * as React from 'react';
 import type { SuggestionConfig } from '@/registry/components/editor/plugins/suggestion-kit';
 import { voidRemoveSuggestionOverlayVariants } from '@/registry/ui/suggestion-node-static';
+import { cn } from '@/lib/utils';
 
 const suggestionPlugin = SuggestionPlugin as WithRequiredKey<SuggestionConfig>;
 
@@ -228,6 +226,11 @@ export function SuggestionLeaf(props: PlateLeafProps<TSuggestionText>) {
     <PlateLeaf
       {...props}
       as={Component}
+      attributes={{
+        ...props.attributes,
+        onMouseEnter: () => setOption('hoverId', leafId),
+        onMouseLeave: () => setOption('hoverId', null),
+      }}
       className={cn(
         suggestionVariants({
           insertActive: hasActive || hasHover,
@@ -235,11 +238,6 @@ export function SuggestionLeaf(props: PlateLeafProps<TSuggestionText>) {
           removeActive: (hasActive || hasHover) && hasRemove,
         })
       )}
-      attributes={{
-        ...props.attributes,
-        onMouseEnter: () => setOption('hoverId', leafId),
-        onMouseLeave: () => setOption('hoverId', null),
-      }}
     >
       {props.children}
     </PlateLeaf>
@@ -352,9 +350,9 @@ export function SuggestionLineBreakContent({
             isInsert,
             isRemove,
           })}
+          data-block-suggestion="true"
           onMouseEnter={() => setOption('hoverId', suggestionData.id)}
           onMouseLeave={() => setOption('hoverId', null)}
-          data-block-suggestion="true"
         >
           {children}
         </div>

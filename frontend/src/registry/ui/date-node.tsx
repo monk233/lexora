@@ -1,8 +1,6 @@
 // @ts-nocheck
 'use client';
 
-import * as React from 'react';
-
 import {
   formatDateValue,
   getDateDisplayLabel,
@@ -10,7 +8,6 @@ import {
 } from '@platejs/date';
 import type { TDateElement } from 'platejs';
 import type { PlateElementProps } from 'platejs/react';
-
 import { PlateElement, useReadOnly } from 'platejs/react';
 
 import { Calendar } from '@/registry/ui/calendar';
@@ -19,8 +16,8 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/registry/ui/popover';
-import { cn } from '@/lib/utils';
 import { inlineSuggestionVariants } from '@/registry/lib/suggestion';
+import { cn } from '@/lib/utils';
 
 export function DateElement(props: PlateElementProps<TDateElement>) {
   const { editor, element } = props;
@@ -46,11 +43,11 @@ export function DateElement(props: PlateElementProps<TDateElement>) {
   return (
     <PlateElement
       {...props}
-      className="inline-block"
       attributes={{
         ...props.attributes,
         contentEditable: false,
       }}
+      className="inline-block"
     >
       {readOnly ? (
         trigger
@@ -59,7 +56,8 @@ export function DateElement(props: PlateElementProps<TDateElement>) {
           <PopoverTrigger asChild>{trigger}</PopoverTrigger>
           <PopoverContent className="w-auto p-0">
             <Calendar
-              selected={parseCanonicalDateValue(element.date ?? '')}
+              autoFocus
+              mode="single"
               onSelect={(date) => {
                 if (!date) return;
 
@@ -68,8 +66,7 @@ export function DateElement(props: PlateElementProps<TDateElement>) {
                   { at: element }
                 );
               }}
-              mode="single"
-              initialFocus
+              selected={parseCanonicalDateValue(element.date ?? '')}
             />
           </PopoverContent>
         </Popover>

@@ -1,26 +1,19 @@
 // @ts-nocheck
 'use client';
 
-import * as React from 'react';
+import { getLinkAttributes } from '@platejs/link';
 
 import type { TLinkElement } from 'platejs';
 import type { PlateElementProps } from 'platejs/react';
-
-import { getLinkAttributes } from '@platejs/link';
 import { PlateElement } from 'platejs/react';
-
-import { cn } from '@/lib/utils';
 import { inlineSuggestionVariants } from '@/registry/lib/suggestion';
+import { cn } from '@/lib/utils';
 
 export function LinkElement(props: PlateElementProps<TLinkElement>) {
   return (
     <PlateElement
       {...props}
       as="a"
-      className={cn(
-        'font-medium text-primary underline decoration-primary underline-offset-4',
-        inlineSuggestionVariants()
-      )}
       attributes={{
         ...props.attributes,
         ...getLinkAttributes(props.editor, props.element),
@@ -28,6 +21,10 @@ export function LinkElement(props: PlateElementProps<TLinkElement>) {
           e.stopPropagation();
         },
       }}
+      className={cn(
+        'font-medium text-primary underline decoration-primary underline-offset-4',
+        inlineSuggestionVariants()
+      )}
     >
       {props.children}
     </PlateElement>

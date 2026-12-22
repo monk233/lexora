@@ -1,13 +1,11 @@
 // @ts-nocheck
 'use client';
 
-import * as React from 'react';
-
-import type { PlateElementProps } from 'platejs/react';
-
 import { EmojiInlineIndexSearch, insertEmoji } from '@platejs/emoji';
 import { EmojiPlugin } from '@platejs/emoji/react';
+import type { PlateElementProps } from 'platejs/react';
 import { PlateElement, usePluginOption } from 'platejs/react';
+import * as React from 'react';
 
 import { useDebounce } from '@/registry/hooks/use-debounce';
 
@@ -40,12 +38,12 @@ export function EmojiInputElement(props: PlateElementProps) {
   return (
     <PlateElement as="span" {...props}>
       <InlineCombobox
-        value={value}
         element={element}
         filter={false}
+        hideWhenNoValue
         setValue={setValue}
         trigger=":"
-        hideWhenNoValue
+        value={value}
       >
         <InlineComboboxInput />
 
@@ -56,8 +54,8 @@ export function EmojiInputElement(props: PlateElementProps) {
             {filteredEmojis.map((emoji) => (
               <InlineComboboxItem
                 key={emoji.id}
-                value={emoji.name}
                 onClick={() => insertEmoji(editor, emoji)}
+                value={emoji.name}
               >
                 {emoji.skins[0].native} {emoji.name}
               </InlineComboboxItem>

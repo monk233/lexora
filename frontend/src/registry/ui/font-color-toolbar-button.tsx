@@ -1,13 +1,10 @@
 // @ts-nocheck
 'use client';
 
-import React from 'react';
-
 import type {
   DropdownMenuItemProps,
   DropdownMenuProps,
 } from '@radix-ui/react-dropdown-menu';
-
 import { useComposedRef } from '@udecode/cn';
 import debounce from 'lodash/debounce.js';
 import { CheckIcon, EraserIcon, PlusIcon } from 'lucide-react';
@@ -16,6 +13,7 @@ import {
   useEditorRef,
   useEditorSelector,
 } from 'platejs/react';
+import React from 'react';
 
 import { buttonVariants } from '@/registry/ui/button';
 import {
@@ -486,11 +484,11 @@ function ColorDropdownMenuItem({
         !isBrightColor && 'border-transparent text-white',
         className
       )}
-      style={{ backgroundColor: value }}
       onSelect={(e) => {
         e.preventDefault();
         updateColor(value);
       }}
+      style={{ backgroundColor: value }}
       {...props}
     >
       {isSelected ? <CheckIcon className="!size-3" strokeWidth={3} /> : null}
@@ -529,14 +527,14 @@ export function ColorDropdownMenuItems({
       <TooltipProvider>
         {colors.map(({ isBrightColor, name, value }) => (
           <ColorDropdownMenuItem
-            name={name}
-            key={name ?? value}
-            value={value}
             isBrightColor={isBrightColor}
             isSelected={
               !!color && normalizeColor(color) === normalizeColor(value)
             }
+            key={name ?? value}
+            name={name}
             updateColor={updateColor}
+            value={value}
           />
         ))}
         {props.children}

@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+### R39.3：完整对齐 Plate Playground 官方 UI 与插件栈
+
+- **不再保留自建编辑器皮肤/工具栏/中文斜线菜单**：同步官方 `udecode/plate-playground-template` 的 `components/ui`、`components/editor/plugins`、hooks、lib（191 个文件，路径重写进 `frontend/src/registry`，缺失依赖 `@platejs/docx`、`@platejs/docx-io`、`@platejs/juice`、`@platejs/excalidraw`、`@radix-ui/react-context-menu`、`html2canvas-pro`、`pdf-lib`、`radix-ui`、`cn`、`@faker-js/faker` 已安装）。
+- **官方 EditorKit 全部接入**：`components/notes/plate-kit.ts` 现在按官方 Playground 装配 `AIKit, BasicBlocks, CodeBlock, Table, Toggle, Toc, Media, Callout, Column, Math, Date, Link, Mention, BasicMarks, Font, List, Align, LineHeight, Discussion, Comment, Suggestion, Slash, Autoformat, CursorOverlay, BlockMenu, Dnd, Emoji, ExitBreak, TrailingBlock, Docx, BlockPlaceholder, FixedToolbarKit, FloatingToolbarKit`；唯一省略 `CopilotKit`（依赖 Next 的 `/api/ai/copilot` 与 faker 流式 mock），Markdown 继续用 Lexora GFM-only + R37 raw HTML 规则（避免 remarkMdx 吞 CHANGELOG）。Lexora 的 `use-chat.ts` Lexora transport 与 AI 菜单 `toolName: 'generate'` 映射保持。
+- **Blocks/Command 面板/划词工具栏已改为官方组件**：
+  - Blocks：官方 `heading-node/paragraph-node/block-list/blockquote-node/code-block-node/table-node/media-*-node/callout-node/column-node/equation-node/toggle-node/toc-node` 等上游组件与默认 Tailwind 样式；删除自建 `plate-notes.css`（不再有 R38 Notion 覆盖、自定义 R38 标题/表格/代码卡/胶囊工具栏 CSS）；`plate-shell.css` 只保留布局宽度、外观模式（serif/mono/small/fullwidth/lock）和 Pretext 估算接点。
+  - 划词工具栏：官方 `FloatingToolbar` + `FloatingToolbarButtons`（`Ask AI / Text 下拉 / B I U S code / 行内公式 / Link / Comment / Suggestion / More`），固定顶部 `FixedToolbar` + `FixedToolbarButtons`（Undo/Redo、AI、import/export、插入、转块、字号、标记、颜色、对齐、列表/折叠、链接/表格/emoji、媒体、缩进行高、更多）。
+  - Command 面板：官方 `slash-node` + `inline-combobox` 英文默认分组与条目（AI / Basic blocks: Text, Heading 1-3, Bulleted/Numbered/To-do list, Toggle, Code Block, Table, Blockquote, Callout / Advanced blocks: TOC, 3 columns, Equation, Excalidraw, Code Drawing / Inline: Date, Footnote, Inline Equation），官方 `.slate-blockToolbar`/`BlockMenuKit`/`DndKit` 块手柄与上下文菜单。
+- **适配与新栈验证**：`NotesPlateEditor` 仅保留 Plate 挂载、笔记加载/保存、data-URL 媒体 paste/drop、AI 草稿保存门控；官方 `Editor`（variant none）直接渲染 EditorKit。`typecheck:web`、`build:web` 通过。官方英文斜线菜单 12 个条目（Table、Callout、TOC、3 columns、Equation、Excalidraw、Code Drawing、Date、Footnote、Inline Equation、Toggle、Code Block）逐项点击无异常、页面不崩；官方选区工具栏 `Ask AI` 走官方 selection 菜单→Improve writing→mock 流→预览→Accept/Discard/Insert below/Try again 实测通过；媒体 3 轮往返仍通过；`/ai` 光标内联流式仍通过；空笔记切换仍不发 `notes_save`（~6-9ms）；CHANGELOG 428 个顶层 wrapper 中 67 个纯文本段落/标题获 Pretext 估算，误差 ≤0.01px 级别（新版官方 wrapper DOM 已适配；列表/复杂块不加 content-visibility）；大→空切换 ~47ms，空→CHANGELOG ~299ms（一次 238ms long task，官方全量插件后比精简栈重）。截图：`official-selection-toolbar.png`、`official-slash-menu.png`、`official-dom.png`、`official-ai-*.png`。
+- **保留限制**：Excalidraw/Code Drawing 菜单条目存在但未配置对应交互插件（与模板依赖一致，点击生成空占位）；CopilotKit 未接入；AI Comment/diff 工具未接 Lexora（Comment 菜单项隐藏、edit→generate）；旧 `<details>` 转 toggle 仍保留本地回退折叠；真实模型调用仍待用户实测。
+
 ### R39.2：AI 交互回归 Plate 官方 AIKit 默认体验
 
 - **不再自造 AI 面板**：删除 `NotesAiPanel.tsx` 与 `plateAi.ts` 自定义 AI 面板；接入官方 `ai-kit.tsx`、`ai-menu.tsx`、`ai-chat-editor.tsx`、`ai-node.tsx`、`ai-toolbar-button.tsx`、`cursor-overlay-kit.tsx` 与 `use-chat.ts` 结构（`plate-kit` 装配 `AIKit` + `BlockSelectionPlugin`，保留自建 `MarkdownPlugin`，不复用会重新引入 remarkMdx 的官方 MarkdownKit）。选区工具栏 AI 按钮、斜线 `/ai` 菜单项都直接调用 `editor.getApi(AIChatPlugin).aiChat.show()`；官方 `mod+j` 快捷键可用。

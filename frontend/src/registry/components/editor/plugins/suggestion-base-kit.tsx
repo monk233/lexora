@@ -1,12 +1,11 @@
 // @ts-nocheck
+import { BaseSuggestionPlugin } from '@platejs/suggestion';
 import type {
   TElement,
   TInlineSuggestionData,
   TSuggestionData,
   TSuggestionText,
 } from 'platejs';
-
-import { BaseSuggestionPlugin } from '@platejs/suggestion';
 import { KEYS, TextApi } from 'platejs';
 
 import {

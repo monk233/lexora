@@ -1,7 +1,6 @@
 // @ts-nocheck
 'use client';
 
-import cloneDeep from 'lodash/cloneDeep.js';
 import { BaseAIPlugin, withAIBatch } from '@platejs/ai';
 import {
   AIChatPlugin,
@@ -11,6 +10,7 @@ import {
   streamInsertChunk,
   useChatChunk,
 } from '@platejs/ai/react';
+import cloneDeep from 'lodash/cloneDeep.js';
 import { ElementApi, getPluginType, KEYS, PathApi } from 'platejs';
 import { usePluginOption } from 'platejs/react';
 

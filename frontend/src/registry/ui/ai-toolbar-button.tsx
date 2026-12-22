@@ -1,10 +1,9 @@
 // @ts-nocheck
 'use client';
 
-import * as React from 'react';
-
 import { AIChatPlugin } from '@platejs/ai/react';
 import { useEditorPlugin } from 'platejs/react';
+import type * as React from 'react';
 
 import { ToolbarButton } from './toolbar';
 

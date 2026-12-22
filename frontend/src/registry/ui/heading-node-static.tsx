@@ -1,10 +1,9 @@
 // @ts-nocheck
-import * as React from 'react';
+import { cva, type VariantProps } from 'class-variance-authority';
 
 import type { SlateElementProps } from 'platejs/static';
-
-import { type VariantProps, cva } from 'class-variance-authority';
 import { SlateElement } from 'platejs/static';
+import type * as React from 'react';
 
 const headingVariants = cva('relative mb-1', {
   variants: {

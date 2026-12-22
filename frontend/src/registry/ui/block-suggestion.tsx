@@ -1,25 +1,22 @@
 // @ts-nocheck
 'use client';
 
-import * as React from 'react';
-
 import { acceptSuggestion, rejectSuggestion } from '@platejs/suggestion';
 import { SuggestionPlugin } from '@platejs/suggestion/react';
 import { CheckIcon, XIcon } from 'lucide-react';
 import { useEditorPlugin, usePluginOption } from 'platejs/react';
-
+import * as React from 'react';
+import {
+  discussionPlugin,
+  type TDiscussion,
+} from '@/registry/components/editor/plugins/discussion-kit';
 import { Avatar, AvatarFallback, AvatarImage } from '@/registry/ui/avatar';
 import { Button } from '@/registry/ui/button';
-import {
-  type TDiscussion,
-  discussionPlugin,
-} from '@/registry/components/editor/plugins/discussion-kit';
-
-import { Comment, CommentCreateForm, formatCommentDate } from './comment';
 import {
   BLOCK_SUGGESTION_TOKEN,
   type ResolvedSuggestion,
 } from '@/registry/lib/block-discussion-index';
+import { Comment, CommentCreateForm, formatCommentDate } from './comment';
 
 export function BlockSuggestionCard({
   idx,
@@ -73,8 +70,8 @@ export function BlockSuggestionCard({
 
   return (
     <div
-      key={`${suggestion.suggestionId}-${idx}`}
       className="relative"
+      key={`${suggestion.suggestionId}-${idx}`}
       onMouseEnter={() => setHovering(true)}
       onMouseLeave={() => setHovering(false)}
     >
@@ -99,10 +96,10 @@ export function BlockSuggestionCard({
           <div className="flex flex-col gap-2">
             {suggestion.type === 'remove' &&
               getRemoveSummaryItems(suggestion.text!).map((text, index) => (
-                <div key={index} className="flex items-center gap-2">
+                <div className="flex items-center gap-2" key={index}>
                   <span className="text-muted-foreground text-sm">Delete:</span>
 
-                  <span key={index} className="text-sm">
+                  <span className="text-sm" key={index}>
                     {text}
                   </span>
                 </div>
@@ -110,10 +107,10 @@ export function BlockSuggestionCard({
 
             {suggestion.type === 'insert' &&
               suggestionText2Array(suggestion.newText!).map((text, index) => (
-                <div key={index} className="flex items-center gap-2">
+                <div className="flex items-center gap-2" key={index}>
                   <span className="text-muted-foreground text-sm">Add:</span>
 
-                  <span key={index} className="text-sm">
+                  <span className="text-sm" key={index}>
                     {text || 'line breaks'}
                   </span>
                 </div>
@@ -125,8 +122,8 @@ export function BlockSuggestionCard({
                   (text, index) => (
                     <React.Fragment key={index}>
                       <div
-                        key={index}
                         className="flex items-start gap-2 text-brand/80"
+                        key={index}
                       >
                         <span className="text-sm">with:</span>
                         <span className="text-sm">{text || 'line breaks'}</span>
@@ -137,7 +134,7 @@ export function BlockSuggestionCard({
 
                 {suggestionText2Array(suggestion.text!).map((text, index) => (
                   <React.Fragment key={index}>
-                    <div key={index} className="flex items-start gap-2">
+                    <div className="flex items-start gap-2" key={index}>
                       <span className="text-muted-foreground text-sm">
                         {index === 0 ? 'Replace:' : 'Delete:'}
                       </span>
@@ -169,12 +166,12 @@ export function BlockSuggestionCard({
 
         {suggestion.comments.map((comment, index) => (
           <Comment
-            key={comment.id ?? index}
             comment={comment}
             discussionLength={suggestion.comments.length}
             documentContent="__suggestion__"
             editingId={editingId}
             index={index}
+            key={comment.id ?? index}
             setEditingId={setEditingId}
           />
         ))}
@@ -182,17 +179,17 @@ export function BlockSuggestionCard({
         {hovering && (
           <div className="absolute top-4 right-4 flex gap-2">
             <Button
-              variant="ghost"
               className="size-6 p-1 text-muted-foreground"
               onClick={() => accept(suggestion)}
+              variant="ghost"
             >
               <CheckIcon className="size-4" />
             </Button>
 
             <Button
-              variant="ghost"
               className="size-6 p-1 text-muted-foreground"
               onClick={() => reject(suggestion)}
+              variant="ghost"
             >
               <XIcon className="size-4" />
             </Button>

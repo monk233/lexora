@@ -1,10 +1,7 @@
 // @ts-nocheck
 'use client';
 
-import * as React from 'react';
-
 import type { PlateElementProps } from 'platejs/react';
-
 import { PlateElement } from 'platejs/react';
 
 import { cn } from '@/lib/utils';

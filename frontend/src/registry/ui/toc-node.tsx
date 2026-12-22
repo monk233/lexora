@@ -1,12 +1,9 @@
 // @ts-nocheck
 'use client';
 
-import * as React from 'react';
-
-import type { PlateElementProps } from 'platejs/react';
-
 import { useTocElement, useTocElementState } from '@platejs/toc/react';
 import { cva } from 'class-variance-authority';
+import type { PlateElementProps } from 'platejs/react';
 import { PlateElement } from 'platejs/react';
 
 import { Button } from '@/registry/ui/button';
@@ -39,16 +36,16 @@ export function TocElement(props: PlateElementProps) {
         {headingList.length > 0 ? (
           headingList.map((item) => (
             <Button
-              key={item.id}
-              variant="ghost"
+              aria-current={
+                item.id === activeContentId ? 'location' : undefined
+              }
               className={headingItemVariants({
                 active: item.id === activeContentId,
                 depth: item.depth as 1 | 2 | 3,
               })}
+              key={item.id}
               onClick={(e) => btnProps.onClick(e, item, 'smooth')}
-              aria-current={
-                item.id === activeContentId ? 'location' : undefined
-              }
+              variant="ghost"
             >
               {item.title}
             </Button>

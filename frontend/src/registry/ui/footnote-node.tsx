@@ -1,13 +1,10 @@
 // @ts-nocheck
 'use client';
 
-import * as React from 'react';
-
 import type { TFootnoteElement } from '@platejs/footnote';
-import { PathApi, type Path } from 'platejs';
 import { FootnoteReferencePlugin } from '@platejs/footnote/react';
+import { type Path, PathApi } from 'platejs';
 import type { PlateEditor, PlateElementProps } from 'platejs/react';
-
 import {
   PlateElement,
   useEditorSelector,
@@ -16,25 +13,19 @@ import {
   usePath,
   useSelected,
 } from 'platejs/react';
-
-import {
-  HoverCard,
-  HoverCardContent,
-  HoverCardTrigger,
-} from '@/registry/ui/hover-card';
-import {
-  Popover,
-  PopoverAnchor,
-  PopoverContent,
-} from '@/registry/ui/popover';
+import * as React from 'react';
+import { Button } from '@/registry/ui/button';
 import {
   Command,
   CommandGroup,
   CommandItem,
   CommandList,
 } from '@/registry/ui/command';
-import { cn } from '@/lib/utils';
-import { Button } from '@/registry/ui/button';
+import {
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from '@/registry/ui/hover-card';
 import {
   InlineCombobox,
   InlineComboboxContent,
@@ -43,6 +34,12 @@ import {
   InlineComboboxInput,
   InlineComboboxItem,
 } from '@/registry/ui/inline-combobox';
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+} from '@/registry/ui/popover';
+import { cn } from '@/lib/utils';
 
 const NUMERIC_FOOTNOTE_QUERY = /^\d+$/;
 
@@ -146,18 +143,17 @@ export function FootnoteReferenceElement(
     <PlateElement
       {...props}
       as="sup"
-      className="group/footnote-ref mx-0.5 align-super"
       attributes={{
         ...getNavigationAttributes(props.attributes, navigationHighlight),
         contentEditable: false,
         draggable: true,
       }}
+      className="group/footnote-ref mx-0.5 align-super"
     >
       {props.children}
-      <HoverCard open={hoverOpen} onOpenChange={setHoverOpen} openDelay={150}>
+      <HoverCard onOpenChange={setHoverOpen} open={hoverOpen} openDelay={150}>
         <HoverCardTrigger asChild>
           <button
-            type="button"
             className={cn(
               'cursor-pointer rounded-xs font-medium text-primary text-xs focus:ring-2 focus:ring-ring focus:ring-offset-1 group-data-[nav-target=true]/footnote-ref:bg-(--color-highlight)',
               (selected && focused) || isSelectionInsideAtom
@@ -181,6 +177,7 @@ export function FootnoteReferenceElement(
                 footnoteTransforms.createDefinition({ identifier });
               }
             }}
+            type="button"
           >
             [{identifier}]
           </button>
@@ -202,9 +199,6 @@ export function FootnoteReferenceElement(
                 </div>
               ) : (
                 <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
                   className="h-6 rounded-xs px-2 text-[11px]"
                   onMouseDown={(event) => {
                     event.preventDefault();
@@ -212,6 +206,9 @@ export function FootnoteReferenceElement(
                     footnoteTransforms.createDefinition({ identifier });
                     setHoverOpen(false);
                   }}
+                  size="sm"
+                  type="button"
+                  variant="outline"
                 >
                   Create definition for [^{identifier}]
                 </Button>
@@ -267,14 +264,14 @@ export function FootnoteDefinitionElement(
   return (
     <PlateElement
       {...props}
+      attributes={getNavigationAttributes(
+        props.attributes,
+        navigationHighlight
+      )}
       className={cn(
         'mt-1.5 flex items-start gap-1.5 data-[nav-target=true]:rounded-md data-[nav-target=true]:bg-(--color-highlight)',
         isDuplicateDefinition &&
           'rounded-md border border-amber-500/30 bg-amber-500/5 px-2 py-2'
-      )}
-      attributes={getNavigationAttributes(
-        props.attributes,
-        navigationHighlight
       )}
     >
       <div contentEditable={false}>
@@ -284,12 +281,11 @@ export function FootnoteDefinitionElement(
           </div>
         ) : (
           <Popover
-            open={referencePickerOpen}
             onOpenChange={setReferencePickerOpen}
+            open={referencePickerOpen}
           >
             <PopoverAnchor asChild>
               <button
-                type="button"
                 aria-expanded={
                   hasMultipleReferences ? referencePickerOpen : undefined
                 }
@@ -312,6 +308,7 @@ export function FootnoteDefinitionElement(
 
                   footnoteTransforms.focusReference({ identifier });
                 }}
+                type="button"
               >
                 {identifier}
               </button>
@@ -319,11 +316,11 @@ export function FootnoteDefinitionElement(
 
             {hasMultipleReferences && referencePickerOpen ? (
               <PopoverContent
-                className="w-72 p-0"
                 align="start"
-                sideOffset={8}
+                className="w-72 p-0"
                 onCloseAutoFocus={(event) => event.preventDefault()}
                 onOpenAutoFocus={(event) => event.preventDefault()}
+                sideOffset={8}
               >
                 <Command>
                   <CommandList>
@@ -331,8 +328,8 @@ export function FootnoteDefinitionElement(
                       {referenceItems.map(
                         (item: { index: number; label: string }) => (
                           <CommandItem
-                            key={`${identifier}-${item.index}`}
                             className="cursor-pointer gap-2"
+                            key={`${identifier}-${item.index}`}
                             onMouseDown={(event) => event.preventDefault()}
                             onSelect={() => {
                               setReferencePickerOpen(false);
@@ -360,14 +357,11 @@ export function FootnoteDefinitionElement(
       <div className="min-w-0 flex-1">
         {isDuplicateDefinition ? (
           <div
-            contentEditable={false}
             className="mb-2 flex flex-wrap items-center gap-2"
+            contentEditable={false}
           >
             {duplicateReplacementIdentifier && path ? (
               <Button
-                type="button"
-                variant="outline"
-                size="sm"
                 className="h-6 rounded-xs border-amber-500/40 px-2 text-[11px] text-amber-700 hover:bg-amber-500/10 hover:text-amber-800"
                 onClick={(event) => {
                   event.preventDefault();
@@ -381,6 +375,9 @@ export function FootnoteDefinitionElement(
                     path,
                   });
                 }}
+                size="sm"
+                type="button"
+                variant="outline"
               >
                 Renumber to [^{duplicateReplacementIdentifier}]
               </Button>
@@ -440,11 +437,11 @@ export function FootnoteInputElement(props: PlateElementProps) {
   return (
     <PlateElement {...props} as="span">
       <InlineCombobox
-        value={search}
         element={element}
         filter={false}
         setValue={setSearch}
         trigger="^"
+        value={search}
       >
         <InlineComboboxInput className="min-w-[1ch]" />
 
@@ -456,8 +453,8 @@ export function FootnoteInputElement(props: PlateElementProps) {
           <InlineComboboxGroup>
             {showCreateOption && (!query || numericQuery) ? (
               <InlineComboboxItem
-                value={`new-${proposedIdentifier}`}
                 onClick={() => insertSelectedFootnote(proposedIdentifier)}
+                value={`new-${proposedIdentifier}`}
               >
                 <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
                   <span className="font-mono text-muted-foreground">
@@ -471,8 +468,8 @@ export function FootnoteInputElement(props: PlateElementProps) {
             {filteredIdentifiers.map((identifier: string) => (
               <InlineComboboxItem
                 key={identifier}
-                value={`footnote-${identifier}`}
                 onClick={() => insertSelectedFootnote(identifier)}
+                value={`footnote-${identifier}`}
               >
                 <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
                   <span className="font-mono text-muted-foreground">

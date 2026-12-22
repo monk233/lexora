@@ -1,6 +1,10 @@
 // @ts-nocheck
 'use client';
 
+import {
+  type BaseSuggestionConfig,
+  BaseSuggestionPlugin,
+} from '@platejs/suggestion';
 import type {
   ExtendConfig,
   TElement,
@@ -8,12 +12,7 @@ import type {
   TSuggestionData,
   TSuggestionText,
 } from 'platejs';
-
 import { KEYS, TextApi, TrailingBlockPlugin } from 'platejs';
-import {
-  type BaseSuggestionConfig,
-  BaseSuggestionPlugin,
-} from '@platejs/suggestion';
 import { toTPlatePlugin } from 'platejs/react';
 
 import {

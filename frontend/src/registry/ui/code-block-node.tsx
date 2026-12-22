@@ -1,18 +1,19 @@
 // @ts-nocheck
 'use client';
 
-import * as React from 'react';
-
 import { formatCodeBlock, isLangSupported } from '@platejs/code-block';
 import { BracesIcon, Check, CheckIcon, CopyIcon } from 'lucide-react';
-import { type TCodeBlockElement, type TCodeSyntaxLeaf, NodeApi } from 'platejs';
+import { NodeApi, type TCodeBlockElement, type TCodeSyntaxLeaf } from 'platejs';
 import {
-  type PlateElementProps,
-  type PlateLeafProps,
   PlateElement,
+  type PlateElementProps,
   PlateLeaf,
+  type PlateLeafProps,
+  useEditorRef,
+  useElement,
+  useReadOnly,
 } from 'platejs/react';
-import { useEditorRef, useElement, useReadOnly } from 'platejs/react';
+import * as React from 'react';
 
 import { Button } from '@/registry/ui/button';
 import {
@@ -159,11 +160,11 @@ export function CodeBlockElement({
         >
           {isLangSupported(element.lang) && (
             <Button
-              size="icon"
-              variant="ghost"
               className="size-6 text-xs"
               onClick={() => formatCodeBlock(editor, { element })}
+              size="icon"
               title="Format code"
+              variant="ghost"
             >
               <BracesIcon className="!size-3.5 text-muted-foreground" />
             </Button>
@@ -172,10 +173,10 @@ export function CodeBlockElement({
           <CodeBlockCombobox showLanguageLabel={showLanguageLabel} />
 
           <CopyButton
-            size="icon"
-            variant="ghost"
             className="size-6 gap-1 text-muted-foreground text-xs"
+            size="icon"
             value={() => NodeApi.string(element)}
+            variant="ghost"
           />
         </div>
       </div>
@@ -212,14 +213,14 @@ function CodeBlockCombobox({
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger asChild>
         <Button
+          aria-expanded={open}
+          className="h-6 select-none justify-between gap-1 px-2 text-muted-foreground text-xs"
+          role="combobox"
           size="sm"
           variant="ghost"
-          className="h-6 select-none justify-between gap-1 px-2 text-muted-foreground text-xs"
-          aria-expanded={open}
-          role="combobox"
         >
           {getCodeBlockLanguageLabel(value) ?? 'Plain Text'}
         </Button>
@@ -231,9 +232,9 @@ function CodeBlockCombobox({
         <Command shouldFilter={false}>
           <CommandInput
             className="h-9"
-            value={searchValue}
             onValueChange={(value) => setSearchValue(value)}
             placeholder="Search language..."
+            value={searchValue}
           />
           <CommandEmpty>No language found.</CommandEmpty>
 
@@ -241,9 +242,8 @@ function CodeBlockCombobox({
             <CommandGroup>
               {items.map((language) => (
                 <CommandItem
-                  key={language.label}
                   className="cursor-pointer"
-                  value={language.value}
+                  key={language.label}
                   onSelect={(value) => {
                     editor.tf.setNodes<TCodeBlockElement>(
                       { lang: value },
@@ -252,6 +252,7 @@ function CodeBlockCombobox({
                     setSearchValue(value);
                     setOpen(false);
                   }}
+                  value={language.value}
                 >
                   <Check
                     className={cn(

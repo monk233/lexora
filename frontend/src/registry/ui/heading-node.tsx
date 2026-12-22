@@ -1,11 +1,9 @@
 // @ts-nocheck
 'use client';
 
-import * as React from 'react';
+import { cva, type VariantProps } from 'class-variance-authority';
 
 import type { PlateElementProps } from 'platejs/react';
-
-import { type VariantProps, cva } from 'class-variance-authority';
 import { PlateElement } from 'platejs/react';
 
 const headingVariants = cva(

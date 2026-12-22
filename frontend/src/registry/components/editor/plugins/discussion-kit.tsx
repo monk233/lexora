@@ -1,11 +1,9 @@
 // @ts-nocheck
 'use client';
 
-import type { TComment } from '@/registry/ui/comment';
-
 import { createPlatePlugin } from 'platejs/react';
-
 import { BlockDiscussion } from '@/registry/ui/block-discussion';
+import type { TComment } from '@/registry/ui/comment';
 
 export type TDiscussion = {
   id: string;

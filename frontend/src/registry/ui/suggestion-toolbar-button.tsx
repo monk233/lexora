@@ -1,8 +1,6 @@
 // @ts-nocheck
 'use client';
 
-import * as React from 'react';
-
 import { SuggestionPlugin } from '@platejs/suggestion/react';
 import { PencilLineIcon } from 'lucide-react';
 import { useEditorPlugin, usePluginOption } from 'platejs/react';

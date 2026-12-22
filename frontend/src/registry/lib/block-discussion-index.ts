@@ -1,31 +1,30 @@
 // @ts-nocheck
 'use client';
 
-import * as React from 'react';
+import { CommentPlugin } from '@platejs/comment/react';
 
 import type { TResolvedSuggestion } from '@platejs/suggestion';
-import type { PlateEditor } from 'platejs/react';
-
-import { CommentPlugin } from '@platejs/comment/react';
 import { getSuggestionKey, keyId2SuggestionId } from '@platejs/suggestion';
 import { SuggestionPlugin } from '@platejs/suggestion/react';
 import {
-  type NodeEntry,
-  NodeApi,
-  type Path,
-  type TCommentText,
-  type TElement,
-  type TSuggestionText,
   ElementApi,
   KEYS,
+  NodeApi,
+  type NodeEntry,
+  type Path,
   PathApi,
+  type TCommentText,
+  type TElement,
   TextApi,
+  type TSuggestionText,
 } from 'platejs';
+import type { PlateEditor } from 'platejs/react';
 import { useEditorRef, useEditorVersion, usePluginOption } from 'platejs/react';
+import * as React from 'react';
 
 import {
-  type TDiscussion,
   discussionPlugin,
+  type TDiscussion,
 } from '@/registry/components/editor/plugins/discussion-kit';
 
 import type { TComment } from '@/registry/ui/comment';
