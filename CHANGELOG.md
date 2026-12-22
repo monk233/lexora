@@ -16,6 +16,7 @@
 - **验证（headless mock）**：
   - 选区 `improveWriting` 完成：suggestions=3、无 `ai-skill-confirm-bar`、无 fallback、菜单四项、位于选区下方 `[384,319]`；草稿保存为原文；Accept → 建议清空、正文与保存均为 `This formatting is much clearer. applies...`；Discard → 原文恢复；Insert below → 原文保留且下一段插入 AI 结果并保存；Try again → `sends=2`、loading 时建议清空/菜单隐藏、完成后建议=3/菜单恢复、无错误。
   - 光标技能多块 MDX/表格首包 + Retry 回归：仍 `bar:true, fb:false`、sends=1→2、table=1、errors 0。`typecheck:web`、`build:web` 通过。
+- **发布**：`npm run build` 生成 Windows x64 release `23,579,648 bytes`，SHA-256 `3485107EDD9FE9B5DED4794E11463A1B92895F7EA9995681A6E6214F5CA48014`。
 
 ### R39.11：修复多块首包流式插入（insertError → TableResizeContext）崩溃
 
