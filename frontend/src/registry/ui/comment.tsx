@@ -447,8 +447,6 @@ export function CommentCreateForm({
   const onAddComment = React.useCallback(async () => {
     if (!commentValue) return;
 
-    commentEditor.tf.reset();
-
     if (discussionId) {
       // Get existing discussion
       const discussion = discussions.find((d) => d.id === discussionId);
@@ -475,6 +473,8 @@ export function CommentCreateForm({
           ...discussions,
           newDiscussion,
         ]);
+        commentEditor.tf.reset();
+        setCommentValue(undefined);
         return;
       }
 
@@ -500,7 +500,8 @@ export function CommentCreateForm({
         .concat(updatedDiscussion);
 
       editor.setOption(discussionPlugin, 'discussions', updatedDiscussions);
-
+      commentEditor.tf.reset();
+      setCommentValue(undefined);
       return;
     }
 
@@ -534,22 +535,26 @@ export function CommentCreateForm({
       userId: editor.getOption(discussionPlugin, 'currentUserId'),
     };
 
+    const id = newDiscussion.id;
+
+    editor.tf.withoutNormalizing(() => {
+      commentsNodeEntry.forEach(([, path]: NodeEntry<TCommentText>) => {
+        editor.tf.setNodes(
+          {
+            [getCommentKey(id)]: true,
+          },
+          { at: path, split: true }
+        );
+        editor.tf.unsetNodes([getDraftCommentKey()], { at: path });
+      });
+    });
+
     editor.setOption(discussionPlugin, 'discussions', [
       ...discussions,
       newDiscussion,
     ]);
-
-    const id = newDiscussion.id;
-
-    commentsNodeEntry.forEach(([, path]: NodeEntry<TCommentText>) => {
-      editor.tf.setNodes(
-        {
-          [getCommentKey(id)]: true,
-        },
-        { at: path, split: true }
-      );
-      editor.tf.unsetNodes([getDraftCommentKey()], { at: path });
-    });
+    commentEditor.tf.reset();
+    setCommentValue(undefined);
   }, [commentValue, commentEditor.tf, discussionId, editor, discussions]);
 
   return (

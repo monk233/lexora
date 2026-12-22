@@ -313,3 +313,4 @@
 - R39.1：Plate 预览版回归修复——切换笔记不再触发虚假保存（异步 onChange suppress），以直接 children 交换绕过 setValue 的 ListPlugin O(n²) 路径序列化（CHANGELOG→空笔记 ~20ms）；修复斜线插入表格缺少 SuggestionPlugin 与表格 TooltipProvider 崩溃；Pretext 排除列表 wrapper 恢复 marker/checkbox，改为 dirty-only 估高并 memo 编辑器；续写支持原位接续。
 - R39.2：AI 交互对齐 Plate 官方 AIKit 默认体验——官方 AI 菜单（选区命令、内联流式/选区预览、Accept/Discard/Insert below/Try again、mod+j、/ai）、AI SDK transport 桥接 Lexora 现有 `notes_ai_send` 流；不再使用自建 AI 面板。
 - R39.3：完整对齐 Plate Playground 官方 UI/插件栈——官方 Blocks、FixedToolbar/FloatingToolbar 及按钮、官方英文斜线菜单（AI/Basic blocks/Advanced/Inline）、BlockMenu/DnD/官方 EditorKit（除 CopilotKit）；去掉自建 Notion CSS 与自绘工具栏；保留 Lexora Markdown/媒体/AI 通道并适配 Pretext 到官方 wrapper DOM。
+- R39.4：修复官方模板在 React 18 + Lexora 的落地回归：去掉顶部固定栏、官方划词栏改真实 Selection 定位、Toolbar/Button 补 forwardRef、Markdown 补 remarkMath/MDX/plainMarks 与 MDX-safe `<` 清洗、Comment 变换顺序/文本节点判空、表格 Tailwind3 背景变量语法。

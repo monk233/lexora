@@ -484,3 +484,9 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - `NotesPlateEditor.tsx` 不再包含自定义工具栏/斜线菜单/皮肤；渲染官方 `Editor`（`@/registry/ui/editor`）挂载 EditorKit 的 Fixed/Floating toolbar 插件输出。`plate-notes.css` 删除；`plate-shell.css` 只有布局宽度、外观模式、锁定隐藏工具栏与 Pretext 属性规则。
 - `PlatePretextBlockLayout` 已适配官方 wrappers（`root > .relative.group > .slate-blockWrapper > div > [data-slate-node="element"]`）：只对纯文本段落/标题加 `content-visibility:auto`，跳过列表/复杂块；`CHANGELOG` 67/428 文本块获得估算，误差 ≤0.01px；dirty-only MutationObserver 与 8ms 时间片保留。切换/编辑门控、媒体、AI 草稿保存语义沿用 R39.1/R39.2。
 - 验证见 CHANGELOG R39.3；已知未接：CopilotKit、Excalidraw/Code Drawing 交互、真实 LLM E2E。
+
+### R39.4：官方 UI 回归修复
+
+- `plate-kit.ts` 不装 `FixedToolbarKit`；`FloatingToolbar` 保持官方按钮组成但由 DOM Selection range 定位（fixed，portal body）。`registry/ui/toolbar.tsx` 的 `ToolbarButton`/`withTooltip`、`ToolbarToggleItem` 与 `registry/ui/button.tsx` 的 `Button` 已 forwardRef（React18 下 Radix asChild 必须）。
+- Markdown：`plate-kit.ts` 的 MarkdownPlugin 配置 `remarkMath/remarkGfm/remarkEmoji/remarkMdx/remarkMention`、`plainMarks [suggestion, comment]`；`plateMarkdown.ts` 增加 `escapeMdxUnsafeAngles`（仅代码区外非法标签起始 `<` 转义），保持 GFM-only 语义同时允许 Callout/Column/TOC/Date/公式 MDX 节点往返且不截断 CHANGELOG。`registry/ui/comment.tsx` 的 onAddComment 改为批处理 mark 更新后再更新 discussions option；`block-discussion.tsx` 对 text leaf 透传；`table-node.tsx` 的 cell background 改 Tailwind3 变量任意值。
+- React 仍为 18.3.1（修复 refs 后官方模板组件兼容）；`npm run typecheck:web`/`build:web` 通过。

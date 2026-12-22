@@ -121,7 +121,7 @@ type ToolbarButtonProps = {
 > &
   VariantProps<typeof toolbarButtonVariants>;
 
-export const ToolbarButton = withTooltip(function ToolbarButtonContent({
+const ToolbarButtonContent = React.forwardRef<HTMLButtonElement, ToolbarButtonProps>(function ToolbarButtonContent({
   children,
   className,
   isDropdown,
@@ -129,10 +129,11 @@ export const ToolbarButton = withTooltip(function ToolbarButtonContent({
   size = 'sm',
   variant,
   ...props
-}: ToolbarButtonProps) {
+}: ToolbarButtonProps, ref) {
   return typeof pressed === 'boolean' ? (
     <ToolbarToggleGroup disabled={props.disabled} type="single" value="single">
       <ToolbarToggleItem
+        ref={ref}
         className={cn(
           toolbarButtonVariants({
             size,
@@ -171,12 +172,15 @@ export const ToolbarButton = withTooltip(function ToolbarButtonContent({
         isDropdown && 'pr-1',
         className
       )}
+      ref={ref}
       {...props}
     >
       {children}
     </ToolbarPrimitive.Button>
   );
 });
+
+export const ToolbarButton = withTooltip(ToolbarButtonContent);
 
 export function ToolbarSplitButton({
   className,
@@ -254,20 +258,20 @@ export function ToolbarSplitButtonSecondary({
   );
 }
 
-export function ToolbarToggleItem({
+export const ToolbarToggleItem = React.forwardRef<HTMLButtonElement, React.ComponentProps<typeof ToolbarPrimitive.ToggleItem> & VariantProps<typeof toolbarButtonVariants>>(function ToolbarToggleItem({
   className,
   size = 'sm',
   variant,
   ...props
-}: React.ComponentProps<typeof ToolbarPrimitive.ToggleItem> &
-  VariantProps<typeof toolbarButtonVariants>) {
+}, ref) {
   return (
     <ToolbarPrimitive.ToggleItem
+      ref={ref}
       className={cn(toolbarButtonVariants({ size, variant }), className)}
       {...props}
     />
   );
-}
+});
 
 export function ToolbarGroup({
   children,
@@ -304,20 +308,20 @@ type TooltipProps<T extends React.ElementType> = {
 } & React.ComponentProps<T>;
 
 function withTooltip<T extends React.ElementType>(Component: T) {
-  return function ExtendComponent({
+  return React.forwardRef<any, TooltipProps<T>>(function ExtendComponent({
     tooltip,
     tooltipContentProps,
     tooltipProps,
     tooltipTriggerProps,
     ...props
-  }: TooltipProps<T>) {
+  }, ref) {
     const [mounted, setMounted] = React.useState(false);
 
     React.useEffect(() => {
       setMounted(true);
     }, []);
 
-    const component = <Component {...(props as React.ComponentProps<T>)} />;
+    const component = <Component {...(props as React.ComponentProps<T>)} ref={ref} />;
 
     if (tooltip && mounted) {
       return (
@@ -332,7 +336,7 @@ function withTooltip<T extends React.ElementType>(Component: T) {
     }
 
     return component;
-  };
+  });
 }
 
 function TooltipContent({

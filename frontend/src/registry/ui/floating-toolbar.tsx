@@ -1,6 +1,8 @@
 // @ts-nocheck
 'use client';
 
+import * as React from 'react';
+import { createPortal } from 'react-dom';
 import {
   type FloatingToolbarState,
   flip,
@@ -8,19 +10,23 @@ import {
   useFloatingToolbar,
   useFloatingToolbarState,
 } from '@platejs/floating';
-import { useComposedRef } from '@udecode/cn';
 import { KEYS } from 'platejs';
 import {
   useEditorId,
   useEventEditorValue,
   usePluginOption,
 } from 'platejs/react';
-import type * as React from 'react';
 
 import { cn } from '@/lib/utils';
 
 import { Toolbar } from './toolbar';
 
+/**
+ * Official FloatingToolbar visuals/buttons, with React-18-safe positioning.
+ * Plate's @floating-ui/react virtual reference stays at (0,0) in this
+ * webview/React 18 setup, so compute the anchor from the real DOM selection
+ * range and render fixed at that point (works for above/below flip + scroll).
+ */
 export function FloatingToolbar({
   children,
   className,
@@ -57,31 +63,80 @@ export function FloatingToolbar({
     },
   });
 
-  const {
-    clickOutsideRef,
-    hidden,
-    props: rootProps,
-    ref: floatingRef,
-  } = useFloatingToolbar(floatingToolbarState);
+  const { clickOutsideRef, hidden } = useFloatingToolbar(floatingToolbarState);
+  const [rect, setRect] = React.useState<{ x: number; y: number; below: boolean } | null>(null);
 
-  const ref = useComposedRef<HTMLDivElement>(props.ref, floatingRef);
+  React.useEffect(() => {
+    if (hidden) {
+      setRect(null);
+      return;
+    }
+    let raf = 0;
+    const update = () => {
+      if (raf) return;
+      raf = window.requestAnimationFrame(() => {
+        raf = 0;
+        const selection = window.getSelection();
+        const node = selection?.anchorNode ?? null;
+        const element = node instanceof Element ? node : node?.parentElement ?? null;
+        if (
+          !selection ||
+          selection.rangeCount === 0 ||
+          selection.isCollapsed ||
+          !selection.toString().trim() ||
+          !element?.closest('.nt-plate-content')
+        ) {
+          setRect(null);
+          return;
+        }
+        const bounds = selection.getRangeAt(0).getBoundingClientRect();
+        if (!bounds.width && !bounds.height) {
+          setRect(null);
+          return;
+        }
+        const half = Math.min(330, window.innerWidth / 2 - 16);
+        const x = Math.min(Math.max(bounds.left + bounds.width / 2, half), window.innerWidth - half);
+        const below = bounds.top < 110;
+        setRect({ x, y: below ? bounds.bottom + 12 : bounds.top - 12, below });
+      });
+    };
+    document.addEventListener('selectionchange', update);
+    document.addEventListener('mouseup', update, true);
+    document.addEventListener('keyup', update, true);
+    window.addEventListener('scroll', update, true);
+    window.addEventListener('resize', update);
+    update();
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf);
+      document.removeEventListener('selectionchange', update);
+      document.removeEventListener('mouseup', update, true);
+      document.removeEventListener('keyup', update, true);
+      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('resize', update);
+    };
+  }, [hidden]);
 
-  if (hidden) return null;
+  if (hidden || !rect) return null;
 
-  return (
+  return createPortal(
     <div ref={clickOutsideRef}>
       <Toolbar
         {...props}
-        {...rootProps}
         className={cn(
           'scrollbar-hide absolute z-50 overflow-x-auto whitespace-nowrap rounded-md border bg-popover p-1 opacity-100 shadow-md print:hidden',
           'max-w-[80vw]',
           className
         )}
-        ref={ref}
+        style={{
+          position: 'fixed',
+          left: rect.x,
+          top: rect.y,
+          transform: rect.below ? 'translate(-50%, 0)' : 'translate(-50%, -100%)',
+        }}
       >
         {children}
       </Toolbar>
-    </div>
+    </div>,
+    document.body
   );
 }

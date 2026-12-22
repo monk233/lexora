@@ -153,8 +153,55 @@ function ensureNodeIds(nodes: AnyNode[], prefix: string): void {
   });
 }
 
+/**
+ * remark-mdx (needed for official Callout / Column / TOC / Date round-trips)
+ * throws on plain comparison text such as `<290` or `<=` outside code, which
+ * makes Plate fall back to a partial parse and swallow the rest of a long
+ * note (e.g. CHANGELOG). Escape only `<` that cannot start an MDX tag outside
+ * fenced/inline code; legitimate HTML/JSX tags stay untouched.
+ */
+function escapeMdxUnsafeAngles(markdown: string): string {
+  const lines = markdown.split("\n");
+  let fence: string | null = null;
+  for (let li = 0; li < lines.length; li++) {
+    const line = lines[li];
+    const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      const marker = fenceMatch[1][0];
+      if (!fence) fence = marker;
+      else if (fence === marker) fence = null;
+      continue;
+    }
+    if (fence) continue;
+    let inInlineCode = false;
+    let out = "";
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === "`") {
+        let run = 1;
+        while (line[i + run] === "`") run++;
+        inInlineCode = !inInlineCode;
+        out += line.slice(i, i + run);
+        i += run - 1;
+        continue;
+      }
+      if (!inInlineCode && ch === "<") {
+        const next = line[i + 1] ?? "";
+        const validTagStart = /[A-Za-z_$/>!]/.test(next);
+        if (!validTagStart) {
+          out += "&lt;";
+          continue;
+        }
+      }
+      out += ch;
+    }
+    lines[li] = out;
+  }
+  return lines.join("\n");
+}
+
 export function deserializeNoteMarkdown(markdown: string): Value {
-  const normalized = (markdown || "").replace(/^\+-\s+/gm, "- ");
+  const normalized = escapeMdxUnsafeAngles(markdown || "").replace(/^\+-\s+/gm, "- ");
   try {
     const value = convertLegacyDetails(
       normalizePlateMediaValue(

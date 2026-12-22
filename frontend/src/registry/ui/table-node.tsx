@@ -1314,7 +1314,7 @@ export function TableCellElement({
       }}
       className={cn(
         'relative h-full overflow-visible border-none bg-background p-0',
-        element.background ? 'bg-(--cellBackground)' : 'bg-background',
+        element.background ? 'bg-[var(--cellBackground)]' : 'bg-background',
         isHeader && 'text-left *:m-0',
         'before:size-full',
         'data-[table-cell-selected=true]:before:z-10',

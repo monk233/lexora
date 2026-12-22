@@ -1,6 +1,9 @@
-import { TrailingBlockPlugin } from "platejs";
-import { MarkdownPlugin } from "@platejs/markdown";
+import { KEYS, TrailingBlockPlugin } from "platejs";
+import { MarkdownPlugin, remarkMdx, remarkMention } from "@platejs/markdown";
+import { BaseFootnoteDefinitionPlugin, BaseFootnoteReferencePlugin } from "@platejs/footnote";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import remarkEmoji from "remark-emoji";
 
 import { NOTES_MEDIA_MARKDOWN_RULES } from "@/components/notes/plateMediaMarkdown";
 
@@ -22,7 +25,6 @@ import { DndKit } from "@/registry/components/editor/plugins/dnd-kit";
 import { DocxKit } from "@/registry/components/editor/plugins/docx-kit";
 import { EmojiKit } from "@/registry/components/editor/plugins/emoji-kit";
 import { ExitBreakKit } from "@/registry/components/editor/plugins/exit-break-kit";
-import { FixedToolbarKit } from "@/registry/components/editor/plugins/fixed-toolbar-kit";
 import { FloatingToolbarKit } from "@/registry/components/editor/plugins/floating-toolbar-kit";
 import { FontKit } from "@/registry/components/editor/plugins/font-kit";
 import { LineHeightKit } from "@/registry/components/editor/plugins/line-height-kit";
@@ -87,15 +89,20 @@ export const NOTES_PLATE_PLUGINS = [
 
   // Parsers
   ...DocxKit,
+  BaseFootnoteReferencePlugin,
+  BaseFootnoteDefinitionPlugin,
   MarkdownPlugin.configure({
     options: {
-      remarkPlugins: [remarkGfm],
+      // Comments/suggestions marks are editor-transient: do not serialize them
+      // as unknown markdown marks. remarkMath handles inlineMath/math mdast
+      // nodes produced by MathKit (inline equations, block equations).
+      plainMarks: [KEYS.suggestion, KEYS.comment],
+      remarkPlugins: [remarkMath, remarkGfm, remarkEmoji as never, remarkMdx as never, remarkMention as never],
       rules: NOTES_MEDIA_MARKDOWN_RULES as never,
     },
   }),
 
   // UI
   ...BlockPlaceholderKit,
-  ...FixedToolbarKit,
   ...FloatingToolbarKit,
 ];

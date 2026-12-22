@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### R39.4：修复官方 Plate UI 回归（顶部栏/划词栏/Block 操作）
+
+- **移除顶部固定栏**：`plate-kit.ts` 不再装 `FixedToolbarKit`，只保留官方 `FloatingToolbarKit` 划词栏；标题区下方不再出现横向滚动工具栏。
+- **划词栏位置 + React 18 兼容**：官方模板按 React 19 写，`ToolbarButton`/`ToolbarToggleItem`/`Button` 未 `forwardRef`；React 18 下 Radix `asChild` 丢 ref，导致所有 Dropdown/Popover 的 anchor 为 null（菜单/弹出层停在 `translate(0,-200%)` 或屏幕外，Text 下拉、Link、Comment、More、代码语言、表格颜色/边框等全部失效）。三个组件补 `forwardRef` 后下拉/弹层恢复定位。官方 `FloatingToolbar` 的 `@floating-ui/react` 虚拟参考在 React18/当前 webview 下仍停在 (0,0)，改为按 DOM Selection range 计算 fixed 坐标（上方放不下自动下方，滚动/resize 更新，portal 到 body）；官方 `Toolbar`/`FloatingToolbarButtons` 外观与按钮保持。实测划词栏在选区正上方；Text 下拉在 trigger 下方 (241,321) 展开；More 显示 `Keyboard input / Superscript / Subscript`；Link 弹出并实际插入 `[这是斜体测试](https://example.com)`；斜体按钮生成 `<em class="slate-italic">` 并保存 `_这是斜体测试_`。
+- **数学/内联/高级块保存错误**：`MarkdownPlugin` 补官方 `remarkMath`、`remarkMdx`、`remarkEmoji`、`remarkMention` 与 `plainMarks: [suggestion, comment]`，补 `BaseFootnoteReferencePlugin/BaseFootnoteDefinitionPlugin`。修复 `Cannot handle unknown node inlineMath`（行内/块公式）、`mdxJsxFlowElement`（Callout/TOC/Column）、`mdxJsxTextElement`（Date）导致的保存失败；公式弹层、Date、Callout、TOC、3 columns 现在正常插入并保存。`remarkMdx` 遇到正文比较符号 `<290` 会让 Plate 回退成部分解析（CHANGELOG 被吞）；`deserializeNoteMarkdown` 现只对代码区外不能作为合法标签开头的 `<` 转成 `&lt;`，CHANGELOG 恢复完整（437 wrappers / 67 headings，Pretext 68 块），媒体 3 轮往返仍一致。
+- **Comment 崩溃**：真实根因是 `CommentCreateForm.onAddComment` 在 Slate 文本标记变换完成前就调用 `editor.setOption(discussionPlugin,'discussions',...)`，`BlockDiscussion` 重渲染读到已被 `setNodes(split:true)` 替换掉的旧 text leaf，Slate `findPath` 抛 `Unable to find the path for Slate node: {"text":"这是斜体","comment_draft":true,"comment":true}`；且 `BlockDiscussion` 的 `aboveNodes` 包裹所有节点（含 text leaf）。修复：Slate 变换用 `withoutNormalizing` 批处理并先完成 comment mark 更新，再更新 discussions 选项；`BlockDiscussion` 对 text leaf 直接返回 children；输入框 reset 放到最后。实测添加评论不再崩溃，评论标记/计数正常。
+- **Suggestion 工具**：原按钮点击实际已切换 `isSuggesting`（`text-brand` class 生效），但此前 comment/suggestion/unknown inline 保存问题叠加导致观感无效；补 `plainMarks` 后打开 Suggestion edits 输入的建议实时显示且保存 Markdown 不写 suggestion mark（原文档保持）。实测切换前后 `text-brand` false→true，输入「建议新增」无异常。
+- **Code Block 语言**：按钮 ref 修复后 Popover 正常打开搜索框和官方语言列表，实测由 `ts` 切换为 `JavaScript`，保存为 ```` ```javascript ````。
+- **Table 背景/边框**：单元格 `bg-(--cellBackground)` 是 Tailwind v4 写法，Tailwind 3 不生成；改成 `bg-[var(--cellBackground)]`（`table-node.tsx` + static）。实测选颜色 #999999 后 `--cellBackground:#999999`、computed `rgb(153, 153, 153)`；Cell borders 下拉正常展开，取消 Border Top 后 `::before` `border-top-width` 由边框变 `0px`。
+
 ### R39.3：完整对齐 Plate Playground 官方 UI 与插件栈
 
 - **不再保留自建编辑器皮肤/工具栏/中文斜线菜单**：同步官方 `udecode/plate-playground-template` 的 `components/ui`、`components/editor/plugins`、hooks、lib（191 个文件，路径重写进 `frontend/src/registry`，缺失依赖 `@platejs/docx`、`@platejs/docx-io`、`@platejs/juice`、`@platejs/excalidraw`、`@radix-ui/react-context-menu`、`html2canvas-pro`、`pdf-lib`、`radix-ui`、`cn`、`@faker-js/faker` 已安装）。

@@ -31,7 +31,18 @@ import { BlockSuggestionCard, isResolvedSuggestion } from './block-suggestion';
 import { Comment, CommentCreateForm } from './comment';
 
 export const BlockDiscussion: RenderNodeWrapper<AnyPluginConfig> =
-  (_props) => (props) => <BlockCommentContent {...props} />;
+  (_props) => (props) => {
+    // `aboveNodes` wraps text leaves too. Comment/suggestion drafts rewrite a
+    // text node's marks and Slate replaces that Text object; resolving the
+    // stale leaf path in BlockCommentContent throws ("Unable to find the path
+    // for Slate node") and crashes the whole note. Discussions are block
+    // features — pass raw text leaves straight through.
+    const element = props.element as unknown as { text?: unknown; children?: unknown };
+    if (!element || typeof element.text === 'string' || !Array.isArray(element.children)) {
+      return <>{props.children}</>;
+    }
+    return <BlockCommentContent {...props} />;
+  };
 
 const BlockCommentContent = ({ children, element }: PlateElementProps) => {
   const editor = useEditorRef();
