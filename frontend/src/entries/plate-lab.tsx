@@ -1,17 +1,16 @@
 import "@rare-ui/core/styles.layer.css";
 import "../styles/globals.css";
 import "../styles/taste.css";
+import "../styles/notes.css";
 import "../styles/plate-lab.css";
 
 import { useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
-import { createPlateEditor, Plate, PlateContent, usePlateEditor } from "platejs/react";
-import type { Value } from "platejs";
-import { MarkdownPlugin } from "@platejs/markdown";
 
 import { initTasteTheme } from "@/lib/taste/theme";
-import { NOTES_PLATE_PLUGINS } from "@/components/notes/plate-kit";
+import { NotesPlateEditor, type NotesPlateEditorHandle } from "@/components/notes/NotesPlateEditor";
 
+document.documentElement.dataset.window = "notes";
 initTasteTheme();
 
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -32,35 +31,37 @@ const SAMPLE = [
 ].join("\n");
 
 function PlateLab() {
-  const initial = useRef<Value | null>(null);
-  if (!initial.current) {
-    const tmp = createPlateEditor({ plugins: NOTES_PLATE_PLUGINS });
-    initial.current = tmp.getApi(MarkdownPlugin).markdown.deserialize(SAMPLE);
-  }
-  const editor = usePlateEditor({ plugins: NOTES_PLATE_PLUGINS, value: initial.current });
-
+  const ref = useRef<NotesPlateEditorHandle | null>(null);
   useEffect(() => {
     (window as unknown as Record<string, unknown>).__plateLab = {
-      editor,
-      getValue: () => editor.children,
-      getMarkdown: () => editor.getApi(MarkdownPlugin).markdown.serialize(),
-      setMarkdown: (md: string) => editor.tf.setValue(editor.getApi(MarkdownPlugin).markdown.deserialize(md)),
+      getMarkdown: () => ref.current?.getMarkdown() ?? "",
+      setMarkdown: (md: string) => ref.current?.setMarkdown(md),
+      getValue: () => ref.current?.getValue(),
     };
-  }, [editor]);
-
+  }, []);
   return (
-    <Plate
-      editor={editor}
-      onChange={({ value }) => {
-        const w = window as unknown as Record<string, unknown>;
-        w.__plateValue = value;
-        w.__plateChanges = ((w.__plateChanges as number) || 0) + 1;
-      }}
-    >
-      <div className="plate-lab-shell">
-        <PlateContent className="plate-lab-content" disableDefaultStyles placeholder="开始记录…" />
+    <div className="nt-shell" style={{ height: "100vh" }}>
+      <div className="nt-titlebar">
+        <span className="nt-titlebar-brand">
+          <span className="nt-brand-mark">L</span>
+          <span className="nt-brand-name">Lexora</span>
+          <span className="nt-brand-sep">/</span>
+          <span className="nt-brand-module">快捷笔记 · Plate Lab</span>
+        </span>
       </div>
-    </Plate>
+      <div className="nt-workspace" style={{ gridTemplateColumns: "minmax(0, 1fr)" }}>
+        <div className="nt-editor-wrap">
+          <NotesPlateEditor
+            ref={ref}
+            initialMarkdown={SAMPLE}
+            onChange={() => {
+              const w = window as unknown as Record<string, number>;
+              w.__plateChanges = (w.__plateChanges || 0) + 1;
+            }}
+          />
+        </div>
+      </div>
+    </div>
   );
 }
 

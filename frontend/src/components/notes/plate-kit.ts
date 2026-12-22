@@ -5,6 +5,7 @@ import { LinkKit } from "@/registry/components/editor/plugins/link-kit";
 import { ListKit } from "@/registry/components/editor/plugins/list-kit";
 import { MarkdownKit } from "@/registry/components/editor/plugins/markdown-kit";
 import { MediaKit } from "@/registry/components/editor/plugins/media-kit";
+import { SlashKit } from "@/registry/components/editor/plugins/slash-kit";
 import { TableKit } from "@/registry/components/editor/plugins/table-kit";
 import { ToggleKit } from "@/registry/components/editor/plugins/toggle-kit";
 
@@ -22,5 +23,6 @@ export const NOTES_PLATE_PLUGINS = [
   ...CodeBlockKit,
   ...TableKit,
   ...MediaKit,
+  ...SlashKit,
   ...MarkdownKit,
 ];
