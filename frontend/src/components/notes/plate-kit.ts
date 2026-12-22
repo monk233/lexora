@@ -3,11 +3,13 @@ import { BasicMarksKit } from "@/registry/components/editor/plugins/basic-marks-
 import { CodeBlockKit } from "@/registry/components/editor/plugins/code-block-kit";
 import { LinkKit } from "@/registry/components/editor/plugins/link-kit";
 import { ListKit } from "@/registry/components/editor/plugins/list-kit";
-import { MarkdownKit } from "@/registry/components/editor/plugins/markdown-kit";
 import { MediaKit } from "@/registry/components/editor/plugins/media-kit";
 import { SlashKit } from "@/registry/components/editor/plugins/slash-kit";
 import { TableKit } from "@/registry/components/editor/plugins/table-kit";
 import { ToggleKit } from "@/registry/components/editor/plugins/toggle-kit";
+import { MarkdownPlugin, remarkMdx } from "@platejs/markdown";
+import remarkGfm from "remark-gfm";
+import { NOTES_MEDIA_MARKDOWN_RULES } from "@/components/notes/plateMediaMarkdown";
 
 /**
  * Plate plugin set for Lexora quick notes. Built from the official Plate UI
@@ -24,5 +26,10 @@ export const NOTES_PLATE_PLUGINS = [
   ...TableKit,
   ...MediaKit,
   ...SlashKit,
-  ...MarkdownKit,
+  MarkdownPlugin.configure({
+    options: {
+      remarkPlugins: [remarkGfm, remarkMdx as never],
+      rules: NOTES_MEDIA_MARKDOWN_RULES as never,
+    },
+  }),
 ];

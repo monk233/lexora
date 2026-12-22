@@ -44,6 +44,8 @@ import {
   InlineComboboxInput,
   InlineComboboxItem,
 } from './inline-combobox';
+import { Image as ImageIcon, Film, Music, Paperclip, Minus } from 'lucide-react';
+import { openMediaPicker } from '@/components/notes/plateMediaInsert';
 
 type Group = {
   group: string;
@@ -58,177 +60,38 @@ type Group = {
   }[];
 };
 
+const isEnglish = typeof document !== 'undefined' && (document.documentElement.lang || '').toLowerCase().startsWith('en');
+const tr = (zh: string, en: string) => (isEnglish ? en : zh);
+
 const groups: Group[] = [
   {
-    group: 'AI',
+    group: tr('基础块', 'Basic blocks'),
     items: [
-      {
-        focusEditor: false,
-        icon: <SparklesIcon />,
-        value: 'AI',
-        onSelect: (editor) => {
-          editor.getApi(AIChatPlugin).aiChat.show();
-        },
-      },
+      { icon: <PilcrowIcon />, keywords: ['text', 'p', '正文', 'paragraph'], label: tr('正文', 'Text'), value: KEYS.p },
+      { icon: <Heading1Icon />, keywords: ['h1', '标题', 'title'], label: tr('一级标题', 'Heading 1'), value: KEYS.h1 },
+      { icon: <Heading2Icon />, keywords: ['h2', '标题', 'subtitle'], label: tr('二级标题', 'Heading 2'), value: KEYS.h2 },
+      { icon: <Heading3Icon />, keywords: ['h3', '标题'], label: tr('三级标题', 'Heading 3'), value: KEYS.h3 },
+      { icon: <ListIcon />, keywords: ['ul', '无序', 'unordered', '-'], label: tr('无序列表', 'Bulleted list'), value: KEYS.ul },
+      { icon: <ListOrdered />, keywords: ['ol', '有序', 'ordered', '1'], label: tr('有序列表', 'Numbered list'), value: KEYS.ol },
+      { icon: <Square />, keywords: ['todo', 'task', '待办', 'checklist', '[]'], label: tr('待办列表', 'To-do list'), value: KEYS.listTodo },
+      { icon: <ChevronRightIcon />, keywords: ['toggle', '折叠', 'collapsible'], label: tr('折叠块', 'Toggle'), value: KEYS.toggle },
+      { icon: <Quote />, keywords: ['quote', '引用', '>'], label: tr('引用', 'Quote'), value: KEYS.blockquote },
+      { icon: <Code2 />, keywords: ['code', '代码', '```'], label: tr('代码块', 'Code block'), value: KEYS.codeBlock },
+      { icon: <Table />, keywords: ['table', '表格'], label: tr('表格', 'Table'), value: KEYS.table },
+      { icon: <Minus />, keywords: ['hr', 'divider', '分割线', '---'], label: tr('分割线', 'Divider'), value: KEYS.hr },
+    ].map((item) => ({
+      ...item,
+      onSelect: (editor, value) => insertBlock(editor, value, { upsert: true }),
+    })),
+  },
+  {
+    group: tr('媒体', 'Media'),
+    items: [
+      { icon: <ImageIcon />, keywords: ['image', 'img', '图片', 'photo'], label: tr('图片', 'Image'), value: 'np-image', focusEditor: false, onSelect: (editor) => openMediaPicker(editor, 'img') },
+      { icon: <Film />, keywords: ['video', '视频'], label: tr('视频', 'Video'), value: 'np-video', focusEditor: false, onSelect: (editor) => openMediaPicker(editor, 'video') },
+      { icon: <Music />, keywords: ['audio', '音频', '音乐'], label: tr('音频', 'Audio'), value: 'np-audio', focusEditor: false, onSelect: (editor) => openMediaPicker(editor, 'audio') },
+      { icon: <Paperclip />, keywords: ['file', '附件', '文件', 'pdf'], label: tr('文件', 'File'), value: 'np-file', focusEditor: false, onSelect: (editor) => openMediaPicker(editor, 'file') },
     ],
-  },
-  {
-    group: 'Basic blocks',
-    items: [
-      {
-        icon: <PilcrowIcon />,
-        keywords: ['paragraph'],
-        label: 'Text',
-        value: KEYS.p,
-      },
-      {
-        icon: <Heading1Icon />,
-        keywords: ['title', 'h1'],
-        label: 'Heading 1',
-        value: KEYS.h1,
-      },
-      {
-        icon: <Heading2Icon />,
-        keywords: ['subtitle', 'h2'],
-        label: 'Heading 2',
-        value: KEYS.h2,
-      },
-      {
-        icon: <Heading3Icon />,
-        keywords: ['subtitle', 'h3'],
-        label: 'Heading 3',
-        value: KEYS.h3,
-      },
-      {
-        icon: <ListIcon />,
-        keywords: ['unordered', 'ul', '-'],
-        label: 'Bulleted list',
-        value: KEYS.ul,
-      },
-      {
-        icon: <ListOrdered />,
-        keywords: ['ordered', 'ol', '1'],
-        label: 'Numbered list',
-        value: KEYS.ol,
-      },
-      {
-        icon: <Square />,
-        keywords: ['checklist', 'task', 'checkbox', '[]'],
-        label: 'To-do list',
-        value: KEYS.listTodo,
-      },
-      {
-        icon: <ChevronRightIcon />,
-        keywords: ['collapsible', 'expandable'],
-        label: 'Toggle',
-        value: KEYS.toggle,
-      },
-      {
-        icon: <Code2 />,
-        keywords: ['```'],
-        label: 'Code Block',
-        value: KEYS.codeBlock,
-      },
-      {
-        icon: <Table />,
-        label: 'Table',
-        value: KEYS.table,
-      },
-      {
-        icon: <Quote />,
-        keywords: ['citation', 'blockquote', 'quote', '>'],
-        label: 'Blockquote',
-        value: KEYS.blockquote,
-      },
-      {
-        description: 'Insert a highlighted block.',
-        icon: <LightbulbIcon />,
-        keywords: ['note'],
-        label: 'Callout',
-        value: KEYS.callout,
-      },
-    ].map((item) => ({
-      ...item,
-      onSelect: (editor, value) => {
-        insertBlock(editor, value, { upsert: true });
-      },
-    })),
-  },
-  {
-    group: 'Advanced blocks',
-    items: [
-      {
-        icon: <TableOfContentsIcon />,
-        keywords: ['toc'],
-        label: 'Table of contents',
-        value: KEYS.toc,
-      },
-      {
-        icon: <Columns3Icon />,
-        label: '3 columns',
-        value: 'action_three_columns',
-      },
-      {
-        focusEditor: false,
-        icon: <RadicalIcon />,
-        label: 'Equation',
-        value: KEYS.equation,
-      },
-      {
-        icon: <PenToolIcon />,
-        keywords: ['excalidraw'],
-        label: 'Excalidraw',
-        value: KEYS.excalidraw,
-      },
-      {
-        icon: <Code2 />,
-        keywords: [
-          'code-drawing',
-          'diagram',
-          'plantuml',
-          'graphviz',
-          'flowchart',
-          'mermaid',
-        ],
-        label: 'Code Drawing',
-        value: KEYS.codeDrawing,
-      },
-    ].map((item) => ({
-      ...item,
-      onSelect: (editor, value) => {
-        insertBlock(editor, value, { upsert: true });
-      },
-    })),
-  },
-  {
-    group: 'Inline',
-    items: [
-      {
-        focusEditor: true,
-        icon: <CalendarIcon />,
-        keywords: ['time'],
-        label: 'Date',
-        value: KEYS.date,
-      },
-      {
-        focusEditor: true,
-        icon: <SuperscriptIcon />,
-        keywords: ['citation', 'fn', 'footnote', '[^]'],
-        label: 'Footnote',
-        value: 'action_footnote',
-      },
-      {
-        focusEditor: false,
-        icon: <RadicalIcon />,
-        label: 'Inline Equation',
-        value: KEYS.inlineEquation,
-      },
-    ].map((item) => ({
-      ...item,
-      onSelect: (editor, value) => {
-        insertInlineElement(editor, value);
-      },
-    })),
   },
 ];
 
@@ -243,7 +106,7 @@ export function SlashInputElement(
         <InlineComboboxInput />
 
         <InlineComboboxContent>
-          <InlineComboboxEmpty>No results</InlineComboboxEmpty>
+          <InlineComboboxEmpty>{tr('没有匹配项', 'No results')}</InlineComboboxEmpty>
 
           {groups.map(({ group, items }) => (
             <InlineComboboxGroup key={group}>

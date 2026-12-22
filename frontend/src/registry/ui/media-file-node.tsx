@@ -21,7 +21,7 @@ export const FileElement = withHOC(
     const { name, unsafeUrl } = useMediaState();
     const url =
       sanitizeUrl(unsafeUrl, {
-        allowedSchemes: ['blob', 'http', 'https'],
+        allowedSchemes: ['blob', 'http', 'https', 'data'],
         permitInvalid: true,
       }) ?? undefined;
 

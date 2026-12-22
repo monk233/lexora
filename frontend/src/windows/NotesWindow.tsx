@@ -1,7 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from "react";
-import { BlockNoteView } from "@blocknote/mantine";
-import { useCreateBlockNote } from "@blocknote/react";
-import { zh as blockNoteZh, en as blockNoteEn } from "@blocknote/core/locales";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -32,8 +29,8 @@ import {
 } from "lucide-react";
 
 import { notesAPI, type NoteContent, type NotesApi, type NoteStyle, type NoteSummary } from "@/lib/notes/api";
-import { restoreLegacyVideoBlocks, serializeNoteMarkdown, type NoteBlockLike } from "@/lib/notes/mediaMarkdown";
 import { PretextBlockLayout } from "@/lib/notes/pretextLayout";
+import { NotesPlateEditor, type NotesPlateEditorHandle } from "@/components/notes/NotesPlateEditor";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -49,15 +46,6 @@ function dragWindow() {
 
 const DEFAULT_STYLE: NoteStyle = { font: "default", smallFont: false, fullWidth: false, toc: false };
 
-function readFileAsDataURL(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(reader.error || new Error("File read failed"));
-    reader.readAsDataURL(file);
-  });
-}
-
 function formatNoteTime(ms: number | undefined, locale: string): string {
   if (!ms) return "—";
   try {
@@ -68,29 +56,6 @@ function formatNoteTime(ms: number | undefined, locale: string): string {
     return new Date(ms).toLocaleString();
   }
 }
-
-interface NotesEditorProps {
-  editor: ReturnType<typeof useCreateBlockNote>;
-  theme: "light" | "dark";
-  editable: boolean;
-  onChange: () => void;
-}
-
-/* Heavy BlockNote tree is isolated here. Appearance/menu/save-state changes in
- * the parent only toggle classes on its wrapper and never re-render hundreds
- * of ProseMirror blocks — this keeps large Markdown notes responsive. */
-const NotesEditor = memo(function NotesEditor({ editor, theme, editable, onChange }: NotesEditorProps) {
-  return (
-    <BlockNoteView
-      editor={editor}
-      theme={theme}
-      editable={editable}
-      onChange={onChange}
-      className="nt-editor"
-      data-testid="notes-editor"
-    />
-  );
-});
 
 export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
   const { t, locale } = useI18n();
@@ -131,9 +96,8 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
   const activeIdRef = useRef<string | null>(null);
   const activeNoteRef = useRef<NoteContent | null>(null);
   const latestMarkdownRef = useRef(DEFAULT_NOTE_CONTENT);
-  const suppressChangeRef = useRef(false);
   const dirtyRef = useRef(false);
-  const editorRef = useRef<ReturnType<typeof useCreateBlockNote> | null>(null);
+  const editorRef = useRef<NotesPlateEditorHandle | null>(null);
   const editorWrapRef = useRef<HTMLDivElement | null>(null);
   const layoutRef = useRef<PretextBlockLayout | null>(null);
   const saveTimerRef = useRef<number | null>(null);
@@ -143,17 +107,6 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
   const foldersRef = useRef(folders);
   notesRef.current = notes;
   foldersRef.current = folders;
-
-  const dictionary = locale === "zh" ? blockNoteZh : blockNoteEn;
-  const editor = useCreateBlockNote(
-    {
-      dictionary,
-      sideMenu: { hoverMargin: 140 },
-      uploadFile: (file: File) => readFileAsDataURL(file),
-    },
-    [locale]
-  );
-  editorRef.current = editor;
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -169,7 +122,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
   }, []);
 
   const updateHeadings = useCallback(() => {
-    const elements = Array.from(document.querySelectorAll<HTMLElement>(".nt-editor .bn-editor h1, .nt-editor .bn-editor h2, .nt-editor .bn-editor h3"));
+    const elements = Array.from(document.querySelectorAll<HTMLElement>(".nt-editor .slate-h1, .nt-editor .slate-h2, .nt-editor .slate-h3"));
     const next = elements.map((element, index) => {
       return { id: `nt-h-${index}`, text: element.textContent || "", level: Number(element.tagName.slice(1)) };
     });
@@ -178,26 +131,20 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
 
   const loadEditor = useCallback(
     (markdown: string) => {
-      suppressChangeRef.current = true;
+      // Repair legacy changelog-style "+- " artifacts into real Markdown
+      // list items so imported notes keep their intended outline.
+      const normalized = (markdown || "").replace(/^\+-\s+/gm, "- ");
+      latestMarkdownRef.current = normalized;
       try {
-        // Repair legacy changelog-style "+- " artifacts into real Markdown
-        // list items so imported notes keep their intended outline.
-        const normalized = (markdown || "").replace(/^\+-\s+/gm, "- ");
-        const parsed = editor.tryParseMarkdownToBlocks(normalized);
-        // Older saves serialized videos as Markdown images; restore them.
-        const blocks = restoreLegacyVideoBlocks(parsed as unknown as NoteBlockLike[]) as unknown as typeof parsed;
-        const next = blocks.length ? blocks : [{ type: "paragraph" as const, content: "" }];
-        editor.replaceBlocks(editor.document, next);
+        editorRef.current?.setMarkdown(normalized);
       } catch (error) {
         console.warn("[notes] markdown parse failed", error);
-        editor.replaceBlocks(editor.document, [{ type: "paragraph", content: markdown || "" }]);
       } finally {
-        suppressChangeRef.current = false;
         dirtyRef.current = false;
       }
       if (activeNoteRef.current?.style?.toc) window.requestAnimationFrame(updateHeadings);
     },
-    [editor, updateHeadings]
+    [updateHeadings]
   );
 
   const scheduleSave = useCallback(() => {
@@ -221,10 +168,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
     try {
       const currentEditor = editorRef.current;
       if (currentEditor) {
-        latestMarkdownRef.current = serializeNoteMarkdown(
-          currentEditor.document as unknown as NoteBlockLike[],
-          (blocks) => currentEditor.blocksToMarkdownLossy(blocks as unknown as typeof currentEditor.document)
-        );
+        latestMarkdownRef.current = currentEditor.getMarkdown();
       }
       const result = await api.save(id, latestMarkdownRef.current);
       if (!result.ok) {
@@ -253,7 +197,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
   flushRef.current = flushSave;
 
   const handleEditorChange = useCallback(() => {
-    if (suppressChangeRef.current || !activeIdRef.current) return;
+    if (!activeIdRef.current) return;
     dirtyRef.current = true;
     setSaveState("saving");
     scheduleSave();
@@ -375,10 +319,6 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
     activeNote?.style?.fullWidth,
     activeNote?.style?.toc,
   ]);
-
-  useEffect(() => {
-    if (activeNoteRef.current) loadEditor(latestMarkdownRef.current);
-  }, [editor, loadEditor]);
 
   useEffect(() => {
     const refresh = () => {
@@ -1332,8 +1272,10 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
                     <LoaderCircle size={16} className="nt-spin" aria-hidden="true" />
                   </div>
                 ) : null}
-                <NotesEditor
-                  editor={editor}
+                <NotesPlateEditor
+                  ref={editorRef}
+                  initialMarkdown={latestMarkdownRef.current}
+                  locale={locale === "en" ? "en" : "zh"}
                   theme={theme}
                   editable={!locked}
                   onChange={handleEditorChange}
@@ -1349,7 +1291,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
                         type="button"
                         className={cn("nt-toc-item", "is-level-" + heading.level)}
                         onClick={() => {
-                          const allHeadings = document.querySelectorAll<HTMLElement>(".nt-editor .bn-editor h1, .nt-editor .bn-editor h2, .nt-editor .bn-editor h3");
+                          const allHeadings = document.querySelectorAll<HTMLElement>(".nt-editor .slate-h1, .nt-editor .slate-h2, .nt-editor .slate-h3");
                           const targetIndex = Number(heading.id.split("-").pop());
                           const element = Number.isFinite(targetIndex) ? allHeadings[targetIndex] : null;
                           const scroller = document.querySelector<HTMLElement>(".nt-editor-wrap");

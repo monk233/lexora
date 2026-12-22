@@ -5,6 +5,8 @@ import {
   useImperativeHandle,
   useRef,
   useState,
+  type ClipboardEvent,
+  type DragEvent,
 } from "react";
 import { createPortal } from "react-dom";
 import "@/styles/plate-notes.css";
@@ -22,6 +24,8 @@ import {
 
 import { cn } from "@/lib/utils";
 import { NOTES_PLATE_PLUGINS } from "@/components/notes/plate-kit";
+import { normalizePlateMediaValue } from "@/components/notes/plateMediaMarkdown";
+import { insertMediaFiles } from "@/components/notes/plateMediaInsert";
 import { IndentToolbarButton, OutdentToolbarButton } from "@/registry/ui/indent-toolbar-button";
 import { LinkToolbarButton } from "@/registry/ui/link-toolbar-button";
 import {
@@ -144,7 +148,9 @@ function getMarkdownHelper(): PlateEditor {
 export function deserializeNoteMarkdown(markdown: string): Value {
   const normalized = (markdown || "").replace(/^\+-\s+/gm, "- ");
   try {
-    const value = getMarkdownHelper().getApi(MarkdownPlugin).markdown.deserialize(normalized);
+    const value = normalizePlateMediaValue(
+      getMarkdownHelper().getApi(MarkdownPlugin).markdown.deserialize(normalized)
+    );
     return value.length ? value : [{ type: KEYS.p, children: [{ text: "" }] }];
   } catch (error) {
     console.warn("[notes] markdown parse failed", error);
@@ -172,7 +178,9 @@ export const NotesPlateEditor = forwardRef<NotesPlateEditorHandle, NotesPlateEdi
         setMarkdown: (markdown: string) => {
           suppressChange.current = true;
           try {
-            editor.tf.setValue(deserializeNoteMarkdown(markdown));
+            const nextValue = deserializeNoteMarkdown(markdown);
+            (window as unknown as Record<string, unknown>).__plateLastDeserialized = nextValue;
+            editor.tf.setValue(nextValue);
           } finally {
             suppressChange.current = false;
           }
@@ -187,6 +195,28 @@ export const NotesPlateEditor = forwardRef<NotesPlateEditorHandle, NotesPlateEdi
       if (suppressChange.current) return;
       onChange?.();
     }, [onChange]);
+
+    const handleFilesPaste = useCallback(
+      (event: ClipboardEvent<HTMLDivElement>) => {
+        const files = Array.from(event.clipboardData?.files || []);
+        if (!files.length || !editable) return;
+        event.preventDefault();
+        event.stopPropagation();
+        void insertMediaFiles(editor, files);
+      },
+      [editor, editable]
+    );
+
+    const handleFilesDrop = useCallback(
+      (event: DragEvent<HTMLDivElement>) => {
+        const files = Array.from(event.dataTransfer?.files || []);
+        if (!files.length || !editable) return;
+        event.preventDefault();
+        event.stopPropagation();
+        void insertMediaFiles(editor, files);
+      },
+      [editor, editable]
+    );
 
     // Keep the editor theme class in sync without remounting the Plate store.
     useEffect(() => {
@@ -216,7 +246,15 @@ export const NotesPlateEditor = forwardRef<NotesPlateEditorHandle, NotesPlateEdi
             <LinkToolbarButton />
           </SelectionToolbar>
         </TooltipProvider>
-        <div className={cn("nt-editor nt-plate-editor", className)} data-testid="notes-plate-editor">
+        <div
+          className={cn("nt-editor nt-plate-editor", className)}
+          data-testid="notes-plate-editor"
+          onPasteCapture={handleFilesPaste}
+          onDropCapture={handleFilesDrop}
+          onDragOver={(event) => {
+            if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+          }}
+        >
           <PlateContent
             className="nt-plate-content"
             disableDefaultStyles

@@ -535,3 +535,59 @@
 [data-radix-popper-content-wrapper] > div[role="menu"] {
   font-family: var(--lx-font-ui);
 }
+
+/* ---- Slash menu (official InlineCombobox) --------------------------------- */
+.nt-slash-menu {
+  width: 268px !important;
+  max-height: 336px !important;
+  padding: 5px !important;
+  border: 1px solid var(--nt-menu-border, var(--nt-hair-strong, var(--lx-border))) !important;
+  border-radius: 11px !important;
+  background: var(--nt-menu-bg, var(--lx-surface)) !important;
+  box-shadow: var(--nt-menu-shadow, 0 14px 36px -14px rgba(0, 0, 0, 0.34), 0 2px 6px -2px rgba(0, 0, 0, 0.12)) !important;
+  font-family: var(--lx-font-ui);
+  z-index: 260 !important;
+}
+
+.nt-slash-label {
+  margin: 6px 0 4px !important;
+  padding: 0 8px !important;
+  color: var(--lx-ink-muted) !important;
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.nt-slash-group {
+  padding: 2px 0 !important;
+  border-color: var(--nt-hair, var(--lx-border)) !important;
+}
+
+.nt-slash-item {
+  height: 31px !important;
+  margin: 1px 0 !important;
+  padding: 0 8px !important;
+  border-radius: 6px !important;
+  color: var(--nt-ink-soft, var(--lx-ink)) !important;
+  font-size: 13px !important;
+  font-weight: 480;
+}
+
+.nt-slash-item svg {
+  width: 15px !important;
+  height: 15px !important;
+  margin-right: 8px;
+  color: var(--lx-ink-muted) !important;
+  stroke-width: 1.75px;
+}
+
+.nt-slash-item:hover,
+.nt-slash-item[data-active-item="true"] {
+  color: var(--lx-ink) !important;
+  background: var(--nt-hover-strong, var(--lx-surface-muted)) !important;
+}
+
+.nt-slash-item[data-active-item="true"] svg {
+  color: var(--lx-accent) !important;
+}
