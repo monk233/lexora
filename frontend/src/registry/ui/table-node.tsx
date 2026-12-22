@@ -147,14 +147,19 @@ const TableResizeContext = React.createContext<TableResizeContextValue | null>(
   null
 );
 
+// Streaming AI previews / malformed partial tables can briefly render a cell
+// without the TableElement provider. Resize handles are optional chrome, so
+// degrade to a no-op context instead of throwing "TableResizeContext is
+// missing" and taking down the whole notes panel.
+const EMPTY_TABLE_RESIZE_CONTEXT: TableResizeContextValue = {
+  disableMarginLeft: true,
+  clearResizePreview: () => undefined,
+  setResizePreview: () => undefined,
+  startResize: () => undefined,
+};
+
 function useTableResizeContext() {
-  const context = React.useContext(TableResizeContext);
-
-  if (!context) {
-    throw new Error('TableResizeContext is missing');
-  }
-
-  return context;
+  return React.useContext(TableResizeContext) ?? EMPTY_TABLE_RESIZE_CONTEXT;
 }
 
 function useTableResizeController({

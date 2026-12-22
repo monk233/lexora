@@ -320,3 +320,4 @@
 - R39.8：技能反馈完成后使用笔记区底部居中横向三按钮（接受/丢弃/重试）独立确认条，不再复用反馈 A 的菜单；反馈 A 确认锚点随当前光标/展开选区或内联生成的末尾位置更新，并跟随选区变化/窗口缩放。
 - R39.9：笔记 AI 崩溃捕获与恢复——前端全局 error/rejection/breadcrumb/AI 生命周期写入 `logs/crash.log`，NotesWindow 加 ErrorBoundary fallback（重载/恢复/Alt+R 自动重载），Rust panic hook 写 crash.log，notes 窗口销毁后 Alt+R 可重建。
 - R39.10：按 crash.log 修复 AI 重试崩溃——重试前清 `_blockPath/_blockChunks/streaming`；ai-kit `streamInsertChunk` 前校验路径失效并重锚、全部流式异常上报不冒泡；切笔记前中止并清理 AI 流。
+- R39.11：修复多块首包流式插入——`streamInsertChunkSafe` 按实际新增块数推算末尾并兜底最后子块；table 缺 TableResizeContext 时 no-op 降级，避免 MDX/表格样例生成中途崩溃。

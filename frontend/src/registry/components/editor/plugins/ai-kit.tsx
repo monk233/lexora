@@ -7,7 +7,6 @@ import {
   AIPlugin,
   applyAISuggestions,
   getInsertPreviewStart,
-  streamInsertChunk,
   useChatChunk,
 } from '@platejs/ai/react';
 import cloneDeep from 'lodash/cloneDeep.js';
@@ -17,6 +16,7 @@ import { usePluginOption } from 'platejs/react';
 import { AILoadingBar, AIMenu } from '@/registry/ui/ai-menu';
 import { AIAnchorElement, AILeaf } from '@/registry/ui/ai-node';
 import { addCrashBreadcrumb, reportFrontendCrash } from '@/lib/crashLog';
+import { streamInsertChunkSafe } from './streamInsertChunkSafe';
 
 import { useChat } from '../use-chat';
 import { CursorOverlayKit } from './cursor-overlay-kit';
@@ -99,7 +99,7 @@ export const aiChatPlugin = AIChatPlugin.extend({
                     if (lastBlock) editor.tf.select(lastBlock[1]);
                   }
                 }
-                streamInsertChunk(editor, chunk, {
+                streamInsertChunkSafe(editor, chunk, {
                   textProps: {
                     [getPluginType(editor, KEYS.ai)]: true,
                   },

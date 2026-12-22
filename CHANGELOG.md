@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### R39.11：修复多块首包流式插入（insertError → TableResizeContext）崩溃
+
+- **第二次崩溃日志证据**：`crash.log` 捕获先 `ai.stream.insertError: Cannot read properties of undefined (reading '1')`（`streamInsertChunk` 内被我们 R39.10 的 try-catch 接住、未冒泡），随后 47ms 出现 `react-error-boundary: TableResizeContext is missing`（渲染了未完成 table 子树）。操作仍是 `/ai → 生成 MDX 示例`（真实模型首个 chunk 含多块，包含 Markdown table/list/JSX）。
+- **根因**：官方 `streamInsertChunk` 在首次 chunk 解析出多块时，用 `nextBlocks.length` 推算 `lastBlock = editor.api.node(getNextPath(path, nextBlocks.length))`；Markdown 多块经 Slate normalization 后实际新增块数可能少于预期（合并/规范化），`lastBlock` 为 undefined，读取 `[1]` 抛错；写入过程中留下部分 table 单元，随后 `TableCellElement` 脱离 `TableElement` provider 调用 `useTableResizeContext()` 抛 `TableResizeContext is missing`。
+- **修复**：
+  - 新增 `streamInsertChunkSafe.ts`（官方 `streamInsertChunk` 的 Lexora 修复版）：首次多块插入按 `editor.children.length` 前后差计算**实际新增块数**推算末尾路径，路径无效时回退到最后一个有效子块；所有 `editor.api.node(...)` 读取做存在性检查，失效则清空 `_blockPath/_blockChunks` 并从当前光标重新锚定；保留多块/单块/特殊块（code/table/equation）的 chunk 序列化逻辑。
+  - `ai-kit.tsx` 改用 `streamInsertChunkSafe`；首块 anchor 路径改为无 selection 时 fallback 当前块；整个 `onChunk/onFinish` 异常捕获并上报 `ai.stream.*`。
+  - `table-node.tsx`：`useTableResizeContext()` 缺少 provider 时返回 no-op context（`disableMarginLeft:true`、空 resize handlers），不再因瞬时/残留 table 子树使整个笔记面板崩溃；正常 table 的 resize 功能不变。
+- **验证**：headless mock 首个 chunk 一次性返回多块 MDX/Markdown（Heading + MDX Callout + Table + List），再重试一次：`FIRST_DONE {fb:false, bar:true, sends:1, table:1}`，`SECOND_DONE {fb:false, bar:true, sends:2, table:1}`，console errors 0（`probe-ai-multiblock-first2.log`）；上一轮多块逐块 Retry 回归仍无错（`probe-retry-safe2.log`）。`typecheck:web`、`build:web`、`cargo check`、`npm run build` 通过。
+
 ### R39.10：根据 crash.log 定位并修复 AI「重试」崩溃
 
 - **根因（崩溃日志证据）**：用户复现后 `logs/crash.log` 成功捕获 `react-error-boundary`：`TypeError: Cannot read properties of undefined (reading '0')`，breadcrumb 显示操作序列 `ai.skill.submit(generateMdxSample)` → `ai.request.done` → `ai.skill.retry(generateMdxSample)` → `ai.request.start` → 107ms 后崩溃，栈为 `AILoadingBar/onChunk → withoutSaving → withScrolling → streamInsertChunk`。定位到 Plate `streamInsertChunk` 在 `_blockPath` 非空时直接 `editor.api.node(_blockPath)[0]`：重试先 `ai.undo()` 撤掉上一轮预览块，而新首块/旧路径状态不同步导致路径失效（亦可能在流式中切笔记/删除预览块时触发）。

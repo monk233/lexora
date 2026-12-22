@@ -1136,3 +1136,4 @@ editor.renderToPng(rectCss) -> string|null
 - R39.8：技能请求完成后在笔记区底部居中显示独立的三横向按钮确认条（接受/丢弃/重试），不得复用反馈 A 的输入/菜单确认；划词技能可另保留只读预览卡，光标技能完成后无附加菜单；接受替换/确认并保存，丢弃撤销 AI 预览，重试重新发起。反馈 A 的确认菜单必须在完成时及选区/窗口变化后跟随当前选区/光标，或内联生成内容的末尾位置，不能固定在旧初始锚点或笔记区中间。
 - R39.9：笔记窗口任何 uncaught error / unhandled rejection / React render error 必须写入 `<data>/logs/crash.log`（含时间戳、kind、message、stack、componentStack、最近 AI breadcrumbs）；UI 崩溃不得留下不可恢复的白屏——ErrorBoundary fallback 支持重试/重新加载，notes-show 自动 reload；WebView2/window 销毁导致 notes 窗口缺失时 Alt+R/show 必须重建窗口而非静默失败。
 - R39.10：AI 重试前必须清空流式块状态（`_blockPath/_blockChunks/streaming`）；流式插入遇到失效路径/解析异常不得冒泡为 React 崩溃，须重置锚点或记录 `ai.stream.*` 后继续/结束；切换笔记前必须中止并清理正在进行的 AI 流与预览，不得跨笔记写入。
+- R39.11：多块流式首包不得用预期块数盲算末尾路径——实际插入块数少于预期/被 normalization 合并时必须回退到有效子块并更新 `_blockPath/_blockChunks`；表格单元缺少 resize provider 时不得抛出 `TableResizeContext is missing`，应以降级 no-op resize 渲染。

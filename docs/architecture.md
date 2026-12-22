@@ -522,3 +522,8 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 
 - 崩溃链：AI 技能完成后 `aiChat.reload()` → `BaseAIPlugin.ai.undo()` 删除预览块 → `streamInsertChunk` 仍按旧 `_blockPath` 取 `editor.api.node(_blockPath)[0]` → undefined 抛 TypeError；在 React 中冒泡被 ErrorBoundary 捕获。
 - `ai-menu.tsx` 的 skill Retry 与 tryAgain 项在 reload 前 `setOption(AIChatPlugin,'_blockPath',null/_blockChunks=''/streaming=false)`；`ai-kit.tsx` onChunk 在 `streamInsertChunk` 前校验 `_blockPath` 节点存在（失效则清空、将 selection 放回末块/当前光标），首块 anchor 使用 selection fallback，所有流式插入异常 try/catch + `reportFrontendCrash('ai.stream.*')`；`NotesPlateEditor.setMarkdown` 切笔记先 `aiChat.stop()`/`hide({undo:false,focus:false})` 再替换 children。
+
+### R39.11：多块首包/表格保护
+
+- `streamInsertChunkSafe.ts` 重写官方多块首包路径：使用实际 children 数量差得到新增块数，末尾 `editor.api.node` 无结果时回退 `pathOfLastChild`；所有 `node(path)` 使用前判空，失效重置 `_blockPath=null` 并重走首块分支；ai-kit 切换调用该实现。
+- `table-node.tsx` `EMPTY_TABLE_RESIZE_CONTEXT`：缺 `TableElement` provider 时表格单元仍渲染但 resize controls 变为 no-op，避免流式部分 table 导致的 ErrorBoundary。
