@@ -2536,6 +2536,139 @@ pub fn chat_abort(state: State<'_, Arc<AppState>>, request_id: String) -> Value 
     json!({ "ok": true })
 }
 
+/// Starts one streaming AI reply for the quick-notes window. Reuses the
+/// configured chat provider/engine, but emits only to the notes window and
+/// owns its own task slot so writing in a note never interrupts chat.
+#[tauri::command]
+pub fn notes_ai_send(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    request_id: String,
+    messages: Vec<crate::chat::ChatMessage>,
+) -> Value {
+    let cleaned = crate::chat::sanitize_messages(&messages);
+    let Some(last) = cleaned.last() else {
+        return json!({
+            "ok": false,
+            "error": "没有可发送的消息。",
+            "hint": "请先选择文字或输入 AI 指令。",
+        });
+    };
+    if last.role != "user" {
+        return json!({
+            "ok": false,
+            "error": "最后一条消息必须是用户消息。",
+            "hint": "请重试。",
+        });
+    }
+    let request_id = request_id.trim().to_string();
+    if request_id.is_empty() {
+        return json!({
+            "ok": false,
+            "error": "缺少请求标识。",
+            "hint": "请重试。",
+        });
+    }
+    state.abort_notes_ai();
+    let engine = state.engine.clone();
+    let task_state = state.inner().clone();
+    let task_app = app.clone();
+    let rid = request_id.clone();
+    let handle = tauri::async_runtime::spawn(async move {
+        let emit = |payload: Value| {
+            let _ = task_app.emit_to(crate::notes::NOTES_LABEL, "notes-ai-event", payload);
+        };
+        let started = std::time::Instant::now();
+        let mut answer = String::new();
+        let status_app = task_app.clone();
+        let status_rid = rid.clone();
+        let status_sink: Option<Arc<dyn Fn(&str, &str) + Send + Sync>> =
+            Some(Arc::new(move |state: &str, detail: &str| {
+                let _ = status_app.emit_to(
+                    crate::notes::NOTES_LABEL,
+                    "notes-ai-event",
+                    json!({
+                        "requestId": status_rid.clone(),
+                        "type": "status",
+                        "state": state,
+                        "detail": detail,
+                    }),
+                );
+            }));
+        match engine.chat_stream(&cleaned, status_sink).await {
+            Ok(mut stream) => {
+                while let Some(item) = stream.next().await {
+                    match item {
+                        Ok(chunk) => {
+                            if chunk.is_empty() {
+                                continue;
+                            }
+                            answer.push_str(&chunk);
+                            emit(json!({
+                                "requestId": rid.clone(),
+                                "type": "chunk",
+                                "text": chunk,
+                            }));
+                        }
+                        Err(error) => {
+                            task_state.log.warn(&format!(
+                                "notes ai stream failed: request={rid} error={}",
+                                error.message
+                            ));
+                            emit(json!({
+                                "requestId": rid.clone(),
+                                "type": "error",
+                                "message": error.message,
+                                "hint": error.hint,
+                            }));
+                            return;
+                        }
+                    }
+                }
+                let elapsed_ms = started.elapsed().as_millis() as u64;
+                task_state.log.info(&format!(
+                    "notes ai stream done: request={rid} chars={} elapsed_ms={elapsed_ms}",
+                    answer.chars().count()
+                ));
+                emit(json!({
+                    "requestId": rid,
+                    "type": "done",
+                    "elapsedMs": elapsed_ms,
+                }));
+            }
+            Err(error) => {
+                task_state.log.warn(&format!(
+                    "notes ai stream failed: request={rid} error={}",
+                    error.message
+                ));
+                emit(json!({
+                    "requestId": rid,
+                    "type": "error",
+                    "message": error.message,
+                    "hint": error.hint,
+                }));
+            }
+        }
+    });
+    *lock(&state.notes_ai_task) = Some(TranslateTask { request_id, handle });
+    json!({ "ok": true })
+}
+
+#[tauri::command]
+pub fn notes_ai_abort(state: State<'_, Arc<AppState>>, request_id: String) -> Value {
+    let mut guard = lock(&state.notes_ai_task);
+    let matches_current = guard
+        .as_ref()
+        .map(|task| task.request_id == request_id)
+        .unwrap_or(false);
+    if matches_current {
+        if let Some(task) = guard.take() {
+            task.handle.abort();
+        }
+    }
+    json!({ "ok": true })
+}
+
 #[tauri::command]
 pub fn quick_ready(state: State<'_, Arc<AppState>>) -> Value {
     let settings = state.settings.get();

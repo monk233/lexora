@@ -65,6 +65,21 @@ const tr = (zh: string, en: string) => (isEnglish ? en : zh);
 
 const groups: Group[] = [
   {
+    group: 'AI',
+    items: [
+      {
+        icon: <SparklesIcon />,
+        keywords: ['ai', '写作', '续写', '改写', 'translate', 'gpt'],
+        label: tr('AI 写作…', 'AI writing…'),
+        value: 'np-ai',
+        focusEditor: false,
+        onSelect: () => {
+          window.dispatchEvent(new CustomEvent('nt-notes-ai-open'));
+        },
+      },
+    ],
+  },
+  {
     group: tr('基础块', 'Basic blocks'),
     items: [
       { icon: <PilcrowIcon />, keywords: ['text', 'p', '正文', 'paragraph'], label: tr('正文', 'Text'), value: KEYS.p },

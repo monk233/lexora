@@ -41,6 +41,8 @@ pub struct AppState {
     pub record: crate::record::RecordService,
     pub translate_task: Mutex<Option<TranslateTask>>,
     pub chat_task: Mutex<Option<TranslateTask>>,
+    /// Dedicated stream slot for in-note AI commands (does not interrupt chat).
+    pub notes_ai_task: Mutex<Option<TranslateTask>>,
     pub started_at: std::time::Instant,
     /// Set when the process is shutting down, so late UI events are skipped.
     pub quitting: AtomicBool,
@@ -88,6 +90,7 @@ impl AppState {
             record: crate::record::RecordService::new(),
             translate_task: Mutex::new(None),
             chat_task: Mutex::new(None),
+            notes_ai_task: Mutex::new(None),
             started_at: std::time::Instant::now(),
             quitting: AtomicBool::new(false),
         })
@@ -127,6 +130,19 @@ impl AppState {
             task.handle.abort();
             self.log.info(&format!(
                 "chat stream aborted: request={}",
+                task.request_id
+            ));
+        }
+    }
+
+    /// Aborts the running notes AI stream, if any. Kept separate from
+    /// `chat_task` so writing in a note never cancels the chat window.
+    pub fn abort_notes_ai(&self) {
+        let mut guard = lock(&self.notes_ai_task);
+        if let Some(task) = guard.take() {
+            task.handle.abort();
+            self.log.info(&format!(
+                "notes ai stream aborted: request={}",
                 task.request_id
             ));
         }

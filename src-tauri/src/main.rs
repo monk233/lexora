@@ -410,6 +410,8 @@ fn main() {
             commands::tools_tts,
             commands::chat_send,
             commands::chat_abort,
+            commands::notes_ai_send,
+            commands::notes_ai_abort,
             commands::quick_history_list,
             commands::quick_history_delete,
             commands::quick_history_clear,
