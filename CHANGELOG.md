@@ -16,6 +16,7 @@
   - 长输出（4 段流式）窗口 `1100×620`：`.nt-editor-wrap` bottom=411，菜单 `[301,425,541,599]`，`inside=true`、`overlap=false`（与所有 suggestion leaf 无交集，且 wrap.bottom < menu.top），`mainPad=208px`，main bottom=619 > menu bottom=599。
   - 矮窗口 `1100×520`：wrap bottom=311，菜单 `[301,325,541,499]`，`inside=true`、`overlap=false`，编辑器自动滚动 `scrollTop=159` 把绿色末尾滚入可见区域。
   - 单块 Accept/Discard/Insert below/Retry 回归：菜单在底部停靠后仍全部通过；`typecheck:web`、`build:web` 通过。
+- **发布**：`npm run build` 生成 Windows x64 release `23,581,696 bytes`，SHA-256 `7389D761EB41D94386C64E80843FF94528AF7963A0CE60C842DE5E63F3F16B22`。
 
 ### R39.15：修复流式改写绿色建议只停留在首包
 
