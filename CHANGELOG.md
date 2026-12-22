@@ -15,6 +15,7 @@
 - **Excalidraw 实装**：新增 `registry/ui/excalidraw-node.tsx`、`plugins/excalidraw-kit.tsx` 并注册 `ExcalidrawKit`；懒加载真实 `@excalidraw/excalidraw` 画布（`h-[480px]`）。官方 `useExcalidrawElement` 同步写回在 React 18 mount 时触发 Slate stale element（`Unable to find the path for Slate node`），改为按 element id 解析最新路径 + 用户交互后 350ms debounce 写回 `data`；初始 mount 回调忽略。实测真实画布出现，选 Rectangle 拖拽画矩形，保存 `<excalidraw payload="...">`，base64 解码 `elements:1,type:"rectangle"`，无错误；复开 `<excalidraw payload>` 可还原画布。Markdown 新增 `excalidraw` rule（payload 属性 base64 JSON）。
 - **Code Drawing 实装**：新增 `plugins/code-drawing-kit.tsx`，使用官方 `CodeDrawingElement`；实测斜线插入后显示 Mermaid 代码输入 + 预览 + 删除按钮；输入 `graph TD; A-->B;` 后右侧渲染节点图（img 输出），保存 `<code_drawing payload="...">`，解码 `data:{drawingType:"Mermaid",drawingMode:"Both",code:"graph TD; A-->B;"}`；复开回填 textarea 并恢复预览。Markdown 新增 `code_drawing` rule（同 payload 属性）。
 - **移除 Footnote**：斜线菜单与 Insert 菜单的 Footnote 项删除，`BaseFootnoteReferencePlugin/BaseFootnoteDefinitionPlugin` 不再注册；斜线面板实测 `hasFootnote:false`。
+- **发布**：`npm run build` 生成 Windows x64 release `23,526,912 bytes`，SHA-256 `487D415985E0871D1ABCBBB80E4DD80483505C6D0ECE3A51039A55BD336D9090`。
 
 ### R39.4：修复官方 Plate UI 回归（顶部栏/划词栏/Block 操作）
 
