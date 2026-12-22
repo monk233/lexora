@@ -40,6 +40,20 @@ module.exports = {
         border: { DEFAULT: "var(--lx-border)", strong: "var(--lx-border-strong)" },
         input: "var(--lx-border-strong)",
         ring: "var(--lx-ring)",
+        brand: {
+          DEFAULT: "var(--lx-accent)",
+        },
+        popover: {
+          DEFAULT: "var(--nt-menu-bg, var(--lx-surface))",
+          foreground: "var(--lx-ink)",
+        },
+        highlight: {
+          DEFAULT: "var(--lx-accent-soft)",
+        },
+        destructive: {
+          DEFAULT: "var(--lx-danger)",
+          foreground: "var(--lx-danger-ink)",
+        },
       },
       borderRadius: {
         lg: "var(--lx-radius)",

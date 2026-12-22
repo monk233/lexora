@@ -20,6 +20,7 @@ const entries = [
   "record-preview",
   "record-select",
   "record-start",
+  "plate-lab",
 ];
 
 export default defineConfig(({ command }) => {
