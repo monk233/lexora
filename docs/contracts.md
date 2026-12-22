@@ -1144,3 +1144,4 @@ editor.renderToPng(rectCss) -> string|null
 - R39.16：选区 edit 完成态确认面板不得以浮层覆盖正文/绿色建议；必须在编辑器视口下方占用真实布局空间（底栏停靠/缩减编辑区），任何窗口尺寸下 menu 完整位于视口内，长内容时可滚动编辑区查看。Accept/Discard 后必须恢复原始布局 padding。
 - R39.17：所有 AI 菜单/操作优先渲染到笔记布局内 `#nt-ai-dock` footer（真实 flex 空间，非浮层）；编辑区自动让位且内容永不被遮挡，任何窗口高度 footer 完整可见；command 用紧凑输入+横向 chips，confirm 用单行输入+四操作，loading 用 spinner+Stop。debounce save 在存在 pending suggestion 时必须只保存原始文本投影，绝不落盘红/绿草稿。
 - R39.18：取消底部 footer；选区 edit 完成后以红/绿建议末尾的极简行内胶囊提供 `接受 / 丢弃 / 重试 / 更多(⋯)`，更多才展开输入与插入下方。面板必须位于目标块下方且通过临时 margin/padding 预留真实空间，不覆盖任何段落或建议；内容超出可视区时自动滚动使其完整显示。初始提问为同位置紧凑 composer（输入+技能 chips）。R39.17 中 footer 相关要求由本条取代；draft-safe autosave 继续有效。
+- R39.19（覆盖 R39.18 中 UI 部分）：初始 Ask AI / `/ai` 菜单恢复为原浮动 Popover（输入+纵向技能列表）；edit 完成态行内胶囊只保留 `接受 / 丢弃 / 重试` 三按钮，不得显示 More/展开输入/插入下方。行内 loading 小胶囊保留；面板不遮挡/不截断及 draft-safe autosave 要求继续有效。

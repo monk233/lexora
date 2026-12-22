@@ -564,3 +564,8 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - 布局：`NotesPlateEditor` `.nt-editor` 内新增 `#nt-ai-inline-layer.nt-ai-inline-layer`（absolute inset0，pointer-events:none，z-index:30）；实际面板 `.nt-ai-inline-panel` 在其中 absolute 并以内容坐标 `top=blockRect.bottom-layerRect.top+8, left=blockRect.left-layerRect.left, width≈blockRect.width` 定位，随滚动内容一起移动。`AIMenu` 将 portal 目标从已删除的 `#nt-ai-dock` 改为 `#nt-ai-inline-layer`。
 - 预留：`getAiSuggestionBlock()` 取最后一个 suggestion leaf 的最近 `[data-slate-node="element"]`；`getAiCurrentBlock(editor)` 优先 editor.api.block(toDOMNode) 再 selection/fallback。layout effect 测量 panel 高度后设置目标块 `marginBottom = base + height + 10`、`.nt-editor.paddingBottom = base + height + 14`；ResizeObserver 在 More/loading/confirm 高度变化时重算。关闭/卸载恢复原始 inline style。`requestAnimationFrame` 检查 panel 与 `.nt-editor-wrap` 可视区域并调整 scrollTop。
 - 组件/样式：command 用 `.nt-ai-composer` + input + chips；confirm 用 `.nt-ai-capsule`，默认只有 `✓接受 / ✕丢弃 / ↩重试 / ⋯`，More 展开 `.nt-ai-capsule-expand`（输入框 + 插入下方）；loading 用单行小胶囊。保留旧 Radix fallback 仅当 `#nt-ai-inline-layer` 不存在（lab 无 notes wrapper）。
+
+### R39.19：旧浮动初始菜单 + 三按钮行内胶囊
+
+- `inlinePanelVisible = dockEl && open && (isInlineLoading || isInlineConfirm)`；`isInlineLoading = isLoading && mode !== 'insert' && !skillRun && toolName !== 'comment'`（手动选区 edit 生成中）；`isInlineConfirm = !isLoading && messages.length > 0 && mode === 'chat' && toolName === 'edit'`。初始 command（messages 为空）不再进入 inline branch，回退到原 Radix `Popover` + `CommandPrimitive.Input` + `AIMenuItems` 纵向技能列表。
+- Inline confirm JSX 仅保留 `.nt-ai-capsule-row` 内三个 `<button>`：Accept `.is-accept`、Discard、Retry；删除 More 状态/markup、展开输入、`insertDockResultBelow` 与隐藏 `AIChatEditor`。`.nt-ai-inline-layer` + 目标块 margin 预留 + auto-scroll 机制保持不变。
