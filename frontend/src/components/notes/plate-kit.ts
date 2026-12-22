@@ -1,6 +1,5 @@
 import { KEYS, TrailingBlockPlugin } from "platejs";
 import { MarkdownPlugin, remarkMdx, remarkMention } from "@platejs/markdown";
-import { BaseFootnoteDefinitionPlugin, BaseFootnoteReferencePlugin } from "@platejs/footnote";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import remarkEmoji from "remark-emoji";
@@ -16,6 +15,7 @@ import { BlockMenuKit } from "@/registry/components/editor/plugins/block-menu-ki
 import { BlockPlaceholderKit } from "@/registry/components/editor/plugins/block-placeholder-kit";
 import { CalloutKit } from "@/registry/components/editor/plugins/callout-kit";
 import { CodeBlockKit } from "@/registry/components/editor/plugins/code-block-kit";
+import { CodeDrawingKit } from "@/registry/components/editor/plugins/code-drawing-kit";
 import { ColumnKit } from "@/registry/components/editor/plugins/column-kit";
 import { CommentKit } from "@/registry/components/editor/plugins/comment-kit";
 import { CursorOverlayKit } from "@/registry/components/editor/plugins/cursor-overlay-kit";
@@ -24,6 +24,7 @@ import { DiscussionKit } from "@/registry/components/editor/plugins/discussion-k
 import { DndKit } from "@/registry/components/editor/plugins/dnd-kit";
 import { DocxKit } from "@/registry/components/editor/plugins/docx-kit";
 import { EmojiKit } from "@/registry/components/editor/plugins/emoji-kit";
+import { ExcalidrawKit } from "@/registry/components/editor/plugins/excalidraw-kit";
 import { ExitBreakKit } from "@/registry/components/editor/plugins/exit-break-kit";
 import { FloatingToolbarKit } from "@/registry/components/editor/plugins/floating-toolbar-kit";
 import { FontKit } from "@/registry/components/editor/plugins/font-kit";
@@ -52,6 +53,8 @@ export const NOTES_PLATE_PLUGINS = [
   // Elements
   ...BasicBlocksKit,
   ...CodeBlockKit,
+  ...CodeDrawingKit,
+  ...ExcalidrawKit,
   ...TableKit,
   ...ToggleKit,
   ...TocKit,
@@ -89,8 +92,6 @@ export const NOTES_PLATE_PLUGINS = [
 
   // Parsers
   ...DocxKit,
-  BaseFootnoteReferencePlugin,
-  BaseFootnoteDefinitionPlugin,
   MarkdownPlugin.configure({
     options: {
       // Comments/suggestions marks are editor-transient: do not serialize them

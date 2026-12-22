@@ -58,6 +58,62 @@ function figure(caption: string, inner: string): AnyNode {
   return rawHtml(`<figure>${inner}<figcaption>${escapeText(caption)}</figcaption></figure>`);
 }
 
+function encodePayload(value: unknown): string {
+  try {
+    const bytes = new TextEncoder().encode(JSON.stringify(value ?? null));
+    let binary = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  } catch {
+    return "";
+  }
+}
+
+function decodePayload(raw: unknown): AnyNode | null {
+  try {
+    const binary = atob(String(raw || ""));
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    const parsed = JSON.parse(new TextDecoder().decode(bytes));
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function drawingRule(tagName: string) {
+  return {
+    serialize: (node: AnyNode) => {
+      const { id: _id, children: _children, type: _type, ...rest } = node;
+      return {
+        type: "mdxJsxFlowElement",
+        name: tagName,
+        attributes: [
+          {
+            type: "mdxJsxAttribute",
+            name: "payload",
+            value: encodePayload(rest),
+          },
+        ],
+        children: [],
+      };
+    },
+    deserialize: (mdastNode: AnyNode) => {
+      const attr = (mdastNode.attributes || []).find(
+        (item: AnyNode) => item.name === "payload"
+      );
+      const payload = decodePayload(attr?.value);
+      return {
+        type: tagName,
+        children: [{ text: "" }],
+        ...(payload || {}),
+      };
+    },
+  };
+}
+
 export const NOTES_MEDIA_MARKDOWN_RULES: AnyNode = {
   img: {
     serialize: (node: AnyNode) => {
@@ -131,6 +187,8 @@ export const NOTES_MEDIA_MARKDOWN_RULES: AnyNode = {
       return rawHtml(html);
     },
   },
+  excalidraw: drawingRule("excalidraw"),
+  code_drawing: drawingRule("code_drawing"),
 };
 
 function parseRawMediaHtml(html: string): AnyNode | null {

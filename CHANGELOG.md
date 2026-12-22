@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+### R39.5：Command 层级、斜体/Suggestion、Date、语法高亮、Excalidraw/Code Drawing
+
+- **Command 面板层级**：`inline-combobox.tsx` 的 `z-500` 不是 Tailwind 3 默认类，未生成 z-index，菜单被后续文本/表格盖住。改为 `z-[1000]` + `border` + 官方 `bg-popover` 不透明背景；实测 `z-index:1000`、背景不透明、无 Footnote 项、可见文本正常。
+- **斜体 / Suggestion**：
+  - 斜体 mark 正常生成 `<em class="slate-italic">`，但 Rare UI 全局 `font-synthesis:none` 使无 italic face 的中文字体看起来不倾斜；`plate-shell.css` 为笔记内 `em/i/.slate-italic` 开 `font-synthesis:style`（computed `fontStyle:italic; fontSynthesis:style`），保留原字体。
+  - Suggestion 按钮之前用 `text-brand/80`，`brand` 在 Tailwind 配色中为 `var(--lx-accent)`（不支持 `/80` alpha 修饰），选中态无可见变化。改为 `aria-pressed` + 激活时 `bg-emerald-100 text-emerald-700`；实测点击前后 computed `bg` transparent→`rgb(209,250,229)`、color 墨色→`rgb(4,120,87)`，输入文字显示绿色 suggestion mark，保存 Markdown 不写 suggestion mark。
+- **Date 日历错乱**：`calendar.tsx` 使用 Tailwind v4 的 `size-(--cell-size)/h-(--cell-size)/px-(--cell-size)/w-(--cell-size)/min-w-(--cell-size)`，Tailwind 3 不生成导致周/日无固定格宽。改为 `[var(--cell-size)]` 任意值；实测日历面板 248×291、七个 weekdays 各 32px 等宽、day button 32×32 对齐，月份导航/选中日正常；截图 `final-date-calendar.png`。
+- **Code Block 语法高亮**：`code-block-node.tsx` 的 `**:[.hljs-*]` v4 变体在 Tailwind 3 不生成，lowlight 实际已生成 token class 但无配色。`plate-shell.css` 补 GitHub 风格 `.hljs-keyword/string/number/comment/attr/name/...` 配色；实测 TS：`const` rgb(215,58,73)、字符串 rgb(3,47,98)、数字 rgb(0,92,197)、注释 rgb(106,115,125)；切语言保存 ```` ```javascript ```` 后 token 随语言重算。
+- **Excalidraw 实装**：新增 `registry/ui/excalidraw-node.tsx`、`plugins/excalidraw-kit.tsx` 并注册 `ExcalidrawKit`；懒加载真实 `@excalidraw/excalidraw` 画布（`h-[480px]`）。官方 `useExcalidrawElement` 同步写回在 React 18 mount 时触发 Slate stale element（`Unable to find the path for Slate node`），改为按 element id 解析最新路径 + 用户交互后 350ms debounce 写回 `data`；初始 mount 回调忽略。实测真实画布出现，选 Rectangle 拖拽画矩形，保存 `<excalidraw payload="...">`，base64 解码 `elements:1,type:"rectangle"`，无错误；复开 `<excalidraw payload>` 可还原画布。Markdown 新增 `excalidraw` rule（payload 属性 base64 JSON）。
+- **Code Drawing 实装**：新增 `plugins/code-drawing-kit.tsx`，使用官方 `CodeDrawingElement`；实测斜线插入后显示 Mermaid 代码输入 + 预览 + 删除按钮；输入 `graph TD; A-->B;` 后右侧渲染节点图（img 输出），保存 `<code_drawing payload="...">`，解码 `data:{drawingType:"Mermaid",drawingMode:"Both",code:"graph TD; A-->B;"}`；复开回填 textarea 并恢复预览。Markdown 新增 `code_drawing` rule（同 payload 属性）。
+- **移除 Footnote**：斜线菜单与 Insert 菜单的 Footnote 项删除，`BaseFootnoteReferencePlugin/BaseFootnoteDefinitionPlugin` 不再注册；斜线面板实测 `hasFootnote:false`。
+
 ### R39.4：修复官方 Plate UI 回归（顶部栏/划词栏/Block 操作）
 
 - **移除顶部固定栏**：`plate-kit.ts` 不再装 `FixedToolbarKit`，只保留官方 `FloatingToolbarKit` 划词栏；标题区下方不再出现横向滚动工具栏。

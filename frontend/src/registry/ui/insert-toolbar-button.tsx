@@ -208,12 +208,6 @@ const groups: Group[] = [
         value: KEYS.date,
       },
       {
-        focusEditor: true,
-        icon: <SuperscriptIcon />,
-        label: 'Footnote',
-        value: 'action_footnote',
-      },
-      {
         focusEditor: false,
         icon: <RadicalIcon />,
         label: 'Inline Equation',

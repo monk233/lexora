@@ -490,3 +490,8 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - `plate-kit.ts` 不装 `FixedToolbarKit`；`FloatingToolbar` 保持官方按钮组成但由 DOM Selection range 定位（fixed，portal body）。`registry/ui/toolbar.tsx` 的 `ToolbarButton`/`withTooltip`、`ToolbarToggleItem` 与 `registry/ui/button.tsx` 的 `Button` 已 forwardRef（React18 下 Radix asChild 必须）。
 - Markdown：`plate-kit.ts` 的 MarkdownPlugin 配置 `remarkMath/remarkGfm/remarkEmoji/remarkMdx/remarkMention`、`plainMarks [suggestion, comment]`；`plateMarkdown.ts` 增加 `escapeMdxUnsafeAngles`（仅代码区外非法标签起始 `<` 转义），保持 GFM-only 语义同时允许 Callout/Column/TOC/Date/公式 MDX 节点往返且不截断 CHANGELOG。`registry/ui/comment.tsx` 的 onAddComment 改为批处理 mark 更新后再更新 discussions option；`block-discussion.tsx` 对 text leaf 透传；`table-node.tsx` 的 cell background 改 Tailwind3 变量任意值。
 - React 仍为 18.3.1（修复 refs 后官方模板组件兼容）；`npm run typecheck:web`/`build:web` 通过。
+
+### R39.5：官方组件补充实装与样式兼容
+
+- `plate-kit.ts` 增加 `ExcalidrawKit`、`CodeDrawingKit`；不再注册 Footnote base plugins。`excalidraw-node.tsx` 自管懒加载与 debounce 保存（避免官方 hook 在 React18 mount 时 stale Slate element），`code-drawing-kit.tsx` 使用官方 `CodeDrawingElement`；`plateMediaMarkdown.ts` 的 `drawingRule(tag)` 把 `excalidraw`/`code_drawing` 节点编码为 `<tag payload="base64(JSON of non-id/children fields)" />` 并反解。
+- 样式：`inline-combobox.tsx` z-index `z-[1000]`；`calendar.tsx` 将 `(--cell-size)` v4 简写换成 `[var(--cell-size)]`；`suggestion-toolbar-button.tsx` 激活态显式绿色背景/文字；`plate-shell.css` 增补中文斜体 `font-synthesis:style` 与 `.slate-code_block .hljs-*` 配色。`slash-node.tsx`/`insert-toolbar-button.tsx` 删除 Footnote 项。

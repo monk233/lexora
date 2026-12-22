@@ -39,6 +39,90 @@
   font-size: 16px !important;
 }
 
+/* Rare UI disables synthetic font faces globally; CJK text has no italic
+ * face, so the official italic mark looked upright on Chinese selections.
+ * Allow style synthesis inside the note editor only. */
+.nt-plate-content .slate-italic,
+.nt-plate-content em,
+.nt-plate-content i {
+  font-style: italic;
+  font-synthesis: style;
+}
+
+/* Official CodeBlockElement carries Tailwind v4 `**:[.hljs-*]` variants for
+ * syntax colors; translate the GitHub palette to plain CSS for Tailwind 3. */
+.nt-plate-content .slate-code_block .hljs-keyword,
+.nt-plate-content .slate-code_block .hljs-doctag,
+.nt-plate-content .slate-code_block .hljs-template-tag,
+.nt-plate-content .slate-code_block .hljs-template-variable,
+.nt-plate-content .slate-code_block .hljs-type,
+.nt-plate-content .slate-code_block .hljs-variable.language_ {
+  color: #d73a49;
+}
+
+.nt-plate-content .slate-code_block .hljs-attr,
+.nt-plate-content .slate-code_block .hljs-attribute,
+.nt-plate-content .slate-code_block .hljs-literal,
+.nt-plate-content .slate-code_block .hljs-meta,
+.nt-plate-content .slate-code_block .hljs-number,
+.nt-plate-content .slate-code_block .hljs-operator,
+.nt-plate-content .slate-code_block .hljs-selector-attr,
+.nt-plate-content .slate-code_block .hljs-selector-class,
+.nt-plate-content .slate-code_block .hljs-selector-id,
+.nt-plate-content .slate-code_block .hljs-variable {
+  color: #005cc5;
+}
+
+.nt-plate-content .slate-code_block .hljs-built_in,
+.nt-plate-content .slate-code_block .hljs-symbol {
+  color: #e36209;
+}
+
+.nt-plate-content .slate-code_block .hljs-bullet {
+  color: #735c0f;
+}
+
+.nt-plate-content .slate-code_block .hljs-comment,
+.nt-plate-content .slate-code_block .hljs-code,
+.nt-plate-content .slate-code_block .hljs-formula {
+  color: #6a737d;
+}
+
+.nt-plate-content .slate-code_block .hljs-name,
+.nt-plate-content .slate-code_block .hljs-quote,
+.nt-plate-content .slate-code_block .hljs-selector-tag,
+.nt-plate-content .slate-code_block .hljs-selector-pseudo {
+  color: #22863a;
+}
+
+.nt-plate-content .slate-code_block .hljs-string,
+.nt-plate-content .slate-code_block .hljs-regexp {
+  color: #032f62;
+}
+
+.nt-plate-content .slate-code_block .hljs-title,
+.nt-plate-content .slate-code_block .hljs-section {
+  color: #6f42c1;
+}
+
+.nt-plate-content .slate-code_block .hljs-addition {
+  background: #f0fff4;
+  color: #22863a;
+}
+
+.nt-plate-content .slate-code_block .hljs-deletion {
+  background: #ffeef0;
+  color: #b31d28;
+}
+
+.nt-plate-content .slate-code_block .hljs-emphasis {
+  font-style: italic;
+}
+
+.nt-plate-content .slate-code_block .hljs-strong {
+  font-weight: 700;
+}
+
 .nt-editor-wrap.is-locked .nt-plate-content [role="toolbar"],
 .nt-editor-wrap.is-locked .nt-plate-content .slate-gutterLeft {
   display: none !important;

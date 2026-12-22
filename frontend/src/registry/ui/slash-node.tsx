@@ -209,13 +209,6 @@ const groups: Group[] = [
         value: KEYS.date,
       },
       {
-        focusEditor: true,
-        icon: <SuperscriptIcon />,
-        keywords: ['citation', 'fn', 'footnote', '[^]'],
-        label: 'Footnote',
-        value: 'action_footnote',
-      },
-      {
         focusEditor: false,
         icon: <RadicalIcon />,
         label: 'Inline Equation',

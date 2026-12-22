@@ -15,7 +15,11 @@ export function SuggestionToolbarButton() {
 
   return (
     <ToolbarButton
-      className={cn(isSuggesting && 'text-brand/80 hover:text-brand/80')}
+      aria-pressed={isSuggesting}
+      className={cn(
+        isSuggesting &&
+          'bg-emerald-100 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-700'
+      )}
       onClick={() => setOption('isSuggesting', !isSuggesting)}
       onMouseDown={(e) => e.preventDefault()}
       tooltip={isSuggesting ? 'Turn off suggesting' : 'Suggestion edits'}
