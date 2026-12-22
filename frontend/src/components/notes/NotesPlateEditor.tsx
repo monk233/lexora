@@ -19,6 +19,8 @@ import { deserializeNoteMarkdown, serializeNoteValue } from "@/components/notes/
 import { insertMediaFiles } from "@/components/notes/plateMediaInsert";
 import { normalizeNotesAiSkills, type NotesAiSkill } from "@/lib/notes/aiSkills";
 import { NotesAiSkillsProvider } from "@/lib/notes/notesAiSkillsContext";
+import { setNotesAiSkillRun } from "@/lib/notes/aiSkillRun";
+import { addCrashBreadcrumb } from "@/lib/crashLog";
 import { Editor } from "@/registry/ui/editor";
 import { AILoadingBar } from "@/registry/ui/ai-menu";
 import { TooltipProvider } from "@/registry/ui/tooltip";
@@ -83,6 +85,25 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
         setMarkdown: (markdown: string) => {
           suppressChangeBriefly();
           try {
+            const chat = editor.getOption(AIChatPlugin, "chat") as
+              | { status?: string }
+              | undefined;
+            const aiStatus = chat?.status;
+            if (aiStatus === "streaming" || aiStatus === "submitted") {
+              addCrashBreadcrumb("notes.switch.cancelAi", { aiStatus });
+            }
+            try {
+              // Switching notes must abort an in-flight AI stream and clear
+              // its preview/anchor state; otherwise the next chunk would run
+              // against the new document with the old _blockPath.
+              editor.getApi(AIChatPlugin).aiChat.stop();
+              editor
+                .getApi(AIChatPlugin)
+                .aiChat.hide({ undo: false, focus: false });
+            } catch {
+              /* AI plugin state may not be initialized yet */
+            }
+            setNotesAiSkillRun(null);
             const nextValue = deserializeNoteMarkdown(markdown);
             // Direct children swap avoids setValue's per-block operations and
             // the list plugin's O(n²) adjacent-path error serialization on

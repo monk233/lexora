@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### R39.10：根据 crash.log 定位并修复 AI「重试」崩溃
+
+- **根因（崩溃日志证据）**：用户复现后 `logs/crash.log` 成功捕获 `react-error-boundary`：`TypeError: Cannot read properties of undefined (reading '0')`，breadcrumb 显示操作序列 `ai.skill.submit(generateMdxSample)` → `ai.request.done` → `ai.skill.retry(generateMdxSample)` → `ai.request.start` → 107ms 后崩溃，栈为 `AILoadingBar/onChunk → withoutSaving → withScrolling → streamInsertChunk`。定位到 Plate `streamInsertChunk` 在 `_blockPath` 非空时直接 `editor.api.node(_blockPath)[0]`：重试先 `ai.undo()` 撤掉上一轮预览块，而新首块/旧路径状态不同步导致路径失效（亦可能在流式中切笔记/删除预览块时触发）。
+- **重试前清空状态**：底部技能确认条「重试」和手动确认菜单「Try again」调用 `aiChat.reload()` 前先把 `AIChatPlugin` 的 `_blockPath=null`、`_blockChunks=''`、`streaming=false`，强制下一轮从头建立预览路径。
+- **流式插入防御**：`ai-kit.tsx` 的 `useChatChunk.onChunk`：① 首块插入 `aiChat` anchor 时改用安全路径 fallback（无 selection 时用当前 block 路径）；② 调 `streamInsertChunk` 前检查 `_blockPath` 对应节点是否存在，若已失效则记录 `ai.stream.staleBlockPath` breadcrumb 并重置 `_blockPath/_blockChunks`、必要时选中最后一个块，从当前光标重新锚定；③ 包住首块/插入/整段 onChunk/onFinish 的 try-catch，异常上报 `report_frontend_crash("ai.stream.*")` 而不是让 React 面板崩溃。
+- **切笔记中止 AI**：`NotesPlateEditor.setMarkdown` 在交换 children 前先 `aiChat.stop()` + `aiChat.hide({undo:false,focus:false})` + 清 `notesAiSkillRun`，并记录 `notes.switch.cancelAi`，避免旧请求继续往新文档插入。
+- **验证**：headless mock 回归「光标 `/ai → 生成 MDX 示例 → 确认条 → 重试」返回多块 MDX/Markdown（Callout/列表/标题），首轮确认条出现、重试后进入状态条、二轮完成确认条再次出现，`__sendCount=2`、无 `notes-crash-fallback`、console errors 0（`probe-retry-safe2.log`）；crashLog/ErrorBoundary 单测通过；`typecheck:web`、`build:web`、`cargo check`、`npm run build` 通过。
+
 ### R39.9：笔记 AI 崩溃日志捕获与面板恢复
 
 - **前端崩溃日志**：新增 `lib/crashLog.ts`，`entries/notes.tsx` 在渲染前调用 `installCrashLogging("notes")`：捕获 `window.error`、`unhandledrejection`、`console.error`（最近 40 条 breadcrumb），并记录 AI 生命周期（`ai.menu.open/close`、`ai.skill.submit/accept/discard/retry/stop`、`ai.manual.submit`、`ai.request.start/abort/done/error/sendFailed/exception`）。所有报告通过 Tauri command `report_frontend_crash` 写入 `<data>/logs/crash.log`（同时写一条摘要到 `main.log`）；bridge 不可用时保存到 `localStorage["lexora.lastCrash"]` 兜底。

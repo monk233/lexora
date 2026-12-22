@@ -517,3 +517,8 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - `lib/crashLog.ts`：`installCrashLogging` 注册 `error`/`unhandledrejection` 并 hook `console.error` 生成 breadcrumb；`addCrashBreadcrumb` 在 AI menu/use-chat 关键节点记录；`reportFrontendCrash` 将 `{timestamp, window, kind, message, stack, componentStack?, breadcrumbs, href, userAgent}` 通过 `report_frontend_crash` 发给 Rust（失败写 localStorage）。Rust 将 payload JSON 写入 `logs/crash.log`（rotate 10MB）并在 `main.log` 记摘要；panic hook 同样写 crash.log。
 - `NotesErrorBoundary` 包裹 NotesRoot 的 NotesWindow；componentDidCatch 上报 `react-error-boundary` + componentStack；fallback 提供 reload/retry，监听 `notes-show` 自动 reload。
 - `notes::show` 遇 notes window 缺失记录日志并调用 `recreate_notes_window`（WebviewWindowBuilder：1060×720/min 760×520、transparent/decorations false/shadow false、notes.html）；`handle_destroyed` 记录 destruction；正常 show 记录日志。
+
+### R39.10：AI Retry 崩溃根因修复
+
+- 崩溃链：AI 技能完成后 `aiChat.reload()` → `BaseAIPlugin.ai.undo()` 删除预览块 → `streamInsertChunk` 仍按旧 `_blockPath` 取 `editor.api.node(_blockPath)[0]` → undefined 抛 TypeError；在 React 中冒泡被 ErrorBoundary 捕获。
+- `ai-menu.tsx` 的 skill Retry 与 tryAgain 项在 reload 前 `setOption(AIChatPlugin,'_blockPath',null/_blockChunks=''/streaming=false)`；`ai-kit.tsx` onChunk 在 `streamInsertChunk` 前校验 `_blockPath` 节点存在（失效则清空、将 selection 放回末块/当前光标），首块 anchor 使用 selection fallback，所有流式插入异常 try/catch + `reportFrontendCrash('ai.stream.*')`；`NotesPlateEditor.setMarkdown` 切笔记先 `aiChat.stop()`/`hide({undo:false,focus:false})` 再替换 children。

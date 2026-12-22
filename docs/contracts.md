@@ -1135,3 +1135,4 @@ editor.renderToPng(rectCss) -> string|null
 - R39.7：Ask AI 菜单必须锚定当前选区/光标 rect（bottom-start），不得固定在笔记列中央；选区手动 Ask AI 输入的 loading 反馈留在选区正下方（Thinking→Editing）；通过 Ask AI 技能或斜线 AI 技能发起的请求必须显示笔记区（不含侧栏）底部居中的全局状态条（Thinking→Writing），完成或停止后隐藏；Stop 必须 abort 请求。两类反馈不可同时出现。
 - R39.8：技能请求完成后在笔记区底部居中显示独立的三横向按钮确认条（接受/丢弃/重试），不得复用反馈 A 的输入/菜单确认；划词技能可另保留只读预览卡，光标技能完成后无附加菜单；接受替换/确认并保存，丢弃撤销 AI 预览，重试重新发起。反馈 A 的确认菜单必须在完成时及选区/窗口变化后跟随当前选区/光标，或内联生成内容的末尾位置，不能固定在旧初始锚点或笔记区中间。
 - R39.9：笔记窗口任何 uncaught error / unhandled rejection / React render error 必须写入 `<data>/logs/crash.log`（含时间戳、kind、message、stack、componentStack、最近 AI breadcrumbs）；UI 崩溃不得留下不可恢复的白屏——ErrorBoundary fallback 支持重试/重新加载，notes-show 自动 reload；WebView2/window 销毁导致 notes 窗口缺失时 Alt+R/show 必须重建窗口而非静默失败。
+- R39.10：AI 重试前必须清空流式块状态（`_blockPath/_blockChunks/streaming`）；流式插入遇到失效路径/解析异常不得冒泡为 React 崩溃，须重置锚点或记录 `ai.stream.*` 后继续/结束；切换笔记前必须中止并清理正在进行的 AI 流与预览，不得跨笔记写入。

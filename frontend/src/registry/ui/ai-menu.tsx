@@ -658,6 +658,12 @@ Start writing a new paragraph AFTER <Document> ONLY ONE SENTENCE`
     label: 'Try again',
     value: 'tryAgain',
     onSelect: ({ editor }) => {
+      // Retry after a completed inline insertion can keep an old _blockPath
+      // while ai.undo() removes that preview block; reset chunk state so the
+      // next stream starts a fresh preview instead of indexing a stale path.
+      editor.setOption(AIChatPlugin, '_blockPath', null);
+      editor.setOption(AIChatPlugin, '_blockChunks', '');
+      editor.setOption(AIChatPlugin, 'streaming', false);
       void editor.getApi(AIChatPlugin).aiChat.reload();
     },
   },
@@ -940,6 +946,9 @@ export function AILoadingBar() {
 
   const retrySkill = () => {
     addCrashBreadcrumb('ai.skill.retry', { skillRun });
+    editor.setOption(AIChatPlugin, '_blockPath', null);
+    editor.setOption(AIChatPlugin, '_blockChunks', '');
+    editor.setOption(AIChatPlugin, 'streaming', false);
     void api.aiChat.reload();
   };
 
