@@ -13,6 +13,7 @@
 - **Suggestion 工具**：原按钮点击实际已切换 `isSuggesting`（`text-brand` class 生效），但此前 comment/suggestion/unknown inline 保存问题叠加导致观感无效；补 `plainMarks` 后打开 Suggestion edits 输入的建议实时显示且保存 Markdown 不写 suggestion mark（原文档保持）。实测切换前后 `text-brand` false→true，输入「建议新增」无异常。
 - **Code Block 语言**：按钮 ref 修复后 Popover 正常打开搜索框和官方语言列表，实测由 `ts` 切换为 `JavaScript`，保存为 ```` ```javascript ````。
 - **Table 背景/边框**：单元格 `bg-(--cellBackground)` 是 Tailwind v4 写法，Tailwind 3 不生成；改成 `bg-[var(--cellBackground)]`（`table-node.tsx` + static）。实测选颜色 #999999 后 `--cellBackground:#999999`、computed `rgb(153, 153, 153)`；Cell borders 下拉正常展开，取消 Border Top 后 `::before` `border-top-width` 由边框变 `0px`。
+- **发布**：`npm run build` 生成 Windows x64 release `19,983,872 bytes`，SHA-256 `3A2845E743D487F4B96C9BB97277FD019F6D3785C83921D02FD98FCCDA7E72B9`。
 
 ### R39.3：完整对齐 Plate Playground 官方 UI 与插件栈
 
