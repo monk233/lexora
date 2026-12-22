@@ -1119,3 +1119,9 @@ editor.renderToPng(rectCss) -> string|null
 
 - 顶层视频块保存为 `<video src="…" data-name="…" width="…" controls></video>`（带图注包 `<figure>` + `<figcaption>`）；自定义过显示宽度的图片保存为 `<img src="…" alt="…" width="…">`（带图注包 `<figure>`）；文件块无图注保存为 `<embed src="…" data-name="…">`、有图注保存为 `<figure><a href="…">名称</a><figcaption>…</figcaption></figure>`。URL/名称/图注做 HTML 转义。未缩放且无图注的图片仍为标准 Markdown 图片；音频沿用 raw `<audio>`。
 - 重新打开时上述 HTML 由 BlockNote HTML 解析器还原为相同块类型、名称、图注与 `previewWidth`；旧版被写成 `![name](data:video/…)` 的 image 块自动迁移为 video 块。嵌套层级中（非顶层）的媒体块不使用本映射，沿用 BlockNote 原导出行为。
+
+### R38：快捷笔记 Notion 皮肤契约
+
+- 快捷笔记（仅 `html[data-window="notes"]`）采用 Notion 风格的皮肤 token 与组件样式；颜色、强调色跟随当前 Taste palette，浅色/暗色分别由 `data-theme` 切换；块类型下拉、斜线菜单等 body portal 继承同一套 `--nt-*` token。
+- 折叠标题：chevron 按钮 24×24，hover 圆底，展开时仅 SVG 旋转 90°；折叠子内容与标题文本列对齐，展开/折叠后的块高估时须与真实高度一致，点击 toggle 后下一帧刷新估算。列表 marker 不改变行盒高度；正文/列表行高 1.68；不可估算块（代码块/表格/分割线/媒体）保持原样渲染。
+- 换肤不改变笔记存储格式、布局宽度（侧栏 256px、阅读列上限 1000px）、快捷键或交互语义；R36 的 `content-visibility` 与 R37 的媒体往返契约继续成立。

@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### R38：快捷笔记 Notion 风格换肤（纯样式层，不换编辑器）
+
+- **视觉方向**：「安静的纸面、精确的墨色、紧凑的浮动墨色胶囊」——保留 BlockNote/Tiptap 与 Taste 调色板（浅色/暗色都跟随 `--lx-*`），只重做视觉语言。设计 token 挂在 `html[data-window="notes"]`（`--nt-panel / --nt-hair / --nt-menu-bg / --nt-float-*` 等），因此挂在 `<body>` 下的 Mantine portal（块类型下拉、斜线菜单、浮层）与主界面共享同一套颜色。
+- **排版与内容**：修正默认 H1 选择器缺失导致的超大标题（H1 74.25px → 30px/700；H2 23px/680；H3 18.5px/660；H4 15.5px、H5 14.5px、H6 13px muted）；正文统一 15px / `line-height: 1.68`、柔和墨色 `--nt-ink-soft`，标题保持纯 ink；链接、行内代码、分割线、引用（中性 3px 竖线、无背景）、代码块（圆角浅灰卡 + 右上语言标签）、表格（圆角外框、 hairline 单元格、表头浅底、hover 行）、媒体与文件附件卡（图标+名称+图注）统一重做；拖拽缩放手柄从黑色长条改为 5px 主题色胶囊；选区高亮降为 16% accent。
+- **折叠标题与列表**：toggle heading 改为 24px 互动区、13px chevron 仅旋转 SVG，hover 淡墨圆底；子内容与标题文字列对齐（不再额外 24px 缩进），嵌套列表保留 24px 缩进与 `--nt-indent-guide` 细引导线。无序/有序标记 26px 等宽列（圆点放大 1.22× 视觉、序号 0.84em tabular-nums），列表行高 1.68 不再被 marker 撑高；自定义 16px 圆角复选框（选中主题色 + 对勾、已完成文字删除线）；正文 `p` 行高与列表统一。
+- **编辑器控件**：浮动格式工具栏改为 36px 高深色墨色胶囊（浅色下 #262624、暗色下 #2b2b29 + hairline 描边与柔和投影），按钮 28×28/圆角 6px，块类型按钮自动宽度 `段落 ▾`，图标 16px 白色；选中/按下用半透明白底而非默认 Mantine 蓝/白块；按内容分组插入细分隔线。块类型下拉与侧栏操作菜单统一圆角 10px、4px 内边距、30px 行高的菜单项；斜线菜单改为近白/抬升深色的 12px 圆角面板，32px 图标瓦片（当前项 accent 淡染）、清晰标题/副标题、灰色快捷键、分组小标题；块手柄 `+ / ⋮⋮` 为 24px 低对比按钮，hover 显现；文档标题 27–36px/700、元信息更安静。
+- **侧栏与外壳**：Taste 面板混色 + hairline 分隔；新建按钮/搜索/筛选 tab/区块标签/笔记行改为 Notion 式安静 hover 与圆角；当前笔记使用中性选中底 + 左侧 2px accent 竖条，星标与关键动作保留 accent；标题栏品牌与窗口控制收敛为 28px 圆角图标。未改动原布局宽度、快捷键、数据格式。
+- **Pretext 适配**：`pretextLayout.ts` 支持 toggle heading（`bn-toggle-frame > bn-toggle-slot > bn-block-content`）：新增 toggle 专用样式 profile（计入 frame padding）、chevron 偏移（24px + 2px gap），toggle 子块不再多计一级缩进；折叠时按 `aria-expanded=false` 不累加子块高度，点击 toggle 后下一帧重估；`MutationObserver` 增加监听 `aria-expanded`。修复列表 marker 因字体增大而撑高行盒的 5px 误差。
+- **验证**：`typecheck:web`、`build:web`、`mediaMarkdown.test.ts` **8/8**；CHANGELOG 估算 372/372 顶层块与真实高度误差 ≤0.2px（变窄后 370/372 ≤0.5px，1 个跨行行内代码块多估一行 25.3px）；toggle 探测：折叠 60.34 vs 60.33px、展开 325.34 vs 325.20px、再折叠 60.34 vs 60.33px；目录中部跳转落点 20px、块菜单/斜线菜单/锁定解锁正常，无前端异常。媒体往返（图片宽度/图注/视频/文件/音频）与 220→260px 拖拽持久化复测通过。预览截图：`.tmp-ui/final-light-page.png`、`final-dark-page.png`、`final-light-toolbar.png`、`final-dark-toolbar.png`、`final-light-slash.png`、`final-dark-slash.png`。
+
 ### R37：快捷笔记媒体持久化（视频重开可用、图片宽度/图注与文件块不丢）
 
 - **根因**：保存走 `blocksToMarkdownLossy`——视频被降级为 `![文件名](url)`，重开时被解析成 image 块，`<img src="data:video/…">` 自然显示为破图；图片/视频的 `previewWidth`（拖拽缩放手柄改的显示宽度）不进入 Markdown；带图注 `<figure>` 的外链导出也会丢掉 `<img width>`；file 块退化为普通链接。`note.content` 直接读回该 Markdown，所以离开笔记再打开即复现。

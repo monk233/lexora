@@ -307,3 +307,5 @@
 - R36：引入 `@chenglou/pretext` 估算快捷笔记每个文本块高度，配合 `content-visibility: auto` + `contain-intrinsic-block-size` 跳过屏幕外块排版；时间片重估与选择性失效降低大文档输入、窗口缩放、字体/字号切换卡顿。
 
 - R37：快捷笔记媒体持久化——导出时用 BlockNote 可回读的 raw HTML 保留视频类型、图片/视频缩放宽度、图注与文件块；打开时自动把旧版视频 Markdown 图片迁移回视频块。
+
+- R38：快捷笔记 Notion 风格换肤——重做标题/正文/列表/折叠标题/引用/代码/表格/附件排版与墨色浮动工具栏、斜线菜单、块类型下拉、块手柄及侧栏；Pretext 估算适配 toggle heading 折叠/展开。

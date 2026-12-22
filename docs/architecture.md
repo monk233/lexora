@@ -448,3 +448,9 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - `restoreLegacyVideoBlocks(blocks)`：递归扫描 image 块，`url` 以 `data:video/` 开头或路径以 mp4/m4v/webm/mov/ogv 结尾（后接 `?`/`#`/结尾）时改为 video 块，保持 props 与 children，不改原数组。
 - `NotesWindow.tsx`：`loadEditor` 解析后恢复旧视频；`flushSave` 用 `serializeNoteMarkdown`。
 - 验证：vitest 新模块 8/8；`.tmp-ui/probe-media-roundtrip.mjs` 三轮新实例打开/保存、`.tmp-ui/probe-media-resize.mjs` 真实鼠标拖拽缩放手柄保存重开（宽 220→260）。结果记录于 CHANGELOG R37。
+
+### R38：Notion 皮肤与 toggle-aware 高度估算
+
+- `notes.css` 追加 R38 段：`html[data-window="notes"]` 上定义 `--nt-*` 设计 token（浅色/暗色 `[data-theme="dark"]` 两套），`--nt-menu-bg` 等可穿透 `<body>` portal；覆盖侧栏/标题栏/头部/正文/标题 H1–H6/折叠标题（`.bn-toggle-frame`、`.bn-toggle-button`、`.bn-toggle-slot > .bn-block-group`）/列表 marker/复选框/引用/代码块（含 `::after { content: attr(data-language) }` 语言标）/表格/媒体/文件卡/拖拽手柄；向 `.nt-main .nt-editor.bn-root` 注入 BlockNote Mantine 变量（`--bn-toolbar-*`、`--bn-suggestion-menu-*`、`--bn-menu-*`、`--bn-side-menu-*`、`--bn-toggle-*`、`--bn-file-*`、`--bn-form-popover-*`、`--bn-tooltip-*`），并直接样式化 `.bn-formatting-toolbar`、`.bn-toolbar-select`、`.bn-suggestion-menu`、`.bn-side-menu`。纯样式层，无 JS schema 或数据变更。
+- `pretextLayout.ts`：`BlockCache` 增加 `toggleButton / childDepthDelta / childAddsToggleOffset`；`buildBlock` 识别 `.bn-toggle-frame` 并从 `.bn-toggle-slot > .bn-block-content` 取自身节点、`.bn-toggle-slot > .bn-block-group` 取子块；`readProfile` 增加 toggle 变体 key 与 frame padding；宽度计算减 chevron 偏移（按钮宽+column-gap，实测 26px），子块 `depth` 不自增、继承 toggle 偏移；`aria-expanded=false` 时跳过子块高度；`wrap` 捕获 click 监听 `.bn-toggle-button`，`contentObserver` 的 `attributeFilter` 增加 `aria-expanded`；`requestSoon(0)` 下一帧重估。列表 marker 修正为继承字号/行高、不再撑高行盒。
+- 验证见 CHANGELOG R38；截图脚本 `.tmp-ui/skin-shots.mjs` 使用 mock Tauri bridge + localStorage Taste palette（`white-signal-red`/`black-crimson`），覆盖 page/toolbar/slash 状态。

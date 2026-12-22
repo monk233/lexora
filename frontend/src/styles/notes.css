@@ -2068,3 +2068,1430 @@ html[data-window="notes"] body {
     contain-intrinsic-block-size: var(--nt-est-h, 100px);
   }
 }
+
+/* ==========================================================================
+ * R38 · Notion skin — quiet paper, precise ink, compact floating controls.
+ * Tokens live on <html data-window="notes"> so Mantine portals rendered under
+ * <body> (block-type dropdown, slash menu, tooltips) resolve the same palette.
+ * ========================================================================== */
+
+html[data-window="notes"] {
+  --nt-panel: color-mix(in srgb, var(--lx-surface) 58%, var(--lx-bg));
+  --nt-hover: color-mix(in srgb, var(--lx-ink) 4.8%, transparent);
+  --nt-hover-strong: color-mix(in srgb, var(--lx-ink) 7.5%, transparent);
+  --nt-active: color-mix(in srgb, var(--lx-ink) 7%, transparent);
+  --nt-hair: color-mix(in srgb, var(--lx-ink) 8.5%, transparent);
+  --nt-hair-strong: color-mix(in srgb, var(--lx-ink) 14%, transparent);
+  --nt-ink-soft: color-mix(in srgb, var(--lx-ink) 88%, var(--lx-bg));
+  --nt-code-bg: color-mix(in srgb, var(--lx-ink) 4%, var(--lx-bg));
+  --nt-code-border: color-mix(in srgb, var(--lx-ink) 7%, transparent);
+  --nt-inline-code-bg: color-mix(in srgb, var(--lx-ink) 6%, transparent);
+  --nt-menu-bg: color-mix(in srgb, var(--lx-surface) 28%, var(--lx-bg));
+  --nt-menu-border: color-mix(in srgb, var(--lx-ink) 10%, transparent);
+  --nt-shadow-menu: 0 0 0 1px var(--nt-menu-border), 0 18px 44px -18px rgba(0, 0, 0, 0.32), 0 4px 12px -6px rgba(0, 0, 0, 0.1);
+  --nt-tool-icon-bg: color-mix(in srgb, var(--lx-ink) 5.8%, transparent);
+  --nt-float-bg: #262624;
+  --nt-float-ink: #f5f2ec;
+  --nt-float-muted: #a8a39b;
+  --nt-float-hover: rgba(255, 255, 255, 0.11);
+  --nt-float-active: rgba(255, 255, 255, 0.19);
+  --nt-float-border: rgba(255, 255, 255, 0.09);
+  --nt-float-shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.42), 0 2px 8px rgba(0, 0, 0, 0.18);
+  --nt-indent-guide: color-mix(in srgb, var(--lx-ink) 10%, transparent);
+}
+
+html[data-window="notes"][data-theme="dark"] {
+  --nt-panel: color-mix(in srgb, var(--lx-surface) 42%, var(--lx-bg));
+  --nt-hover: rgba(255, 255, 255, 0.052);
+  --nt-hover-strong: rgba(255, 255, 255, 0.085);
+  --nt-active: rgba(255, 255, 255, 0.08);
+  --nt-hair: rgba(255, 255, 255, 0.075);
+  --nt-hair-strong: rgba(255, 255, 255, 0.125);
+  --nt-ink-soft: color-mix(in srgb, var(--lx-ink) 88%, var(--lx-bg));
+  --nt-code-bg: color-mix(in srgb, var(--lx-surface) 62%, var(--lx-bg));
+  --nt-code-border: rgba(255, 255, 255, 0.055);
+  --nt-inline-code-bg: rgba(255, 255, 255, 0.075);
+  --nt-menu-bg: color-mix(in srgb, var(--lx-ink) 8%, var(--lx-bg));
+  --nt-menu-border: rgba(255, 255, 255, 0.095);
+  --nt-shadow-menu: 0 0 0 1px var(--nt-menu-border), 0 20px 50px -18px rgba(0, 0, 0, 0.85), 0 4px 14px -6px rgba(0, 0, 0, 0.5);
+  --nt-tool-icon-bg: rgba(255, 255, 255, 0.062);
+  --nt-float-bg: #2b2b29;
+  --nt-float-ink: #f1efe9;
+  --nt-float-border: rgba(255, 255, 255, 0.105);
+  --nt-float-shadow: 0 18px 46px -14px rgba(0, 0, 0, 0.85), 0 2px 8px rgba(0, 0, 0, 0.45);
+  --nt-indent-guide: rgba(255, 255, 255, 0.11);
+}
+
+/* ---- Window chrome ------------------------------------------------------ */
+
+.nt-shell {
+  border-color: var(--nt-hair);
+  border-radius: 12px;
+  background: var(--lx-bg);
+}
+
+.nt-shell .nt-titlebar {
+  padding: 0 10px 0 14px;
+  border-bottom-color: var(--nt-hair);
+  background: var(--lx-bg);
+}
+
+.nt-shell .nt-titlebar-brand {
+  gap: 8px;
+  font-size: 12px;
+}
+
+.nt-shell .nt-brand-mark {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--lx-accent);
+  color: var(--lx-accent-ink, #fff);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.nt-shell .nt-brand-name {
+  font-family: var(--lx-font-ui);
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: -0.012em;
+}
+
+.nt-shell .nt-brand-sep {
+  opacity: 0.32;
+}
+
+.nt-shell .nt-brand-module {
+  color: var(--lx-ink-muted);
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.nt-shell .nt-title-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+.nt-shell .nt-title-icon:hover {
+  color: var(--lx-ink);
+  background: var(--nt-hover-strong);
+}
+
+.nt-shell .nt-title-icon.is-active {
+  color: var(--lx-accent);
+  background: color-mix(in srgb, var(--lx-accent) 11%, transparent);
+}
+
+.nt-shell .nt-title-icon.nt-close:hover {
+  color: #fff;
+  background: #d43f38;
+}
+
+.nt-shell .nt-title-divider {
+  height: 14px;
+  margin: 0 4px;
+  background: var(--nt-hair-strong);
+}
+
+/* ---- Sidebar: Notion-style quiet navigation ----------------------------- */
+
+.nt-shell .nt-sidebar {
+  border-right-color: var(--nt-hair);
+  background: var(--nt-panel);
+}
+
+.nt-shell .nt-sidebar-inner {
+  gap: 10px;
+  padding: 14px 10px 10px;
+}
+
+.nt-shell .nt-sidebar-head {
+  align-items: center;
+  gap: 7px;
+  padding: 0 2px;
+}
+
+.nt-shell .nt-sidebar-toggle {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+}
+
+.nt-shell .nt-sidebar-toggle:hover {
+  background: var(--nt-hover-strong);
+}
+
+.nt-shell .nt-sidebar-eyebrow {
+  color: var(--lx-ink-muted);
+  font-size: 8.5px;
+  font-weight: 650;
+  letter-spacing: 0.13em;
+  opacity: 0.78;
+}
+
+.nt-shell .nt-sidebar-heading h1 {
+  margin-top: 0;
+  font-family: var(--lx-font-ui);
+  font-size: 15.5px;
+  font-weight: 650;
+  letter-spacing: -0.018em;
+  line-height: 1.3;
+}
+
+.nt-shell .nt-actions-row {
+  gap: 4px;
+}
+
+.nt-shell .nt-new-note,
+.nt-shell .nt-square-btn {
+  height: 31px;
+  border: 0;
+  border-radius: 7px;
+  color: var(--lx-ink);
+  background: var(--nt-hover);
+  font-size: 12px;
+  font-weight: 550;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+.nt-shell .nt-new-note {
+  justify-content: flex-start;
+  padding: 0 10px;
+}
+
+.nt-shell .nt-new-note > svg {
+  color: var(--lx-accent);
+}
+
+.nt-shell .nt-new-note:hover,
+.nt-shell .nt-square-btn:hover {
+  border: 0;
+  color: var(--lx-ink);
+  background: var(--nt-hover-strong);
+}
+
+.nt-shell .nt-square-btn {
+  width: 31px;
+  color: var(--lx-ink-muted);
+}
+
+.nt-shell .nt-square-btn:hover {
+  color: var(--lx-ink);
+}
+
+.nt-shell .nt-folder-draft {
+  height: 31px;
+  padding: 0 8px;
+  border-color: var(--nt-hair-strong);
+  border-radius: 7px;
+  background: var(--lx-bg);
+}
+
+.nt-shell .nt-search {
+  height: 31px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--lx-ink-muted);
+  background: var(--nt-hover);
+}
+
+.nt-shell .nt-search:focus-within {
+  border-color: var(--nt-hair-strong);
+  background: var(--lx-bg);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lx-accent) 9%, transparent);
+}
+
+.nt-shell .nt-search input {
+  font-size: 12px;
+}
+
+.nt-shell .nt-filter-tabs {
+  gap: 3px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.nt-shell .nt-filter-tabs button {
+  height: 28px;
+  gap: 5px;
+  border-radius: 6px;
+  color: var(--lx-ink-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+.nt-shell .nt-filter-tabs button:hover {
+  color: var(--lx-ink);
+  background: var(--nt-hover);
+}
+
+.nt-shell .nt-filter-tabs button.is-active {
+  color: var(--lx-ink);
+  background: var(--nt-active);
+  box-shadow: none;
+  font-weight: 600;
+}
+
+.nt-shell .nt-section {
+  margin-top: 10px;
+}
+
+.nt-shell .nt-section-label {
+  min-height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--lx-ink-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.012em;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+.nt-shell .nt-section-label:hover {
+  color: var(--lx-ink);
+  background: var(--nt-hover);
+}
+
+.nt-shell .nt-note-row {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  transition: background-color 110ms ease;
+}
+
+.nt-shell .nt-note-row:hover {
+  background: var(--nt-hover);
+}
+
+.nt-shell .nt-note-row.is-active {
+  border-color: transparent;
+  background: var(--nt-active);
+}
+
+.nt-shell .nt-note-row.is-active::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--lx-accent);
+  opacity: 0.85;
+}
+
+.nt-shell .nt-note-row.is-drop-target,
+.nt-shell .nt-section-label.is-drop-target,
+.nt-shell .nt-note-list.is-drop-target {
+  border-color: color-mix(in srgb, var(--lx-accent) 40%, transparent);
+  background: color-mix(in srgb, var(--lx-accent) 8%, transparent);
+}
+
+.nt-shell .nt-note-open {
+  gap: 7px;
+  padding: 6px 6px 6px 8px;
+  align-items: flex-start;
+}
+
+.nt-shell .nt-note-open > svg {
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  color: var(--lx-ink-muted);
+  opacity: 0.62;
+}
+
+.nt-shell .nt-note-row.is-active .nt-note-open > svg {
+  color: var(--lx-ink);
+  opacity: 0.82;
+}
+
+.nt-shell .nt-note-copy {
+  gap: 1px;
+}
+
+.nt-shell .nt-note-title {
+  color: var(--lx-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.42;
+  letter-spacing: -0.003em;
+}
+
+.nt-shell .nt-note-row.is-active .nt-note-title {
+  font-weight: 600;
+}
+
+.nt-shell .nt-note-excerpt {
+  color: var(--lx-ink-muted);
+  font-size: 10.5px;
+  line-height: 1.42;
+  opacity: 0.68;
+}
+
+.nt-shell .nt-row-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+}
+
+.nt-shell .nt-row-icon:hover {
+  background: var(--nt-hover-strong);
+}
+
+.nt-shell .nt-row-icon.is-starred {
+  color: var(--lx-accent);
+}
+
+.nt-shell .nt-section-add:hover {
+  color: var(--lx-ink);
+  background: var(--nt-hover-strong);
+}
+
+.nt-shell .nt-sidebar-foot {
+  padding: 9px 4px 0;
+  border-top-color: var(--nt-hair);
+  font-size: 10px;
+  opacity: 0.68;
+}
+
+/* ---- Document header ---------------------------------------------------- */
+
+.nt-shell .nt-doc-head {
+  padding-top: 34px;
+  padding-bottom: 10px;
+}
+
+.nt-shell .nt-title-input {
+  color: var(--lx-ink);
+  font-family: var(--lx-font-ui);
+  font-size: clamp(27px, 3vw, 36px);
+  font-weight: 700;
+  letter-spacing: -0.032em;
+  line-height: 1.2;
+}
+
+.nt-shell .nt-doc-meta {
+  min-height: 0;
+  gap: 6px;
+  margin-top: 11px;
+  color: var(--lx-ink-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.nt-shell .nt-doc-times {
+  gap: 5px;
+  margin-top: 3px;
+  color: var(--lx-ink-muted);
+  font-size: 10.5px;
+  line-height: 1.5;
+  opacity: 0.72;
+}
+
+.nt-shell .nt-save-state {
+  color: var(--lx-ink-muted);
+}
+
+.nt-shell .nt-locked-pill {
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-size: 10px;
+}
+
+.nt-shell .nt-doc-more {
+  top: 10px;
+  right: 14px;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  color: var(--lx-ink-muted);
+}
+
+.nt-shell .nt-doc-more:hover,
+.nt-shell .nt-doc-more[aria-expanded="true"] {
+  color: var(--lx-ink);
+  background: var(--nt-hover-strong);
+}
+
+.nt-shell .nt-note-menu.nt-doc-menu {
+  top: 44px;
+  right: 14px;
+  width: 208px;
+  border: 1px solid var(--nt-menu-border);
+  border-radius: 10px;
+  background: var(--nt-menu-bg);
+  box-shadow: var(--nt-shadow-menu);
+}
+
+/* ---- Editor surface & Notion variable bridge --------------------------- */
+
+html[data-window="notes"] .nt-main .nt-editor.bn-root {
+  --bn-font-family-default: var(--lx-font-ui);
+  --bn-colors-editor-text: var(--lx-ink);
+  --bn-colors-editor-background: transparent;
+  --bn-colors-menu-background: var(--nt-menu-bg);
+  --bn-colors-menu-text: var(--lx-ink);
+  --bn-colors-tooltip-background: var(--nt-float-bg);
+  --bn-colors-tooltip-text: var(--nt-float-ink);
+  --bn-colors-hovered-background: var(--nt-hover);
+  --bn-colors-hovered-text: var(--lx-ink);
+  --bn-colors-selected-background: var(--nt-active);
+  --bn-colors-selected-text: var(--lx-ink);
+  --bn-colors-border: var(--nt-hair-strong);
+  --bn-colors-side-menu: var(--lx-ink-muted);
+  --bn-radius-small: 5px;
+  --bn-radius-medium: 8px;
+  --bn-radius-large: 12px;
+  --bn-toolbar-background: var(--nt-float-bg);
+  --bn-toolbar-border: 1px solid var(--nt-float-border);
+  --bn-toolbar-radius: 10px;
+  --bn-toolbar-shadow: var(--nt-float-shadow);
+  --bn-toolbar-button-background: transparent;
+  --bn-toolbar-button-color: var(--nt-float-ink);
+  --bn-toolbar-button-radius: 6px;
+  --bn-toolbar-button-hover-background: var(--nt-float-hover);
+  --bn-toolbar-button-hover-color: #ffffff;
+  --bn-toolbar-button-selected-background: var(--nt-float-active);
+  --bn-toolbar-button-selected-color: #ffffff;
+  --bn-toolbar-button-disabled-background: transparent;
+  --bn-toolbar-button-disabled-color: color-mix(in srgb, var(--nt-float-ink) 34%, transparent);
+  --bn-menu-background: var(--nt-menu-bg);
+  --bn-menu-border: 1px solid var(--nt-menu-border);
+  --bn-menu-radius: 10px;
+  --bn-menu-shadow: var(--nt-shadow-menu);
+  --bn-menu-color: var(--lx-ink);
+  --bn-menu-item-background: transparent;
+  --bn-menu-item-radius: 6px;
+  --bn-menu-item-color: var(--lx-ink);
+  --bn-menu-item-hover-background: var(--nt-hover);
+  --bn-menu-item-hover-color: var(--lx-ink);
+  --bn-suggestion-menu-background: var(--nt-menu-bg);
+  --bn-suggestion-menu-border: 1px solid var(--nt-menu-border);
+  --bn-suggestion-menu-radius: 12px;
+  --bn-suggestion-menu-shadow: var(--nt-shadow-menu);
+  --bn-suggestion-menu-color: var(--lx-ink);
+  --bn-suggestion-menu-item-hover-background: var(--nt-hover);
+  --bn-suggestion-menu-icon-color: var(--lx-ink);
+  --bn-suggestion-menu-icon-background: var(--nt-tool-icon-bg);
+  --bn-suggestion-menu-icon-radius: 7px;
+  --bn-suggestion-menu-title-color: var(--lx-ink);
+  --bn-suggestion-menu-subtitle-color: var(--lx-ink-muted);
+  --bn-suggestion-menu-label-color: var(--lx-ink-muted);
+  --bn-suggestion-menu-loader-color: var(--lx-ink-muted);
+  --bn-side-menu-hover-background: var(--nt-hover-strong);
+  --bn-side-menu-icon-color: var(--lx-ink-muted);
+  --bn-editor-indent-guide-color: var(--nt-indent-guide);
+  --bn-toggle-button-color: var(--lx-ink-muted);
+  --bn-toggle-add-button-color: var(--lx-ink-muted);
+  --bn-toggle-control-radius: 6px;
+  --bn-toggle-control-hover-background: var(--nt-hover-strong);
+  --bn-quote-border-color: var(--nt-hair-strong);
+  --bn-quote-color: var(--lx-ink);
+  --bn-divider-border-color: var(--nt-hair-strong);
+  --bn-page-break-border-color: var(--nt-hair-strong);
+  --bn-file-placeholder-background: var(--nt-hover);
+  --bn-file-placeholder-color: var(--lx-ink-muted);
+  --bn-file-placeholder-hover-background: var(--nt-hover-strong);
+  --bn-preview-placeholder-background: var(--nt-hover);
+  --bn-preview-placeholder-color: var(--lx-ink-muted);
+  --bn-preview-placeholder-hover-background: var(--nt-hover-strong);
+  --bn-form-popover-background: var(--nt-menu-bg);
+  --bn-form-popover-border: 1px solid var(--nt-menu-border);
+  --bn-form-popover-radius: 10px;
+  --bn-form-popover-shadow: var(--nt-shadow-menu);
+  --bn-form-popover-color: var(--lx-ink);
+  --bn-form-popover-hover-background: var(--nt-hover);
+  --bn-panel-background: var(--nt-menu-bg);
+  --bn-panel-border: 1px solid var(--nt-menu-border);
+  --bn-panel-radius: 10px;
+  --bn-panel-shadow: var(--nt-shadow-menu);
+  --bn-panel-button-background: transparent;
+  --bn-panel-button-border-color: transparent;
+  --bn-panel-button-color: var(--lx-ink);
+  --bn-panel-button-hover-background: var(--nt-hover);
+  --bn-tooltip-background: var(--nt-float-bg);
+  --bn-tooltip-border: 1px solid var(--nt-float-border);
+  --bn-tooltip-radius: 7px;
+  --bn-tooltip-shadow: var(--nt-float-shadow);
+  --bn-tooltip-color: var(--nt-float-ink);
+  --bn-text-input-background: var(--lx-bg);
+  --bn-text-input-border-color: var(--nt-hair-strong);
+  --bn-text-input-color: var(--lx-ink);
+  --bn-text-input-font-family: var(--lx-font-ui);
+  font-family: var(--lx-font-ui);
+}
+
+.nt-main .nt-editor .bn-editor {
+  color: var(--nt-ink-soft);
+  font-family: var(--lx-font-ui);
+  font-size: 15px;
+  line-height: 1.68;
+  letter-spacing: -0.003em;
+  padding-bottom: 30px;
+  caret-color: var(--lx-accent);
+}
+
+.nt-main .nt-editor .bn-editor ::selection,
+.nt-main .nt-editor .bn-editor::selection {
+  background: color-mix(in srgb, var(--lx-accent) 16%, transparent);
+}
+
+.nt-main .nt-editor .bn-block-content {
+  padding-block: 2px;
+}
+
+.nt-main .nt-editor .bn-editor p,
+.nt-main .nt-editor .bn-editor .bn-inline-content {
+  line-height: inherit;
+}
+
+.nt-main .nt-editor .bn-editor p.bn-inline-content {
+  line-height: 1.68;
+}
+
+.nt-main .nt-editor .bn-editor strong {
+  font-weight: 650;
+  color: var(--lx-ink);
+}
+
+.nt-main .nt-editor .bn-editor em {
+  font-style: italic;
+}
+
+.nt-main .nt-editor .bn-editor a {
+  color: var(--lx-accent) !important;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--lx-accent) 42%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition: text-decoration-color 120ms ease;
+}
+
+.nt-main .nt-editor .bn-editor a:hover {
+  text-decoration-color: var(--lx-accent);
+  text-decoration-thickness: 1.5px;
+}
+
+.nt-main .nt-editor .bn-editor .bn-inline-content code {
+  padding: 1.5px 5px;
+  border: 0;
+  border-radius: 4px;
+  color: var(--lx-accent);
+  background: var(--nt-inline-code-bg);
+  font-family: "Cascadia Code", Consolas, "Courier New", monospace;
+  font-size: 0.86em;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+/* ---- Headings: clear Notion-like hierarchy (fixes oversized H1) ---------- */
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="heading"] {
+  padding-top: 0;
+  padding-bottom: 0;
+  color: var(--lx-ink);
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="heading"] > h1,
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="heading"] > h2,
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="heading"] > h3,
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="heading"] > h4,
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="heading"] > h5,
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="heading"] > h6 {
+  margin: 0;
+  color: var(--lx-ink);
+  font-family: var(--lx-font-ui);
+  font-weight: 650;
+  letter-spacing: -0.022em;
+  text-wrap: pretty;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="heading"] > h1 {
+  padding-top: 24px !important;
+  padding-bottom: 5px !important;
+  font-size: 30px !important;
+  font-weight: 700 !important;
+  line-height: 1.25 !important;
+  letter-spacing: -0.032em !important;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="heading"] > h2 {
+  padding-top: 21px !important;
+  padding-bottom: 5px !important;
+  font-size: 23px !important;
+  font-weight: 680 !important;
+  line-height: 1.3 !important;
+  letter-spacing: -0.028em !important;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="heading"] > h3 {
+  padding-top: 17px !important;
+  padding-bottom: 3px !important;
+  font-size: 18.5px !important;
+  font-weight: 660 !important;
+  line-height: 1.36 !important;
+  letter-spacing: -0.02em !important;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="heading"] > h4 {
+  padding-top: 14px !important;
+  padding-bottom: 2px !important;
+  font-size: 15.5px !important;
+  font-weight: 650 !important;
+  line-height: 1.42 !important;
+  letter-spacing: -0.012em !important;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="heading"] > h5 {
+  padding-top: 12px !important;
+  padding-bottom: 1px !important;
+  font-size: 14.5px !important;
+  font-weight: 650 !important;
+  line-height: 1.45 !important;
+  letter-spacing: -0.008em !important;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="heading"] > h6 {
+  padding-top: 10px !important;
+  padding-bottom: 1px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  line-height: 1.5 !important;
+  letter-spacing: 0.005em !important;
+  color: var(--lx-ink-muted) !important;
+  text-transform: uppercase;
+}
+
+.nt-main .nt-editor .bn-editor > .bn-block-group > .bn-block-outer:first-child .bn-block-content[data-content-type="heading"] > h1,
+.nt-main .nt-editor .bn-editor > .bn-block-group > .bn-block-outer:first-child .bn-block-content[data-content-type="heading"] > h2,
+.nt-main .nt-editor .bn-editor > .bn-block-group > .bn-block-outer:first-child .bn-block-content[data-content-type="heading"] > h3,
+.nt-main .nt-editor .bn-editor > .bn-block-group > .bn-block-outer:first-child .bn-block-content[data-content-type="heading"] > h4,
+.nt-main .nt-editor .bn-editor > .bn-block-group > .bn-block-outer:first-child .bn-block-content[data-content-type="heading"] > h5,
+.nt-main .nt-editor .bn-editor > .bn-block-group > .bn-block-outer:first-child .bn-block-content[data-content-type="heading"] > h6 {
+  padding-top: 4px !important;
+}
+
+/* ---- Toggle headings & toggle blocks ------------------------------------ */
+
+.nt-main .nt-editor .bn-toggle-wrapper {
+  column-gap: 2px;
+}
+
+.nt-main .nt-editor .bn-toggle-wrapper:has(> .bn-toggle-slot > .bn-block-content[data-content-type="heading"]) {
+  padding-top: 8px;
+}
+
+.nt-main .nt-editor .bn-toggle-button {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--lx-ink-muted);
+  background: transparent;
+  cursor: pointer;
+  transform: none !important;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.nt-main .nt-editor .bn-toggle-button:hover {
+  color: var(--lx-ink);
+  background: var(--nt-hover-strong);
+}
+
+.nt-main .nt-editor .bn-toggle-button > svg {
+  width: 13px;
+  height: 13px;
+  color: currentColor;
+  transition: transform 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.nt-main .nt-editor .bn-toggle-button[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+
+.nt-main .nt-editor .bn-toggle-frame .bn-toggle-slot > .bn-block-content[data-content-type="heading"] > h1,
+.nt-main .nt-editor .bn-toggle-frame .bn-toggle-slot > .bn-block-content[data-content-type="heading"] > h2,
+.nt-main .nt-editor .bn-toggle-frame .bn-toggle-slot > .bn-block-content[data-content-type="heading"] > h3,
+.nt-main .nt-editor .bn-toggle-frame .bn-toggle-slot > .bn-block-content[data-content-type="heading"] > h4 {
+  padding-top: 3px !important;
+}
+
+.nt-main .nt-editor .bn-toggle-frame .bn-toggle-slot > .bn-block-group {
+  grid-column: 2 / -1;
+  min-width: 0;
+  margin-top: 0;
+  margin-inline-start: 0 !important;
+  padding-inline-start: 0;
+}
+
+.nt-main .nt-editor .bn-toggle-frame .bn-toggle-slot > .bn-block-group > .bn-block-outer:first-child {
+  padding-top: 0;
+}
+
+/* ---- Lists, checklists & nested guides ---------------------------------- */
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="bulletListItem"],
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="numberedListItem"],
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="checkListItem"] {
+  padding-block: 1.5px;
+  line-height: 1.68;
+  align-items: flex-start;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="bulletListItem"]::before,
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="numberedListItem"]::before {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  flex: 0 0 26px;
+  width: 26px;
+  height: auto;
+  color: var(--lx-ink-muted);
+  background: transparent !important;
+  font-family: var(--lx-font-ui);
+  text-align: center;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="bulletListItem"]::before {
+  content: "•";
+  font-size: 1em;
+  font-weight: 600;
+  line-height: 1.68;
+  transform: scale(1.22);
+  transform-origin: center;
+  color: color-mix(in srgb, var(--lx-ink) 62%, var(--lx-bg));
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="numberedListItem"]::before {
+  font-size: 0.84em;
+  font-weight: 500;
+  line-height: 2;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  color: color-mix(in srgb, var(--lx-ink) 60%, var(--lx-bg));
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="checkListItem"] > div[contenteditable="false"] {
+  display: inline-flex;
+  align-items: center;
+  height: 1.68em;
+  flex: 0 0 auto;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="checkListItem"] input[type="checkbox"] {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  margin: 0 6px 0 4px;
+  border: 1.5px solid color-mix(in srgb, var(--lx-ink) 28%, transparent);
+  border-radius: 4px;
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  transition: background-color 110ms ease, border-color 110ms ease;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="checkListItem"] input[type="checkbox"]:hover {
+  border-color: color-mix(in srgb, var(--lx-ink) 46%, transparent);
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="checkListItem"] input[type="checkbox"]:checked {
+  border-color: var(--lx-accent);
+  background: var(--lx-accent);
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="checkListItem"] input[type="checkbox"]:checked::after {
+  content: "";
+  position: absolute;
+  top: 1.5px;
+  left: 4.5px;
+  width: 5px;
+  height: 8.5px;
+  border: solid var(--lx-accent-ink, #fff);
+  border-width: 0 1.7px 1.7px 0;
+  transform: rotate(45deg);
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="checkListItem"][data-checked="true"] .bn-inline-content {
+  color: var(--lx-ink-muted);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--lx-ink-muted) 70%, transparent);
+  text-decoration-thickness: 1px;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-group .bn-block-group {
+  margin-inline-start: 24px;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-group .bn-block-group > .bn-block-outer:not([data-prev-depth-changed])::before {
+  border-inline-start-color: var(--nt-indent-guide);
+  border-radius: 1px;
+}
+
+/* ---- Quotes, code, dividers, tables, media ------------------------------ */
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="quote"] {
+  padding-block: 2px;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="quote"] > blockquote {
+  margin: 2px 0;
+  padding: 1px 0 1px 15px;
+  border: 0;
+  border-inline-start: 3px solid color-mix(in srgb, var(--lx-ink) 76%, var(--lx-bg)) !important;
+  border-radius: 0;
+  color: var(--nt-ink-soft) !important;
+  background: transparent !important;
+  font-family: var(--lx-font-ui);
+  font-size: 15px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1.68;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="codeBlock"] {
+  position: relative;
+  margin: 6px 0;
+  padding: 16px 17px;
+  border: 1px solid var(--nt-code-border);
+  border-radius: 10px;
+  background: var(--nt-code-bg) !important;
+  box-shadow: none !important;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="codeBlock"] > pre,
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="codeBlock"] > div > pre {
+  margin: 0;
+  padding: 0 !important;
+  border: 0;
+  border-radius: 0;
+  background: transparent !important;
+  color: var(--lx-ink) !important;
+  font-family: "Cascadia Code", Consolas, "Courier New", monospace;
+  font-size: 12.5px;
+  line-height: 1.72;
+  tab-size: 2;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="codeBlock"] > pre code,
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="codeBlock"] .bn-inline-content {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--lx-ink) !important;
+  background: transparent !important;
+  font-family: "Cascadia Code", Consolas, "Courier New", monospace !important;
+  font-size: 12.5px !important;
+  line-height: 1.72 !important;
+  font-weight: 400;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="codeBlock"] select {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  left: auto;
+  z-index: 2;
+  width: auto;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--lx-ink-muted) !important;
+  background: transparent !important;
+  font-family: var(--lx-font-ui);
+  font-size: 10.5px !important;
+  opacity: 0.75 !important;
+  cursor: pointer;
+  transition: background-color 110ms ease, opacity 110ms ease;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="codeBlock"] select:hover,
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="codeBlock"] select:focus {
+  background: var(--nt-hover-strong) !important;
+  opacity: 1 !important;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="codeBlock"] select option {
+  color: var(--lx-ink);
+  background: var(--nt-menu-bg);
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="codeBlock"]::after {
+  content: attr(data-language);
+  position: absolute;
+  top: 10px;
+  right: 11px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  color: var(--lx-ink-muted);
+  background: color-mix(in srgb, var(--lx-bg) 55%, transparent);
+  font-family: var(--lx-font-ui);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.065em;
+  line-height: 1.5;
+  text-transform: uppercase;
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="codeBlock"]:not([data-language])::after,
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="codeBlock"][data-language=""]::after {
+  display: none;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="codeBlock"] > pre {
+  padding-inline-end: 48px !important;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="divider"] {
+  padding-block: 12px;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="divider"] > hr {
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--nt-hair-strong);
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="table"] table {
+  width: 100% !important;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--nt-hair-strong);
+  border-radius: 9px;
+  overflow: hidden;
+  background: transparent;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="table"] th,
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="table"] td {
+  padding: 9px 12px !important;
+  border: 0 !important;
+  border-inline-end: 1px solid var(--nt-hair) !important;
+  border-block-end: 1px solid var(--nt-hair) !important;
+  color: var(--lx-ink);
+  background: transparent !important;
+  text-align: left;
+  vertical-align: top;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="table"] th:last-child,
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="table"] td:last-child {
+  border-inline-end: 0 !important;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="table"] tbody tr:last-child td {
+  border-block-end: 0 !important;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="table"] th {
+  color: var(--lx-ink);
+  background: color-mix(in srgb, var(--lx-ink) 4%, transparent) !important;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="table"] tr:nth-child(even) td {
+  background: transparent !important;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="table"] td > p,
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="table"] th > p {
+  min-height: 0;
+  margin: 0;
+  line-height: 1.55;
+}
+
+.nt-main .nt-editor .bn-editor .bn-block-content[data-content-type="table"] tbody tr:hover td {
+  background: color-mix(in srgb, var(--lx-ink) 2.2%, transparent) !important;
+}
+
+.nt-main .nt-editor .bn-editor [data-file-block] .bn-visual-media {
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--nt-hair), 0 6px 18px -12px rgba(0, 0, 0, 0.28);
+}
+
+.nt-main .nt-editor .bn-editor [data-file-block] .bn-resize-handle {
+  width: 5px;
+  height: 28px;
+  border: 1px solid color-mix(in srgb, var(--lx-bg) 78%, transparent);
+  border-radius: 999px;
+  background: var(--lx-accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+}
+
+.nt-main .nt-editor .bn-editor [data-file-block] .bn-file-caption {
+  margin-top: 4px;
+  color: var(--lx-ink-muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.nt-main .nt-editor .bn-editor [data-content-type="file"] .bn-file-block-content-wrapper {
+  width: fit-content;
+  max-width: 100%;
+  margin: 4px 0;
+}
+
+.nt-main .nt-editor .bn-editor [data-content-type="file"] .bn-file-name-with-icon {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 8px 10px;
+  border: 1px solid var(--nt-hair);
+  border-radius: 9px;
+  color: var(--lx-ink);
+  background: var(--nt-hover);
+  transition: background-color 110ms ease, border-color 110ms ease;
+}
+
+.nt-main .nt-editor .bn-editor [data-content-type="file"] .bn-file-name-with-icon:hover {
+  border-color: var(--nt-hair-strong);
+  background: var(--nt-hover-strong);
+}
+
+.nt-main .nt-editor .bn-editor [data-content-type="file"] .bn-file-icon {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  color: var(--lx-ink-muted);
+}
+
+.nt-main .nt-editor .bn-editor [data-content-type="file"] .bn-file-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.nt-main .nt-editor .bn-editor [data-content-type="file"] .bn-file-name {
+  margin: 0;
+  color: var(--lx-ink);
+  font-family: var(--lx-font-ui);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.005em;
+}
+
+.nt-main .nt-editor .bn-editor [data-content-type="file"] figure.bn-file-block-content-wrapper {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nt-main .nt-editor .bn-editor [data-content-type="file"] .bn-file-caption {
+  margin: 0;
+  padding: 0 2px;
+  color: var(--lx-ink-muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+  text-align: left;
+}
+
+/* ---- Floating formatting toolbar: compact ink capsule -------------------- */
+
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar.bn-toolbar {
+  min-height: 36px;
+  align-items: center;
+  gap: 1px !important;
+  padding: 4px 5px !important;
+  border: 1px solid var(--nt-float-border) !important;
+  border-radius: 10px !important;
+  color: var(--nt-float-ink) !important;
+  background: var(--nt-float-bg) !important;
+  box-shadow: var(--nt-float-shadow) !important;
+}
+
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar .bn-toolbar-button.mantine-Button-root,
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar .bn-toolbar-button.mantine-ActionIcon-root {
+  width: 28px !important;
+  min-width: 28px !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  color: var(--nt-float-ink) !important;
+  background: transparent !important;
+  font-family: var(--lx-font-ui) !important;
+  font-size: 15px !important;
+  font-weight: 450 !important;
+  box-shadow: none !important;
+  --ai-size: 28px !important;
+  --ai-color: var(--nt-float-ink) !important;
+  --button-bg: transparent !important;
+  --button-color: var(--nt-float-ink) !important;
+  --button-hover: var(--nt-float-hover) !important;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar .bn-toolbar-button:first-child {
+  width: auto !important;
+  min-width: 0 !important;
+  margin-inline-end: 3px;
+  padding: 0 6px 0 8px !important;
+  gap: 4px;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.005em;
+}
+
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar .bn-toolbar-button:first-child .mantine-Button-inner {
+  gap: 3px;
+}
+
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar .bn-toolbar-button:first-child .mantine-Button-section[data-position="left"] svg {
+  width: 15px;
+  height: 15px;
+}
+
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar .bn-toolbar-button:first-child .mantine-Button-section[data-position="right"] svg {
+  width: 10px;
+  height: 10px;
+  opacity: 0.62;
+}
+
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar .bn-toolbar-button.mantine-Button-root:hover,
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar .bn-toolbar-button.mantine-ActionIcon-root:hover,
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar .bn-toolbar-button[aria-pressed="true"],
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar .bn-toolbar-button[data-selected]:not([data-selected="false"]) {
+  color: #ffffff !important;
+  background: var(--nt-float-hover) !important;
+  --ai-color: #ffffff !important;
+  --button-color: #ffffff !important;
+}
+
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar .bn-toolbar-button[aria-pressed="true"],
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar .bn-toolbar-button[data-selected]:not([data-selected="false"]) {
+  background: var(--nt-float-active) !important;
+}
+
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar .bn-toolbar-button[aria-label="左对齐"],
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar .bn-toolbar-button[aria-label="Align left"],
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar .bn-toolbar-button[aria-label="颜色"],
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar .bn-toolbar-button[aria-label="Color"] {
+  margin-inline-start: 4px;
+}
+
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar .bn-toolbar-button[aria-label="左对齐"]::before,
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar .bn-toolbar-button[aria-label="Align left"]::before,
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar .bn-toolbar-button[aria-label="颜色"]::before,
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar .bn-toolbar-button[aria-label="Color"]::before {
+  content: "";
+  position: absolute;
+  left: -3px;
+  width: 1px;
+  height: 16px;
+  background: rgba(255, 255, 255, 0.14);
+  pointer-events: none;
+}
+
+html[data-window="notes"] .nt-editor .bn-formatting-toolbar .bn-toolbar-button {
+  position: relative;
+}
+
+/* Mantine dropdowns are portalled under <body>; style them through <html[data-window="notes"]>. */
+html[data-window="notes"] .mantine-Menu-dropdown.bn-toolbar-select,
+html[data-window="notes"] .bn-toolbar-select {
+  min-width: 176px;
+  padding: 4px !important;
+  border: 1px solid var(--nt-menu-border) !important;
+  border-radius: 10px !important;
+  color: var(--lx-ink) !important;
+  background: var(--nt-menu-bg) !important;
+  box-shadow: var(--nt-shadow-menu) !important;
+}
+
+html[data-window="notes"] .bn-toolbar-select .bn-menu-item {
+  display: flex;
+  height: 30px !important;
+  min-height: 30px !important;
+  align-items: center;
+  gap: 7px;
+  padding: 0 8px !important;
+  border-radius: 6px !important;
+  color: var(--lx-ink) !important;
+  background: transparent !important;
+  font-family: var(--lx-font-ui);
+  font-size: 12.5px !important;
+  font-weight: 450 !important;
+}
+
+html[data-window="notes"] .bn-toolbar-select .bn-menu-item:hover,
+html[data-window="notes"] .bn-toolbar-select .bn-menu-item[data-hovered],
+html[data-window="notes"] .bn-toolbar-select .bn-menu-item:focus-visible {
+  background: var(--nt-hover-strong) !important;
+  color: var(--lx-ink) !important;
+}
+
+html[data-window="notes"] .bn-toolbar-select .bn-menu-item .mantine-Menu-itemSection {
+  color: var(--lx-ink-muted);
+}
+
+html[data-window="notes"] .bn-toolbar-select .bn-menu-item .mantine-Menu-itemSection svg {
+  width: 16px;
+  height: 16px;
+}
+
+html[data-window="notes"] .bn-toolbar-select .bn-menu-item .mantine-Menu-itemSection[data-position="left"] {
+  margin-right: 2px;
+}
+
+/* ---- Slash menu: grouped command palette -------------------------------- */
+
+html[data-window="notes"] .bn-suggestion-menu {
+  min-width: 300px;
+  max-width: 336px !important;
+  padding: 6px !important;
+  border: 1px solid var(--nt-menu-border) !important;
+  border-radius: 12px !important;
+  color: var(--lx-ink) !important;
+  background: var(--nt-menu-bg) !important;
+  box-shadow: var(--nt-shadow-menu) !important;
+  scrollbar-width: thin;
+  scrollbar-color: var(--nt-hair-strong) transparent;
+}
+
+html[data-window="notes"] .bn-suggestion-menu-label {
+  padding: 10px 8px 4px !important;
+  color: var(--lx-ink-muted) !important;
+  font-family: var(--lx-font-ui);
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.025em;
+  opacity: 0.88;
+}
+
+html[data-window="notes"] .bn-suggestion-menu-item {
+  min-height: 46px !important;
+  margin: 1px 0;
+  padding: 4px 8px 4px 6px !important;
+  border-radius: 8px !important;
+  transition: background-color 100ms ease;
+}
+
+html[data-window="notes"] .bn-suggestion-menu-item:hover,
+html[data-window="notes"] .bn-suggestion-menu-item[aria-selected="true"] {
+  background: var(--nt-hover-strong) !important;
+}
+
+html[data-window="notes"] .bn-suggestion-menu-item .bn-mt-suggestion-menu-item-section[data-position="left"] {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 !important;
+  border-radius: 7px !important;
+  color: var(--lx-ink) !important;
+  background: var(--nt-tool-icon-bg) !important;
+}
+
+html[data-window="notes"] .bn-suggestion-menu-item .bn-mt-suggestion-menu-item-section[data-position="left"] svg {
+  width: 16px;
+  height: 16px;
+}
+
+html[data-window="notes"] .bn-suggestion-menu-item:hover .bn-mt-suggestion-menu-item-section[data-position="left"],
+html[data-window="notes"] .bn-suggestion-menu-item[aria-selected="true"] .bn-mt-suggestion-menu-item-section[data-position="left"] {
+  background: color-mix(in srgb, var(--lx-accent) 12%, transparent) !important;
+  color: var(--lx-ink) !important;
+}
+
+html[data-window="notes"] .bn-mt-suggestion-menu-item-body {
+  padding-inline: 4px 8px !important;
+  justify-content: center !important;
+}
+
+html[data-window="notes"] .bn-mt-suggestion-menu-item-title {
+  color: var(--lx-ink) !important;
+  font-family: var(--lx-font-ui);
+  font-size: 13px !important;
+  font-weight: 550 !important;
+  line-height: 1.35 !important;
+  letter-spacing: -0.006em;
+}
+
+html[data-window="notes"] .bn-mt-suggestion-menu-item-subtitle {
+  margin-top: 1px !important;
+  color: var(--lx-ink-muted) !important;
+  font-family: var(--lx-font-ui);
+  font-size: 11px !important;
+  line-height: 1.4 !important;
+  opacity: 0.85;
+}
+
+html[data-window="notes"] .bn-suggestion-menu-item .bn-mt-suggestion-menu-item-section[data-position="right"] {
+  color: var(--lx-ink-muted) !important;
+  font-size: 10px;
+  letter-spacing: 0.01em;
+  opacity: 0.75;
+}
+
+/* ---- Gutter block handle / add buttons ---------------------------------- */
+
+html[data-window="notes"] .bn-side-menu {
+  gap: 1px !important;
+  padding: 0 !important;
+  opacity: 0.9;
+}
+
+html[data-window="notes"] .bn-side-menu .bn-side-menu-button.mantine-UnstyledButton-root {
+  display: inline-flex;
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  align-items: center;
+  justify-content: center;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 5px !important;
+  color: var(--lx-ink-muted) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  opacity: 0.72;
+  transition: background-color 110ms ease, color 110ms ease, opacity 110ms ease;
+}
+
+html[data-window="notes"] .bn-side-menu .bn-side-menu-button.mantine-UnstyledButton-root:hover {
+  color: var(--lx-ink) !important;
+  background: var(--nt-hover-strong) !important;
+  opacity: 1;
+}
+
+html[data-window="notes"] .bn-side-menu .bn-side-menu-button svg {
+  width: 16px !important;
+  height: 16px !important;
+  color: currentColor !important;
+  background: transparent !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nt-main .nt-editor .bn-toggle-button,
+  .nt-main .nt-editor .bn-toggle-button > svg,
+  html[data-window="notes"] .bn-side-menu .bn-side-menu-button,
+  html[data-window="notes"] .bn-suggestion-menu-item {
+    transition: none !important;
+  }
+}

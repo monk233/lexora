@@ -77,6 +77,7 @@ interface RunStyle {
 interface OwnCache {
   type: string;
   level: string;
+  toggle: boolean;
   profileKey: string;
   probeWidth: number;
   rich: boolean;
@@ -90,6 +91,12 @@ interface BlockCache {
   content: HTMLElement | null;
   own: OwnCache | null;
   children: HTMLElement[];
+  /** Toggle heading button; its aria-expanded state decides whether children contribute height. */
+  toggleButton: HTMLElement | null;
+  /** Regular nested lists add one indent level; toggle children stay at the same level. */
+  childDepthDelta: number;
+  /** Toggle children live in the chevron-indented second grid column. */
+  childAddsToggleOffset: boolean;
 }
 
 interface LayoutJob {
@@ -129,7 +136,7 @@ function probeFontWidth(font: string): number {
   }
 }
 
-function readProfile(c: HTMLElement, type: string, level: string): BlockProfile | null {
+function readProfile(c: HTMLElement, type: string, level: string, toggle: boolean): BlockProfile | null {
   const inner = c.querySelector<HTMLElement>(".bn-inline-content");
   if (!inner) return null;
   const s = getComputedStyle(inner);
@@ -139,7 +146,7 @@ function readProfile(c: HTMLElement, type: string, level: string): BlockProfile 
   const letterSpacing = s.letterSpacing === "normal" ? 0 : px(s.letterSpacing);
   const font = canvasFont(s);
   const whiteSpace = s.whiteSpace === "pre-wrap" ? "pre-wrap" : "normal";
-  const paddingBlock =
+  let paddingBlock =
     px(cs.paddingTop) +
     px(cs.paddingBottom) +
     px(cs.borderTopWidth) +
@@ -150,10 +157,19 @@ function readProfile(c: HTMLElement, type: string, level: string): BlockProfile 
     px(s.marginBottom) +
     px(s.borderTopWidth) +
     px(s.borderBottomWidth);
+  if (toggle) {
+    // Toggle headings wrap their heading + children in a `.bn-toggle-frame`
+    // whose top padding and chevron column are outside the heading box itself.
+    const frame = c.parentElement?.parentElement;
+    if (frame) {
+      const fs = getComputedStyle(frame);
+      paddingBlock += px(fs.paddingTop) + px(fs.paddingBottom);
+    }
+  }
   const before = getComputedStyle(c, "::before");
   const markerWidth = before.content && before.content !== "none" ? px(before.width) : 0;
   return {
-    key: `${type}:${level}|${font}|${letterSpacing}|${lineHeight}|${whiteSpace}`,
+    key: `${type}:${level}:${toggle ? "toggle" : "plain"}|${font}|${letterSpacing}|${lineHeight}|${whiteSpace}`,
     font,
     probeWidth: probeFontWidth(font),
     lineHeight,
@@ -233,8 +249,17 @@ export class PretextBlockLayout {
     this.requestNow();
   };
 
+  private readonly handleToggleClick = (event: MouseEvent) => {
+    const target = event.target;
+    if (target instanceof Element && target.closest(".bn-toggle-button")) {
+      // Let BlockNote flip aria-expanded first, then re-estimate.
+      this.requestSoon(0);
+    }
+  };
+
   constructor(wrap: HTMLElement) {
     this.wrap = wrap;
+    wrap.addEventListener("click", this.handleToggleClick, true);
     if (typeof ResizeObserver !== "undefined") {
       // Only a width change re-wraps text. Height-only notifications are the
       // result of our own estimate/layout updates and must not re-enter.
@@ -324,6 +349,7 @@ export class PretextBlockLayout {
     this.rootMutation?.disconnect();
     this.contentObserver?.disconnect();
     document.fonts?.removeEventListener("loadingdone", this.handleFontsChanged);
+    this.wrap.removeEventListener("click", this.handleToggleClick, true);
   }
 
   private ensureRoot(): HTMLElement | null {
@@ -345,7 +371,7 @@ export class PretextBlockLayout {
           characterData: true,
           subtree: true,
           attributes: true,
-          attributeFilter: ["class"],
+          attributeFilter: ["class", "aria-expanded"],
         });
       }
     }
@@ -402,6 +428,12 @@ export class PretextBlockLayout {
     const rootWidth = root.clientWidth;
     if (rootWidth <= 0) return null;
 
+    const toggleProbe = root.querySelector<HTMLElement>(".bn-toggle-button");
+    const toggleParent = toggleProbe?.parentElement ?? null;
+    const toggleOffset = toggleProbe && toggleParent
+      ? (parseFloat(getComputedStyle(toggleProbe).width) || 24) + px(getComputedStyle(toggleParent).columnGap)
+      : 26;
+
     const indentProbe = root.querySelector<HTMLElement>(".bn-block-group .bn-block-group");
     const nestedIndent = indentProbe
       ? Math.abs(px(getComputedStyle(indentProbe).marginInlineStart || getComputedStyle(indentProbe).marginLeft))
@@ -411,12 +443,12 @@ export class PretextBlockLayout {
     const profiles = new Map<string, BlockProfile | null>();
     const variants = new Map<string, RunStyle>();
 
-    const profileFor = (c: HTMLElement, type: string, level: string): BlockProfile | null => {
-      const mapKey = `${type}:${level}`;
+    const profileFor = (c: HTMLElement, type: string, level: string, toggle: boolean): BlockProfile | null => {
+      const mapKey = `${type}:${level}:${toggle ? "toggle" : "plain"}`;
       if (profiles.has(mapKey)) return profiles.get(mapKey) ?? null;
       let profile: BlockProfile | null = null;
       try {
-        profile = readProfile(c, type, level);
+        profile = readProfile(c, type, level, toggle);
       } catch {
         profile = null;
       }
@@ -442,7 +474,7 @@ export class PretextBlockLayout {
       return variant;
     };
 
-    const prepareOwn = (c: HTMLElement, profile: BlockProfile, type: string, level: string): OwnCache | null => {
+    const prepareOwn = (c: HTMLElement, profile: BlockProfile, type: string, level: string, toggle: boolean): OwnCache | null => {
       const inner = c.querySelector<HTMLElement>(".bn-inline-content");
       if (!inner) return null;
       const rich = inner.childElementCount > 0;
@@ -466,6 +498,7 @@ export class PretextBlockLayout {
       return {
         type,
         level,
+        toggle,
         profileKey: profile.key,
         probeWidth: profile.probeWidth,
         rich,
@@ -478,19 +511,28 @@ export class PretextBlockLayout {
 
     const buildBlock = (outer: HTMLElement): BlockCache => {
       const block = outer.firstElementChild;
-      const content = block?.firstElementChild ?? null;
-      let cache: BlockCache = { content: null, own: null, children: [] };
+      const firstChild = block?.firstElementChild ?? null;
+      const toggleFrame =
+        firstChild instanceof HTMLElement && firstChild.classList.contains("bn-toggle-frame") ? firstChild : null;
+      const content = toggleFrame
+        ? toggleFrame.querySelector<HTMLElement>(":scope > .bn-toggle-slot > .bn-block-content")
+        : firstChild;
+      const toggleButton = toggleFrame ? toggleFrame.querySelector<HTMLElement>(":scope > .bn-toggle-button") : null;
+      let cache: BlockCache = { content: null, own: null, children: [], toggleButton, childDepthDelta: 0, childAddsToggleOffset: false };
       if (block && content instanceof HTMLElement && content.classList.contains("bn-block-content")) {
         const type = content.dataset.contentType ?? "";
+        const toggle = toggleFrame !== null;
         let own: OwnCache | null = null;
         if (TEXT_BLOCK_TYPES.has(type)) {
           const level = content.dataset.level ?? "";
-          const profile = profileFor(content, type, level);
-          if (profile) own = prepareOwn(content, profile, type, level);
+          const profile = profileFor(content, type, level, toggle);
+          if (profile) own = prepareOwn(content, profile, type, level, toggle);
         }
         const children: HTMLElement[] = [];
         if (own) {
-          const group = block.querySelector<HTMLElement>(":scope > .bn-block-group");
+          const group = toggleFrame
+            ? toggleFrame.querySelector<HTMLElement>(":scope > .bn-toggle-slot > .bn-block-group")
+            : block.querySelector<HTMLElement>(":scope > .bn-block-group");
           if (group) {
             for (const child of Array.from(group.children)) {
               if (!(child instanceof HTMLElement) || !child.classList.contains("bn-block-outer")) continue;
@@ -499,7 +541,7 @@ export class PretextBlockLayout {
             }
           }
         }
-        cache = { content, own, children };
+        cache = { content, own, children, toggleButton, childDepthDelta: toggle ? 0 : 1, childAddsToggleOffset: toggle };
       }
       this.blocks.set(outer, cache);
       this.dirtyOuters.delete(outer);
@@ -508,25 +550,28 @@ export class PretextBlockLayout {
 
     const stats: PretextLayoutStats = { blocks: 0, estimated: 0, unsupported: 0, ms: 0, slices: 0 };
 
-    const estimateOuter = (outer: HTMLElement, depth: number): number | null => {
+    const estimateOuter = (outer: HTMLElement, depth: number, extraOffset: number): number | null => {
       let cache = this.blocks.get(outer);
       if (!cache || this.dirtyOuters.has(outer)) cache = buildBlock(outer);
       let own = cache.own;
       if (own) {
         const content = cache.content as HTMLElement;
-        const profile = profileFor(content, own.type, own.level);
+        const profile = profileFor(content, own.type, own.level, own.toggle);
         if (!profile) {
           own = null;
           cache.own = null;
         } else if (profile.key !== own.profileKey || Math.abs(profile.probeWidth - own.probeWidth) > 0.05) {
-          own = prepareOwn(content, profile, own.type, own.level);
+          own = prepareOwn(content, profile, own.type, own.level, own.toggle);
           cache.own = own;
         }
       }
       if (!own) return null;
       let lineCount = 1;
       if (own.prepared) {
-        const available = Math.max(24, roundQuarter(rootWidth - depth * indent - own.markerWidth));
+        const available = Math.max(
+          24,
+          roundQuarter(rootWidth - depth * indent - extraOffset - (own.toggle ? toggleOffset : 0) - own.markerWidth)
+        );
         try {
           lineCount =
             own.rich && own.prepared
@@ -537,8 +582,14 @@ export class PretextBlockLayout {
         }
       }
       let total = Math.max(1, lineCount) * own.lineHeight + own.paddingBlock;
+      if (cache.toggleButton && cache.toggleButton.getAttribute("aria-expanded") === "false") {
+        // Collapsed toggle: children are display:none and contribute no height.
+        return total;
+      }
+      const childDepth = depth + cache.childDepthDelta;
+      const childExtraOffset = extraOffset + (cache.childAddsToggleOffset ? toggleOffset : 0);
       for (const child of cache.children) {
-        const childHeight = estimateOuter(child, depth + 1);
+        const childHeight = estimateOuter(child, childDepth, childExtraOffset);
         if (childHeight === null) return null;
         total += childHeight;
       }
@@ -555,7 +606,7 @@ export class PretextBlockLayout {
         while (index < outers.length) {
           const outer = outers[index++];
           stats.blocks++;
-          const estimate = estimateOuter(outer, 0);
+          const estimate = estimateOuter(outer, 0, 0);
           if (estimate !== null && Number.isFinite(estimate)) {
             const rounded = Math.round(estimate * 100) / 100;
             if (this.applied.get(outer) !== rounded) {
