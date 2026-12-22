@@ -470,3 +470,10 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - 表格：移除 `registry/components/editor/transforms.ts` 中 `SuggestionPlugin.suggestion.withoutSuggestions` 包装（我们未注册 suggestion 插件，斜线插入表格会 TypeError）；`TooltipProvider` 包住整个 `PlateContent` 子树（表格/媒体/链接工具条的 Tooltip 不再因无 Provider 崩溃）。
 - Pretext：`platePretextLayout.ts` 仅给无嵌套列表的顶层段落/标题 `content-visibility:auto`；带 `role=listitem` 或包含 `ol/ul/checkbox` 的 wrapper 不标，marker/checkbox 不再被 paint containment 裁切。估算器用 `MutationObserver` 的 dirty 集只重算被改块，只有首次/宽度/字体/整树替换才全量；`NotesPlateEditor` 用 `memo(forwardRef(...))` 隔离父状态重渲染。当前 CHANGELOG 416 顶层块中 65 个可估文本块误差 ≤0.11px（列表等 351 块保持正常渲染）。
 - AI：续写主按钮改为「接续到原文」（在捕获选区末尾原位插入，多段余下内容落为后置段落）；其它预设沿用替换/插入下方。
+
+### R39.2：AI 官方 AIKit 交互
+
+- `frontend/src/registry/` 通过 Plate 官方 registry 物化 `ai-kit.tsx`、`ai-menu.tsx`、`ai-chat-editor.tsx`、`ai-node.tsx`、`ai-toolbar-button.tsx`、`cursor-overlay-kit.tsx`（及上游 UI/kit 文件）；`frontend/src/registry/components/editor/plugins/comment-kit.tsx` 仅为官方 AI menu 导入的 `commentPlugin` 提供真实导出，未注册评论插件、隐藏 Comment 项。`plate-kit.ts` 追加 `BlockSelectionPlugin` 与 `AIKit`；`AIKit` 不再展开上游 `MarkdownKit`，继续使用项目自己的 GFM-only `MarkdownPlugin` 与 `NOTES_MEDIA_MARKDOWN_RULES`。
+- `use-chat.ts`（覆盖为 Lexora 版本）：用 `@ai-sdk/react useChat` + `DefaultChatTransport` 自定义 fetch；把 `notesAiAPI` 事件转成 AI SDK UIMessage SSE（chunk → text-delta）。从请求 `ctx` 的 children/selection 提取上下文（临时 Plate editor），最终提示词由 `extractNotesAiContext` + 任务文本构造。`notes_ai_send` 与 `notes_ai_abort` IPC 语义不变。
+- `NotesPlateEditor` 只保留编辑器外壳与选区工具栏，AI 按钮/`/ai` 调用 `AIChatPlugin.show()`；AI 草稿由 AIKit `withoutSaving` 写入，`handleChange` 在 streaming 或 `!isSaving()` 时不立即保存，零延迟检查后若 AI 节点已清空（Accept/Discard）再通知 NotesWindow 保存；`AIAnchorElement` 渲染隐藏 children 消除 React Slate 警告。
+- 默认 AI 菜单语义：选区命令→chat 模式预览 `AIChatEditor`，Accept 调 `replaceSelectionAIChat`；光标命令→insert 模式 `streamInsertChunk` 内联预览；菜单项 `toolName` 统一 generate（不实现 comments/diff 工具）。验证见 CHANGELOG R39.2。

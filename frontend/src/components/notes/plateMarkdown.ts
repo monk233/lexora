@@ -173,3 +173,45 @@ export function serializeNoteValue(editor: PlateEditor): string {
   const markdown = editor.getApi(MarkdownPlugin).markdown.serialize();
   return markdown === "\u200b" ? "" : markdown;
 }
+
+/**
+ * Context extraction for official Plate AIKit requests. The request carries
+ * the current Slate value + selection; read them through a scratch editor
+ * (same plugins as notes) without touching the live note editor.
+ */
+export function extractNotesAiContext(
+  value: AnyNode[] | undefined,
+  selection: AnyNode | null | undefined
+): { text: string; hasSelection: boolean } {
+  if (!Array.isArray(value) || value.length === 0) return { text: "", hasSelection: false };
+  const helper = getMarkdownHelper();
+  const mutable = helper as unknown as { children: AnyNode[]; selection: unknown };
+  const prevChildren = mutable.children;
+  const prevSelection = mutable.selection;
+  try {
+    mutable.children = value;
+    helper.selection = (selection as never) ?? null;
+    const anchor = selection?.anchor;
+    const focus = selection?.focus;
+    const expanded = !!(anchor && focus) &&
+      (anchor.offset !== focus.offset ||
+        (Array.isArray(anchor.path) && Array.isArray(focus.path) &&
+          (anchor.path.length !== focus.path.length || anchor.path.some((part: number, i: number) => part !== focus.path[i]))));
+    if (expanded) {
+      const selected = helper.api.string(helper.selection ?? undefined) || "";
+      return { text: selected, hasSelection: true };
+    }
+    const block = helper.api.block();
+    if (block) {
+      const blockText = helper.api.string(block[1]) || "";
+      if (blockText.trim()) return { text: blockText, hasSelection: false };
+    }
+    const full = helper.api.string([]) || "";
+    return { text: full.slice(-4000), hasSelection: false };
+  } catch {
+    return { text: "", hasSelection: false };
+  } finally {
+    mutable.children = prevChildren;
+    helper.selection = prevSelection as never;
+  }
+}

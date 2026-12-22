@@ -73,8 +73,8 @@ const groups: Group[] = [
         label: tr('AI 写作…', 'AI writing…'),
         value: 'np-ai',
         focusEditor: false,
-        onSelect: () => {
-          window.dispatchEvent(new CustomEvent('nt-notes-ai-open'));
+        onSelect: (editor) => {
+          editor.getApi(AIChatPlugin).aiChat.show();
         },
       },
     ],

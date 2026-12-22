@@ -1,5 +1,6 @@
 import { BasicBlocksKit } from "@/registry/components/editor/plugins/basic-blocks-kit";
 import { BasicMarksKit } from "@/registry/components/editor/plugins/basic-marks-kit";
+import { AIKit } from "@/registry/components/editor/plugins/ai-kit";
 import { CodeBlockKit } from "@/registry/components/editor/plugins/code-block-kit";
 import { LinkKit } from "@/registry/components/editor/plugins/link-kit";
 import { ListKit } from "@/registry/components/editor/plugins/list-kit";
@@ -7,6 +8,7 @@ import { MediaKit } from "@/registry/components/editor/plugins/media-kit";
 import { SlashKit } from "@/registry/components/editor/plugins/slash-kit";
 import { TableKit } from "@/registry/components/editor/plugins/table-kit";
 import { MarkdownPlugin } from "@platejs/markdown";
+import { BlockSelectionPlugin } from "@platejs/selection/react";
 import { TogglePlugin } from "@platejs/toggle/react";
 import remarkGfm from "remark-gfm";
 import { NOTES_MEDIA_MARKDOWN_RULES } from "@/components/notes/plateMediaMarkdown";
@@ -35,4 +37,6 @@ export const NOTES_PLATE_PLUGINS = [
       rules: NOTES_MEDIA_MARKDOWN_RULES as never,
     },
   }),
+  BlockSelectionPlugin,
+  ...AIKit,
 ];

@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### R39.2：AI 交互回归 Plate 官方 AIKit 默认体验
+
+- **不再自造 AI 面板**：删除 `NotesAiPanel.tsx` 与 `plateAi.ts` 自定义 AI 面板；接入官方 `ai-kit.tsx`、`ai-menu.tsx`、`ai-chat-editor.tsx`、`ai-node.tsx`、`ai-toolbar-button.tsx`、`cursor-overlay-kit.tsx` 与 `use-chat.ts` 结构（`plate-kit` 装配 `AIKit` + `BlockSelectionPlugin`，保留自建 `MarkdownPlugin`，不复用会重新引入 remarkMdx 的官方 MarkdownKit）。选区工具栏 AI 按钮、斜线 `/ai` 菜单项都直接调用 `editor.getApi(AIChatPlugin).aiChat.show()`；官方 `mod+j` 快捷键可用。
+- **官方菜单与流式状态机**：Selection 菜单显示官方默认命令 `Improve writing / Emojify / Make longer / Make shorter / Fix spelling & grammar / Simplify language`；光标菜单显示 `Generate MDX sample / Generate Markdown sample / Continue writing / Add a summary / Explain`；英文标签与 Plate 默认一致。选区命令生成时在 `AIChatEditor` 预览并显示 `Accept / Discard / Insert below / Try again`；光标 `Continue writing` 走 AIKit 原生 `streamInsertChunk` 内联流式预览，结束后同样可 Accept/Discard/Try again。`Accept` 替换选区或保留内联结果，`Discard` 丢弃，`Try again` 重发。评论菜单项与 `edit` diff 工具未接入（无评论系统，菜单命令统一映射到 `generate`；隐藏 Comment 项）。
+- **Lexora 传输**：`frontend/src/registry/components/editor/use-chat.ts` 用 `@ai-sdk/react` 的 `useChat` + `DefaultChatTransport`，自定义 fetch 把 `notesAiAPI` 的 Rust `notes-ai-event` 流转换成 AI SDK UIMessage SSE 协议（`start/start-step/text-start/text-delta/text-end/finish-step/finish/[DONE]`）；请求同时带 `ctx.children/selection/toolName`；`extractNotesAiContext` 用临时 Plate editor 提取选区或当前块/全文末尾文本，构造 Lexora 提示词（不再需要 Next API / Vercel Gateway / 外部服务）。停止/取消会调用 `notes_ai_abort`。空白/无选区时仍可生成（上下文为当前块或全文末尾）。
+- **预发布观察（mock 流）**：`probe-plate-ai-official-flow`/`accept`/`cursor-accept`：选区 `Improve writing` → 流式 `Editing...` → 预览显示 → `Accept` 替换选区且 Markdown 保存；`/ai` 真实鼠标选中 → 光标菜单 → `Continue writing` → 流式文本实时出现在文档 → `Accept` 后保存最终内容；草稿 `withoutSaving` 不触发自动保存；`AIPlugin` 的 `aiChat` anchor 渲染补齐了 children，消除 `renderElement didn't render the children ...` 报错；无控制台错误。真实 Rust 模型调用仍待用户实测（沿用 notes_ai_send，payload 未变）。
+
 ### R39.1：Plate 预览版回归修复（切换卡顿、表格崩溃、列表标记、重排）
 
 - **切换笔记卡顿**：根因一，Plate 的 `onChange` 在 `setValue()` 后的下一 commit 才回调，旧的同步 suppress 失效，导致每次切换都触发一次无意义的 `notes_save`；改为跨 macrotask 的 suppress 定时器，空笔记互相切换实测不再发出 `notes_save`。根因二，`editor.tf.setValue` 实际走 `replaceNodes(at: [], children: true)`，每个块产生一个 remove/insert operation，Plate ListPlugin 对每个 operation 都用 `api.node(next(path))` 并抛出/序列化整棵 265KB 文档（一次切换 400+ 次 JSON.stringify，约 600ms）；改为直接 `editor.children = nextValue` + 清空 selection/marks/operations/history + `editor.onChange()`。CHANGELOG→空笔记实测 780ms/763ms long task → **约 20ms、无 long task**；空笔记→CHANGELOG 约 200ms（一个 140ms long task，明显优于之前 ~900ms）。

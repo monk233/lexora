@@ -18,23 +18,13 @@ import {
   useEditorRef,
   usePlateEditor,
 } from "platejs/react";
+import { AIChatPlugin } from "@platejs/ai/react";
+import { Sparkles } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import type { ChatWireMessage } from "@/lib/chat/api";
-import { Sparkles } from "lucide-react";
 import { NOTES_PLATE_PLUGINS } from "@/components/notes/plate-kit";
 import { deserializeNoteMarkdown, serializeNoteValue } from "@/components/notes/plateMarkdown";
 import { insertMediaFiles } from "@/components/notes/plateMediaInsert";
-import {
-  aiActionLabel,
-  applyNotesAiOutput,
-  buildNotesAiPrompt,
-  captureNotesAiTarget,
-  type NotesAiAction,
-  type NotesAiPanelState,
-} from "@/components/notes/plateAi";
-import { NotesAiPanel } from "@/components/notes/NotesAiPanel";
-import { notesAiAPI } from "@/lib/notes/aiApi";
 import { IndentToolbarButton, OutdentToolbarButton } from "@/registry/ui/indent-toolbar-button";
 import { LinkToolbarButton } from "@/registry/ui/link-toolbar-button";
 import {
@@ -43,10 +33,9 @@ import {
   TodoListToolbarButton,
 } from "@/registry/ui/list-toolbar-button";
 import { MarkToolbarButton } from "@/registry/ui/mark-toolbar-button";
-import { ToolbarSeparator } from "@/registry/ui/toolbar";
+import { Toolbar, ToolbarSeparator } from "@/registry/ui/toolbar";
 import { TooltipProvider } from "@/registry/ui/tooltip";
 import { TurnIntoToolbarButton } from "@/registry/ui/turn-into-toolbar-button";
-import { Toolbar } from "@/registry/ui/toolbar";
 
 export interface NotesPlateEditorHandle {
   getMarkdown(): string;
@@ -146,10 +135,11 @@ function SelectionToolbar({ children }: { children: React.ReactNode }) {
 }
 
 export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPlateEditorProps>(
-  function NotesPlateEditor({ initialMarkdown, editable = true, theme = "light", locale = "zh", className, onChange }, ref) {
+  function NotesPlateEditor({ initialMarkdown, editable = true, locale = "zh", className, onChange }, ref) {
     const initialValue = useRef<Value | null>(null);
     if (!initialValue.current) initialValue.current = deserializeNoteMarkdown(initialMarkdown);
     const editor = usePlateEditor({ plugins: NOTES_PLATE_PLUGINS, value: initialValue.current });
+
     // Plate reports setValue() through its React `onChange` prop one commit
     // later, so a synchronous flag around setValue is not enough. Keep changes
     // suppressed through the current macrotask to avoid an automatic bogus
@@ -173,8 +163,6 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
         }
       };
     }, [suppressChangeBriefly]);
-    const [aiPanel, setAiPanel] = useState<NotesAiPanelState | null>(null);
-    const aiRequestRef = useRef<{ requestId: string } | null>(null);
 
     useImperativeHandle(
       ref,
@@ -190,7 +178,7 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
             // adjacent paths on every operation, throwing (and JSON-
             // stringifying the whole huge tree for the error message) hundreds
             // of times. A direct children swap avoids that O(n^2) churn and
-            // makes note switching cheap. History is explicit reset below.
+            // makes note switching cheap. History is explicitly reset below.
             const mutable = editor as unknown as { children: Value };
             mutable.children = nextValue;
             editor.selection = null;
@@ -212,10 +200,45 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
       [editor, suppressChangeBriefly]
     );
 
+    const postAiCheck = useRef<number | null>(null);
+    const schedulePostAiCheck = useCallback(() => {
+      if (postAiCheck.current !== null) window.clearTimeout(postAiCheck.current);
+      postAiCheck.current = window.setTimeout(() => {
+        postAiCheck.current = null;
+        if (!editable) return;
+        if (editor.getOption(AIChatPlugin, "streaming")) return;
+        const hasAiDraft = (nodes: unknown[]): boolean =>
+          nodes.some((raw) => {
+            if (!raw || typeof raw !== "object") return false;
+            const node = raw as { type?: string; ai?: boolean; children?: unknown[] };
+            if (node.type === "aiChat" || node.type === "ai_chat" || node.ai === true) return true;
+            return Array.isArray(node.children) ? hasAiDraft(node.children) : false;
+          });
+        if (hasAiDraft(editor.children as unknown[])) return;
+        onChange?.();
+      }, 0);
+    }, [editable, editor, onChange]);
+
+    useEffect(
+      () => () => {
+        if (postAiCheck.current !== null) window.clearTimeout(postAiCheck.current);
+      },
+      []
+    );
+
     const handleChange = useCallback(() => {
       if (suppressChange.current) return;
+      // Plate AIKit streams/accepts drafts inside `withoutSaving`. Do not
+      // autosave draft AI marks, but once an accept/discard operation removes
+      // those artifacts (still flagged non-saving), persist the final document.
+      const streaming = !!editor.getOption(AIChatPlugin, "streaming");
+      const saving = typeof editor.api.isSaving === "function" ? editor.api.isSaving() : true;
+      if (streaming || !saving) {
+        schedulePostAiCheck();
+        return;
+      }
       onChange?.();
-    }, [onChange]);
+    }, [editor, onChange, schedulePostAiCheck]);
 
     const handleFilesPaste = useCallback(
       (event: ClipboardEvent<HTMLDivElement>) => {
@@ -239,167 +262,10 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
       [editor, editable]
     );
 
-    const openAiMenu = useCallback(() => {
+    const showAiMenu = useCallback(() => {
       if (!editable) return;
-      let target = captureNotesAiTarget(editor);
-      if (!target) {
-        target = { range: null, blockPath: editor.api.block()?.[1] ?? null, text: "" };
-      }
-      if (!target.text.trim()) {
-        // Opened from the slash menu in an empty block: use the end of the
-        // document as context, but do not offer "replace selection".
-        const docText = editor.api.string([]) || "";
-        target = { ...target, range: null, text: docText.slice(-2600) };
-      }
-      const selection = window.getSelection();
-      const bounds = selection?.rangeCount ? selection.getRangeAt(0).getBoundingClientRect() : null;
-      const half = Math.min(220, window.innerWidth / 2 - 16);
-      const x = bounds && bounds.width
-        ? Math.min(Math.max(bounds.left + bounds.width / 2, half), window.innerWidth - half)
-        : Math.min(Math.max(window.innerWidth / 2, half), window.innerWidth - half);
-      const below = bounds && bounds.top >= 280 ? false : true;
-      const y = bounds && bounds.height ? (below ? bounds.bottom + 12 : bounds.top - 12) : 160;
-      setAiPanel({ phase: "menu", target, anchor: { x, y, below } });
+      editor.getApi(AIChatPlugin).aiChat.show();
     }, [editor, editable]);
-
-    useEffect(() => {
-      const handleSlashAi = () => {
-        window.setTimeout(() => openAiMenu(), 0);
-      };
-      window.addEventListener("nt-notes-ai-open", handleSlashAi);
-      return () => window.removeEventListener("nt-notes-ai-open", handleSlashAi);
-    }, [openAiMenu]);
-
-    useEffect(() => {
-      return notesAiAPI.onStreamEvent((payload) => {
-        const active = aiRequestRef.current;
-        if (!active || payload.requestId !== active.requestId) return;
-        if (payload.type === "done" || payload.type === "error") {
-          aiRequestRef.current = null;
-        }
-        setAiPanel((prev) => {
-          if (!prev || prev.phase === "menu" || prev.requestId !== payload.requestId) return prev;
-          if (payload.type === "chunk") {
-            return { ...prev, phase: "running", output: prev.output + (payload.text || "") };
-          }
-          if (payload.type === "status") return prev;
-          if (payload.type === "done") return { ...prev, phase: "done" };
-          if (payload.type === "error") {
-            return {
-              ...prev,
-              phase: "error",
-              error: payload.message || (locale === "en" ? "AI request failed" : "AI 生成失败"),
-              hint: payload.hint,
-            };
-          }
-          return prev;
-        });
-      });
-    }, [locale]);
-
-    const startAiAction = useCallback(
-      async (
-        action: NotesAiAction,
-        customPrompt?: string,
-        override?: { target: NotesAiPanelState["target"]; anchor: NotesAiPanelState["anchor"] }
-      ) => {
-        const context = override ?? (aiPanel && aiPanel.phase === "menu" ? aiPanel : null);
-        if (!context) return;
-        const { target, anchor } = context;
-        const requestId = `notes-ai-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        const label = aiActionLabel(action, locale);
-        const prompt = buildNotesAiPrompt(action, target.text, locale, customPrompt || "");
-        aiRequestRef.current = { requestId };
-        setAiPanel({
-          phase: "running",
-          target,
-          anchor,
-          action,
-          label,
-          requestId,
-          output: "",
-          customPrompt,
-        });
-        try {
-          const result = await notesAiAPI.send(requestId, [{ role: "user", content: prompt } as ChatWireMessage]);
-          if (!result?.ok && aiRequestRef.current?.requestId === requestId) {
-            aiRequestRef.current = null;
-            setAiPanel((prev) =>
-              prev && prev.phase !== "menu" && prev.requestId === requestId
-                ? {
-                    ...prev,
-                    phase: "error",
-                    error: result?.error || (locale === "en" ? "AI request failed" : "AI 请求失败"),
-                    hint: result?.hint,
-                  }
-                : prev
-            );
-          }
-        } catch (error) {
-          if (aiRequestRef.current?.requestId === requestId) {
-            aiRequestRef.current = null;
-            setAiPanel((prev) =>
-              prev && prev.phase !== "menu" && prev.requestId === requestId
-                ? {
-                    ...prev,
-                    phase: "error",
-                    error: error instanceof Error ? error.message : String(error),
-                  }
-                : prev
-            );
-          }
-        }
-      },
-      [aiPanel, locale]
-    );
-
-    const stopAi = useCallback(() => {
-      const panel = aiPanel;
-      if (!panel || panel.phase === "menu") return;
-      aiRequestRef.current = null;
-      void notesAiAPI.abort(panel.requestId);
-      if (panel.phase === "running") {
-        if (panel.output.trim()) {
-          setAiPanel({ ...panel, phase: "done" });
-        } else {
-          setAiPanel({
-            ...panel,
-            phase: "error",
-            error: locale === "en" ? "Generation stopped" : "已停止生成",
-          });
-        }
-      }
-    }, [aiPanel, locale]);
-
-    const closeAi = useCallback(() => {
-      const panel = aiPanel;
-      if (panel && panel.phase === "running") {
-        aiRequestRef.current = null;
-        void notesAiAPI.abort(panel.requestId);
-      }
-      setAiPanel(null);
-      editor.tf.focus();
-    }, [aiPanel, editor]);
-
-    const applyAiResult = useCallback(
-      (mode: "replace" | "insert" | "continue") => {
-        const panel = aiPanel;
-        if (!panel || panel.phase === "menu") return;
-        const ok = applyNotesAiOutput(editor, panel.target, mode, panel.output);
-        if (ok) {
-          aiRequestRef.current = null;
-          setAiPanel(null);
-        }
-      },
-      [aiPanel, editor]
-    );
-
-    // Keep the editor theme class in sync without remounting the Plate store.
-    useEffect(() => {
-      const root = document.documentElement;
-      const apply = () => root.dataset.plateTheme = theme;
-      apply();
-    }, [theme]);
 
     return (
       <Plate editor={editor} readOnly={!editable} onChange={handleChange}>
@@ -425,46 +291,28 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
               className="nt-ai-trigger"
               aria-label={locale === "en" ? "AI writing assistant" : "AI 写作助手"}
               onMouseDown={(event) => event.preventDefault()}
-              onClick={openAiMenu}
+              onClick={showAiMenu}
             >
               <Sparkles size={14} aria-hidden="true" />
               <span>AI</span>
             </button>
           </SelectionToolbar>
-          {aiPanel ? (
-            <NotesAiPanel
-              state={aiPanel}
-              locale={locale}
-              onAction={(action, customPrompt) => void startAiAction(action, customPrompt)}
-              onApply={applyAiResult}
-              onStop={stopAi}
-              onRetry={() => {
-                if (aiPanel.phase !== "menu") {
-                  void startAiAction(aiPanel.action, aiPanel.customPrompt, {
-                    target: aiPanel.target,
-                    anchor: aiPanel.anchor,
-                  });
-                }
-              }}
-              onClose={closeAi}
+          <div
+            className={cn("nt-editor nt-plate-editor", className)}
+            data-testid="notes-plate-editor"
+            onPasteCapture={handleFilesPaste}
+            onDropCapture={handleFilesDrop}
+            onDragOver={(event) => {
+              if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+            }}
+          >
+            <PlateContent
+              className="nt-plate-content"
+              disableDefaultStyles
+              placeholder="输入 / 唤起命令，或直接开始记录…"
+              readOnly={!editable}
             />
-          ) : null}
-        <div
-          className={cn("nt-editor nt-plate-editor", className)}
-          data-testid="notes-plate-editor"
-          onPasteCapture={handleFilesPaste}
-          onDropCapture={handleFilesDrop}
-          onDragOver={(event) => {
-            if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
-          }}
-        >
-          <PlateContent
-            className="nt-plate-content"
-            disableDefaultStyles
-            placeholder="输入 / 唤起命令，或直接开始记录…"
-            readOnly={!editable}
-          />
-        </div>
+          </div>
         </TooltipProvider>
       </Plate>
     );
