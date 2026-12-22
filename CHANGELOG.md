@@ -19,6 +19,7 @@
   - 连续两条相同 preview 句（mock model 复读）：流式中出现重复；完成后 `purpleCount=1`、final body 仅一句、`confirm` 按钮正常出现；既有文本未改动。
   - 截断前缀段 + 完整句（mock model 分段复读）：完成后 `purpleCount=1`，仅保留完整长句；点击 Discard 后 `purple=[]`、body 恢复 `前缀重复\n今天天气格外好\n尾段。`、`confirm=false`、无 fallback/errors。
   - 非同句的两段续写（“第一句前半，第一句后半。”+“第二段独立内容。”）保持两段不误删；`Stop→Retry` 不同响应时旧 preview 被移除、只出现新内容；`typecheck:web`、`build:web` 通过。
+- **发布**：`npm run build` 生成 Windows x64 release `23,584,256 bytes`，SHA-256 `A010AAB005C25530457FD80EFD04A8BB05D02CE23C506596F0924ABF78A82D59`。
 
 ### R39.19：初始 Ask AI 菜单改回浮动样式；确认胶囊只保留三按钮
 
