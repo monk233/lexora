@@ -3,15 +3,17 @@ import { layout, prepare, type PreparedText } from "@chenglou/pretext";
 /**
  * Large-note height estimator for the Plate/Slate DOM.
  *
- * Off-screen paragraphs and headings use CSS `content-visibility:auto`; this
- * controller estimates their heights with Pretext (canvas text measurement +
- * pure arithmetic line breaking) and exposes them as
- * `--nt-plate-est-h` / `contain-intrinsic-block-size`. Complex blocks (tables,
- * code, media, blockquotes, toggles) keep normal rendering.
+ * Only top-level plain paragraphs and headings get `content-visibility:auto`;
+ * list wrappers are excluded because their markers/checkboxes live outside the
+ * block box and would be clipped by paint containment. Pretext (canvas text
+ * measurement + arithmetic line breaking) supplies `--nt-plate-est-h` which is
+ * fed to `contain-intrinsic-block-size`.
  *
- * Text-block geometry is cached per DOM element and invalidated on text/width
- * changes. Work is sliced into ~8ms frames so opening a long note never blocks
- * the UI on one long layout pass.
+ * Performance: a full pass happens only on first mount, width change, font/
+ * typography change or structural DOM replacement. Text edits only mark their
+ * own top-level block dirty through MutationObserver, so typing into a large
+ * note re-estimates exactly one paragraph (cache hits still short-circuit).
+ * Work is sliced into ~8ms frames.
  */
 
 const SLICE_BUDGET_MS = 8;
@@ -48,15 +50,20 @@ export class PlatePretextBlockLayout {
   private index = 0;
   private cache = new WeakMap<HTMLElement, CachedEstimate>();
   private seen = new Set<HTMLElement>();
+  private dirty = new Set<HTMLElement>();
+  private needFull = true;
+  private lastWidth = -1;
+  private lastTypography = "";
   private disposed = false;
   private fontHandler = () => {
     this.cache = new WeakMap();
+    this.needFull = true;
     this.requestSoon(0);
   };
 
   constructor(wrap: HTMLElement) {
     this.wrap = wrap;
-    this.mutation = new MutationObserver(() => this.requestSoon(180));
+    this.mutation = new MutationObserver((records) => this.onMutations(records));
     this.mutation.observe(wrap, {
       subtree: true,
       childList: true,
@@ -65,7 +72,14 @@ export class PlatePretextBlockLayout {
       attributeFilter: ["aria-expanded", "class"],
     });
     if (typeof ResizeObserver !== "undefined") {
-      this.resize = new ResizeObserver(() => this.requestNow());
+      this.resize = new ResizeObserver(() => {
+        const root = this.ensureRoot();
+        if (!root) return;
+        if (root.clientWidth !== this.lastWidth) {
+          this.needFull = true;
+          this.requestNow();
+        }
+      });
       this.resize.observe(wrap);
     }
     try {
@@ -81,7 +95,6 @@ export class PlatePretextBlockLayout {
     if (this.timer !== null) window.clearTimeout(this.timer);
     this.timer = window.setTimeout(() => {
       this.timer = null;
-      this.ensureRoot();
       this.requestNow();
     }, delay);
   }
@@ -110,6 +123,7 @@ export class PlatePretextBlockLayout {
     for (const el of this.seen) this.clear(el);
     this.seen.clear();
     this.queue = [];
+    this.dirty.clear();
   }
 
   private ensureRoot(): HTMLElement | null {
@@ -127,14 +141,77 @@ export class PlatePretextBlockLayout {
     el.removeAttribute(EST_ATTR);
   }
 
+  private topLevelOf(node: Node | null, root: HTMLElement): HTMLElement | null {
+    if (!node) return null;
+    let el: Element | null = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
+    while (el && el.parentElement !== root) el = el.parentElement;
+    return el && el.parentElement === root ? (el as HTMLElement) : null;
+  }
+
+  private onMutations(records: MutationRecord[]): void {
+    if (this.disposed) return;
+    const root = this.ensureRoot();
+    if (!root) {
+      this.needFull = true;
+      this.requestSoon(180);
+      return;
+    }
+    for (const record of records) {
+      if (record.type === "attributes") {
+        if (record.target === this.wrap || record.target === root) this.needFull = true;
+        else {
+          const top = this.topLevelOf(record.target, root);
+          if (top) this.dirty.add(top);
+          else this.needFull = true;
+        }
+        continue;
+      }
+      if (record.type === "characterData") {
+        const top = this.topLevelOf(record.target, root);
+        if (top) this.dirty.add(top);
+        else this.needFull = true;
+        continue;
+      }
+      // childList: additions/removals inside one block only dirty that block;
+      // replacing the whole document marks a full pass.
+      if (record.target === root) {
+        this.needFull = true;
+        continue;
+      }
+      const targetTop = this.topLevelOf(record.target, root);
+      if (!targetTop) {
+        this.needFull = true;
+        continue;
+      }
+      this.dirty.add(targetTop);
+      for (const node of Array.from(record.addedNodes)) {
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          const addedTop = this.topLevelOf(node, root);
+          if (!addedTop) this.needFull = true;
+          else this.dirty.add(addedTop);
+        }
+      }
+    }
+    this.requestSoon(180);
+  }
+
   private eligible(el: HTMLElement): boolean {
     const cl = el.classList;
     const isHeading = cl.contains("slate-h1") || cl.contains("slate-h2") || cl.contains("slate-h3") || cl.contains("slate-h4") || cl.contains("slate-h5") || cl.contains("slate-h6");
     if (!cl.contains("slate-p") && !isHeading) return false;
-    // Blockquote/code/table/toggle/media children are nested elements; keep
-    // them normally rendered because their box height is not pure line flow.
+    // Markers/checkboxes are painted outside the block box; content-visibility
+    // would clip them. Keep every list wrapper normally rendered.
+    if (el.getAttribute("role") === "listitem" || el.querySelector("ol, ul, [role='checkbox'], [role='listitem']")) {
+      return false;
+    }
+    // Blockquote/code/table/toggle/media children are nested elements.
     if (el.querySelector('[data-slate-node="element"]:not([data-slate-inline="true"])')) return false;
     return true;
+  }
+
+  private typographyKey(root: HTMLElement): string {
+    const style = getComputedStyle(root);
+    return `${style.fontFamily}|${style.fontSize}|${style.fontWeight}|${style.lineHeight}|${style.letterSpacing}`;
   }
 
   private runOnce(): void {
@@ -143,7 +220,30 @@ export class PlatePretextBlockLayout {
     if (!root) return;
     const rootWidth = root.clientWidth;
     if (rootWidth <= 0) return;
-    this.queue = Array.from(root.querySelectorAll<HTMLElement>(':scope > [data-slate-node="element"]')).filter((el) => this.eligible(el));
+    const typography = this.typographyKey(root);
+    let full = this.needFull || rootWidth !== this.lastWidth || typography !== this.lastTypography;
+    if (!full && this.dirty.size === 0) return;
+    if (full) {
+      this.needFull = false;
+      this.lastWidth = rootWidth;
+      this.lastTypography = typography;
+      this.dirty.clear();
+      this.queue = Array.from(root.querySelectorAll<HTMLElement>(':scope > [data-slate-node="element"]')).filter((el) => this.eligible(el));
+      const keep = new Set(this.queue);
+      for (const el of Array.from(this.seen)) {
+        if (!keep.has(el)) {
+          this.clear(el);
+          this.seen.delete(el);
+        }
+      }
+    } else {
+      this.queue = Array.from(this.dirty).filter((el) => el.isConnected && el.parentElement === root && this.eligible(el));
+      this.dirty.clear();
+    }
+    if (!this.queue.length) {
+      this.prune();
+      return;
+    }
     this.index = 0;
     const step = () => {
       if (this.disposed) return;
@@ -192,8 +292,7 @@ export class PlatePretextBlockLayout {
         px(style.paddingRight) +
         px(style.borderLeftWidth) +
         px(style.borderRightWidth);
-      const markerAllowance = el.getAttribute("role") === "listitem" ? 22 : 0;
-      const width = Math.max(24, Math.round((rootWidth - horizontal - markerAllowance) * 4) / 4);
+      const width = Math.max(24, Math.round((rootWidth - horizontal) * 4) / 4);
       const cached = this.cache.get(el);
       if (
         cached &&

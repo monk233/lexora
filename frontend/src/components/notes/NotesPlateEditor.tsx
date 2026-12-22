@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  memo,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -144,12 +145,34 @@ function SelectionToolbar({ children }: { children: React.ReactNode }) {
   );
 }
 
-export const NotesPlateEditor = forwardRef<NotesPlateEditorHandle, NotesPlateEditorProps>(
+export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPlateEditorProps>(
   function NotesPlateEditor({ initialMarkdown, editable = true, theme = "light", locale = "zh", className, onChange }, ref) {
     const initialValue = useRef<Value | null>(null);
     if (!initialValue.current) initialValue.current = deserializeNoteMarkdown(initialMarkdown);
     const editor = usePlateEditor({ plugins: NOTES_PLATE_PLUGINS, value: initialValue.current });
-    const suppressChange = useRef(false);
+    // Plate reports setValue() through its React `onChange` prop one commit
+    // later, so a synchronous flag around setValue is not enough. Keep changes
+    // suppressed through the current macrotask to avoid an automatic bogus
+    // save on every note switch (and on first mount).
+    const suppressChange = useRef(true);
+    const suppressTimer = useRef<number | null>(null);
+    const suppressChangeBriefly = useCallback(() => {
+      suppressChange.current = true;
+      if (suppressTimer.current !== null) window.clearTimeout(suppressTimer.current);
+      suppressTimer.current = window.setTimeout(() => {
+        suppressTimer.current = null;
+        suppressChange.current = false;
+      }, 0);
+    }, []);
+    useEffect(() => {
+      suppressChangeBriefly();
+      return () => {
+        if (suppressTimer.current !== null) {
+          window.clearTimeout(suppressTimer.current);
+          suppressTimer.current = null;
+        }
+      };
+    }, [suppressChangeBriefly]);
     const [aiPanel, setAiPanel] = useState<NotesAiPanelState | null>(null);
     const aiRequestRef = useRef<{ requestId: string } | null>(null);
 
@@ -158,18 +181,35 @@ export const NotesPlateEditor = forwardRef<NotesPlateEditorHandle, NotesPlateEdi
       () => ({
         getMarkdown: () => serializeNoteValue(editor),
         setMarkdown: (markdown: string) => {
-          suppressChange.current = true;
+          suppressChangeBriefly();
           try {
             const nextValue = deserializeNoteMarkdown(markdown);
-            editor.tf.setValue(nextValue);
-          } finally {
-            suppressChange.current = false;
+            // Swap the document in one shot. `editor.tf.setValue` uses
+            // replaceNodes(at: [], children: true), which emits one operation
+            // per removed/inserted block. Plate's list plugin then probes
+            // adjacent paths on every operation, throwing (and JSON-
+            // stringifying the whole huge tree for the error message) hundreds
+            // of times. A direct children swap avoids that O(n^2) churn and
+            // makes note switching cheap. History is explicit reset below.
+            const mutable = editor as unknown as { children: Value };
+            mutable.children = nextValue;
+            editor.selection = null;
+            editor.marks = null;
+            editor.operations = [];
+            const history = (editor as unknown as { history?: { undos?: unknown[]; redos?: unknown[] } }).history;
+            if (history) {
+              if (Array.isArray(history.undos)) history.undos.length = 0;
+              if (Array.isArray(history.redos)) history.redos.length = 0;
+            }
+            (editor.onChange as unknown as (() => void) | undefined)?.();
+          } catch (error) {
+            console.warn("[notes] setMarkdown failed", error);
           }
         },
         getValue: () => editor.children,
         focus: () => editor.tf.focus(),
       }),
-      [editor]
+      [editor, suppressChangeBriefly]
     );
 
     const handleChange = useCallback(() => {
@@ -342,7 +382,7 @@ export const NotesPlateEditor = forwardRef<NotesPlateEditorHandle, NotesPlateEdi
     }, [aiPanel, editor]);
 
     const applyAiResult = useCallback(
-      (mode: "replace" | "insert") => {
+      (mode: "replace" | "insert" | "continue") => {
         const panel = aiPanel;
         if (!panel || panel.phase === "menu") return;
         const ok = applyNotesAiOutput(editor, panel.target, mode, panel.output);
@@ -409,7 +449,6 @@ export const NotesPlateEditor = forwardRef<NotesPlateEditorHandle, NotesPlateEdi
               onClose={closeAi}
             />
           ) : null}
-        </TooltipProvider>
         <div
           className={cn("nt-editor nt-plate-editor", className)}
           data-testid="notes-plate-editor"
@@ -426,9 +465,10 @@ export const NotesPlateEditor = forwardRef<NotesPlateEditorHandle, NotesPlateEdi
             readOnly={!editable}
           />
         </div>
+        </TooltipProvider>
       </Plate>
     );
   }
-);
+));
 
 export default NotesPlateEditor;

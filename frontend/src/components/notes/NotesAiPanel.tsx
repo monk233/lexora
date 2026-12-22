@@ -13,7 +13,7 @@ interface NotesAiPanelProps {
   state: NotesAiPanelState;
   locale: NotesAiLocale;
   onAction: (action: NotesAiAction, customPrompt?: string) => void;
-  onApply: (mode: "replace" | "insert") => void;
+  onApply: (mode: "replace" | "insert" | "continue") => void;
   onStop: () => void;
   onRetry: () => void;
   onClose: () => void;
@@ -162,10 +162,16 @@ export function NotesAiPanel({ state, locale, onAction, onApply, onStop, onRetry
                   type="button"
                   className="nt-ai-btn is-primary"
                   disabled={!hasOutput}
-                  onClick={() => onApply("insert")}
+                  onClick={() =>
+                    onApply(
+                      state.action === "continue" && state.target.range ? "continue" : "insert"
+                    )
+                  }
                 >
                   <ArrowDown size={13} aria-hidden="true" />
-                  {tr("插入下方", "Insert below")}
+                  {state.action === "continue" && state.target.range
+                    ? tr("接续到原文", "Continue in place")
+                    : tr("插入下方", "Insert below")}
                 </button>
               </>
             )}

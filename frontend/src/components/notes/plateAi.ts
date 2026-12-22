@@ -179,11 +179,27 @@ function insertParagraphsAfter(editor: PlateEditor, path: Path, text: string): v
 export function applyNotesAiOutput(
   editor: PlateEditor,
   target: NotesAiTarget,
-  mode: "replace" | "insert",
+  mode: "replace" | "insert" | "continue",
   rawOutput: string
 ): boolean {
   const output = stripOuterFence(rawOutput);
   if (!output) return false;
+  if (mode === "continue") {
+    if (!target.range) return false;
+    const paragraphs = output.split(/\n{2,}/).map((part) => part.trim()).filter(Boolean);
+    if (!paragraphs.length) return false;
+    editor.tf.insertText(paragraphs[0], { at: target.range.focus });
+    for (const paragraph of paragraphs.slice(1)) {
+      const entry = editor.api.block();
+      if (!entry) break;
+      editor.tf.insertNodes(
+        { type: "p", children: [{ text: paragraph.replace(/\s*\n\s*/g, " ") }] } as never,
+        { at: PathApi.next(entry[1]) }
+      );
+    }
+    editor.tf.focus();
+    return true;
+  }
   if (mode === "replace") {
     if (!target.range) return false;
     // Simple single-article replacement: first paragraph replaces the

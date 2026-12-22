@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### R39.1：Plate 预览版回归修复（切换卡顿、表格崩溃、列表标记、重排）
+
+- **切换笔记卡顿**：根因一，Plate 的 `onChange` 在 `setValue()` 后的下一 commit 才回调，旧的同步 suppress 失效，导致每次切换都触发一次无意义的 `notes_save`；改为跨 macrotask 的 suppress 定时器，空笔记互相切换实测不再发出 `notes_save`。根因二，`editor.tf.setValue` 实际走 `replaceNodes(at: [], children: true)`，每个块产生一个 remove/insert operation，Plate ListPlugin 对每个 operation 都用 `api.node(next(path))` 并抛出/序列化整棵 265KB 文档（一次切换 400+ 次 JSON.stringify，约 600ms）；改为直接 `editor.children = nextValue` + 清空 selection/marks/operations/history + `editor.onChange()`。CHANGELOG→空笔记实测 780ms/763ms long task → **约 20ms、无 long task**；空笔记→CHANGELOG 约 200ms（一个 140ms long task，明显优于之前 ~900ms）。
+- **表格崩溃**：`insertBlock` 调用了未注册的 `SuggestionPlugin.suggestion.withoutSuggestions`，在斜线插入表格（以及其它走该分支的块）时立即 `TypeError`；移除 transforms 中两处无用建议包装。另把 `TooltipProvider` 从仅包选区工具栏扩到整个编辑器（含 PlateContent 渲染的表格工具条/Tooltip），避免表格渲染后 `Tooltip must be used within TooltipProvider` 的二次崩溃。headless 验证 `/table` 插入成功、点击单元格输入「单元格内容」保存正常、无前端异常。
+- **列表前缀/checkbox 消失**：Pretext 对顶层 `.slate-p` 加 `content-visibility:auto`，建立 paint containment 后把列表块盒外的 marker/checkbox 裁掉；现在明确排除 `role=listitem`/包含 `ol,ul,checkbox` 的列表 wrapper，复杂块同样不标。复测无序/有序/待办前缀与红色选中 checkbox 全部恢复。
+- **重排卡顿**：`PlatePretextBlockLayout` 从“每次输入后全量 getComputedStyle + 估高”改为 dirty-only：MutationObserver 只标脏被改顶层块，全量只发生在首次/宽度或字体变化/结构替换；`NotesPlateEditor` 用 `memo(forwardRef(...))` 隔离父窗口 saveState 等重渲染。CHANGELOG 打字 10 字 wall ~63ms、收窄/还原均在 1s 观察窗口内无 long task；估高范围仅普通段落/标题，**65/416 顶层块**获估算，65 块真实高度平均误差 0.09px、最大 0.11px、0 >0.5px（R39 初版 407/407 估算中 18 块差一行；现以覆盖率换 marker/checkbox 正确与更准的文本块）。
+- **AI 手感小改**：续写结果的主按钮改为「接续到原文」，在捕获的选区/段落末尾原位追加，不再先拆成新段落（无捕获 range 时仍回退为插入下方）；其余 AI 交互逻辑保持。
+- **验证**：`typecheck:web`、`build:web`；列表 marker 恢复截图；表格插入/输入测试；AI mock 流式/替换/保存；切换+编辑保存（切换不产生 `notes_save`，输入才保存为 `新内容`）；CHANGELOG 估高/输入/收窄/切换性能探针；无前端异常。
+
 ### R39：快捷笔记迁移 Plate.js（Phase 0–3 首轮完成）
 
 - **内核切换**：`NotesWindow` 由 BlockNote/Mantine 切到 Plate 53.6.1（`@platejs/react`/Slate），`notes` 入口移除 `@blocknote/mantine/style.css`，依赖移除 `@blocknote/core|mantine|react` 与 `@mantine/core|hooks`。`frontend/src/registry/` 由 Plate 官方 registry 复制（组件、插件 kit、shadcn 基础件）；`components/notes/plate-kit.ts` 装配块/行内样式/链接/列表/缩进/代码/表格/媒体/斜线/折叠/Markdown 插件。

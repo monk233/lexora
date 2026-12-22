@@ -463,3 +463,10 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - AI：Rust `commands::notes_ai_send/notes_ai_abort` 复用 `EngineService::chat_stream` 和当前聊天模型选择，使用独立 `AppState.notes_ai_task`，以 `notes-ai-event` 定向发往 `notes` 窗口；前端 `lib/notes/aiApi.ts`、`components/notes/plateAi.ts`、`NotesAiPanel.tsx` 构成提示词、流式状态、预览与替换/插入。事件 payload 与 `chat-event` 同形状（`requestId/type: chunk|status|done|error/text/message/hint`）；不改变现有 `chat_send` 的会话或持久化逻辑。
 - Pretext：`lib/notes/platePretextLayout.ts` 的 `PlatePretextBlockLayout` 只处理顶层纯文本 `.slate-p`/`.slate-h1..h6`（无嵌套元素），用 `--nt-plate-est-h` + `data-nt-plate-est="1"`；CSS 在 `.nt-plate-content > [data-nt-plate-est="1"]` 上应用 `content-visibility:auto` 和 `contain-intrinsic-block-size`。复杂块不加标记。旧 `pretextLayout.ts` 保留为历史实现，NotesWindow 不再引用。
 - 验证见 CHANGELOG R39；已知限制：Pretext 仍按纯文本测量（行内代码/链接可能差一行，平均误差 1.24px、最大 25.44px），真实 AI provider 的 E2E 仍需在有模型的桌面环境验证；分支尚未合入 master。
+
+### R39.1：Plate 预览版修复
+
+- 笔记切换：`NotesPlateEditor.setMarkdown()` 直接替换 `editor.children` 并清空 `selection/marks/operations/history` 后调用 `editor.onChange()`，避免 `editor.tf.setValue` 的 `replaceNodes` 逐块 operation 触发列表插件对不存在相邻路径的 `api.node` 错误报文（整棵 265KB 文档被 JSON.stringify 400+ 次）。`onChange` suppress 从同步标志改为当前 macrotask 定时器（Plate 在下一 commit 回调），切换空笔记不再发出 `notes_save`；输入/替换等操作照常保存。
+- 表格：移除 `registry/components/editor/transforms.ts` 中 `SuggestionPlugin.suggestion.withoutSuggestions` 包装（我们未注册 suggestion 插件，斜线插入表格会 TypeError）；`TooltipProvider` 包住整个 `PlateContent` 子树（表格/媒体/链接工具条的 Tooltip 不再因无 Provider 崩溃）。
+- Pretext：`platePretextLayout.ts` 仅给无嵌套列表的顶层段落/标题 `content-visibility:auto`；带 `role=listitem` 或包含 `ol/ul/checkbox` 的 wrapper 不标，marker/checkbox 不再被 paint containment 裁切。估算器用 `MutationObserver` 的 dirty 集只重算被改块，只有首次/宽度/字体/整树替换才全量；`NotesPlateEditor` 用 `memo(forwardRef(...))` 隔离父状态重渲染。当前 CHANGELOG 416 顶层块中 65 个可估文本块误差 ≤0.11px（列表等 351 块保持正常渲染）。
+- AI：续写主按钮改为「接续到原文」（在捕获选区末尾原位插入，多段余下内容落为后置段落）；其它预设沿用替换/插入下方。
