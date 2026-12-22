@@ -55,10 +55,17 @@ function updateGreenText(editor: any, key: string, content: string) {
   const entries = greenEntries(editor, key);
   if (!entries.length) return;
   // Keep exactly one green text node; normalization may have split it.
+  const [firstNode, firstPath] = entries[0];
   for (let index = entries.length - 1; index >= 1; index--) {
     editor.tf.removeNodes({ at: entries[index][1] });
   }
-  editor.tf.setNodes({ text: content }, { at: entries[0][1] });
+  // Replace the whole leaf: setting only {text} through tf.setNodes does not
+  // reliably notify Plate's renderer for an inline text leaf, leaving the
+  // green suggestion stuck at the first streamed chunk.
+  editor.tf.replaceNodes(
+    { ...firstNode, text: content },
+    { at: firstPath }
+  );
 }
 
 export function applyLexoraEditSuggestions(

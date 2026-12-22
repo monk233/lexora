@@ -1140,3 +1140,4 @@ editor.renderToPng(rectCss) -> string|null
 - R39.12：选区型 AI 交互（选区技能与手动划词 Ask AI）必须以 Plate inline suggestion diff 直接写入正文：红=原选区、绿=AI 建议；确认菜单（含 Ask AI 输入、接受/丢弃/插入下方/重试）必须位于选区/建议下方，不得翻到上方；未接受的 diff 不得进入 autosave，Accept 后保存最终文本、Discard 恢复原文。AI command/光标生成必须以紫色 inline preview 展示，完成后使用笔记区底部居中的三按钮确认胶囊（不弹 AIMenu）。
 - R39.13：单块选区改写必须以**整段原选区红色 remove suggestion 保持原位 + 完整 AI 改写在红色之后绿色 insert suggestion** 的顺序展示，不得用字符级 diff 交错红绿；绿色随流式只更新累计全文。任何确认面板必须完整显示在视口内（正常高度优先在选区下方；空间不足时允许 flip/shift 并在超矮窗口内部滚动），不得被底边/容器裁切。Discard/Try again/Insert below 必须清理 transient suggestions 且不破坏用户历史。
 - R39.14：R39.13 的顺序保证同样适用于跨多段文字选区与块选区（不得退回字符级 diff）；多段 Accept 后绿色内部换行必须成为正常段落，红字删除后的空段不得残留，未选中前缀/后缀应保留。
+- R39.15：流式 edit 的绿色 insert suggestion 必须每一包更新为累计完整 AI 文本（不得停留首包）；Accept 与 Insert below 使用的绿色内容必须与流式展示及最终 assistant 全文一致。

@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### R39.15：修复流式改写绿色建议只停留在首包
+
+- **复现与根因**：多 chunk edit 流（如 `今天` → `今天天气真好` → `，阳光正好，适合出门走走。`）时绿色 suggestion 只显示首包「今天」；但隐藏 `AIChatEditor` 使用完整 `content`，所以「插入下方」插入完整一句话，而「接受」只接受绿色节点里残留的「今天」。定位到 `updateGreenText` 用 `editor.tf.setNodes({ text: content }, { at: path })` 更新绿色 inline text leaf 未可靠生效/触发渲染；绿色节点未随累计全文更新。
+- **修复**：`updateGreenText` 改为保留现有 leaf 属性（suggestion key/transient mark 等），用 `editor.tf.replaceNodes({ ...firstNode, text: content }, { at: firstPath })` 整体替换绿色文本节点；多余被 normalization 拆出的绿色节点仍先清理。现在流式期间只改绿色累积全文，红色原选区保持不动。
+- **验证**：
+  - 三 chunk 流式：状态依次 green=`今天` → `今天天气真好` → `今天天气真好，阳光正好，适合出门走走。`；最终草稿 saved 仍为原文。
+  - 完成后 Accept：`sugg=0`，正文/保存为完整 `今天天气真好，阳光正好，适合出门走走。`（不再只有首包「今天」）。
+  - Insert below：原文保留，下方插入完整 `今天天气真好，阳光正好，适合出门走走。` 并保存，`sugg=0`。
+  - `typecheck:web`、`build:web` 通过。
+
 ### R39.14：多段选中时也整段红原文 + 绿结果续写
 
 - **复现与根因**：R39.13 的自定义红/绿逻辑只用于单块（单段）文字选区；用户跨段划选时仍走官方 `applyAISuggestions → diffToSuggestions` 字符级 diff，因此截图里仍出现红/绿碎片交错。修正 `applyLexoraEditSuggestions`：只要存在 `chatSelection` 或可通过 `BlockSelectionPlugin` 的选中块重建 `nodesRange`，无论单段/多段/块选区都使用自定义 suggestion。

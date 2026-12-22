@@ -543,3 +543,7 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 
 - `applyLexoraEditSuggestions` 不再限制 singleBlock：无 `chatSelection` 时用 `BlockSelectionPlugin.blockSelection.getNodes()` + `editor.api.nodesRange` 重建 range；用 `RangeApi.edges` 规范化起止点，setNodes 全选区 remove mark（同 id），在 range end insert 单绿色节点并以累计全文更新。
 - `acceptLexoraEditSuggestions`：先 acceptAISuggestions；多块时以 `replaceNodes` 将绿色末尾块改为第一行段，剩余 `\n` 行作为新段落插入原位之后，并删除 start..end-1 中已被删空的红字段；最后 hide AI。单块 keep 原 accept 路径。
+
+### R39.15：流式绿色 leaf 更新
+
+- `applyLexoraEditSuggestions.updateGreenText` 不再 `tf.setNodes({text},{at:leafPath})`，改为保留 leaf 属性并用 `tf.replaceNodes({...firstNode,text:content},{at:firstPath})` 替换；后续每包都用累计全文替换同一绿色节点，确保 UI、Accept 与 hidden `AIChatEditor`（Insert below）内容一致。
