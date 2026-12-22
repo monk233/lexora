@@ -13,7 +13,7 @@
 - **折叠标题**：旧 `<details open><summary><h3>…</h3></summary>…</details>` 递归迁移为 Plate `toggle` 节点（保留 H1–H6 level、open、子块与 id）；`ToggleElement` 使用本地 state + 节点 `open` 持久化，点击折叠实测 `aria-expanded=false`、子块 `display:none`，保存为无 `open` 的 `<details>`；展开后可再次折叠。原 details 展开内容往返保留。
 - **AI（Lexora 现有通道）**：Rust 新增 `notes_ai_send` / `notes_ai_abort`（`cargo check` 通过），复用 `engine.chat_stream` 与当前模型配置，独立 `notes_ai_task` 槽位，事件只发 `notes` 窗口（`notes-ai-event`），不打断聊天窗口；前端 `notesAiAPI` + `NotesAiPanel` 提供 ✨AI 选区按钮与 `/ai` 斜线入口：续写/改写/精简/翻译/解释 + 自定义指令、流式预览、停止/重试、替换选区/插入下方（Markdown 解析成块）、Ctrl+Z 可撤销。headless Chrome + mock 事件流端到端通过；真实模型 E2E 尚未跑。
 - **Pretext 适配**：新增 `platePretextLayout.ts`（挂载于 `.nt-editor-wrap`），对顶层纯文本段落/标题/列表项用 Pretext `prepare/layout` 估高写 `--nt-plate-est-h`，CSS `content-visibility:auto` + `contain-intrinsic-block-size`；MutationObserver/ResizeObserver/字体加载失效与 8ms 时间片。CHANGELOG 407/407 顶层块均获估算，平均误差 1.24px、最大 25.44px（18 块 >0.5px，主要跨行行内代码；R38 BlockNote 版本为 ≤0.2px）。复杂块（引用/代码卡/表格/媒体/折叠）不加 content-visibility。旧的 `pretextLayout.ts` 仅保留历史参考（不再由 NotesWindow 引用）。
-- **验证**：`typecheck:web`、`build:web` 通过；真实 CHANGELOG 407 顶层块、63 个目录项、末目录跳转落底；锁定/解锁 contenteditable 切换；serif/mono/small/fullwidth 计算样式正确；媒体 3 轮往返；AI mock 流式/替换/保存；无前端异常。分支 `feat/notes-plate`，master 保持 R38 `99a785f` 不自动合并。
+- **验证**：`typecheck:web`、`build:web` 通过；真实 CHANGELOG 407 顶层块、63 个目录项、末目录跳转落底；锁定/解锁 contenteditable 切换；serif/mono/small/fullwidth 计算样式正确；媒体 3 轮往返；AI mock 流式/替换/保存；无前端异常。`npm run build` 生成 Windows x64 release `19,542,528 bytes`，SHA-256 `A3ED8125AA23A879613866FAB8242FADAC14309E8483C5E30834C6535DD35CEE`。分支 `feat/notes-plate`，master 保持 R38 `99a785f` 不自动合并。
 
 ### R38：快捷笔记 Notion 风格换肤（纯样式层，不换编辑器）
 
