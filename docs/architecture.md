@@ -527,3 +527,9 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 
 - `streamInsertChunkSafe.ts` 重写官方多块首包路径：使用实际 children 数量差得到新增块数，末尾 `editor.api.node` 无结果时回退 `pathOfLastChild`；所有 `node(path)` 使用前判空，失效重置 `_blockPath=null` 并重走首块分支；ai-kit 切换调用该实现。
 - `table-node.tsx` `EMPTY_TABLE_RESIZE_CONTEXT`：缺 `TableElement` provider 时表格单元仍渲染但 resize controls 变为 no-op，避免流式部分 table 导致的 ErrorBoundary。
+
+### R39.12：选区 diff / 生成 preview 两套 AI 交互
+
+- 选区交互：`AIMenuItems` selection skill 与 `AIMenu` 手动选区输入均 `toolName:'edit', mode:'chat'`；AIKit `onChunk` 调 `applyAISuggestions` 写入 SuggestionPlugin 节点；done 后 `AIMenu` 显示 input+Accept/Discard/Insert below/Try again（隐藏 `AIChatEditor` 保持 `aiEditor` 选项供 Insert below）；`getSuggestionEndAnchor` 以 suggestion leaves 的 min-left + max-bottom 作为 anchor，`avoidCollisions={false}` 固定 side bottom；`insertBelow` edit 分支调用 `insertBelowGenerate` fallback。
+- 生成交互：光标 skill/manual 仍 `toolName:'generate', mode:'insert'` → `AILeaf` 紫色 inline preview；`AILoadingBar.showSkillConfirm` 仅 `isInsertResult`（insert 或 generate 非 chat）且完成后显示横向 3 按钮底部居中胶囊；无 skillRun 的手动光标输入也走该胶囊。`AIMenu` 对 insert/generate 结果返回 null。
+- 保存：`NotesPlateEditor.hasPendingAiDraft` 识别 `suggestion_*` mark + AI preview nodes；草稿期跳过 `onChange` autosave，Accept/Discard 后再保存。

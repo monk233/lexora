@@ -4,6 +4,7 @@
 import {
   AIChatPlugin,
   AIPlugin,
+  insertBelowGenerate,
   useEditorChat,
   useLastAssistantMessage,
 } from '@platejs/ai/react';
@@ -151,7 +152,44 @@ function getGeneratedEndAnchor(): AIAnchorRect | null {
       x: Math.max(rect.left + 1, rect.right),
       y: rect.bottom,
       width: 0,
-      height: Math.max(rect.height, 20),
+      height: 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** End of Plate's inline red/green edit suggestions (toolName=edit). */
+function getSuggestionEndAnchor(): AIAnchorRect | null {
+  try {
+    const root = document.querySelector('.nt-plate-content');
+    if (!root) return null;
+    const leaves = Array.from(
+      root.querySelectorAll(
+        '.slate-suggestion, [class*="bg-emerald-100"], [class*="bg-red-100"]'
+      )
+    ).filter((node): node is HTMLElement => node instanceof HTMLElement);
+    let last: HTMLElement | null = null;
+    let left = Number.POSITIVE_INFINITY;
+    let bottom = 0;
+    for (const leaf of leaves) {
+      if ((leaf.textContent || '').trim()) {
+        last = leaf;
+        const rect = leaf.getBoundingClientRect();
+        if (rect && rect.height > 0) {
+          left = Math.min(left, rect.left);
+          bottom = Math.max(bottom, rect.bottom);
+        }
+      }
+    }
+    if (!last) return null;
+    const rect = last.getBoundingClientRect();
+    if (!rect || rect.height <= 0) return null;
+    return {
+      x: Number.isFinite(left) ? left : rect.left,
+      y: bottom || rect.bottom,
+      width: 0,
+      height: 0,
     };
   } catch {
     return null;
@@ -161,6 +199,8 @@ function getGeneratedEndAnchor(): AIAnchorRect | null {
 /** Confirmation anchor for manual Ask AI: follow the live cursor or the end
  * of the generated inline content instead of staying at the old selection. */
 function getManualConfirmationAnchor(editor: any): AIAnchorRect {
+  const suggestion = getSuggestionEndAnchor();
+  if (suggestion) return suggestion;
   const selection = getCurrentSelectionAnchor(editor);
   const slateSelection = editor?.selection;
   const isExpanded =
@@ -310,42 +350,26 @@ export function AIMenu() {
 
     if (!anchorNode) return;
 
-    const block = editor.api.block({ at: anchorNode[1] });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Position the popover from editor DOM after the edit stream completes.
-    setAnchorRect(getAIAnchorRect(editor, editor.api.toDOMNode(block![0]!)!));
+    setAnchorRect(getManualConfirmationAnchor(editor));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoading]);
 
   if (isLoading && mode === 'insert') return null;
+  if (isLoading && skillRun) return null;
 
-  // Configured AI skills (feedback B) never reuse the manual Ask AI popover:
-  // loading + confirmation live in the global bottom-center bar. A selection
-  // skill still needs a read-only preview card near the selected text.
-  if (skillRun && (isLoading || (messages && messages.length > 0))) {
-    if (!isLoading && mode === 'chat' && toolName === 'generate' && content) {
-      return (
-        <Popover modal={false} onOpenChange={() => undefined} open>
-          <PopoverAnchor virtualRef={virtualAnchorRef as any} />
-          <PopoverContent
-            align="start"
-            className="w-max min-w-[240px] max-w-[min(92vw,560px)] border-none bg-transparent p-0 shadow-none"
-            collisionPadding={12}
-            side="bottom"
-            sideOffset={6}
-          >
-            <div className="rounded-lg border bg-popover p-2 shadow-md">
-              <AIChatEditor content={content} />
-            </div>
-          </PopoverContent>
-        </Popover>
-      );
-    }
+  // Generate/command results (inline purple AI content) are confirmed by the
+  // bottom-center capsule inside AILoadingBar; never show a popover for them.
+  if (
+    !isLoading &&
+    messages &&
+    messages.length > 0 &&
+    (mode === 'insert' || (toolName === 'generate' && mode !== 'chat'))
+  ) {
     return null;
   }
 
   if (toolName === 'comment') return null;
-
-  if (toolName === 'edit' && mode === 'chat' && isLoading) return null;
 
   return (
     <Popover modal={false} onOpenChange={setOpen} open={open}>
@@ -353,6 +377,7 @@ export function AIMenu() {
 
       <PopoverContent
         align="start"
+        avoidCollisions={false}
         className="w-max min-w-[240px] max-w-[min(92vw,560px)] border-none bg-transparent p-0 shadow-none"
         collisionPadding={12}
         onEscapeKeyDown={(e) => {
@@ -368,11 +393,13 @@ export function AIMenu() {
           onValueChange={setValue}
           value={value}
         >
-          {mode === 'chat' &&
-            isSelecting &&
-            content &&
-            toolName === 'generate' && <AIChatEditor content={content} />}
-
+          {mode === 'chat' && content && toolName === 'edit' && !isLoading ? (
+            <div hidden aria-hidden="true">
+              {/* Keeps AIChatPlugin.aiEditor populated for "Insert below" in
+                  edit/diff mode, without showing a duplicate preview card. */}
+              <AIChatEditor content={content} />
+            </div>
+          ) : null}
           {isLoading ? (
             <div className="flex grow select-none items-center gap-2 p-2 text-muted-foreground text-sm">
               <Loader2Icon className="size-4 animate-spin" />
@@ -396,7 +423,9 @@ export function AIMenu() {
                   e.preventDefault();
                   addCrashBreadcrumb('ai.manual.submit', { mode, inputChars: input.length });
                   setNotesAiSkillRun(null);
-                  void api.aiChat.submit(input);
+                  void api.aiChat.submit(input, isSelecting
+                    ? { mode: 'chat', toolName: 'edit' }
+                    : { mode: 'insert', toolName: 'generate' });
                   setInput('');
                 }
               }}
@@ -588,6 +617,15 @@ Start writing a new paragraph AFTER <Document> ONLY ONE SENTENCE`
     label: 'Insert below',
     value: 'insertBelow',
     onSelect: ({ aiEditor, editor }) => {
+      const { mode: currentMode, toolName: currentToolName } =
+        editor.getOptions(AIChatPlugin);
+      if (currentToolName === 'edit' && currentMode === 'chat') {
+        // Edit/diff mode uses inline suggestions instead of a preview editor.
+        // With only text selected (no block-selection ids), stock
+        // insertBelowAIChat early-returns; insert the hidden editor's blocks.
+        if (aiEditor) insertBelowGenerate(editor, aiEditor, { format: 'none' });
+        return;
+      }
       /** Format: 'none' Fix insert table */
       void editor
         .getTransforms(AIChatPlugin)
@@ -786,10 +824,14 @@ export const AIMenuItems = ({
   const { messages } = usePluginOption(AIChatPlugin, 'chat');
   const aiEditor = usePluginOption(AIChatPlugin, 'aiEditor')!;
   const isSelecting = useIsSelecting();
+  const mode = usePluginOption(AIChatPlugin, 'mode');
+  const toolName = usePluginOption(AIChatPlugin, 'toolName');
 
   const menuGroups = React.useMemo(() => {
     if (messages && messages.length > 0) {
-      return menuStateItems[isSelecting ? 'selectionSuggestion' : 'cursorSuggestion'];
+      const selectionResult =
+        isSelecting || (toolName === 'edit' && mode === 'chat');
+      return menuStateItems[selectionResult ? 'selectionSuggestion' : 'cursorSuggestion'];
     }
     const interaction = isSelecting ? 'selection' : 'cursor';
     const items = skills
@@ -807,7 +849,10 @@ export const AIMenuItems = ({
             // whether the cursor happened to have a selection.
             mode: skill.mode === 'selection' ? 'chat' : 'insert',
             prompt,
-            toolName: 'generate',
+            // Selection rewrites use Plate's inline diff suggestions
+            // (red = original, green = AI rewrite); cursor/command skills
+            // insert purple AI preview content inline.
+            toolName: skill.mode === 'selection' ? 'edit' : 'generate',
           });
         },
       }));
@@ -821,7 +866,7 @@ export const AIMenuItems = ({
         items,
       },
     ];
-  }, [isSelecting, messages, skills, t]);
+  }, [isSelecting, messages, mode, skills, t, toolName]);
 
   React.useEffect(() => {
     if (menuGroups.length > 0 && menuGroups[0].items.length > 0) {
@@ -885,13 +930,15 @@ export function AILoadingBar() {
 
   const isLoading = status === 'streaming' || status === 'submitted';
   const showStatusBar =
-    isLoading && (!!skillRun || mode === 'insert' || toolName === 'comment' || (toolName === 'edit' && mode === 'chat'));
+    isLoading && (!!skillRun || mode === 'insert' || toolName === 'comment');
+  const isInsertResult =
+    mode === 'insert' || (toolName === 'generate' && mode !== 'chat');
   const showSkillConfirm =
-    !!skillRun &&
     !isLoading &&
     (status === 'ready' || status === 'error') &&
     !!(messages && messages.length > 0) &&
-    !!content?.trim();
+    !!content?.trim() &&
+    isInsertResult;
   const showBar = showStatusBar || showSkillConfirm;
   const [barLeft, setBarLeft] = React.useState<number | null>(null);
 

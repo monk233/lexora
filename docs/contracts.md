@@ -1137,3 +1137,4 @@ editor.renderToPng(rectCss) -> string|null
 - R39.9：笔记窗口任何 uncaught error / unhandled rejection / React render error 必须写入 `<data>/logs/crash.log`（含时间戳、kind、message、stack、componentStack、最近 AI breadcrumbs）；UI 崩溃不得留下不可恢复的白屏——ErrorBoundary fallback 支持重试/重新加载，notes-show 自动 reload；WebView2/window 销毁导致 notes 窗口缺失时 Alt+R/show 必须重建窗口而非静默失败。
 - R39.10：AI 重试前必须清空流式块状态（`_blockPath/_blockChunks/streaming`）；流式插入遇到失效路径/解析异常不得冒泡为 React 崩溃，须重置锚点或记录 `ai.stream.*` 后继续/结束；切换笔记前必须中止并清理正在进行的 AI 流与预览，不得跨笔记写入。
 - R39.11：多块流式首包不得用预期块数盲算末尾路径——实际插入块数少于预期/被 normalization 合并时必须回退到有效子块并更新 `_blockPath/_blockChunks`；表格单元缺少 resize provider 时不得抛出 `TableResizeContext is missing`，应以降级 no-op resize 渲染。
+- R39.12：选区型 AI 交互（选区技能与手动划词 Ask AI）必须以 Plate inline suggestion diff 直接写入正文：红=原选区、绿=AI 建议；确认菜单（含 Ask AI 输入、接受/丢弃/插入下方/重试）必须位于选区/建议下方，不得翻到上方；未接受的 diff 不得进入 autosave，Accept 后保存最终文本、Discard 恢复原文。AI command/光标生成必须以紫色 inline preview 展示，完成后使用笔记区底部居中的三按钮确认胶囊（不弹 AIMenu）。

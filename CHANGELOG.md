@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+### R39.12：按 Plate 交互区分选区 AI diff（红/绿）与 AI command 生成（紫/底部胶囊）
+
+- **选区交互改为 Plate 原生 inline diff suggestions**：
+  - 选区技能（selection 类 skill）提交改为 `mode:'chat', toolName:'edit'`；手动划词 Ask AI 输入 Enter 同样用 `toolName:'edit'`；`ai-kit.tsx` 既有的 `applyAISuggestions(editor, content)` 分支现在生效，直接在笔记正文写入 SuggestionPlugin 节点（红 = 用户选中的原文 / 删除，绿 = AI 改进建议 / 插入），支持编辑器撤回。
+  - 不再渲染选区技能的只读 `AIChatEditor` 预览卡；`AIMenu` 在 edit 完成后显示 Plate 式确认面板（Ask AI 输入框 + 接受/丢弃/插入下方/重试），并保留隐藏 `AIChatEditor` 只为 `Insert below` 提供 `aiEditor` 源；`insertBelow` 在纯文本选区（无 block selectedIds）时走 `insertBelowGenerate` fallback，实测正常插入到下一段。
+  - `AIMenuItems` 对 `toolName==='edit' && mode==='chat'` 的结果固定使用 `selectionSuggestion` 菜单（保证含「插入下方」）。`getSuggestionEndAnchor()` 取 `.slate-suggestion / emerald-100 / red-100` 叶子的最左 left 与最大 bottom 作为 virtual anchor；PopoverContent 加 `avoidCollisions={false}`，确保确认面板在**所选文字/建议下方**，不再翻到光标上方。实测 selection rect left=384/bottom=313 → 菜单 `[384,319,240,174]`。
+- **AI command / 光标生成保持紫色 inline preview + 底部胶囊**：
+  - 光标技能 `/ai` 与手动光标 Ask AI 仍用 `mode:'insert', toolName:'generate'` → AILeaf 紫色内联预览；`AIMenu` 对 insert/generate 结果一律 return null；`AILoadingBar` 的 `showSkillConfirm` 不再要求 `skillRun`，只要 `isInsertResult`（`mode==='insert'` 或 generate 非 chat）且完成有文本，就在笔记区底部居中显示横向 **接受/丢弃/重试** 胶囊。选区 edit 结果不会出现底部胶囊。加载期 `showStatusBar` 覆盖 `skillRun`（含选区技能）、insert、comment；手动选区 edit 仍显示就近 Thinking→Editing 菜单。
+- **修复 diff 草稿被自动保存**：`NotesPlateEditor` 新增 `hasPendingAiDraft()`，递归识别 `aiChat`/`ai:true` 与任意 `suggestion_*` mark；存在未接受的建议时 `handleChange` / `postAiCheck` 跳过 autosave。实测 diff 草稿期 `saved` 保持原文；Accept 后保存最终替换文本；Discard 保持/恢复原文；Retry 后重新生成建议且不落盘草稿。
+- **验证（headless mock）**：
+  - 选区 `improveWriting` 完成：suggestions=3、无 `ai-skill-confirm-bar`、无 fallback、菜单四项、位于选区下方 `[384,319]`；草稿保存为原文；Accept → 建议清空、正文与保存均为 `This formatting is much clearer. applies...`；Discard → 原文恢复；Insert below → 原文保留且下一段插入 AI 结果并保存；Try again → `sends=2`、loading 时建议清空/菜单隐藏、完成后建议=3/菜单恢复、无错误。
+  - 光标技能多块 MDX/表格首包 + Retry 回归：仍 `bar:true, fb:false`、sends=1→2、table=1、errors 0。`typecheck:web`、`build:web` 通过。
+
 ### R39.11：修复多块首包流式插入（insertError → TableResizeContext）崩溃
 
 - **第二次崩溃日志证据**：`crash.log` 捕获先 `ai.stream.insertError: Cannot read properties of undefined (reading '1')`（`streamInsertChunk` 内被我们 R39.10 的 try-catch 接住、未冒泡），随后 47ms 出现 `react-error-boundary: TableResizeContext is missing`（渲染了未完成 table 子树）。操作仍是 `/ai → 生成 MDX 示例`（真实模型首个 chunk 含多块，包含 Markdown table/list/JSX）。

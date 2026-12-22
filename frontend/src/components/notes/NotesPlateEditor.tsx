@@ -42,6 +42,18 @@ export interface NotesPlateEditorProps {
   onChange?: () => void;
 }
 
+/** True while the document still contains transient AI preview nodes or
+ * pending inline edit suggestions (red/green diff) that must not autosave. */
+function hasPendingAiDraft(nodes: unknown[]): boolean {
+  return nodes.some((raw) => {
+    if (!raw || typeof raw !== "object") return false;
+    const node = raw as { type?: string; ai?: boolean; children?: unknown[] };
+    if (node.type === "aiChat" || node.type === "ai_chat" || node.ai === true) return true;
+    if (Object.keys(raw).some((key) => key.startsWith("suggestion_"))) return true;
+    return Array.isArray(node.children) ? hasPendingAiDraft(node.children) : false;
+  });
+}
+
 /**
  * Lexora quick-notes mount for the official Plate Playground editor stack:
  * EditorKit (fixed + floating toolbars, slash command/combobox, block menu,
@@ -136,14 +148,7 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
         postAiCheck.current = null;
         if (!editable) return;
         if (editor.getOption(AIChatPlugin, "streaming")) return;
-        const hasAiDraft = (nodes: unknown[]): boolean =>
-          nodes.some((raw) => {
-            if (!raw || typeof raw !== "object") return false;
-            const node = raw as { type?: string; ai?: boolean; children?: unknown[] };
-            if (node.type === "aiChat" || node.type === "ai_chat" || node.ai === true) return true;
-            return Array.isArray(node.children) ? hasAiDraft(node.children) : false;
-          });
-        if (hasAiDraft(editor.children as unknown[])) return;
+        if (hasPendingAiDraft(editor.children as unknown[])) return;
         onChange?.();
       }, 0);
     }, [editable, editor, onChange]);
@@ -160,6 +165,12 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
       const streaming = !!editor.getOption(AIChatPlugin, "streaming");
       const saving = typeof editor.api.isSaving === "function" ? editor.api.isSaving() : true;
       if (streaming || !saving) {
+        schedulePostAiCheck();
+        return;
+      }
+      // Inline AI edit suggestions are live only until Accept/Discard; never
+      // autosave their red/green draft text into the Markdown note.
+      if (hasPendingAiDraft(editor.children as unknown[])) {
         schedulePostAiCheck();
         return;
       }

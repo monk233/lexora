@@ -321,3 +321,4 @@
 - R39.9：笔记 AI 崩溃捕获与恢复——前端全局 error/rejection/breadcrumb/AI 生命周期写入 `logs/crash.log`，NotesWindow 加 ErrorBoundary fallback（重载/恢复/Alt+R 自动重载），Rust panic hook 写 crash.log，notes 窗口销毁后 Alt+R 可重建。
 - R39.10：按 crash.log 修复 AI 重试崩溃——重试前清 `_blockPath/_blockChunks/streaming`；ai-kit `streamInsertChunk` 前校验路径失效并重锚、全部流式异常上报不冒泡；切笔记前中止并清理 AI 流。
 - R39.11：修复多块首包流式插入——`streamInsertChunkSafe` 按实际新增块数推算末尾并兜底最后子块；table 缺 TableResizeContext 时 no-op 降级，避免 MDX/表格样例生成中途崩溃。
+- R39.12：差异化 AI 交互——选区 AI 用 Plate inline diff（红原文/绿改进）直接写正文 + 下方确认菜单（Accept/Discard/Insert below/Try again）；光标 AI command 用紫色 inline preview + 底部居中确认胶囊；草稿建议不自动保存。
