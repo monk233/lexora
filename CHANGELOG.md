@@ -26,6 +26,7 @@
   - 矮窗口 `1400×520`：command `[328,418,1328,507]`（wrap bottom=409=dock top）、confirm `[328,453,1328,507]`（wrap bottom=444），均在 viewport 520 内且不重叠。
   - Dock actions 全部测试：Accept → 最终文本并保存；Discard → 原文恢复；Retry → 状态条/`sends=2` 后重新进入 confirm，saved 仍为原文；手动选区提问 Enter → `loading` dock → 红/绿 confirm；光标 `/ai` → cursor chips `continueWrite` → 紫色内容 + 底部胶囊，dock 自动清空。
   - `typecheck:web`、`build:web` 通过。
+- **发布**：`npm run build` 生成 Windows x64 release `23,582,720 bytes`，SHA-256 `A6729248F242594232570DD63DDA2C7A0B912DCAB7714694FBE391E1D130C249`。
 
 ### R39.16：确认面板改为非遮挡的底部停靠区
 
