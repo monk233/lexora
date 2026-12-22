@@ -316,3 +316,4 @@
 - R39.4：修复官方模板在 React 18 + Lexora 的落地回归：去掉顶部固定栏、官方划词栏改真实 Selection 定位、Toolbar/Button 补 forwardRef、Markdown 补 remarkMath/MDX/plainMarks 与 MDX-safe `<` 清洗、Comment 变换顺序/文本节点判空、表格 Tailwind3 背景变量语法。
 - R39.5：Command 面板 z-index/不透明背景；中文斜体字体合成；Suggestion 激活态可见；Date 日历 Tailwind3 任意值尺寸；Code Block lowlight 配色；实装 Excalidraw 画布与 Code Drawing（含 Markdown base64 payload 往返）；移除 Footnote。
 - R39.6：Ask AI 面板自适应宽度；AI 技能移入快捷笔记设置页（内置+自定义、可改提示词、按划词改写/光标续写分类、启用/删除/重置）；AI 菜单动态按技能与交互模式执行，修复 `{editor}` 占位符与上下文；编辑器划词栏/斜线菜单/Turn into/AI 菜单/Link/Date/Excalidraw 跟随界面语言。
+- R39.7：Ask AI 菜单按 Slate 选区/折叠光标 rect 用 virtual anchor 定位；选区手动提问显示就近 Thinking→Editing 反馈；技能（划词或斜杠）使用笔记区底部居中固定状态条 Thinking→Writing，完成/停止隐藏且 Stop abort 生效。

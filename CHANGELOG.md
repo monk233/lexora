@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### R39.7：Ask AI 跟随光标定位与两种反馈形态
+
+- **Ask AI 面板跟随光标/选区**：`ai-menu.tsx` 不再用整块 DOM 作为 Popover anchor（原先 `toDOMNode(block)` + `align=center` 导致菜单固定居中在笔记列中间）。新增 `getAIAnchorRect`：优先取 `editor.selection → editor.api.toDOMRange` 的选区 rect/折叠光标 rect（取不到时回退 block DOM rect），用 Radix virtual anchor 的 `getBoundingClientRect` 传给 `PopoverAnchor`；`PopoverContent` 改 `align=start / side=bottom / sideOffset=6 / collisionPadding=12`。实测划词菜单出现在选区左下方 `rect x=384,y=319`（选区 left=384,bottom=313）；`/ai` 光标菜单出现在光标位置 `x=384,y=351`，不再在笔记列中间。
+- **反馈形态 A：选区手动 Ask AI 提问（不选技能）**：输入问题回车时清除 skill-run 标记，AIMenu 保留在选区/光标正下方作为紧凑 loading 条；`isLoading` 文案改为按 `useLastAssistantMessage().text` 是否存在判断——首个 chunk 前 `思考中…`，收到文本后 `编辑中…`。实测 `[data-testid=ai-status-bar]` 不存在；`rect [384,319,240,38]`：T120 `思考中…`，T570 `编辑中…`，完成后出现 `接受/丢弃/插入下方/重试`。
+- **反馈形态 B：Ask AI 技能（划词技能或斜杠 `/ai` 技能）**：
+  - 新增 `lib/notes/aiSkillRun.ts`（`useSyncExternalStore` 小 store）记录本次请求是否是配置技能。技能 `onSelect` 标记 `skill.id`；手动输入/重新打开菜单/关闭时清空。`AIMenu` 在 loading 且技能运行时返回 null（不在光标处叠两条反馈）。
+  - `AILoadingBar` 现在显式挂在 `NotesPlateEditor` 的 Plate 上下文里（之前 AIKit `afterContainer` 只被 PlateContainer 渲染，我们的自定义 wrapper 没渲染它，导致底部状态条从未出现）。样式改为 `position: fixed`，`left` 由 `.nt-editor-wrap`（不含侧栏）的实时 rect 中心计算（ResizeObserver/resize 更新），`bottom: 24px; transform: translateX(-50%); z-index: 60`；文案用最后一个 assistant 文本有/无判断 `思考中…` → `书写中…`；底栏含转圈、`停止`按钮与 `Esc`。完成或点击停止后 `isLoading=false` 自动隐藏；停止会调用 `api.aiChat.stop()` → transport abort → `notes_ai_abort`。
+  - 实测（mock 600/1000/1700ms）：划词技能点击后底栏 `[722,880,213,46]`（中心 828.5，与笔记区 328..1328 中心一致）：Thinking→Writing→1700ms 后底栏消失并出现结果 `接受/丢弃/插入下方/重试`；`/ai` 的 `续写` 同样显示底栏 Thinking→Writing→完成隐藏；手动选区提问不显示底栏，只在选区下显示 Thinking→Editing。点击底栏 Stop：`__aborted=true`、底栏隐藏、流停止，无错误。
+
 ### R39.6：Ask AI 技能配置、点击交互修复与编辑器多语言
 
 - **Ask AI 面板自适应宽度**：`ai-menu.tsx` 去掉 `width = anchorElement.offsetWidth` 的全列宽，改为 `w-max min-w-[240px] max-w-[min(92vw,560px)]`；实测划词菜单宽度由整栏（~888px）缩为 240px，随内容自适应且最高 560px。

@@ -20,6 +20,7 @@ import { insertMediaFiles } from "@/components/notes/plateMediaInsert";
 import { normalizeNotesAiSkills, type NotesAiSkill } from "@/lib/notes/aiSkills";
 import { NotesAiSkillsProvider } from "@/lib/notes/notesAiSkillsContext";
 import { Editor } from "@/registry/ui/editor";
+import { AILoadingBar } from "@/registry/ui/ai-menu";
 import { TooltipProvider } from "@/registry/ui/tooltip";
 
 export interface NotesPlateEditorHandle {
@@ -188,6 +189,10 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
               placeholder="Type / for commands, or start writing…"
               readOnly={!editable}
             />
+            {/* afterContainer slots only render in PlateContainer; our notes
+                wrapper supplies its own scroller/container, so mount the
+                official AI status bar here inside the Plate context. */}
+            <AILoadingBar />
           </div>
         </TooltipProvider>
       </Plate>

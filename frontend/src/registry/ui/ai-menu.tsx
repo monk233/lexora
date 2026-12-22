@@ -62,8 +62,48 @@ import { cn } from '@/lib/utils';
 import { useI18n } from '@/lib/i18n';
 import { useNotesAiSkills } from '@/lib/notes/notesAiSkillsContext';
 import { getNotesAiSkillName, getNotesAiSkillPrompt } from '@/lib/notes/aiSkills';
+import { setNotesAiSkillRun, useNotesAiSkillRun } from '@/lib/notes/aiSkillRun';
 
 import { AIChatEditor } from './ai-chat-editor';
+
+type AIAnchorRect = { x: number; y: number; width: number; height: number };
+
+function getAIAnchorRect(editor: any, fallback?: HTMLElement | null): AIAnchorRect {
+  try {
+    const slateSelection = editor?.selection;
+    if (slateSelection) {
+      const range = editor.api.toDOMRange(slateSelection);
+      if (range) {
+        const rects = Array.from(range.getClientRects()).filter(
+          (rect: DOMRect) => rect.height > 0
+        ) as DOMRect[];
+        const isExpanded =
+          !!slateSelection.anchor &&
+          !!slateSelection.focus &&
+          (slateSelection.anchor.offset !== slateSelection.focus.offset ||
+            slateSelection.anchor.path?.join(',') !== slateSelection.focus.path?.join(','));
+        const rect = isExpanded
+          ? range.getBoundingClientRect()
+          : rects[0] ?? range.getBoundingClientRect();
+        if (rect && rect.height > 0) {
+          return { x: rect.left, y: rect.top, width: Math.max(0, rect.width), height: rect.height };
+        }
+      }
+    }
+  } catch {
+    /* fall back to the block DOM rect */
+  }
+  const rect = fallback?.getBoundingClientRect();
+  if (rect && rect.height > 0) {
+    return { x: rect.left, y: rect.top, width: 0, height: rect.height };
+  }
+  return {
+    x: typeof window === 'undefined' ? 0 : window.innerWidth / 2,
+    y: typeof window === 'undefined' ? 0 : window.innerHeight / 2,
+    width: 0,
+    height: 0,
+  };
+}
 
 export function AIMenu() {
   const { api, editor } = useEditorPlugin(AIChatPlugin);
@@ -72,6 +112,7 @@ export function AIMenu() {
   const toolName = usePluginOption(AIChatPlugin, 'toolName');
 
   const streaming = usePluginOption(AIChatPlugin, 'streaming');
+  const skillRun = useNotesAiSkillRun();
   const isSelecting = useIsSelecting();
   const isFocusedLast = useFocusedLast();
   const open = usePluginOption(AIChatPlugin, 'open') && isFocusedLast;
@@ -82,23 +123,41 @@ export function AIMenu() {
   const chat = usePluginOption(AIChatPlugin, 'chat');
 
   const { messages, status } = chat;
-  const [anchorElement, setAnchorElement] = React.useState<HTMLElement | null>(
-    null
+  const [anchorRect, setAnchorRect] = React.useState<AIAnchorRect | null>(null);
+  const virtualAnchorRef = React.useMemo(
+    () => ({
+      current: anchorRect
+        ? {
+            getBoundingClientRect: () => ({
+              x: anchorRect.x,
+              y: anchorRect.y,
+              left: anchorRect.x,
+              top: anchorRect.y,
+              right: anchorRect.x + anchorRect.width,
+              bottom: anchorRect.y + anchorRect.height,
+              width: anchorRect.width,
+              height: anchorRect.height,
+              toJSON: () => anchorRect,
+            }),
+          }
+        : null,
+    }),
+    [anchorRect]
   );
 
   const content = useLastAssistantMessage()?.parts.find(
     (part) => part.type === 'text'
   )?.text;
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!streaming) return;
 
     const anchorEntry = api.aiChat.node({ anchor: true });
     if (!anchorEntry) return;
 
     const anchorDom = editor.api.toDOMNode(anchorEntry[0])!;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Position the popover from editor DOM while the edit stream is active.
-    setAnchorElement(anchorDom);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Position the popover from the live editor selection while streaming.
+    setAnchorRect(getAIAnchorRect(editor, anchorDom));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [streaming]);
 
@@ -111,7 +170,8 @@ export function AIMenu() {
   };
 
   const show = (anchorElement: HTMLElement) => {
-    setAnchorElement(anchorElement);
+    setAnchorRect(getAIAnchorRect(editor, anchorElement));
+    setNotesAiSkillRun(null);
     setOpen(true);
   };
 
@@ -121,8 +181,9 @@ export function AIMenu() {
     },
     onOpenChange: (open) => {
       if (!open) {
-        setAnchorElement(null);
+        setAnchorRect(null);
         setInput('');
+        setNotesAiSkillRun(null);
       }
     },
     onOpenCursor: () => {
@@ -170,11 +231,15 @@ export function AIMenu() {
 
     const block = editor.api.block({ at: anchorNode[1] });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Position the popover from editor DOM after the edit stream completes.
-    setAnchorElement(editor.api.toDOMNode(block![0]!)!);
+    setAnchorRect(getAIAnchorRect(editor, editor.api.toDOMNode(block![0]!)!));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoading]);
 
   if (isLoading && mode === 'insert') return null;
+
+  // Selecting an AI skill from either the slash menu or the selection
+  // toolbar uses the global bottom-center status bar instead of a popover.
+  if (isLoading && skillRun) return null;
 
   if (toolName === 'comment') return null;
 
@@ -182,11 +247,12 @@ export function AIMenu() {
 
   return (
     <Popover modal={false} onOpenChange={setOpen} open={open}>
-      <PopoverAnchor virtualRef={{ current: anchorElement! }} />
+      <PopoverAnchor virtualRef={virtualAnchorRef as any} />
 
       <PopoverContent
-        align="center"
+        align="start"
         className="w-max min-w-[240px] max-w-[min(92vw,560px)] border-none bg-transparent p-0 shadow-none"
+        collisionPadding={12}
         onEscapeKeyDown={(e) => {
           e.preventDefault();
 
@@ -208,7 +274,7 @@ export function AIMenu() {
           {isLoading ? (
             <div className="flex grow select-none items-center gap-2 p-2 text-muted-foreground text-sm">
               <Loader2Icon className="size-4 animate-spin" />
-              {messages.length > 1 ? t('notes.editor.ai.editing') : t('notes.editor.ai.thinking')}
+              {content ? t('notes.editor.ai.editing') : t('notes.editor.ai.thinking')}
             </div>
           ) : (
             <CommandPrimitive.Input
@@ -226,6 +292,7 @@ export function AIMenu() {
                 }
                 if (isHotkey('enter')(e) && !e.shiftKey && !value) {
                   e.preventDefault();
+                  setNotesAiSkillRun(null);
                   void api.aiChat.submit(input);
                   setInput('');
                 }
@@ -624,6 +691,7 @@ export const AIMenuItems = ({
         value: skill.id,
         onSelect: ({ editor: currentEditor, input: userInput }: any) => {
           const prompt = getNotesAiSkillPrompt(t, skill);
+          setNotesAiSkillRun(skill.id);
           void currentEditor.getApi(AIChatPlugin).aiChat.submit(userInput, {
             // Interaction is decided by skill category, not by guessing from
             // whether the cursor happened to have a selection.
@@ -691,16 +759,50 @@ export const AIMenuItems = ({
 export function AILoadingBar() {
   const editor = useEditorRef();
   const { t } = useI18n();
+  const content = useLastAssistantMessage()?.parts.find(
+    (part) => part.type === 'text'
+  )?.text;
 
   const toolName = usePluginOption(AIChatPlugin, 'toolName');
   const chat = usePluginOption(AIChatPlugin, 'chat');
   const mode = usePluginOption(AIChatPlugin, 'mode');
+  const skillRun = useNotesAiSkillRun();
 
   const { status } = chat;
 
   const { api } = useEditorPlugin(AIChatPlugin);
 
   const isLoading = status === 'streaming' || status === 'submitted';
+  const showStatusBar =
+    isLoading && (!!skillRun || mode === 'insert' || toolName === 'comment' || (toolName === 'edit' && mode === 'chat'));
+  const [barLeft, setBarLeft] = React.useState<number | null>(null);
+
+  React.useEffect(() => {
+    if (!showStatusBar) return;
+    const update = () => {
+      const wrap =
+        document.querySelector<HTMLElement>('.nt-editor-wrap') ||
+        document.querySelector<HTMLElement>('.nt-plate-editor');
+      if (!wrap) {
+        setBarLeft(window.innerWidth / 2);
+        return;
+      }
+      const rect = wrap.getBoundingClientRect();
+      setBarLeft(rect.left + rect.width / 2);
+    };
+    update();
+    window.addEventListener('resize', update);
+    let observer: ResizeObserver | null = null;
+    const wrap = document.querySelector<HTMLElement>('.nt-editor-wrap');
+    if (wrap && typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(update);
+      observer.observe(wrap);
+    }
+    return () => {
+      window.removeEventListener('resize', update);
+      observer?.disconnect();
+    };
+  }, [showStatusBar]);
 
   const handleComments = (type: 'accept' | 'reject') => {
     if (type === 'accept') {
@@ -726,21 +828,25 @@ export function AILoadingBar() {
     (chat as any)._abortFakeStream();
   });
 
-  if (
-    isLoading &&
-    (mode === 'insert' ||
-      toolName === 'comment' ||
-      (toolName === 'edit' && mode === 'chat'))
-  ) {
+  if (showStatusBar) {
     return (
       <div
+        data-skill-run={skillRun || ''}
+        data-testid="ai-status-bar"
         className={cn(
-          'absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-md border border-border bg-muted px-3 py-1.5 text-muted-foreground text-sm shadow-md transition-all duration-300'
+          'flex items-center gap-3 rounded-md border border-border bg-muted px-3 py-1.5 text-muted-foreground text-sm shadow-md'
         )}
+        style={{
+          position: 'fixed',
+          left: barLeft ?? '50vw',
+          bottom: 24,
+          transform: 'translateX(-50%)',
+          zIndex: 60,
+        }}
       >
         <span className="h-4 w-4 animate-spin rounded-full border-2 border-muted-foreground border-t-transparent" />
         <span>
-          {status === 'submitted' ? t('notes.editor.ai.thinking') : t('notes.editor.ai.writing')}
+          {content ? t('notes.editor.ai.writing') : t('notes.editor.ai.thinking')}
         </span>
         <Button
           className="flex items-center gap-1 text-xs"
