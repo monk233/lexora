@@ -18,6 +18,7 @@
   - `1200×760`：command panel `[305,328,1151,419]`，target block bottom=319、tail top=420，`overlapParagraphs=false`；confirm 胶囊 `[305,328,1151,364]`、tail top=365；点击 More 后 panel `[305,328,1151,445]`、tail top=446，全部无重叠。
   - `1200×360` 矮窗口：command `[305,258,1151,349]`、wrap scrollTop=70；confirm `[305,265,1151,301]`、wrap scrollTop=63；More `[305,232,1151,349]`、scrollTop=96；`inside=true`、`overlapParagraphs=false`、errors 0。
   - 操作回归：Accept → 最终文本/保存；Discard → 原文恢复；Retry → `sends=2`、loading 后确认胶囊重现且 saved 仍原文；More→Insert below → 原文保留、下方插入结果并保存；手动选区 Enter → loading 小胶囊 → 红/绿 confirm；光标 `/ai` → 行内 composer 光标技能 chips → 紫色内容 + 底部胶囊。`typecheck:web`、`build:web` 通过。
+- **发布**：`npm run build` 生成 Windows x64 release `23,584,256 bytes`，SHA-256 `E107CFFA7ACFC47AF3F2537CC4902B053DFA9B1C42E1E3EC9DC494D7F23D7D06`。
 
 ### R39.17：调研后重构为底部 AI 编辑栏（非浮层、非遮挡、不可截断）
 
