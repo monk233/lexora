@@ -13,6 +13,7 @@
   - 完成后 Accept：`sugg=0`，正文/保存为完整 `今天天气真好，阳光正好，适合出门走走。`（不再只有首包「今天」）。
   - Insert below：原文保留，下方插入完整 `今天天气真好，阳光正好，适合出门走走。` 并保存，`sugg=0`。
   - `typecheck:web`、`build:web` 通过。
+- **发布**：`npm run build` 生成 Windows x64 release `23,581,184 bytes`，SHA-256 `521C7F80D8A7275675A813EACD5A9852C59D593FAB3BA779B094662115AA2B56`。
 
 ### R39.14：多段选中时也整段红原文 + 绿结果续写
 
