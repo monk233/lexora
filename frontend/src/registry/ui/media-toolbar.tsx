@@ -30,6 +30,7 @@ import {
 import { Separator } from '@/registry/ui/separator';
 
 import { CaptionButton } from './caption';
+import { useI18n } from '@/lib/i18n';
 
 const inputVariants = cva(
   'flex h-[28px] w-full rounded-md border-none bg-transparent px-1.5 py-1 text-base placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-transparent md:text-sm'
@@ -42,6 +43,7 @@ export function MediaToolbar({
   children: React.ReactNode;
   plugin: WithRequiredKey;
 }) {
+  const { t } = useI18n();
   const editor = useEditorRef();
   const readOnly = useReadOnly();
   const selected = useSelected();
@@ -87,7 +89,7 @@ export function MediaToolbar({
               <FloatingMediaPrimitive.UrlInput
                 className={inputVariants()}
                 options={{ plugin }}
-                placeholder="Paste the embed link..."
+                placeholder={t('notes.editor.media.embedPlaceholder')}
               />
             </div>
           </div>
@@ -96,16 +98,21 @@ export function MediaToolbar({
             <FloatingMediaPrimitive.EditButton
               className={buttonVariants({ size: 'sm', variant: 'ghost' })}
             >
-              Edit link
+              {t('notes.editor.media.editLink')}
             </FloatingMediaPrimitive.EditButton>
 
             <CaptionButton size="sm" variant="ghost">
-              Caption
+              {t('notes.editor.media.caption')}
             </CaptionButton>
 
             <Separator className="mx-1 h-6" orientation="vertical" />
 
-            <Button size="sm" variant="ghost" {...buttonProps}>
+            <Button
+              aria-label={t('notes.editor.media.remove')}
+              size="sm"
+              variant="ghost"
+              {...buttonProps}
+            >
               <Trash2Icon />
             </Button>
           </div>

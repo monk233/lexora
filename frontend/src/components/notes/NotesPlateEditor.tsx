@@ -8,9 +8,9 @@ import {
   type ClipboardEvent,
   type DragEvent,
 } from "react";
-import type { Value } from "platejs";
+import { KEYS, type Value } from "platejs";
 import { AIChatPlugin } from "@platejs/ai/react";
-import { Plate, usePlateEditor } from "platejs/react";
+import { BlockPlaceholderPlugin, Plate, usePlateEditor } from "platejs/react";
 
 import { cn } from "@/lib/utils";
 import "@/styles/plate-shell.css";
@@ -24,6 +24,7 @@ import { addCrashBreadcrumb } from "@/lib/crashLog";
 import { Editor } from "@/registry/ui/editor";
 import { AILoadingBar } from "@/registry/ui/ai-menu";
 import { TooltipProvider } from "@/registry/ui/tooltip";
+import { useI18n } from "@/lib/i18n";
 
 export interface NotesPlateEditorHandle {
   getMarkdown(): string;
@@ -102,9 +103,20 @@ function originalChildrenWithoutAiDraft(value: unknown): unknown {
  */
 export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPlateEditorProps>(
   function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, className, onChange }, ref) {
+    const { t } = useI18n();
     const initialValue = useRef<Value | null>(null);
     if (!initialValue.current) initialValue.current = deserializeNoteMarkdown(initialMarkdown);
     const editor = usePlateEditor({ plugins: NOTES_PLATE_PLUGINS, value: initialValue.current });
+
+    useEffect(() => {
+      try {
+        editor.setOption(BlockPlaceholderPlugin, "placeholders", {
+          [KEYS.p]: t("notes.editor.blockPlaceholder"),
+        });
+      } catch {
+        /* placeholder plugin may not be mounted yet */
+      }
+    }, [editor, t]);
 
     // Plate reports document swaps through React `onChange` one commit later.
     // Suppress those changes through the current macrotask so switching notes
@@ -273,7 +285,7 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
               variant="none"
               className="nt-plate-content"
               disableDefaultStyles
-              placeholder="Type / for commands, or start writing…"
+              placeholder={t("notes.editor.placeholder")}
               readOnly={!editable}
             />
             <div

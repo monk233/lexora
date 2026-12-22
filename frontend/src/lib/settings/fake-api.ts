@@ -7,6 +7,7 @@
 import { deepMerge, type PlainObject } from "./constants";
 import { DEFAULT_RECORD_SETTINGS } from "@/lib/record/types";
 import { defaultNotesAiSkills } from "@/lib/notes/aiSkills";
+import { DEFAULT_NOTE_STYLE } from "@/lib/notes/api";
 import type {
   ApiResult,
   CatalogEntry,
@@ -287,7 +288,11 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
         })),
       },
       record: { ...DEFAULT_RECORD_SETTINGS },
-      notes: { hotkey: "Alt+R", aiSkills: defaultNotesAiSkills() },
+      notes: {
+        hotkey: "Alt+R",
+        aiSkills: defaultNotesAiSkills(),
+        defaultStyle: { ...DEFAULT_NOTE_STYLE },
+      },
       tools: {
         webProvider: "deepseek",
         ttsProvider: "deepseek",
@@ -606,7 +611,11 @@ export function createFakeSettingsApi(options: FakeSettingsApiOptions = {}): Fak
       if (hook && hook.ok === false) return hook;
       const saved = hook?.shortcut || shortcut;
       current.settings.notes = {
-        ...(current.settings.notes ?? { hotkey: "Alt+R", aiSkills: defaultNotesAiSkills() }),
+        ...(current.settings.notes ?? {
+          hotkey: "Alt+R",
+          aiSkills: defaultNotesAiSkills(),
+          defaultStyle: { ...DEFAULT_NOTE_STYLE },
+        }),
         hotkey: saved,
       };
       for (const listener of Array.from(listeners.state)) listener(clone(current));

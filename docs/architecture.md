@@ -574,3 +574,9 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 
 - `streamInsertChunkSafe.normalizeContinueWritePreview(editor)`：遍历 `editor.children` 中 `node[AI_PREVIEW_KEY]` 顶层 preview blocks；清洗 `\u200b`/空白后，丢弃空块；顺序遍历，相同文本删后者，previous 是 current 真前缀（≥8）删 previous 并保留 current，current 是 previous 前缀则删 current。在 `aiChatPlugin.useHooks` 的 `useChatChunk.onFinish` 中，仅当 `mode==='insert' && activeSkillRun==='continueWrite'`（`useNotesAiSkillRun()`）时调用，然后 `aiChat.stop()`。
 - `AIMenu.clearAiInsertPreview(editor)`：先 `editor.getTransforms(AIPlugin).ai.undo()`；再检查顶层 `AI_PREVIEW_KEY` blocks、`aiChatType` anchors、`TextApi` 的 `aiType` marks；有残留则 breadcrumb `ai.preview.forceCleanup` + `removeNodes/unsetNodes` 强制清理（`withoutSaving/withoutNormalizing`）。`AILoadingBar.discardSkill` 调它后 `setNotesAiSkillRun(null)` + `api.aiChat.hide({undo:false, focus:false})`；`retrySkill` 也先调它再 reset `_blockPath/_blockChunks/streaming` + `reload()`。
+
+### R39.21：默认外观、技能提示词与笔记本地化
+
+- 外观：`NotesSettings.default_style`（Rust `NoteStyle` 加 `custom_style`，schema v27）→ 前端 `NotesSettings.defaultStyle` / `NoteStyle.customStyle`。`NotesRoot` sync `defaultStyle` 传 `NotesWindow`；`resolveNoteStyle` 对无自定义样式（`customStyle` 非 true 且所有字段为默认）的笔记应用全局默认；`activeStyle` 用于 `main/wrap` class、字体、TOC、布局 effect、per-note appearance 与 `updateStyle`（保存 customStyle:true）。`NotesPanel` 顶部 PanelCard 默认外观（SegmentedControl font + 3 Field/Switch），下接 AI 技能 PanelCard。
+- 右键：`.nt-main` `onContextMenu={preventDefault}` 阻止 WebView 原生菜单；媒体工具条/caption placeholders/Editor placeholder/BlockPlaceholderPlugin dynamic effect/BlockContextMenu 均走 i18n keys。
+- Skills：`NOTES_AI_SKILL_PRESETS`/Rust `NOTES_AI_SKILL_PRESET_IDS` 为 9 项（6 selection + 3 cursor），移除 generateMdxSample/generateMarkdownSample；两语言 catalog 中 9 个 builtin prompt 均为英文优化版本，自定义 prompt 默认英文。

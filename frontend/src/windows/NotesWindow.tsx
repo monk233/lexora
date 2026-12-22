@@ -28,7 +28,14 @@ import {
   X,
 } from "lucide-react";
 
-import { notesAPI, type NoteContent, type NotesApi, type NoteStyle, type NoteSummary } from "@/lib/notes/api";
+import {
+  notesAPI,
+  normalizeNoteStyle,
+  type NoteContent,
+  type NotesApi,
+  type NoteStyle,
+  type NoteSummary,
+} from "@/lib/notes/api";
 import { PlatePretextBlockLayout } from "@/lib/notes/platePretextLayout";
 import { NotesPlateEditor, type NotesPlateEditorHandle } from "@/components/notes/NotesPlateEditor";
 import { useI18n } from "@/lib/i18n";
@@ -45,7 +52,19 @@ function dragWindow() {
   return api;
 }
 
-const DEFAULT_STYLE: NoteStyle = { font: "default", smallFont: false, fullWidth: false, toc: false };
+function resolveNoteStyle(
+  style: NoteStyle | undefined | null,
+  defaults: NoteStyle
+): NoteStyle {
+  if (!style) return defaults;
+  const explicit =
+    style.customStyle === true ||
+    style.font !== "default" ||
+    style.smallFont ||
+    style.fullWidth ||
+    style.toc;
+  return explicit ? normalizeNoteStyle(style) : defaults;
+}
 
 function formatNoteTime(ms: number | undefined, locale: string): string {
   if (!ms) return "—";
@@ -61,14 +80,23 @@ function formatNoteTime(ms: number | undefined, locale: string): string {
 export function NotesWindow({
   api = notesAPI,
   aiSkills,
+  defaultStyle,
 }: {
   api?: NotesApi;
   aiSkills?: NotesAiSkill[];
+  defaultStyle?: NoteStyle;
 }) {
   const { t, locale } = useI18n();
+  const defaultStyleResolved = useMemo(
+    () => normalizeNoteStyle(defaultStyle),
+    [defaultStyle]
+  );
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [folders, setFolders] = useState<{ path: string; name: string }[]>([]);
   const [activeNote, setActiveNote] = useState<NoteContent | null>(null);
+  const activeStyle = activeNote
+    ? resolveNoteStyle(activeNote.style, defaultStyleResolved)
+    : defaultStyleResolved;
   const [activeId, setActiveId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "favorites">("all");
@@ -112,8 +140,10 @@ export function NotesWindow({
   const flushRef = useRef<() => Promise<boolean>>(async () => true);
   const notesRef = useRef(notes);
   const foldersRef = useRef(folders);
+  const defaultStyleRef = useRef(defaultStyleResolved);
   notesRef.current = notes;
   foldersRef.current = folders;
+  defaultStyleRef.current = defaultStyleResolved;
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -149,7 +179,7 @@ export function NotesWindow({
       } finally {
         dirtyRef.current = false;
       }
-      if (activeNoteRef.current?.style?.toc) {
+      if (resolveNoteStyle(activeNoteRef.current?.style, defaultStyleRef.current).toc) {
         // On the first note the Plate editor mounts after loadEditor(); give
         // React one frame to commit headings before building the TOC index.
         window.requestAnimationFrame(() => {
@@ -217,8 +247,19 @@ export function NotesWindow({
     scheduleSave();
     // Re-estimate off-screen block heights once typing pauses (never per keystroke).
     layoutRef.current?.requestSoon(180);
-    if (activeNoteRef.current?.style?.toc) window.requestAnimationFrame(updateHeadings);
+      if (resolveNoteStyle(activeNoteRef.current?.style, defaultStyleRef.current).toc) {
+        window.requestAnimationFrame(updateHeadings);
+      }
   }, [scheduleSave, updateHeadings]);
+
+  useEffect(() => {
+    if (!activeId) return;
+    if (activeStyle.toc) {
+      window.requestAnimationFrame(updateHeadings);
+    } else {
+      setHeadings([]);
+    }
+  }, [activeId, activeStyle.toc, updateHeadings]);
 
   const openNote = useCallback(
     async (id: string) => {
@@ -328,10 +369,10 @@ export function NotesWindow({
     activeId,
     editorLoading,
     theme,
-    activeNote?.style?.font,
-    activeNote?.style?.smallFont,
-    activeNote?.style?.fullWidth,
-    activeNote?.style?.toc,
+    activeStyle.font,
+    activeStyle.smallFont,
+    activeStyle.fullWidth,
+    activeStyle.toc,
   ]);
 
   useEffect(() => {
@@ -458,8 +499,12 @@ export function NotesWindow({
   const updateStyle = async (patch: Partial<NoteStyle>) => {
     const current = activeNoteRef.current;
     if (!current) return;
-    const wasToc = Boolean(current.style?.toc);
-    const next: NoteStyle = { ...DEFAULT_STYLE, ...(current.style || {}), ...patch };
+    const wasToc = Boolean(resolveNoteStyle(current.style, defaultStyleResolved).toc);
+    const next: NoteStyle = {
+      ...resolveNoteStyle(current.style, defaultStyleResolved),
+      ...patch,
+      customStyle: true,
+    };
     const optimistic = { ...current, style: next };
     activeNoteRef.current = optimistic;
     setActiveNote(optimistic);
@@ -1113,7 +1158,11 @@ export function NotesWindow({
           </div>
         </aside>
 
-        <main className={cn("nt-main", activeNote?.style?.fullWidth && "is-fullwidth")} data-testid="notes-main">
+        <main
+          className={cn("nt-main", activeStyle.fullWidth && "is-fullwidth")}
+          data-testid="notes-main"
+          onContextMenu={(event) => event.preventDefault()}
+        >
           {activeNote ? (
             <>
               <button
@@ -1152,8 +1201,8 @@ export function NotesWindow({
                           <button
                             key={font}
                             type="button"
-                            className={cn("nt-font-option", "is-" + font, (activeNote.style?.font || "default") === font && "is-active")}
-                            aria-pressed={(activeNote.style?.font || "default") === font}
+                            className={cn("nt-font-option", "is-" + font, activeStyle.font === font && "is-active")}
+                            aria-pressed={activeStyle.font === font}
                             data-testid={"notes-font-" + font}
                             onClick={() => void updateStyle({ font })}
                           >
@@ -1177,10 +1226,10 @@ export function NotesWindow({
                             type="button"
                             role="switch"
                             className="nt-switch"
-                            aria-checked={Boolean(activeNote.style?.[key])}
+                            aria-checked={Boolean(activeStyle[key])}
                             aria-label={t(labelKey)}
                             data-testid={"notes-style-" + key}
-                            onClick={() => void updateStyle({ [key]: !activeNote.style?.[key] })}
+                            onClick={() => void updateStyle({ [key]: !activeStyle[key] })}
                           >
                             <span />
                           </button>
@@ -1273,11 +1322,11 @@ export function NotesWindow({
                 className={cn(
                   "nt-editor-wrap",
                   locked && "is-locked",
-                  (activeNote.style?.font || "default") === "serif" && "is-serif",
-                  (activeNote.style?.font || "default") === "mono" && "is-mono",
-                  activeNote.style?.smallFont && "is-small",
-                  activeNote.style?.fullWidth && "is-fullwidth",
-                  activeNote.style?.toc && "has-toc"
+                  activeStyle.font === "serif" && "is-serif",
+                  activeStyle.font === "mono" && "is-mono",
+                  activeStyle.smallFont && "is-small",
+                  activeStyle.fullWidth && "is-fullwidth",
+                  activeStyle.toc && "has-toc"
                 )}
                 data-testid="notes-editor-wrap"
               >
@@ -1296,7 +1345,7 @@ export function NotesWindow({
                   onChange={handleEditorChange}
                 />
               </div>
-              {activeNote.style?.toc && headings.length > 0 ? (
+              {activeStyle.toc && headings.length > 0 ? (
                 <aside className="nt-toc" aria-label={t("notes.toc")} data-testid="notes-toc">
                   <div className="nt-toc-title">{t("notes.toc")}</div>
                   <nav>

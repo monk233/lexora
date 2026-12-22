@@ -54,11 +54,14 @@ pub struct NoteStyle {
     pub small_font: bool,
     pub full_width: bool,
     pub toc: bool,
+    /// True when the user changed appearance for this note individually;
+    /// otherwise the default appearance from settings applies.
+    pub custom_style: bool,
 }
 
 impl Default for NoteStyle {
     fn default() -> Self {
-        Self { font: "default".to_string(), small_font: false, full_width: false, toc: false }
+        Self { font: "default".to_string(), small_font: false, full_width: false, toc: false, custom_style: false }
     }
 }
 
@@ -519,7 +522,9 @@ pub fn notes_set_style(
         return error_value(error);
     }
     let mut meta = load_meta(&root);
-    meta.styles.insert(id, normalize_style(style));
+    let mut style = normalize_style(style);
+    style.custom_style = true;
+    meta.styles.insert(id, style);
     if let Err(error) = save_meta(&root, &meta) {
         return error_value(error);
     }

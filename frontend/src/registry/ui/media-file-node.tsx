@@ -9,11 +9,13 @@ import type { PlateElementProps } from 'platejs/react';
 import { PlateElement, useReadOnly, withHOC } from 'platejs/react';
 
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/lib/i18n';
 import { Caption, CaptionTextarea } from './caption';
 
 export const FileElement = withHOC(
   ResizableProvider,
   function FileElement(props: PlateElementProps<TFileElement>) {
+    const { t } = useI18n();
     const readOnly = useReadOnly();
     const { name, unsafeUrl } = useMediaState();
     const url =
@@ -43,7 +45,7 @@ export const FileElement = withHOC(
           <Caption align="left">
             <CaptionTextarea
               className="text-left"
-              placeholder="Write a caption..."
+              placeholder={t('notes.editor.media.captionPlaceholder')}
               readOnly={readOnly}
             />
           </Caption>

@@ -13,10 +13,11 @@ use std::sync::{Arc, RwLock};
 use crate::secrets::{
     provider_secret_id, tools_secret_id, SecretStore, SharedSecretStore, TOOLS_SECRET_ID,
 };
+use crate::notes::NoteStyle;
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 26;
+pub const SETTINGS_VERSION: u32 = 27;
 /// Tool provider ids currently implemented. The per-capability selection is
 /// stored separately so more providers can be added without reshaping the
 /// capability blocks.
@@ -600,6 +601,8 @@ pub struct NotesSettings {
     /// display names/prompts live in the UI catalogs; `prompt` stores only an
     /// optional override.
     pub ai_skills: Vec<NotesAiSkill>,
+    /// Default appearance applied to notes that have no per-note override.
+    pub default_style: NoteStyle,
 }
 
 impl Default for NotesSettings {
@@ -607,21 +610,20 @@ impl Default for NotesSettings {
         Self {
             hotkey: DEFAULT_NOTES_SHORTCUT.to_string(),
             ai_skills: default_notes_ai_skills(),
+            default_style: NoteStyle::default(),
         }
     }
 }
 
 /// Interaction mode for an Ask AI skill in quick notes.
 pub const NOTES_AI_SKILL_MODES: [&str; 2] = ["selection", "cursor"];
-pub const NOTES_AI_SKILL_PRESET_IDS: [(&str, &str); 11] = [
+pub const NOTES_AI_SKILL_PRESET_IDS: [(&str, &str); 9] = [
     ("improveWriting", "selection"),
     ("emojify", "selection"),
     ("makeLonger", "selection"),
     ("makeShorter", "selection"),
     ("fixSpelling", "selection"),
     ("simplifyLanguage", "selection"),
-    ("generateMdxSample", "cursor"),
-    ("generateMarkdownSample", "cursor"),
     ("continueWrite", "cursor"),
     ("summarize", "cursor"),
     ("explain", "cursor"),
@@ -1611,6 +1613,10 @@ impl Settings {
         self.notes.hotkey = normalize_notes_shortcut(&self.notes.hotkey);
         let raw_notes_ai_skills = std::mem::take(&mut self.notes.ai_skills);
         self.notes.ai_skills = normalize_notes_ai_skills(raw_notes_ai_skills);
+        if !matches!(self.notes.default_style.font.as_str(), "default" | "serif" | "mono") {
+            self.notes.default_style.font = "default".to_string();
+        }
+        self.notes.default_style.custom_style = false;
         if original_version < 26 && self.record.hotkey == "Alt+Shift+R" {
             self.record.hotkey = DEFAULT_RECORD_SHORTCUT.to_string();
         }
@@ -2553,7 +2559,7 @@ mod tests {
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 26);
+        assert_eq!(SETTINGS_VERSION, 27);
         let expected = vec![
             "translate",
             "summarize",
@@ -4152,7 +4158,7 @@ mod tests {
     #[test]
     fn schema_25_record_settings_defaults_migrate_and_serialize_camel_case() {
         let defaults = Settings::default().normalize();
-        assert_eq!(SETTINGS_VERSION, 26);
+        assert_eq!(SETTINGS_VERSION, 27);
         assert_eq!(defaults.record, RecordSettings::default());
         assert_eq!(defaults.record.hotkey, "Alt+Q");
         assert_eq!(defaults.record.source_kind, "monitor");
@@ -4184,7 +4190,7 @@ mod tests {
         }))
         .unwrap();
         let migrated = legacy.normalize();
-        assert_eq!(migrated.version, 26);
+        assert_eq!(migrated.version, 27);
         assert_eq!(migrated.record, RecordSettings::default());
         assert_eq!(migrated.capture.region_shortcut, "Ctrl+Alt+P");
         assert_eq!(migrated.app.theme, "dark");
@@ -4213,7 +4219,7 @@ mod tests {
         }))
         .unwrap();
         let migrated_v24 = legacy_v24.normalize();
-        assert_eq!(migrated_v24.version, 26);
+        assert_eq!(migrated_v24.version, 27);
         assert_eq!(migrated_v24.record.audio_mode, "mute");
         assert_eq!(migrated_v24.record.microphone_id, "mic-usb");
         assert_eq!(migrated_v24.record.fps, 60);

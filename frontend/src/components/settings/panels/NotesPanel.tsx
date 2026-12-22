@@ -6,7 +6,7 @@ import { InputArea, Switch } from "@rare-ui/core";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { PanelCard, SegmentedControl } from "@/components/settings/ui";
+import { Field, PanelCard, SegmentedControl } from "@/components/settings/ui";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useI18n } from "@/lib/i18n";
 import { normalizePrompt } from "@/lib/settings/skills";
@@ -20,6 +20,10 @@ import {
   type NotesAiSkill,
   type NotesAiSkillMode,
 } from "@/lib/notes/aiSkills";
+import {
+  normalizeNoteStyle,
+  type NoteStyle,
+} from "@/lib/notes/api";
 import { cn } from "@/lib/utils";
 
 function NotesSkillRow({
@@ -224,7 +228,19 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
   const [autoOpenId, setAutoOpenId] = useState<string | null>(null);
   if (!notes) return null;
   const skills = normalizeNotesAiSkills(notes.aiSkills);
+  const defaultStyle = normalizeNoteStyle(notes.defaultStyle);
   listRef.current = skills;
+
+  const saveDefaultStyle = (patch: Partial<NoteStyle>) => {
+    form.save({
+      notes: {
+        defaultStyle: {
+          ...defaultStyle,
+          ...patch,
+        },
+      },
+    });
+  };
 
   const saveSkills = (next: NotesAiSkill[]) => {
     listRef.current = next;
@@ -316,13 +332,77 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
 
   return (
     <div className="st-panel" data-panel="notes" aria-labelledby="workspace-title" hidden={hidden}>
-      <PanelCard>
-        <div className="st-chat-instructions-head">
-          <div>
-            <h3 className="st-chat-instructions-title">{t("settings.notes.aiSkillsTitle")}</h3>
-            <p className="st-hint">{t("settings.notes.aiSkillsHint")}</p>
+      <PanelCard
+        title={t("settings.notes.appearanceTitle")}
+        description={t("settings.notes.appearanceHint")}
+      >
+        <Field label={t("notes.fontStyle")}>
+          <div id="notes-default-font">
+            <SegmentedControl
+              ariaLabel={t("notes.fontStyle")}
+              value={defaultStyle.font}
+              options={(["default", "serif", "mono"] as const).map((font) => ({
+                value: font,
+                label: t("notes.font." + font),
+                id: `notes-default-font-${font}`,
+                testId: `notes-default-font-${font}`,
+              }))}
+              onChange={(value) =>
+                saveDefaultStyle({ font: value as NoteStyle["font"] })
+              }
+            />
           </div>
-        </div>
+        </Field>
+        <Field
+          label={t("notes.fontSmall")}
+          hint={t("notes.fontSmallDesc")}
+          action={
+            <Switch
+              id="notes-default-small-font"
+              size="sm"
+              checked={defaultStyle.smallFont}
+              aria-label={t("notes.fontSmall")}
+              onCheckedChange={(checked) =>
+                saveDefaultStyle({ smallFont: checked === true })
+              }
+            />
+          }
+        />
+        <Field
+          label={t("notes.fullWidth")}
+          hint={t("notes.fullWidthDesc")}
+          action={
+            <Switch
+              id="notes-default-full-width"
+              size="sm"
+              checked={defaultStyle.fullWidth}
+              aria-label={t("notes.fullWidth")}
+              onCheckedChange={(checked) =>
+                saveDefaultStyle({ fullWidth: checked === true })
+              }
+            />
+          }
+        />
+        <Field
+          label={t("notes.toc")}
+          hint={t("notes.tocDesc")}
+          action={
+            <Switch
+              id="notes-default-toc"
+              size="sm"
+              checked={defaultStyle.toc}
+              aria-label={t("notes.toc")}
+              onCheckedChange={(checked) =>
+                saveDefaultStyle({ toc: checked === true })
+              }
+            />
+          }
+        />
+      </PanelCard>
+      <PanelCard
+        title={t("settings.notes.aiSkillsTitle")}
+        description={t("settings.notes.aiSkillsHint")}
+      >
         <div className="st-notes-skill-groups" data-testid="notes-skill-settings">
           {renderGroup("selection")}
           {renderGroup("cursor")}

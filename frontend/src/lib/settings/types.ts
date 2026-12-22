@@ -7,6 +7,8 @@
  * every settings panel.
  */
 
+import type { NoteStyle } from "@/lib/notes/api";
+
 export type Locale = "zh" | "en";
 
 export type SaveStatusKind = "idle" | "saving" | "saved" | "error";
@@ -139,6 +141,7 @@ export interface ChatSettings {
 export interface NotesSettings {
   hotkey: string;
   aiSkills: NotesAiSkill[];
+  defaultStyle?: NoteStyle;
 }
 
 export interface NotesAiSkill {

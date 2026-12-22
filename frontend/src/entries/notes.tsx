@@ -16,6 +16,11 @@ import {
   normalizeNotesAiSkills,
   type NotesAiSkill,
 } from "@/lib/notes/aiSkills";
+import {
+  DEFAULT_NOTE_STYLE,
+  normalizeNoteStyle,
+  type NoteStyle,
+} from "@/lib/notes/api";
 import { NotesWindow } from "@/windows/NotesWindow";
 
 document.documentElement.dataset.window = "notes";
@@ -27,18 +32,24 @@ function NotesRoot() {
     normalizeLocale(navigator.language || "zh")
   );
   const [aiSkills, setAiSkills] = useState<NotesAiSkill[]>(() => defaultNotesAiSkills());
+  const [defaultStyle, setDefaultStyle] = useState<NoteStyle>(() => ({ ...DEFAULT_NOTE_STYLE }));
   useEffect(() => {
     let alive = true;
     const sync = async () => {
       addCrashBreadcrumb("notes.sync");
       const state = await invokeSafe<{
         locale?: string;
-        settings?: { notes?: { aiSkills?: unknown } };
+        settings?: { notes?: { aiSkills?: unknown; defaultStyle?: unknown } };
       }>("get_state");
       if (!alive) return;
       if (state.locale) setLocale(normalizeLocale(state.locale));
       if (state.settings?.notes?.aiSkills) {
         setAiSkills(normalizeNotesAiSkills(state.settings.notes.aiSkills));
+      }
+      if (state.settings?.notes?.defaultStyle) {
+        setDefaultStyle(
+          normalizeNoteStyle(state.settings.notes.defaultStyle as Partial<NoteStyle>)
+        );
       }
     };
     void sync();
@@ -64,7 +75,7 @@ function NotesRoot() {
   return (
     <I18nProvider locale={locale}>
       <NotesErrorBoundary>
-        <NotesWindow aiSkills={aiSkills} />
+        <NotesWindow aiSkills={aiSkills} defaultStyle={defaultStyle} />
       </NotesErrorBoundary>
     </I18nProvider>
   );

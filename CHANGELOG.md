@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+### R39.21：笔记右键/本地化/提示词与默认外观配置页
+
+- **1) 移除笔记区域原生右键菜单**：`NotesWindow` 的 `.nt-main` 增加 `onContextMenu={(event)=>event.preventDefault()}`，在 Bubble 阶段拦截编辑区/图片/媒体的 WebView 原生菜单（如“将图像另存为/复制图像/…”），同时不阻断 Plate `BlockContextMenu` 自身的自定义菜单事件。实测在图片上派发 `contextmenu`：`dispatchReturn=false`、`defaultPrevented=true`。
+- **2) 补齐笔记组件界面语言**：
+  - 媒体工具条 `media-toolbar.tsx`：Edit link / Caption / Paste embed placeholder / 删除媒体 aria 全部走 `t()`；实测中文说明占位为「输入说明文字…」。
+  - 所有媒体节点 `media-image-node / audio / video / embed / file` 的 caption 占位改为 `notes.editor.media.captionPlaceholder`；`media-preview-dialog` 下载按钮 aria 本地化。
+  - `NotesPlateEditor` 的 Editor placeholder 改为 `notes.editor.placeholder`；新增 effect 将 `BlockPlaceholderPlugin.placeholders[p]` 随 `t("notes.editor.blockPlaceholder")` 更新。实测空笔记 placeholder 为「输入 / 调出命令，或直接开始写作…」，新空块的 `placeholder` 属性为「输入内容…」。
+  - `BlockContextMenu` 的 Ask AI / Delete / Duplicate / Turn into / Paragraph / Heading / Blockquote / Code Drawing / Indent / Outdent / Align 等标签本地化；新增 zh/en 媒体、占位符、块菜单、默认外观文案；i18n 计数 1465（17 项测试通过）。
+- **3) 优化全部笔记 AI 提示词 + 默认英文 + 移除两个示例技能**：
+  - Rust `NOTES_AI_SKILL_PRESET_IDS` 从 11→9，移除 `generateMdxSample`、`generateMarkdownSample`；前端 `NOTES_AI_SKILL_PRESETS` 同步移除；normalize 只保留 9 个内置技能（selection 6 + cursor 3），旧设置中的两个内置项被自动丢弃。
+  - 9 个内置技能默认 prompt（zh/en catalog 均存英文，避免中英混用）全部重写为更明确英文指令：improveWriting（clarity/flow/tone + preserve meaning/language/formatting）、emojify、makeLonger、makeShorter、fixSpelling、simplifyLanguage、continueWrite（严格 one new sentence/no repeat）、summarize、explain。自定义新技能默认 prompt 同步改英文。
+  - Rust settings schema version 26→27，默认技能与测试期望同步；新增 `defaultStyle`（见第 4 点）。`NotesPanel.test` 更新为 cursor 3 项、prompt 含 `clarity` 并通过；Rust settings 62 项通过。
+- **4) 参考划词行为配置页重做快捷笔记配置页，顶部默认外观**：
+  - 设置 schema：Rust `NotesSettings.default_style: NoteStyle`（serde camelCase `defaultStyle`）；`NoteStyle` 新增 `customStyle`（Rust `custom_style`，旧持久化缺省 false）；`notes_set_style` 保存时置 `customStyle=true`。Rust `normalize` 校验 defaultStyle.font 为 default/serif/mono。前端 `NotesSettings.defaultStyle`、`NoteStyle.customStyle`、`DEFAULT_NOTE_STYLE`/`normalizeNoteStyle` 同步；fake API 默认值同步。
+  - `NotesRoot` 从 `get_state.settings.notes.defaultStyle` 同步并传给 `NotesWindow`。`NotesWindow` 用 `resolveNoteStyle(style, defaults)`：无 style、`customStyle=false` 且全默认的旧笔记跟随全局默认；单篇笔记自定义（非默认字段或 customStyle=true）覆盖默认。全宽/字体（衬线/等宽）/小字号/目录 class 与编辑器、TOC 生成、布局重排均基于 resolved `activeStyle`；默认目录开启后会自动 requestAnimationFrame 更新 headings 并显示 TOC（实测 `.nt-main is-fullwidth`、`.nt-editor-wrap is-serif is-small is-fullwidth has-toc`、TOC 显示「目录 / 默认外观测试 / 二级标题」）。`updateStyle` 基于 resolved 默认值写回并标记 `customStyle:true`。
+  - `NotesPanel` 重排为与 `PickerPanel` 一致的多 PanelCard：顶部第一张卡片 `默认外观`，含字体样式 `SegmentedControl`（默认/衬线/等宽）与 3 个 `Field + Switch`（小字号、全宽、目录，复用 `notes.fontSmall/Desc`、`notes.fullWidth/Desc`、`notes.toc/Desc`），变更通过 `form.save({notes:{defaultStyle:{...}}})` 保存；第二张卡片为 AI 技能分组。新增测试验证切换默认字体 `serif` 与开启小字号写入 `notes.defaultStyle`；前端 NotesPanel+i18n 21 项通过。
+
 ### R39.20：续写重复内容去重；丢弃 preview 兜底清理
 
 - **现象复现**：cursor `/ai` → `continueWrite` 时，小模型有时会先输出一个截断前缀段，再换行重写完整句，或直接输出两段相同句子；最终紫色 preview 出现两条重复/前缀重复内容。

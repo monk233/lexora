@@ -12,6 +12,7 @@ import LiteYouTubeEmbed from 'react-lite-youtube-embed';
 import { Tweet } from 'react-tweet';
 
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/lib/i18n';
 
 import { Caption, CaptionTextarea } from './caption';
 import { MediaToolbar } from './media-toolbar';
@@ -24,6 +25,7 @@ import {
 export const MediaEmbedElement = withHOC(
   ResizableProvider,
   function MediaEmbedElement(props: PlateElementProps<TMediaEmbedElement>) {
+    const { t } = useI18n();
     const {
       align = 'center',
       embed,
@@ -127,7 +129,7 @@ export const MediaEmbedElement = withHOC(
             </Resizable>
 
             <Caption align={align} style={{ width }}>
-              <CaptionTextarea placeholder="Write a caption..." />
+              <CaptionTextarea placeholder={t('notes.editor.media.captionPlaceholder')} />
             </Caption>
           </figure>
 

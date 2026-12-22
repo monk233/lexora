@@ -13,6 +13,7 @@ import { useEditorRef } from 'platejs/react';
 import type * as React from 'react';
 
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/lib/i18n';
 
 const buttonVariants = cva('rounded bg-[rgba(0,0,0,0.5)] px-1', {
   defaultVariants: {
@@ -30,6 +31,7 @@ const SCROLL_SPEED = 4;
 const DEFAULT_DOWNLOAD_FILENAME = 'image';
 
 export function MediaPreviewDialog() {
+  const { t } = useI18n();
   const editor = useEditorRef();
   const isOpen = useImagePreviewValue('isOpen', editor.id);
   const scale = useImagePreviewValue('scale');
@@ -145,7 +147,7 @@ export function MediaPreviewDialog() {
               </button>
             </div>
             <button
-              aria-label="Download image"
+      aria-label={t('notes.editor.media.download')}
               className={cn(
                 buttonVariants({
                   variant: downloadDisabled ? 'disabled' : 'default',

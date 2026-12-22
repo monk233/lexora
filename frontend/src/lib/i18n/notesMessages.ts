@@ -2,6 +2,9 @@
 
 export const notesZh: Record<string, string> = {
   // Quick notes settings — Ask AI skills
+  "settings.notes.appearanceTitle": "默认外观",
+  "settings.notes.appearanceHint":
+    "新建笔记和未单独设置外观的笔记默认使用以下样式；单篇笔记仍可在更多菜单中覆盖。",
   "settings.notes.aiSkillsTitle": "AI 技能",
   "settings.notes.aiSkillsHint":
     "管理 Ask AI 菜单中的技能。按实际交互分为「划词改写」和「光标续写」；内置技能可修改提示词，也可恢复默认。",
@@ -27,39 +30,35 @@ export const notesZh: Record<string, string> = {
     "划词技能用于改写选区；光标技能用于续写/生成并插入内容。",
   "settings.notes.aiSkillsNewSelectionName": "新划词技能",
   "settings.notes.aiSkillsNewCursorName": "新续写技能",
-  "settings.notes.aiSkillsNewPrompt": "请处理以下内容，只返回写入笔记的最终结果：\n\n{editor}",
+  "settings.notes.aiSkillsNewPrompt": "Edit the following content according to the user's request. Preserve the original meaning and language unless asked otherwise, and return only the final text to write into the note:\n\n{editor}",
   "settings.notes.aiSkillsSaveError": "技能名称和提示词不能为空。",
   // Built-in skills
   "notes.skill.unnamed": "未命名技能",
   "notes.skill.improveWriting.name": "改进写作",
   "notes.skill.improveWriting.prompt":
-    "改进这段文字的清晰度和流畅度，在不改变原意、不添加新信息的前提下润色。",
+    "Polish the selected text for clarity, flow, and tone while preserving its original meaning, facts, language, and formatting. Return only the revised text.",
   "notes.skill.emojify.name": "添加表情",
   "notes.skill.emojify.prompt":
-    "在保持 Markdown 语法、链接和换行不变的前提下，为内容添加少量贴合语境的表情符号，不要删除或改写原有文字。",
+    "Add a few contextually appropriate emojis to the selected text. Keep the original wording, language, Markdown syntax, links, and line breaks unchanged; only insert emojis. Return only the result.",
   "notes.skill.makeLonger.name": "扩展内容",
   "notes.skill.makeLonger.prompt":
-    "在不改变原意、不添加新事实的前提下，扩展并详细阐述已有观点，使内容更充实、篇幅更长。",
+    "Expand the selected text by elaborating on existing ideas with concrete details and smoother transitions. Preserve the original meaning and language, and do not introduce new facts. Return only the expanded text.",
   "notes.skill.makeShorter.name": "精简内容",
   "notes.skill.makeShorter.prompt":
-    "在不改变原意、不删除关键信息的前提下，精简表达、减少冗余，使内容更短。",
+    "Tighten the selected text by removing redundancy and wordiness while preserving all essential information, meaning, tone, and language. Return only the concise result.",
   "notes.skill.fixSpelling.name": "修正拼写与语法",
   "notes.skill.fixSpelling.prompt":
-    "只修正拼写、语法和标点错误，不改变原意和语气，也不添加新信息。",
+    "Correct spelling, grammar, punctuation, and typo errors in the selected text. Preserve the original meaning, tone, language, line breaks, and Markdown formatting; do not rewrite for style or add information. Return only the corrected text.",
   "notes.skill.simplifyLanguage.name": "简化语言",
   "notes.skill.simplifyLanguage.prompt":
-    "用更清晰直白的措辞简化语言，只调整表达方式，不改变原意、不添加新信息。",
-  "notes.skill.generateMdxSample.name": "生成 MDX 示例",
-  "notes.skill.generateMdxSample.prompt": "生成一段 MDX 示例。",
-  "notes.skill.generateMarkdownSample.name": "生成 Markdown 示例",
-  "notes.skill.generateMarkdownSample.prompt": "生成一段 Markdown 示例。",
+    "Rewrite the selected text in plain, clear, direct language. Preserve the original meaning, language, and key details; avoid jargon and unnecessary complexity. Return only the simplified text.",
   "notes.skill.continueWrite.name": "续写",
   "notes.skill.continueWrite.prompt":
-    "紧接在以下内容的最后一句之后续写一个新句子。只输出这个新句子本身，不要重复、改写或复述上文任何句子，不要给出多个版本，也不要加引号。\n\n<Document>\n{editor}\n</Document>",
+    "Continue with exactly one new sentence immediately after the last sentence in the document. Output only that new sentence. Do not repeat, paraphrase, or restate any existing sentence, do not offer multiple versions, and do not wrap it in quotes.\n\n<Document>\n{editor}\n</Document>",
   "notes.skill.summarize.name": "添加摘要",
-  "notes.skill.summarize.prompt": "为以下内容写一段简洁摘要：\n\n{editor}",
+  "notes.skill.summarize.prompt": "Write a concise summary of the following content in the same language, capturing its key points without adding facts or opinions. Return only the summary:\n\n{editor}",
   "notes.skill.explain.name": "解释说明",
-  "notes.skill.explain.prompt": "用清晰易懂的语言解释以下内容：\n\n{editor}",
+  "notes.skill.explain.prompt": "Explain the following content clearly and simply in the same language, expanding jargon and preserving the original meaning. Return only the explanation:\n\n{editor}",
   // Shared editor labels
   "notes.editor.label.askAi": "询问 AI",
   "notes.editor.label.aiCommands": "AI 指令",
@@ -140,6 +139,22 @@ export const notesZh: Record<string, string> = {
   "notes.editor.code.plainText": "纯文本",
   // Misc
   "notes.editor.placeholder": "输入 / 调出命令，或直接开始写作…",
+  "notes.editor.blockPlaceholder": "输入内容…",
+  "notes.editor.media.editLink": "编辑链接",
+  "notes.editor.media.caption": "说明文字",
+  "notes.editor.media.captionPlaceholder": "输入说明文字…",
+  "notes.editor.media.embedPlaceholder": "粘贴嵌入链接…",
+  "notes.editor.media.remove": "移除媒体",
+  "notes.editor.media.download": "下载图片",
+  "notes.editor.blockMenu.delete": "删除",
+  "notes.editor.blockMenu.duplicate": "创建副本",
+  "notes.editor.blockMenu.paragraph": "正文",
+  "notes.editor.blockMenu.indent": "增加缩进",
+  "notes.editor.blockMenu.outdent": "减少缩进",
+  "notes.editor.blockMenu.align": "对齐方式",
+  "notes.editor.blockMenu.alignLeft": "左对齐",
+  "notes.editor.blockMenu.alignCenter": "居中",
+  "notes.editor.blockMenu.alignRight": "右对齐",
   "notes.crash.title": "笔记面板出了点问题",
   "notes.crash.desc": "刚才的操作触发了界面错误，笔记已自动保存在本地。可以尝试恢复面板或重新加载；重新加载不会丢失已保存的笔记。",
   "notes.crash.reload": "重新加载笔记面板",
@@ -149,6 +164,9 @@ export const notesZh: Record<string, string> = {
 };
 
 export const notesEn: Record<string, string> = {
+  "settings.notes.appearanceTitle": "Default appearance",
+  "settings.notes.appearanceHint":
+    "New notes and notes without individual appearance overrides use these defaults. Each note can still be overridden from its more menu.",
   "settings.notes.aiSkillsTitle": "AI skills",
   "settings.notes.aiSkillsHint":
     "Manage skills shown in the Ask AI menu. They are grouped by interaction: selection rewrites and cursor continuations. Built-in prompts can be edited or reset.",
@@ -174,38 +192,34 @@ export const notesEn: Record<string, string> = {
     "Selection skills rewrite the selected text; cursor skills continue or generate content inserted at the cursor.",
   "settings.notes.aiSkillsNewSelectionName": "New selection skill",
   "settings.notes.aiSkillsNewCursorName": "New cursor skill",
-  "settings.notes.aiSkillsNewPrompt": "Handle the following content. Return only the final text to write into the note:\n\n{editor}",
+  "settings.notes.aiSkillsNewPrompt": "Edit the following content according to the user's request. Preserve the original meaning and language unless asked otherwise, and return only the final text to write into the note:\n\n{editor}",
   "settings.notes.aiSkillsSaveError": "Skill name and prompt are required.",
   "notes.skill.unnamed": "Untitled skill",
   "notes.skill.improveWriting.name": "Improve writing",
   "notes.skill.improveWriting.prompt":
-    "Improve the writing for clarity and flow, without changing meaning or adding new information.",
+    "Polish the selected text for clarity, flow, and tone while preserving its original meaning, facts, language, and formatting. Return only the revised text.",
   "notes.skill.emojify.name": "Emojify",
   "notes.skill.emojify.prompt":
-    "Add a small number of contextually relevant emojis within each block only. You may insert emojis, but do not remove, replace, or rewrite existing text, and do not modify Markdown syntax, links, or line breaks.",
+    "Add a few contextually appropriate emojis to the selected text. Keep the original wording, language, Markdown syntax, links, and line breaks unchanged; only insert emojis. Return only the result.",
   "notes.skill.makeLonger.name": "Make longer",
   "notes.skill.makeLonger.prompt":
-    "Make the content longer by elaborating on existing ideas within each block only, without changing meaning or adding new information.",
+    "Expand the selected text by elaborating on existing ideas with concrete details and smoother transitions. Preserve the original meaning and language, and do not introduce new facts. Return only the expanded text.",
   "notes.skill.makeShorter.name": "Make shorter",
   "notes.skill.makeShorter.prompt":
-    "Make the content shorter by reducing verbosity within each block only, without changing meaning or removing essential information.",
+    "Tighten the selected text by removing redundancy and wordiness while preserving all essential information, meaning, tone, and language. Return only the concise result.",
   "notes.skill.fixSpelling.name": "Fix spelling & grammar",
   "notes.skill.fixSpelling.prompt":
-    "Fix spelling, grammar, and punctuation errors within each block only, without changing meaning, tone, or adding new information.",
+    "Correct spelling, grammar, punctuation, and typo errors in the selected text. Preserve the original meaning, tone, language, line breaks, and Markdown formatting; do not rewrite for style or add information. Return only the corrected text.",
   "notes.skill.simplifyLanguage.name": "Simplify language",
   "notes.skill.simplifyLanguage.prompt":
-    "Simplify the language by using clearer and more straightforward wording within each block only, without changing meaning or adding new information.",
-  "notes.skill.generateMdxSample.name": "Generate MDX sample",
-  "notes.skill.generateMdxSample.prompt": "Generate a MDX sample.",
-  "notes.skill.generateMarkdownSample.name": "Generate Markdown sample",
-  "notes.skill.generateMarkdownSample.prompt": "Generate a markdown sample.",
+    "Rewrite the selected text in plain, clear, direct language. Preserve the original meaning, language, and key details; avoid jargon and unnecessary complexity. Return only the simplified text.",
   "notes.skill.continueWrite.name": "Continue writing",
   "notes.skill.continueWrite.prompt":
-    "Continue with one new sentence immediately after the last sentence below. Output only that new sentence, do not repeat, paraphrase, or restate any sentence from the document, do not offer multiple versions, and do not wrap it in quotes.\n\n<Document>\n{editor}\n</Document>",
+    "Continue with exactly one new sentence immediately after the last sentence in the document. Output only that new sentence. Do not repeat, paraphrase, or restate any existing sentence, do not offer multiple versions, and do not wrap it in quotes.\n\n<Document>\n{editor}\n</Document>",
   "notes.skill.summarize.name": "Add a summary",
-  "notes.skill.summarize.prompt": "Write a concise summary of the following content:\n\n{editor}",
+  "notes.skill.summarize.prompt": "Write a concise summary of the following content in the same language, capturing its key points without adding facts or opinions. Return only the summary:\n\n{editor}",
   "notes.skill.explain.name": "Explain",
-  "notes.skill.explain.prompt": "Explain the following content in clear, simple language:\n\n{editor}",
+  "notes.skill.explain.prompt": "Explain the following content clearly and simply in the same language, expanding jargon and preserving the original meaning. Return only the explanation:\n\n{editor}",
   "notes.editor.label.askAi": "Ask AI",
   "notes.editor.label.aiCommands": "AI commands",
   "notes.editor.label.turnInto": "Turn into",
@@ -281,6 +295,22 @@ export const notesEn: Record<string, string> = {
   "notes.editor.code.copy": "Copy",
   "notes.editor.code.plainText": "Plain Text",
   "notes.editor.placeholder": "Type / for commands, or start writing…",
+  "notes.editor.blockPlaceholder": "Type something…",
+  "notes.editor.media.editLink": "Edit link",
+  "notes.editor.media.caption": "Caption",
+  "notes.editor.media.captionPlaceholder": "Write a caption…",
+  "notes.editor.media.embedPlaceholder": "Paste the embed link…",
+  "notes.editor.media.remove": "Remove media",
+  "notes.editor.media.download": "Download image",
+  "notes.editor.blockMenu.delete": "Delete",
+  "notes.editor.blockMenu.duplicate": "Duplicate",
+  "notes.editor.blockMenu.paragraph": "Paragraph",
+  "notes.editor.blockMenu.indent": "Indent",
+  "notes.editor.blockMenu.outdent": "Outdent",
+  "notes.editor.blockMenu.align": "Align",
+  "notes.editor.blockMenu.alignLeft": "Left",
+  "notes.editor.blockMenu.alignCenter": "Center",
+  "notes.editor.blockMenu.alignRight": "Right",
   "notes.crash.title": "The notes panel hit a problem",
   "notes.crash.desc": "The last action triggered an interface error. Your note was autosaved locally. Try recovering the panel or reloading it; reloading keeps saved notes.",
   "notes.crash.reload": "Reload notes panel",

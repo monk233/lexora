@@ -17,6 +17,25 @@ export interface NoteStyle {
   smallFont: boolean;
   fullWidth: boolean;
   toc: boolean;
+  /** True when this note overrides the default appearance from settings. */
+  customStyle?: boolean;
+}
+
+export const DEFAULT_NOTE_STYLE: NoteStyle = {
+  font: "default",
+  smallFont: false,
+  fullWidth: false,
+  toc: false,
+};
+
+export function normalizeNoteStyle(input?: Partial<NoteStyle> | null): NoteStyle {
+  return {
+    font: input?.font === "serif" || input?.font === "mono" ? input.font : "default",
+    smallFont: input?.smallFont === true,
+    fullWidth: input?.fullWidth === true,
+    toc: input?.toc === true,
+    customStyle: input?.customStyle === true,
+  };
 }
 
 export interface NoteFolder {

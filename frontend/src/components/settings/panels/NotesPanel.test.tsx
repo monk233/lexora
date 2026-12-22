@@ -33,7 +33,7 @@ describe("NotesPanel AI skills", () => {
     renderPanel("zh");
     await screen.findByTestId("notes-skill-row-improveWriting");
     expect(screen.getByTestId("notes-skill-list-selection").querySelectorAll("[data-testid^='notes-skill-row-']")).toHaveLength(6);
-    expect(screen.getByTestId("notes-skill-list-cursor").querySelectorAll("[data-testid^='notes-skill-row-']")).toHaveLength(5);
+    expect(screen.getByTestId("notes-skill-list-cursor").querySelectorAll("[data-testid^='notes-skill-row-']")).toHaveLength(3);
     expect(screen.getByText("改进写作")).toBeTruthy();
     expect(screen.getByText("续写")).toBeTruthy();
     expect(screen.getByText("划词改写")).toBeTruthy();
@@ -51,7 +51,7 @@ describe("NotesPanel AI skills", () => {
     await screen.findByTestId("notes-skill-row-improveWriting");
     fireEvent.click(screen.getByTestId("notes-skill-edit-improveWriting"));
     const editor = (await screen.findByTestId("notes-skill-prompt-improveWriting")) as HTMLTextAreaElement;
-    expect(editor.value).toContain("清晰度");
+    expect(editor.value).toContain("clarity");
     fireEvent.change(editor, { target: { value: "我的改写提示词 {editor}" } });
     fireEvent.blur(editor);
     await waitFor(() => {
@@ -64,7 +64,7 @@ describe("NotesPanel AI skills", () => {
       const skill = savedSkills(api)?.find((item) => item.id === "improveWriting");
       expect(skill?.prompt).toBe("");
     });
-    expect((screen.getByTestId("notes-skill-prompt-improveWriting") as HTMLTextAreaElement).value).toContain("清晰度");
+    expect((screen.getByTestId("notes-skill-prompt-improveWriting") as HTMLTextAreaElement).value).toContain("clarity");
   });
 
   it("adds a custom cursor skill and supports deleting it", async () => {
@@ -82,6 +82,23 @@ describe("NotesPanel AI skills", () => {
     fireEvent.click(screen.getByTestId(`notes-skill-delete-${custom.id}`));
     await waitFor(() => {
       expect(savedSkills(api)?.some((item) => item.id === custom.id)).toBe(false);
+    });
+  });
+
+  it("edits the default appearance at the top of the panel", async () => {
+    const api = renderPanel("zh");
+    await screen.findByTestId("notes-default-font-serif");
+    fireEvent.click(screen.getByTestId("notes-default-font-serif"));
+    await waitFor(() => {
+      const calls = api.callsOf("update_settings");
+      const patch = calls[calls.length - 1].args?.patch as Record<string, any>;
+      expect(patch?.notes?.defaultStyle?.font).toBe("serif");
+    });
+    fireEvent.click(document.getElementById("notes-default-small-font")!);
+    await waitFor(() => {
+      const calls = api.callsOf("update_settings");
+      const patch = calls[calls.length - 1].args?.patch as Record<string, any>;
+      expect(patch?.notes?.defaultStyle?.smallFont).toBe(true);
     });
   });
 });

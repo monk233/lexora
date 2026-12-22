@@ -26,10 +26,13 @@ import {
   ContextMenuTrigger,
 } from '@/registry/ui/context-menu';
 import { useIsTouchDevice } from '@/registry/hooks/use-is-touch-device';
+import { useI18n } from '@/lib/i18n';
+import { translateEditorLabel } from '@/lib/notes/editorI18n';
 
 type Value = 'askAI' | null;
 
 export function BlockContextMenu({ children }: { children: React.ReactNode }) {
+  const { t } = useI18n();
   const { api, editor } = useEditorPlugin(BlockMenuPlugin);
   const [value, setValue] = React.useState<Value>(null);
   const isTouch = useIsTouchDevice();
@@ -112,7 +115,7 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
                 setValue('askAI');
               }}
             >
-              Ask AI
+              {translateEditorLabel(t, 'Ask AI')}
             </ContextMenuItem>
             <ContextMenuItem
               onClick={() => {
@@ -122,7 +125,7 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
                 editor.tf.focus();
               }}
             >
-              Delete
+              {t('notes.editor.blockMenu.delete')}
             </ContextMenuItem>
             <ContextMenuItem
               onClick={() => {
@@ -131,34 +134,34 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
                   .blockSelection.duplicate();
               }}
             >
-              Duplicate
+              {t('notes.editor.blockMenu.duplicate')}
               {/* <ContextMenuShortcut>⌘ + D</ContextMenuShortcut> */}
             </ContextMenuItem>
             <ContextMenuSub>
-              <ContextMenuSubTrigger>Turn into</ContextMenuSubTrigger>
+              <ContextMenuSubTrigger>{translateEditorLabel(t, 'Turn into')}</ContextMenuSubTrigger>
               <ContextMenuSubContent className="w-48">
                 <ContextMenuItem onClick={() => handleTurnInto(KEYS.p)}>
-                  Paragraph
+                  {t('notes.editor.blockMenu.paragraph')}
                 </ContextMenuItem>
 
                 <ContextMenuItem onClick={() => handleTurnInto(KEYS.h1)}>
-                  Heading 1
+                  {translateEditorLabel(t, 'Heading 1')}
                 </ContextMenuItem>
                 <ContextMenuItem onClick={() => handleTurnInto(KEYS.h2)}>
-                  Heading 2
+                  {translateEditorLabel(t, 'Heading 2')}
                 </ContextMenuItem>
                 <ContextMenuItem onClick={() => handleTurnInto(KEYS.h3)}>
-                  Heading 3
+                  {translateEditorLabel(t, 'Heading 3')}
                 </ContextMenuItem>
                 <ContextMenuItem
                   onClick={() => handleTurnInto(KEYS.blockquote)}
                 >
-                  Blockquote
+                  {translateEditorLabel(t, 'Blockquote')}
                 </ContextMenuItem>
                 <ContextMenuItem
                   onClick={() => handleTurnInto(KEYS.codeDrawing)}
                 >
-                  Code Drawing
+                  {translateEditorLabel(t, 'Code Drawing')}
                 </ContextMenuItem>
               </ContextMenuSubContent>
             </ContextMenuSub>
@@ -172,7 +175,7 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
                   .blockSelection.setIndent(1)
               }
             >
-              Indent
+              {t('notes.editor.blockMenu.indent')}
             </ContextMenuItem>
             <ContextMenuItem
               onClick={() =>
@@ -181,19 +184,19 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
                   .blockSelection.setIndent(-1)
               }
             >
-              Outdent
+              {t('notes.editor.blockMenu.outdent')}
             </ContextMenuItem>
             <ContextMenuSub>
-              <ContextMenuSubTrigger>Align</ContextMenuSubTrigger>
+              <ContextMenuSubTrigger>{t('notes.editor.blockMenu.align')}</ContextMenuSubTrigger>
               <ContextMenuSubContent className="w-48">
                 <ContextMenuItem onClick={() => handleAlign('left')}>
-                  Left
+                  {t('notes.editor.blockMenu.alignLeft')}
                 </ContextMenuItem>
                 <ContextMenuItem onClick={() => handleAlign('center')}>
-                  Center
+                  {t('notes.editor.blockMenu.alignCenter')}
                 </ContextMenuItem>
                 <ContextMenuItem onClick={() => handleAlign('right')}>
-                  Right
+                  {t('notes.editor.blockMenu.alignRight')}
                 </ContextMenuItem>
               </ContextMenuSubContent>
             </ContextMenuSub>

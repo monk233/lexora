@@ -8,12 +8,14 @@ import type { PlateElementProps } from 'platejs/react';
 import { PlateElement, withHOC } from 'platejs/react';
 
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/lib/i18n';
 
 import { Caption, CaptionTextarea } from './caption';
 
 export const AudioElement = withHOC(
   ResizableProvider,
   function AudioElement(props: PlateElementProps<TAudioElement>) {
+    const { t } = useI18n();
     const { align = 'center', readOnly, unsafeUrl } = useMediaState();
 
     return (
@@ -29,7 +31,7 @@ export const AudioElement = withHOC(
           <Caption align={align} style={{ width: '100%' }}>
             <CaptionTextarea
               className="h-20"
-              placeholder="Write a caption..."
+              placeholder={t('notes.editor.media.captionPlaceholder')}
               readOnly={readOnly}
             />
           </Caption>

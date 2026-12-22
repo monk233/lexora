@@ -21,8 +21,6 @@ export const NOTES_AI_SKILL_PRESETS: ReadonlyArray<{
   { id: "makeShorter", mode: "selection" },
   { id: "fixSpelling", mode: "selection" },
   { id: "simplifyLanguage", mode: "selection" },
-  { id: "generateMdxSample", mode: "cursor" },
-  { id: "generateMarkdownSample", mode: "cursor" },
   { id: "continueWrite", mode: "cursor" },
   { id: "summarize", mode: "cursor" },
   { id: "explain", mode: "cursor" },
