@@ -12,6 +12,7 @@
   - 新增 `lib/notes/aiSkillRun.ts`（`useSyncExternalStore` 小 store）记录本次请求是否是配置技能。技能 `onSelect` 标记 `skill.id`；手动输入/重新打开菜单/关闭时清空。`AIMenu` 在 loading 且技能运行时返回 null（不在光标处叠两条反馈）。
   - `AILoadingBar` 现在显式挂在 `NotesPlateEditor` 的 Plate 上下文里（之前 AIKit `afterContainer` 只被 PlateContainer 渲染，我们的自定义 wrapper 没渲染它，导致底部状态条从未出现）。样式改为 `position: fixed`，`left` 由 `.nt-editor-wrap`（不含侧栏）的实时 rect 中心计算（ResizeObserver/resize 更新），`bottom: 24px; transform: translateX(-50%); z-index: 60`；文案用最后一个 assistant 文本有/无判断 `思考中…` → `书写中…`；底栏含转圈、`停止`按钮与 `Esc`。完成或点击停止后 `isLoading=false` 自动隐藏；停止会调用 `api.aiChat.stop()` → transport abort → `notes_ai_abort`。
   - 实测（mock 600/1000/1700ms）：划词技能点击后底栏 `[722,880,213,46]`（中心 828.5，与笔记区 328..1328 中心一致）：Thinking→Writing→1700ms 后底栏消失并出现结果 `接受/丢弃/插入下方/重试`；`/ai` 的 `续写` 同样显示底栏 Thinking→Writing→完成隐藏；手动选区提问不显示底栏，只在选区下显示 Thinking→Editing。点击底栏 Stop：`__aborted=true`、底栏隐藏、流停止，无错误。
+- **发布**：`npm run build` 生成 Windows x64 release `23,570,944 bytes`，SHA-256 `20F97261DF11AC53C0E5CA0472DFC675FC4E3DF8C10ECB8F5733E9D7B50D21B7`。
 
 ### R39.6：Ask AI 技能配置、点击交互修复与编辑器多语言
 
