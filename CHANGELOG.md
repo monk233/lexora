@@ -9,6 +9,7 @@
 - **初始 Ask AI / 技能菜单改回之前的浮动面板**：`AIMenu` 的 inline layer 分支现在只处理 `isInlineLoading`（手动选区 edit 生成中）与 `isInlineConfirm`（edit 完成）；`messages.length === 0` 的初始 command 状态不再渲染 `nt-ai-composer`，而是走原有 Radix Popover（与 R39.16 之前一致：锚定选区/光标下方，输入框 + 纵向技能列表）。实测选区 Ask AI：`[data-ai-menu-content]` `[330,319,570,585]`、6 个技能项、无 inline composer；光标 `/ai`：`[330,351,570,585]`、5 个光标技能项；选择 `continueWrite` 后正常进入底部状态条/紫色内容/底部确认胶囊。
 - **确认胶囊只保留前三个按钮**：inline confirm 不再渲染 `⋯` / More、不再展开输入框、不再提供「插入下方」隐藏区；始终只显示 `✓ 接受`、`✕ 丢弃`、`↩ 重试`（`.nt-ai-capsule-row`）。移除了相关未用 handler/hidden `AIChatEditor`；inline loading 小胶囊（spinner + 思考中/编辑中 + 停止）保留。手动选区 loading 仍为行内小胶囊，完成后切三按钮确认胶囊。
 - **验证**：重构后选区流程确认胶囊 `[330,328,1226,364]`、`buttons=["接受","丢弃","重试"]`、`moreToggle=false`、`moreInput=false`、`overlap=false`、`inside=true`，Accept 正常替换并保存；初始浮动菜单与光标 `/ai` 流程截图回归正常；`typecheck:web`、`build:web` 通过。
+- **发布**：`npm run build` 生成 Windows x64 release `23,583,744 bytes`，SHA-256 `3AA6E5CD50DCF25450B1B4A58154882F8C83B8446556F0E311138478D7562FB7`。
 
 ### R39.18：按选定方案改为极简行内胶囊（红/绿建议末尾）
 
