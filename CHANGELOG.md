@@ -4,6 +4,29 @@
 
 ## [Unreleased]
 
+### R39.17：调研后重构为底部 AI 编辑栏（非浮层、非遮挡、不可截断）
+
+- **调研思路**：
+  - [Plate AI docs](https://platejs.org/docs/ai)：AIKit 以 `AIMenu` 浮动命令面板 + `applyAISuggestions` inline suggestion + `withAIBatch`/`tf.ai.undo` 为核心；浮动定位本身不适合长内容/矮窗口。
+  - [Notion AI for docs](https://www.notion.com/help/guides/notion-ai-for-docs)：划词 `Edit with AI` 就地改写，提供 accept / discard / try again；强调在正文内完成审阅。
+  - [ReadMe - The Agent in the Editor](https://docs.readme.com/main/docs/inline-ai)：选区后在浮动工具条输入指令，结果以 inline diff 审阅，可 accept / revert / 继续指令。
+  - [Floating UI size](https://floating-ui.com/docs/size)：浮层应结合 clipping context、`size` 限制可用高度 + flip/shift，或者放进不受 overflow 裁剪的 portal/布局；纯定位无法同时满足“紧邻长内容、完全不遮挡、任何窗口不截断”。
+  - [Nomi PR 设计讨论](https://github.com/aqm857886159/Nomi/pull/1264)：参考 Notion/Cursor inline edit 形态——选中后紧凑操作条、就地 diff、Enter 接受 / Esc 放弃、继续输入追加要求。
+- **采用方案：布局内 footer docked AI bar**（不再使用浮动菜单覆盖正文）：
+  - `NotesWindow` 在 `.nt-editor-wrap` 之后增加真实布局节点 `<div id="nt-ai-dock" className="nt-ai-dock" />`（flex:0 0 auto）；`.nt-editor-wrap` 保持 flex:1，AI 面板打开时编辑区自动让出 footer 高度，内容永不被面板覆盖；窗口变矮时编辑区继续收缩，footer 永远在窗口内。
+  - `AIMenu` 通过 `createPortal` 把界面渲染进 `#nt-ai-dock`（notes 环境 `dockEl` 存在时不走 Radix Popover 定位，原 Popover 仅保留为无 dock 的 lab fallback）。三种紧凑状态：
+    - `data-ai-dock-mode="command"`：输入框 + 横向胶囊技能 chips（主题色 hover/accent 边框，可横向滚动；无技能显示 `notes.editor.ai.noSkills`）。
+    - `="loading"`：spinner + `思考中…/编辑中…` + Stop；手动选区提问在 dock 内显示（技能请求仍由底部状态条显示）。
+    - `="confirm"`：单行输入框 + Accept / Discard / Insert below / Try again 图标文字按钮；隐藏 `AIChatEditor` 保持 Insert below 可用。
+  - 视觉：footer 顶部分隔线 + 居中 `min(measure,100%)` 圆角 14px surface 卡片，input 34px，chips 26px 胶囊；按钮 reset 不再影响 dock 卡片外观（styles/notes.css `.nt-ai-dock*`）。
+  - 保留 `getSuggestionEndAnchor` 等旧锚点逻辑仅作 fallback；旧 `.nt-main` 临时 padding 逻辑在 dock 存在时跳过。
+- **补充修复：debounce save 草稿竞态**：Retry 时 discard 会触发 onChange 调度 550ms 保存，若新建议在计时器前已出现，flushSave 会序列化草稿。`NotesPlateEditor.getMarkdown()` 在 `hasPendingAiDraft` 时通过 `originalChildrenWithoutAiDraft()`（丢弃 type=insert 的绿色节点、剥离 `suggestion*` 标记）只序列化原始文本投影，save 完恢复 live children；重试后 saved 保持原文。
+- **验证**：
+  - `1400×950` 选区流程：command dock `[328,848,1328,937]`、editor wrap bottom=839=dock top=839；confirm dock `[328,883,1328,937]`、wrap bottom=874=dock top=874、main bottom=949 < viewport 950；`oldPopover=false`、无 console 错误。截图中 footer 输入+胶囊/chips 清晰且完全不覆盖正文。
+  - 矮窗口 `1400×520`：command `[328,418,1328,507]`（wrap bottom=409=dock top）、confirm `[328,453,1328,507]`（wrap bottom=444），均在 viewport 520 内且不重叠。
+  - Dock actions 全部测试：Accept → 最终文本并保存；Discard → 原文恢复；Retry → 状态条/`sends=2` 后重新进入 confirm，saved 仍为原文；手动选区提问 Enter → `loading` dock → 红/绿 confirm；光标 `/ai` → cursor chips `continueWrite` → 紫色内容 + 底部胶囊，dock 自动清空。
+  - `typecheck:web`、`build:web` 通过。
+
 ### R39.16：确认面板改为非遮挡的底部停靠区
 
 - **问题**：选区 AI 改写结果很长时，靠近选区的浮层会压在绿色改写文字/后续正文上；即使自动滚动/翻转，也仍会遮住部分内容。用户要求「不遮挡内容 + 展示在下方 + 不被窗口截断」。

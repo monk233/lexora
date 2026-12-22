@@ -1472,6 +1472,106 @@ html[data-window="notes"] body {
   display: none;
 }
 
+/* Dedicated AI footer: occupies real layout space below the editor viewport
+ * instead of floating over note content. Empty when AI is inactive. */
+.nt-ai-dock {
+  flex: 0 0 auto;
+  padding: 8px var(--nt-gutter) 12px;
+  border-top: 1px solid color-mix(in srgb, var(--lx-border) 65%, transparent);
+  background: var(--lx-bg);
+}
+
+.nt-ai-dock:empty {
+  display: none;
+}
+
+.nt-ai-dock-inner {
+  box-sizing: border-box;
+  width: min(var(--nt-measure), 100%);
+  margin: 0 auto;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid color-mix(in srgb, var(--lx-border) 88%, transparent);
+  border-radius: 14px;
+  background: var(--lx-surface);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--lx-ink) 7%, transparent);
+}
+
+.nt-ai-input-wrap {
+  display: flex;
+  align-items: center;
+  min-width: 180px;
+  flex: 1 1 220px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--lx-border) 80%, transparent);
+  border-radius: 9px;
+  background: var(--lx-bg);
+  transition: border-color 120ms ease;
+}
+
+.nt-ai-input-wrap:focus-within {
+  border-color: color-mix(in srgb, var(--lx-accent) 55%, var(--lx-border));
+}
+
+.nt-ai-input {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--lx-ink);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.nt-ai-input::placeholder {
+  color: var(--lx-ink-muted);
+  opacity: 0.8;
+}
+
+.nt-ai-skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid color-mix(in srgb, var(--lx-border) 70%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--lx-ink-muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+}
+
+.nt-ai-skill-chip:hover,
+.nt-ai-skill-chip:focus-visible {
+  border-color: color-mix(in srgb, var(--lx-accent) 35%, var(--lx-border));
+  background: var(--lx-accent-soft);
+  color: var(--lx-accent);
+}
+
+.nt-ai-dock-chiprow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 1px;
+  scrollbar-width: none;
+}
+
+.nt-ai-dock-chiprow::-webkit-scrollbar {
+  display: none;
+}
+
 .nt-toc-title {
   margin-bottom: 7px;
   color: var(--lx-ink-muted);

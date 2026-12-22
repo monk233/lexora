@@ -326,3 +326,4 @@
 - R39.14：自定义整段红/绿扩展到多段文字选区与块选区（按文档顺序 range edges）；多段/多块 Accept 将绿色换行恢复为段落并移除被删红字留下的空段。
 - R39.15：修复流式 edit 绿色 suggestion 只显示首包——`updateGreenText` 改用 `replaceNodes` 替换 leaf，使绿色全文、Accept 与 Insert below 内容一致。
 - R39.16：edit 完成态确认面板非遮挡停靠——`.nt-main` 临时 208px 底栏 + editor-wrap 缩短/自动滚动，面板固定在编辑器视口下方，长文和 520px 矮窗口均完整且不覆盖内容。
+- R39.17：调研 Plate/Notion/ReadMe/Floating UI 后，改为真实布局内的 footer AI bar：command chips / loading / confirm 三态紧凑卡片，编辑区自动让位，永不遮挡/不截断；修复 debounce 保存竞态。

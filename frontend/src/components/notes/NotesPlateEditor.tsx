@@ -54,6 +54,45 @@ function hasPendingAiDraft(nodes: unknown[]): boolean {
   });
 }
 
+/** Clone a document with transient AI edit suggestions resolved back to the
+ * original user text: drop green insert suggestions and strip suggestion marks
+ * from the red originals. Used only when a debounced save fires mid-review. */
+function originalChildrenWithoutAiDraft(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value
+      .map((entry) => originalChildrenWithoutAiDraft(entry))
+      .filter((entry) => entry !== null);
+  }
+  if (!value || typeof value !== "object") return value;
+  const node = value as Record<string, unknown>;
+  if (typeof node.text === "string") {
+    const suggestionKeys = Object.keys(node).filter((key) =>
+      key.startsWith("suggestion")
+    );
+    const isInserted = suggestionKeys.some((key) => {
+      const mark = node[key] as { type?: string } | undefined;
+      return mark?.type === "insert";
+    });
+    if (isInserted) return null;
+    const copy: Record<string, unknown> = {};
+    for (const key of Object.keys(node)) {
+      if (key.startsWith("suggestion")) continue;
+      copy[key] = node[key];
+    }
+    return copy;
+  }
+  const copy: Record<string, unknown> = {};
+  for (const key of Object.keys(node)) {
+    if (key.startsWith("suggestion")) continue;
+    copy[key] = node[key];
+  }
+  if (Array.isArray(node.children)) {
+    const children = originalChildrenWithoutAiDraft(node.children) as unknown[];
+    copy.children = children.length ? children : [{ text: "" }];
+  }
+  return copy;
+}
+
 /**
  * Lexora quick-notes mount for the official Plate Playground editor stack:
  * EditorKit (fixed + floating toolbars, slash command/combobox, block menu,
@@ -93,7 +132,23 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
     useImperativeHandle(
       ref,
       () => ({
-        getMarkdown: () => serializeNoteValue(editor),
+        getMarkdown: () => {
+          if (!hasPendingAiDraft(editor.children as unknown[])) {
+            return serializeNoteValue(editor);
+          }
+          // A save timer scheduled just before suggestions appeared must not
+          // write the red/green draft into the note. Serialize the original
+          // text projection instead of the live suggestion tree.
+          const live = editor.children;
+          const original = originalChildrenWithoutAiDraft(live) as Value;
+          const mutable = editor as unknown as { children: Value };
+          mutable.children = original;
+          try {
+            return serializeNoteValue(editor);
+          } finally {
+            mutable.children = live;
+          }
+        },
         setMarkdown: (markdown: string) => {
           suppressChangeBriefly();
           try {

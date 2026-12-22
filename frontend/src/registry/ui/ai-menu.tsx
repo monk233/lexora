@@ -46,6 +46,7 @@ import {
   usePluginOption,
 } from 'platejs/react';
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { commentPlugin } from '@/registry/components/editor/plugins/comment-kit';
 import { Button } from '@/registry/ui/button';
 import {
@@ -256,6 +257,11 @@ export function AIMenu() {
   const [input, setInput] = React.useState('');
 
   const chat = usePluginOption(AIChatPlugin, 'chat');
+  const skills = useNotesAiSkills();
+  const [dockEl, setDockEl] = React.useState<HTMLElement | null>(null);
+  React.useEffect(() => {
+    setDockEl(document.getElementById('nt-ai-dock'));
+  }, []);
 
   const { messages, status } = chat;
   const [anchorRect, setAnchorRect] = React.useState<AIAnchorRect | null>(null);
@@ -301,7 +307,7 @@ export function AIMenu() {
     !!content?.trim();
 
   React.useEffect(() => {
-    if (isLoading || !content || !open) return;
+    if (dockEl || isLoading || !content || !open) return;
     if (skillRun && mode !== 'chat') return;
     const main = document.querySelector<HTMLElement>('.nt-main');
     const previousPadding = main?.style.paddingBottom ?? '';
@@ -354,7 +360,7 @@ export function AIMenu() {
       observer?.disconnect();
       if (main) main.style.paddingBottom = previousPadding;
     };
-  }, [content, isLoading, mode, open, skillRun, editor, isEditConfirmation]);
+  }, [content, isLoading, mode, open, skillRun, editor, isEditConfirmation, dockEl]);
 
   const setOpen = (open: boolean) => {
     if (open) {
@@ -430,6 +436,84 @@ export function AIMenu() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoading]);
 
+  const submitDockPrompt = (raw: string) => {
+    const text = raw.trim();
+    if (!text) return;
+    const selectionEdit = isSelecting || (mode === 'chat' && toolName === 'edit');
+    addCrashBreadcrumb('ai.manual.submit', {
+      mode: selectionEdit ? 'chat' : 'insert',
+      inputChars: text.length,
+    });
+    if (selectionEdit && messages && messages.length > 0) {
+      // A follow-up instruction starts from the original selection again.
+      discardLexoraEditSuggestions(editor);
+    }
+    setNotesAiSkillRun(null);
+    void api.aiChat.submit(
+      text,
+      selectionEdit
+        ? { mode: 'chat', toolName: 'edit' }
+        : { mode: 'insert', toolName: 'generate' }
+    );
+    setInput('');
+  };
+
+  const runDockSkill = (skill: (typeof skills)[number]) => {
+    const prompt = getNotesAiSkillPrompt(t, skill);
+    addCrashBreadcrumb('ai.skill.submit', {
+      skill: skill.id,
+      skillMode: skill.mode,
+    });
+    setNotesAiSkillRun(skill.id);
+    void api.aiChat.submit(input, {
+      mode: skill.mode === 'selection' ? 'chat' : 'insert',
+      prompt,
+      toolName: skill.mode === 'selection' ? 'edit' : 'generate',
+    });
+    setInput('');
+  };
+
+  const acceptDockResult = () => {
+    if (
+      mode === 'chat' &&
+      toolName === 'edit' &&
+      acceptLexoraEditSuggestions(editor)
+    ) {
+      editor.tf.focus({ edge: 'end' });
+      return;
+    }
+    editor.getTransforms(AIChatPlugin).aiChat.accept();
+    editor.tf.focus({ edge: 'end' });
+  };
+
+  const discardDockResult = () => {
+    discardLexoraEditSuggestions(editor);
+    editor.getTransforms(AIPlugin).ai.undo();
+    api.aiChat.hide();
+  };
+
+  const insertDockResultBelow = () => {
+    const aiEditorOption = editor.getOption(AIChatPlugin, 'aiEditor');
+    if (toolName === 'edit' && mode === 'chat') {
+      discardLexoraEditSuggestions(editor);
+      if (aiEditorOption) {
+        insertBelowGenerate(editor, aiEditorOption, { format: 'none' });
+      }
+      return;
+    }
+    void editor
+      .getTransforms(AIChatPlugin)
+      .aiChat.insertBelow(aiEditorOption, { format: 'none' });
+  };
+
+  const retryDockResult = () => {
+    discardLexoraEditSuggestions(editor);
+    editor.setOption(AIChatPlugin, '_blockPath', null);
+    editor.setOption(AIChatPlugin, '_blockChunks', '');
+    editor.setOption(AIChatPlugin, 'streaming', false);
+    void api.aiChat.reload();
+  };
+
   if (isLoading && mode === 'insert') return null;
   if (isLoading && skillRun) return null;
 
@@ -445,6 +529,170 @@ export function AIMenu() {
   }
 
   if (toolName === 'comment') return null;
+
+  if (!open) return null;
+
+  if (dockEl) {
+    const interaction = isSelecting ? 'selection' : 'cursor';
+    const availableSkills = skills.filter(
+      (skill) => skill.enabled !== false && skill.mode === interaction
+    );
+    const showingConfirmation =
+      !isLoading && !!(messages && messages.length > 0);
+    const panelMode = isLoading
+      ? 'loading'
+      : showingConfirmation
+        ? 'confirm'
+        : 'command';
+    const inputNode = (
+      <input
+        aria-label={t('notes.editor.ai.placeholder')}
+        autoFocus={!showingConfirmation}
+        className="nt-ai-input"
+        data-ai-dock-input=""
+        data-plate-focus
+        onChange={(event) => setInput(event.target.value)}
+        onKeyDown={(event) => {
+          if (isHotkey('backspace')(event) && input.length === 0) {
+            event.preventDefault();
+            api.aiChat.hide();
+          }
+          if (isHotkey('enter')(event) && !event.shiftKey) {
+            event.preventDefault();
+            submitDockPrompt(input);
+          }
+        }}
+        placeholder={t('notes.editor.ai.placeholder')}
+        value={input}
+      />
+    );
+    return createPortal(
+      <div
+        className="nt-ai-dock-inner"
+        data-ai-dock-mode={panelMode}
+        data-testid="ai-dock-panel"
+      >
+        {isLoading ? (
+          <div className="flex min-h-9 flex-wrap items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="size-4 shrink-0 animate-spin rounded-full border-2 border-muted-foreground border-t-transparent"
+            />
+            <span className="min-w-0 flex-1 text-sm text-muted-foreground">
+              {content
+                ? t('notes.editor.ai.editing')
+                : t('notes.editor.ai.thinking')}
+            </span>
+            <Button
+              className="h-8 shrink-0 gap-1.5"
+              onClick={() => {
+                addCrashBreadcrumb('ai.dock.stop');
+                api.aiChat.stop();
+              }}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              <PauseIcon className="h-4 w-4" />
+              {t('notes.editor.ai.stop')}
+            </Button>
+          </div>
+        ) : (
+          <>
+            {mode === 'chat' && content && toolName === 'edit' ? (
+              <div hidden aria-hidden="true">
+                {/* Populates AIChatPlugin.aiEditor for "Insert below" without
+                    showing a duplicate preview card. */}
+                <AIChatEditor content={content} />
+              </div>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="nt-ai-input-wrap">{inputNode}</div>
+              {showingConfirmation ? (
+                <div
+                  className="flex flex-wrap items-center gap-1"
+                  data-testid="ai-dock-actions"
+                >
+                  <Button
+                    className="h-8 gap-1.5 px-2.5 text-xs"
+                    onClick={acceptDockResult}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    <Check className="size-3.5" />
+                    {t('notes.editor.ai.accept')}
+                  </Button>
+                  <Button
+                    className="h-8 gap-1.5 px-2.5 text-xs"
+                    onClick={discardDockResult}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <X className="size-3.5" />
+                    {t('notes.editor.ai.discard')}
+                  </Button>
+                  <Button
+                    className="h-8 gap-1.5 px-2.5 text-xs"
+                    onClick={insertDockResultBelow}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <ListEnd className="size-3.5" />
+                    {t('notes.editor.ai.insertBelow')}
+                  </Button>
+                  <Button
+                    className="h-8 gap-1.5 px-2.5 text-xs"
+                    onClick={retryDockResult}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <CornerUpLeft className="size-3.5" />
+                    {t('notes.editor.ai.tryAgain')}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+            {!showingConfirmation ? (
+              <div
+                className="nt-ai-dock-chiprow"
+                data-testid="ai-dock-skills"
+              >
+                <span className="shrink-0 pr-1 text-[11px] font-medium text-muted-foreground">
+                  {t(
+                    isSelecting
+                      ? 'notes.editor.ai.group.selection'
+                      : 'notes.editor.ai.group.cursor'
+                  )}
+                </span>
+                {availableSkills.map((skill) => (
+                  <button
+                    className="nt-ai-skill-chip"
+                    data-skill-id={skill.id}
+                    key={skill.id}
+                    onClick={() => runDockSkill(skill)}
+                    type="button"
+                  >
+                    {skillIcon(skill.id)}
+                    <span>{getNotesAiSkillName(t, skill)}</span>
+                  </button>
+                ))}
+                {availableSkills.length === 0 ? (
+                  <span className="text-xs text-muted-foreground">
+                    {t('notes.editor.ai.noSkills')}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+          </>
+        )}
+      </div>,
+      dockEl
+    );
+  }
 
   return (
     <Popover modal={false} onOpenChange={setOpen} open={open}>

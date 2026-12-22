@@ -1142,3 +1142,4 @@ editor.renderToPng(rectCss) -> string|null
 - R39.14：R39.13 的顺序保证同样适用于跨多段文字选区与块选区（不得退回字符级 diff）；多段 Accept 后绿色内部换行必须成为正常段落，红字删除后的空段不得残留，未选中前缀/后缀应保留。
 - R39.15：流式 edit 的绿色 insert suggestion 必须每一包更新为累计完整 AI 文本（不得停留首包）；Accept 与 Insert below 使用的绿色内容必须与流式展示及最终 assistant 全文一致。
 - R39.16：选区 edit 完成态确认面板不得以浮层覆盖正文/绿色建议；必须在编辑器视口下方占用真实布局空间（底栏停靠/缩减编辑区），任何窗口尺寸下 menu 完整位于视口内，长内容时可滚动编辑区查看。Accept/Discard 后必须恢复原始布局 padding。
+- R39.17：所有 AI 菜单/操作优先渲染到笔记布局内 `#nt-ai-dock` footer（真实 flex 空间，非浮层）；编辑区自动让位且内容永不被遮挡，任何窗口高度 footer 完整可见；command 用紧凑输入+横向 chips，confirm 用单行输入+四操作，loading 用 spinner+Stop。debounce save 在存在 pending suggestion 时必须只保存原始文本投影，绝不落盘红/绿草稿。

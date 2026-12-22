@@ -552,3 +552,9 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 
 - `AIMenu` 计算 `isEditConfirmation = open && !isLoading && mode==='chat' && toolName==='edit' && messages.length>0 && content`。effect 对该状态设置 `.nt-main.style.paddingBottom='208px'`，保存 previousPadding 并在 cleanup 恢复；同时将 `.nt-editor-wrap.scrollTop` 调整使建议末尾位于视口内。`getDockedConfirmationAnchor` 返回 `{x:clamped suggestion left, y:wrapRect.bottom+8}`，Popover side bottom 后菜单落在 footer 中（top=wrap.bottom+14，高 174，底栏余量 20px）。
 - `getSuggestionEndAnchor`/`getGeneratedEndAnchor` 使用 `getClientRects()` 汇总多行文本；virtual anchor x 动态夹在视口 12..width-252。PopoverContent 恢复 Radix 默认 collision（不再 `avoidCollisions={false}`）。
+
+### R39.17：Footer AI bar（真实布局停靠）
+
+- `NotesWindow.tsx` 在 `.nt-editor-wrap` 后渲染 `#nt-ai-dock.nt-ai-dock`；CSS `flex:0 0 auto`，`:empty{display:none}`，`notes.css` 提供 `.nt-ai-dock-inner`（居中 measure 卡片）、`.nt-ai-input-wrap`、`.nt-ai-skill-chip`、`.nt-ai-dock-chiprow` 样式。编辑区 flex:1 随之缩短，无覆盖。
+- `AIMenu` hook `useNotesAiSkills` + `getElementById('nt-ai-dock')` → `createPortal`：command（输入+横向 skill chips）、loading（spinner+stop）、confirm（输入+Accept/Discard/Insert below/Try again）。`dockEl` 存在时旧 anchor/padding effects 直接跳过；无 dock 环境保留旧 Popover fallback。
+- `NotesPlateEditor.getMarkdown()` 在 pending suggestion 时使用 `originalChildrenWithoutAiDraft()`（drop insert text nodes, strip suggestion* keys）临时替换 children 后序列化并恢复，避免 debounce timer 把红/绿草稿落盘。
