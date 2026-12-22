@@ -506,3 +506,8 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 
 - `AIMenu.getAIAnchorRect` 从 `editor.api.toDOMRange(editor.selection)` 取选区或折叠光标 rect（回退 block DOM rect），以 Radix virtual anchor（`getBoundingClientRect`）定位 `PopoverContent`（bottom-start，sideOffset 6，collisionPadding 12）。流式期间更新 anchor 亦走同一 helper。
 - `lib/notes/aiSkillRun.ts` 外部 store 保存 `skillRun`：`AIMenuItems` 选技能时置为 skill.id，手动输入 Enter/打开或关闭菜单时置 null。`AIMenu` 在 `isLoading && skillRun` 时返回 null；无技能的手动提问保留在选区下方，用 `useLastAssistantMessage` 文本有无切换 Thinking→Editing。`AILoadingBar` 由 `NotesPlateEditor` 直接挂载（不再依赖未渲染的 afterContainer slot），用 useLayoutEffect/ResizeObserver 计算 `.nt-editor-wrap` 中心，fixed bottom 24px，Thinking→Writing，完成/stop 隐藏；Stop 通过 `api.aiChat.stop()` 中止 transport 并触发 `notes_ai_abort`。
+
+### R39.8：确认反馈分离与锚点更新
+
+- 反馈 B：`AILoadingBar` 增加 `showSkillConfirm` 分支（skillRun && !loading && ready/error && has final text），渲染 `ai-skill-confirm-bar`（flex-row：接受/丢弃/重试；Accept 调 `replaceSelection` 或 `accept`，Discard `AIPlugin.ai.undo`，Retry `aiChat.reload` 并保留 skillRun 以重新显示状态条）。`AIMenu` 对 skillRun 完成态：cursor insert 直接 return null；selection chat 仅保留只读 `AIChatEditor` Popover 预览（open 固定、onOpenChange 无效），不再渲染 A 的输入/菜单。
+- 反馈 A：`AIMenu` 完成时 effect 调 `getManualConfirmationAnchor`（展开选区取 editor selection rect；折叠光标优先 `getGeneratedEndAnchor` 取最后一个 AI leaf 末尾，否则 editor selection/getAIAnchorRect），监听 `selectionchange`/`resize`。`getAIAnchorRect` 继续用于打开时选区/折叠光标锚定与流式初始反馈。

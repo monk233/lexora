@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### R39.8：反馈 B 底部三按钮确认、反馈 A 跟随光标/生成结束位置
+
+- **反馈 B（技能）独立确认条**：`AILoadingBar` 在技能运行结束（`skillRun` 非空、非 loading、status ready/error、有最终文本）时不再让 AIMenu 复用反馈 A 的纵向菜单，而是在笔记区底部居中显示固定横向 **三按钮：接受 / 丢弃 / 重试**（`data-testid="ai-skill-confirm-bar"`，位于 `.nt-editor-wrap` 中心、bottom 24px）。划词技能仍保留只读结果预览卡 `AIChatEditor` 在选区处（无输入框/无按钮）；光标技能结果已内联在文档，不再弹任何 AIMenu。`AIMenu` 对 `skillRun` 分支在 loading 返回 null，完成后仅划词 chat 模式返回 `onOpenChange` 无效的只读预览 Popover，不再显示 A 的输入/确认菜单。
+- **技能确认动作实测（mock 流）**：划词 `改进写作` 完成后确认条 `[707,880,242,46]`，三个按钮 x=714/794/872 同一 y=887 横向排列；点击「接受」→ `replaceSelectionAIChat` 替换选区、保存 `这一段是AI生成的结果内容。 applies ...`，确认条隐藏。光标 `/ai → 续写` 完成后同样横向三按钮、无 `[cmdk-root]`；点「重试」250ms 后重新进入 loading `思考中…` 且 `sendCount=2`，再次完成恢复确认条；点「丢弃」撤销内联预览、确认条消失、正文恢复原状。均无 console 错误。
+- **反馈 A 确认锚点跟随光标/生成结束位置**：手动 Ask AI 完成时新增 effect 在非 loading 且已有结果时重算 anchor：优先当前 Slate 选区（保持展开选区位置），否则取当前光标，或 DOM 里最后一个 AI 生成文本叶（`.slate-ai / bg-purple-50` 等）的末尾 rect；并监听 `selectionchange`/`resize` 更新。实测手动光标提问内联生成后，最后生成叶 `[384,325,207,22]`（结束 x=591, y=347），确认菜单 `[591,375,240,142]` 出现在生成结束位置右下方；划词手动反馈仍锚定选区下方 `[384,319,240,38]`。不再停留在固定中心或旧的初始位置。
+
 ### R39.7：Ask AI 跟随光标定位与两种反馈形态
 
 - **Ask AI 面板跟随光标/选区**：`ai-menu.tsx` 不再用整块 DOM 作为 Popover anchor（原先 `toDOMNode(block)` + `align=center` 导致菜单固定居中在笔记列中间）。新增 `getAIAnchorRect`：优先取 `editor.selection → editor.api.toDOMRange` 的选区 rect/折叠光标 rect（取不到时回退 block DOM rect），用 Radix virtual anchor 的 `getBoundingClientRect` 传给 `PopoverAnchor`；`PopoverContent` 改 `align=start / side=bottom / sideOffset=6 / collisionPadding=12`。实测划词菜单出现在选区左下方 `rect x=384,y=319`（选区 left=384,bottom=313）；`/ai` 光标菜单出现在光标位置 `x=384,y=351`，不再在笔记列中间。

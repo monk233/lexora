@@ -105,13 +105,78 @@ function getAIAnchorRect(editor: any, fallback?: HTMLElement | null): AIAnchorRe
   };
 }
 
+/** The caret/selection rect currently active in the editor. */
+function getCurrentSelectionAnchor(editor: any): AIAnchorRect | null {
+  try {
+    const slateSelection = editor?.selection;
+    if (!slateSelection) return null;
+    const range = editor.api.toDOMRange(slateSelection);
+    if (!range) return null;
+    const isExpanded =
+      !!slateSelection.anchor &&
+      !!slateSelection.focus &&
+      (slateSelection.anchor.offset !== slateSelection.focus.offset ||
+        slateSelection.anchor.path?.join(',') !== slateSelection.focus.path?.join(','));
+    if (isExpanded) {
+      const rect = range.getBoundingClientRect();
+      if (rect && rect.height > 0) {
+        return { x: rect.left, y: rect.top, width: Math.max(0, rect.width), height: rect.height };
+      }
+    }
+    return getAIAnchorRect(editor);
+  } catch {
+    return null;
+  }
+}
+
+/** End of an inline AI preview (the generated purple content). */
+function getGeneratedEndAnchor(): AIAnchorRect | null {
+  try {
+    const root = document.querySelector('.nt-plate-content');
+    if (!root) return null;
+    const leaves = Array.from(
+      root.querySelectorAll(
+        '.slate-ai, [class*="bg-purple-50"], [class*="bg-purple-100"]'
+      )
+    ).filter((node): node is HTMLElement => node instanceof HTMLElement);
+    let last: HTMLElement | null = null;
+    for (const leaf of leaves) {
+      if ((leaf.textContent || '').trim()) last = leaf;
+    }
+    if (!last) return null;
+    const rect = last.getBoundingClientRect();
+    if (!rect || rect.height <= 0) return null;
+    return {
+      x: Math.max(rect.left + 1, rect.right),
+      y: rect.bottom,
+      width: 0,
+      height: Math.max(rect.height, 20),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Confirmation anchor for manual Ask AI: follow the live cursor or the end
+ * of the generated inline content instead of staying at the old selection. */
+function getManualConfirmationAnchor(editor: any): AIAnchorRect {
+  const selection = getCurrentSelectionAnchor(editor);
+  const slateSelection = editor?.selection;
+  const isExpanded =
+    !!slateSelection?.anchor &&
+    !!slateSelection?.focus &&
+    (slateSelection.anchor.offset !== slateSelection.focus.offset ||
+      slateSelection.anchor.path?.join(',') !== slateSelection.focus.path?.join(','));
+  if (isExpanded && selection) return selection;
+  return getGeneratedEndAnchor() ?? selection ?? getAIAnchorRect(editor);
+}
+
 export function AIMenu() {
   const { api, editor } = useEditorPlugin(AIChatPlugin);
   const { t } = useI18n();
   const mode = usePluginOption(AIChatPlugin, 'mode');
   const toolName = usePluginOption(AIChatPlugin, 'toolName');
 
-  const streaming = usePluginOption(AIChatPlugin, 'streaming');
   const skillRun = useNotesAiSkillRun();
   const isSelecting = useIsSelecting();
   const isFocusedLast = useFocusedLast();
@@ -148,18 +213,33 @@ export function AIMenu() {
   const content = useLastAssistantMessage()?.parts.find(
     (part) => part.type === 'text'
   )?.text;
+  const isLoading = status === 'streaming' || status === 'submitted';
 
-  React.useLayoutEffect(() => {
-    if (!streaming) return;
-
-    const anchorEntry = api.aiChat.node({ anchor: true });
-    if (!anchorEntry) return;
-
-    const anchorDom = editor.api.toDOMNode(anchorEntry[0])!;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Position the popover from the live editor selection while streaming.
-    setAnchorRect(getAIAnchorRect(editor, anchorDom));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [streaming]);
+  React.useEffect(() => {
+    if (isLoading || !content || !open) return;
+    // Manual Ask AI confirmation follows the current cursor / generated end.
+    // (Skill runs show their own bottom confirmation bar and only keep a
+    // preview-only card for selection results.)
+    if (skillRun && mode !== 'chat') return;
+    const update = () => {
+      const next = getManualConfirmationAnchor(editor);
+      setAnchorRect((prev) =>
+        prev &&
+        Math.abs(prev.x - next.x) < 1 &&
+        Math.abs(prev.y - next.y) < 1 &&
+        Math.abs(prev.width - next.width) < 1
+          ? prev
+          : next
+      );
+    };
+    update();
+    document.addEventListener('selectionchange', update);
+    window.addEventListener('resize', update);
+    return () => {
+      document.removeEventListener('selectionchange', update);
+      window.removeEventListener('resize', update);
+    };
+  }, [content, isLoading, mode, open, skillRun, editor]);
 
   const setOpen = (open: boolean) => {
     if (open) {
@@ -209,8 +289,6 @@ export function AIMenu() {
     (chat as any)._abortFakeStream();
   });
 
-  const isLoading = status === 'streaming' || status === 'submitted';
-
   React.useEffect(() => {
     if (toolName !== 'edit' || mode !== 'chat' || isLoading) return;
 
@@ -237,9 +315,30 @@ export function AIMenu() {
 
   if (isLoading && mode === 'insert') return null;
 
-  // Selecting an AI skill from either the slash menu or the selection
-  // toolbar uses the global bottom-center status bar instead of a popover.
-  if (isLoading && skillRun) return null;
+  // Configured AI skills (feedback B) never reuse the manual Ask AI popover:
+  // loading + confirmation live in the global bottom-center bar. A selection
+  // skill still needs a read-only preview card near the selected text.
+  if (skillRun && (isLoading || (messages && messages.length > 0))) {
+    if (!isLoading && mode === 'chat' && toolName === 'generate' && content) {
+      return (
+        <Popover modal={false} onOpenChange={() => undefined} open>
+          <PopoverAnchor virtualRef={virtualAnchorRef as any} />
+          <PopoverContent
+            align="start"
+            className="w-max min-w-[240px] max-w-[min(92vw,560px)] border-none bg-transparent p-0 shadow-none"
+            collisionPadding={12}
+            side="bottom"
+            sideOffset={6}
+          >
+            <div className="rounded-lg border bg-popover p-2 shadow-md">
+              <AIChatEditor content={content} />
+            </div>
+          </PopoverContent>
+        </Popover>
+      );
+    }
+    return null;
+  }
 
   if (toolName === 'comment') return null;
 
@@ -767,18 +866,26 @@ export function AILoadingBar() {
   const chat = usePluginOption(AIChatPlugin, 'chat');
   const mode = usePluginOption(AIChatPlugin, 'mode');
   const skillRun = useNotesAiSkillRun();
+  const aiEditor = usePluginOption(AIChatPlugin, 'aiEditor');
 
-  const { status } = chat;
+  const { messages, status } = chat;
 
   const { api } = useEditorPlugin(AIChatPlugin);
 
   const isLoading = status === 'streaming' || status === 'submitted';
   const showStatusBar =
     isLoading && (!!skillRun || mode === 'insert' || toolName === 'comment' || (toolName === 'edit' && mode === 'chat'));
+  const showSkillConfirm =
+    !!skillRun &&
+    !isLoading &&
+    (status === 'ready' || status === 'error') &&
+    !!(messages && messages.length > 0) &&
+    !!content?.trim();
+  const showBar = showStatusBar || showSkillConfirm;
   const [barLeft, setBarLeft] = React.useState<number | null>(null);
 
   React.useEffect(() => {
-    if (!showStatusBar) return;
+    if (!showBar) return;
     const update = () => {
       const wrap =
         document.querySelector<HTMLElement>('.nt-editor-wrap') ||
@@ -802,7 +909,31 @@ export function AILoadingBar() {
       window.removeEventListener('resize', update);
       observer?.disconnect();
     };
-  }, [showStatusBar]);
+  }, [showBar]);
+
+  const acceptSkill = () => {
+    const options = editor.getOptions(AIChatPlugin);
+    if (options.mode === 'chat' && options.toolName === 'generate') {
+      void editor
+        .getTransforms(AIChatPlugin)
+        .aiChat.replaceSelection(aiEditor!);
+    } else {
+      editor.getTransforms(AIChatPlugin).aiChat.accept();
+      editor.tf.focus({ edge: 'end' });
+    }
+    setNotesAiSkillRun(null);
+    api.aiChat.hide();
+  };
+
+  const discardSkill = () => {
+    editor.getTransforms(AIPlugin).ai.undo();
+    setNotesAiSkillRun(null);
+    api.aiChat.hide();
+  };
+
+  const retrySkill = () => {
+    void api.aiChat.reload();
+  };
 
   const handleComments = (type: 'accept' | 'reject') => {
     if (type === 'accept') {
@@ -859,6 +990,54 @@ export function AILoadingBar() {
           <kbd className="ml-1 rounded bg-border px-1 font-mono text-[10px] text-muted-foreground shadow-sm">
             Esc
           </kbd>
+        </Button>
+      </div>
+    );
+  }
+
+  if (showSkillConfirm) {
+    return (
+      <div
+        className="flex flex-row items-center gap-2 whitespace-nowrap rounded-lg border border-border bg-popover p-1.5 shadow-md"
+        data-skill-run={skillRun || ''}
+        data-testid="ai-skill-confirm-bar"
+        style={{
+          position: 'fixed',
+          left: barLeft ?? '50vw',
+          bottom: 24,
+          transform: 'translateX(-50%)',
+          zIndex: 60,
+        }}
+      >
+        <Button
+          className="gap-1.5"
+          onClick={acceptSkill}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          <Check className="size-4" />
+          {t('notes.editor.ai.accept')}
+        </Button>
+        <Button
+          className="gap-1.5"
+          onClick={discardSkill}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          <X className="size-4" />
+          {t('notes.editor.ai.discard')}
+        </Button>
+        <Button
+          className="gap-1.5"
+          onClick={retrySkill}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          <CornerUpLeft className="size-4" />
+          {t('notes.editor.ai.tryAgain')}
         </Button>
       </div>
     );
