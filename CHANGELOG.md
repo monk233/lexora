@@ -13,7 +13,7 @@
   - `data-testid="ai-inline-panel"` + `data-ai-dock-mode="confirm"`：完成后只在红/绿建议末尾显示**极简胶囊**：`✓ 接受`（accent 浅底）、`✕ 丢弃`、`↩ 重试`、`⋯ 更多`；不再直接铺开大输入框与 Insert below。
   - 点击 `⋯` 才展开输入行 +「插入下方」；点击外部/提交/接受/丢弃后收起或关闭。`⋯` 为 28px 圆形 icon button，有 `aria-expanded`/`aria-label="更多"`。
   - `loading`：单行小胶囊 spinner + `思考中…/编辑中…` + Stop；手动选区提问使用 inline 胶囊。技能请求加载仍走底部状态条；紫色 AI command 仍走底部居中确认胶囊。
-  - 新增 zh/en `notes.editor.ai.more`（i18n 计数 1452）。
+  - 新增 zh/en `notes.editor.ai.more`（i18n 计数 1451）。
 - **验证**：
   - `1200×760`：command panel `[305,328,1151,419]`，target block bottom=319、tail top=420，`overlapParagraphs=false`；confirm 胶囊 `[305,328,1151,364]`、tail top=365；点击 More 后 panel `[305,328,1151,445]`、tail top=446，全部无重叠。
   - `1200×360` 矮窗口：command `[305,258,1151,349]`、wrap scrollTop=70；confirm `[305,265,1151,301]`、wrap scrollTop=63；More `[305,232,1151,349]`、scrollTop=96；`inside=true`、`overlapParagraphs=false`、errors 0。
