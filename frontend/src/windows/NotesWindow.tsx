@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 
 import { notesAPI, type NoteContent, type NotesApi, type NoteStyle, type NoteSummary } from "@/lib/notes/api";
+import { PretextBlockLayout } from "@/lib/notes/pretextLayout";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -132,6 +133,8 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
   const suppressChangeRef = useRef(false);
   const dirtyRef = useRef(false);
   const editorRef = useRef<ReturnType<typeof useCreateBlockNote> | null>(null);
+  const editorWrapRef = useRef<HTMLDivElement | null>(null);
+  const layoutRef = useRef<PretextBlockLayout | null>(null);
   const saveTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const flushRef = useRef<() => Promise<boolean>>(async () => true);
@@ -248,6 +251,8 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
     dirtyRef.current = true;
     setSaveState("saving");
     scheduleSave();
+    // Re-estimate off-screen block heights once typing pauses (never per keystroke).
+    layoutRef.current?.requestSoon(180);
     if (activeNoteRef.current?.style?.toc) window.requestAnimationFrame(updateHeadings);
   }, [scheduleSave, updateHeadings]);
 
@@ -335,6 +340,35 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
     observer.observe(root, { attributes: true, attributeFilter: ["data-theme", "data-taste-mode"] });
     return () => observer.disconnect();
   }, []);
+
+  // Pretext height estimates + content-visibility keep re-wrapping large notes
+  // cheap: only blocks near the viewport are laid out by the browser.
+  const hasActiveNote = activeNote !== null;
+  useEffect(() => {
+    const wrap = editorWrapRef.current;
+    if (!wrap) {
+      layoutRef.current = null;
+      return;
+    }
+    const controller = new PretextBlockLayout(wrap);
+    layoutRef.current = controller;
+    return () => {
+      controller.dispose();
+      if (layoutRef.current === controller) layoutRef.current = null;
+    };
+  }, [hasActiveNote]);
+
+  useEffect(() => {
+    layoutRef.current?.requestNow();
+  }, [
+    activeId,
+    editorLoading,
+    theme,
+    activeNote?.style?.font,
+    activeNote?.style?.smallFont,
+    activeNote?.style?.fullWidth,
+    activeNote?.style?.toc,
+  ]);
 
   useEffect(() => {
     if (activeNoteRef.current) loadEditor(latestMarkdownRef.current);
@@ -1275,6 +1309,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
               </div>
 
               <div
+                ref={editorWrapRef}
                 className={cn(
                   "nt-editor-wrap",
                   locked && "is-locked",

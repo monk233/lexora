@@ -43,6 +43,7 @@
     "@blocknote/core": "^0.58.0",
     "@blocknote/mantine": "^0.58.0",
     "@blocknote/react": "^0.58.0",
+    "@chenglou/pretext": "^1.0.0",
     "@mantine/core": "^8.3.18",
     "@mantine/hooks": "^8.3.18",
     "@radix-ui/react-slot": "^1.5.0",

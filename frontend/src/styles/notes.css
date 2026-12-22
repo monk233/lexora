@@ -2046,3 +2046,25 @@ html[data-window="notes"] body {
     padding-inline: 26px !important;
   }
 }
+
+/* ---- R36: Pretext-estimated heights let off-screen blocks skip layout ----
+ * pretextLayout.ts measures every text block with canvas + pure arithmetic
+ * and stores its predicted height in --nt-est-h. Chromium can then skip
+ * laying out/painting blocks far from the viewport (content-visibility: auto)
+ * while contain-intrinsic-block-size keeps scroll height and anchors stable.
+ * Blocks without an estimate (code blocks, tables, media…) are left rendered
+ * normally; the data-nt-est gate only matches estimated top-level blocks. */
+/* BlockNote ships `transition: font-size .2s` / `margin .2s` on blocks. During
+ * an inheritance-driven typography switch that animates text size across many
+ * frames; estimating heights mid-transition would be both slow and wrong. */
+.nt-editor .bn-block-outer,
+.nt-editor .bn-block-content {
+  transition: none !important;
+}
+
+@supports (content-visibility: auto) {
+  .nt-main .nt-editor .bn-editor > .bn-block-group > .bn-block-outer[data-nt-est] {
+    content-visibility: auto;
+    contain-intrinsic-block-size: var(--nt-est-h, 100px);
+  }
+}

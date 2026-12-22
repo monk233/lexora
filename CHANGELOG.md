@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+### R36：用 Pretext 文本测量消除快捷笔记大文档重排卡顿
+
+- **引入 Pretext**：新增 `@chenglou/pretext@^1.0.0`（MIT，纯 JS/TS 画布文本测量与断行库，零 DOM reflow）。`frontend/src/lib/notes/pretextLayout.ts` 用其 `prepare/layout` 测量纯文本块、`prepareRichInline/measureRichInlineStats` 测量含粗体/斜体/链接/行内代码的富文本块，按当前字体、字号、行高、字距、块类型与可用宽度算出每个顶层块的精确高度；结果写入 `--nt-est-h`。
+- **屏幕外跳过排版**：`notes.css` 给带估算高度的顶层 `.bn-block-outer[data-nt-est]` 设置 `content-visibility: auto; contain-intrinsic-block-size: var(--nt-est-h)`，远离视口的块不再参与浏览器文字排版与绘制；`codeBlock`、表格、分割线、媒体等无法可靠估算的块不加标记、保持原样渲染。`PretextBlockLayout` 挂载在 `.nt-editor-wrap`：`MutationObserver` 只把编辑涉及的块及祖先标脏，打字停顿 180ms 后才重估该块；`ResizeObserver` 仅响应宽度变化；Web 字体 `loadingdone` 后用画布探针宽度只重测实际受影响的字体 profile；字体/字号切换按 8ms 时间片分帧重估，不产生单个长任务。关闭 BlockNote 默认的 `font-size/margin` 200ms 过渡，避免采样中间态并让外观切换即时生效。
+- **验证（477,921 字节合成压力笔记，1926 个 `.bn-block-outer`（1816 顶层 + 110 嵌套子块），1600×1000；headless Chrome 加载构建产物，对比同探针基线）**：
+  - 初始估算：1816 个顶层块全部获得估算（嵌套子块一并计入父块高度），CHANGELOG 实测 363/363 顶层块全部与真实高度误差 ≤0.04px；窗口变窄后 362/363 ≤0.5px（1 个含跨行行内代码的块预估值多一行 25.8px）；小字号模式 78 块受行内代码行盒影响有轻微偏差（多数 ≤1.56px，总低估约 0.5%，1 块差一行）。
+  - 重排耗时（task 总耗时 / 首次布局 wall）：窗口收窄 407.5→127.8ms / 340→101ms；还原 260.7→60.8ms / 261→42ms；10 字输入 215.3→164.1ms（样式耗时 59.2→14.5ms）；font mono 783.2→398ms；font default 692.4→280.4ms；小字号 697.4→366.2ms；serif 226.8→224.6ms（首次布局 199→49ms）。长任务：输入/收窄/还原/serif 全部消除；mono 257→88ms、small 260→79ms（剩余为浏览器首帧重排）。
+  - 真实 CHANGELOG（95KB，385 blocks）：窗口收窄 85.6→55.8ms（wall 71→36ms）；font mono 402.8→204.7ms；font default 394.1→186.2ms；小字号 344.8→186.4ms；输入 49.2→43.7ms。
+  - 边界：全宽开关、TOC 跳转等需要重新显现屏幕外块的操作用时略增（全宽开 task 41.3→109ms、最后一节跳转 6.4→84.5ms，但首帧强制布局 wall 仍为 30 vs 37ms / 7 vs 5ms）；serif 等个别切换总后台耗时与基线持平或略高，换取无长任务阻塞。
+  - 回归：`typecheck:web`、`build:web` 通过；功能探针确认目录中部跳转落点偏差 20px、滚到底部末块位置正确、块悬停菜单/斜杠菜单可见、锁定/解锁可编辑态切换正常、`codeBlock`/`table`/`divider` 保持未标记且正常显示、无前端异常。
+
 ### R35：快捷笔记默认（非全宽）阅读列加宽
 
 - **阅读列加宽**：默认（未开启全宽）时标题区与编辑区由 `min(760px, 100%)` 加宽到 `min(1000px, 100%)`，左右留白由固定 `48px` 改为 `clamp(32px, 4vw, 56px)` 自适应；全宽模式（`is-fullwidth`）逻辑不变，仍铺满预览区。

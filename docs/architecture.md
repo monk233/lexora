@@ -434,3 +434,10 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 
 - `.nt-shell` 新增 `--nt-measure: 1000px` 与 `--nt-gutter: clamp(32px, 4vw, 56px)`；`.nt-doc-head`、`.nt-editor` 的宽度与左右内边距改用这两个变量，非全宽时居中且更宽；全宽规则（`width:100% !important`、`padding-inline: clamp(28px,4vw,72px)`）不变。
 - headless Chrome + mock Tauri bridge 探针：1920 视口正文 888px（此前 664px），1600 视口正文占预览区 66.2%，1060 默认窗口正文 717px，760 窄窗正文 480px；全宽/目录几何不变。
+
+### R36：Pretext 高度预估与屏幕外块跳过排版
+
+- 新依赖 `@chenglou/pretext@1.0.0`（`@chenglou/pretext/rich-inline`）；新模块 `frontend/src/lib/notes/pretextLayout.ts` 导出 `PretextBlockLayout`。
+- 估算：按 DOM 原型读取每种块（paragraph/heading/bulletListItem/numberedListItem/checkListItem/quote/toggleListItem）的 canvas font、line-height、letter-spacing、padding/margin/border 与 `::before` marker 宽度；纯文本 `prepare()+layout()`，含行内格式走 `prepareRichInline()+measureRichInlineStats()`（STRONG/B/EM/I/CODE 用计算样式与实际 padding 作 extraWidth）；嵌套列表按 group margin（22px）扣减宽度并累加子块；不可估算类型不标记。字体 profile 缓存按 DOM 节点保存 prepared 句柄；宽度改变只重算 `layout()`；编辑由根 `.bn-editor` 上的 MutationObserver 标脏最近块及祖先；字体探针（canvas measureText 固定串）变化才重测对应 profile；`loadingdone` 调 `clearCache()`。字体/字号等 profile 变化导致的重估以 8ms 时间片逐帧处理；内容编辑 180ms 防抖。
+- 应用：`NotesWindow.tsx` 在 `.nt-editor-wrap` 挂载 `PretextBlockLayout`（`hasActiveNote` 生命周期），在 `handleEditorChange` 调 `requestSoon(180)`，并在 note/style/theme/editorLoading 变化时 `requestNow()`。写 `data-nt-est` 与 `--nt-est-h`。`notes.css` R36：`.nt-editor .bn-block-outer, .bn-block-content { transition: none !important }`，`@supports (content-visibility:auto)` 下仅 `.nt-editor .bn-editor > .bn-block-group > .bn-block-outer[data-nt-est]` 应用 `content-visibility:auto` 与 `contain-intrinsic-block-size: var(--nt-est-h,100px)`。
+- 探针：`.tmp-ui/notes-lab.mjs`（headless Chrome + mock Tauri bridge）、`probe-notes-perf.mjs`、`probe-r36-feature.mjs`；基线来自 `326cf7a` 独立 worktree 构建产物。结果记录于 CHANGELOG R36。

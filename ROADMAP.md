@@ -303,3 +303,5 @@
 - R34：快捷笔记大文档外观切换性能优化（memo 编辑器/外层样式类/延迟 Markdown 序列化）、全宽铺满、目录即时跳转、Markdown 主题排版与 +- 列表兼容修复。
 
 - R35：快捷笔记默认（非全宽）阅读列加宽至 1000px，左右留白改为 `clamp(32px, 4vw, 56px)` 响应式，全宽模式不变。
+
+- R36：引入 `@chenglou/pretext` 估算快捷笔记每个文本块高度，配合 `content-visibility: auto` + `contain-intrinsic-block-size` 跳过屏幕外块排版；时间片重估与选择性失效降低大文档输入、窗口缩放、字体/字号切换卡顿。
