@@ -11,7 +11,7 @@
 - **列表前缀/checkbox 消失**：Pretext 对顶层 `.slate-p` 加 `content-visibility:auto`，建立 paint containment 后把列表块盒外的 marker/checkbox 裁掉；现在明确排除 `role=listitem`/包含 `ol,ul,checkbox` 的列表 wrapper，复杂块同样不标。复测无序/有序/待办前缀与红色选中 checkbox 全部恢复。
 - **重排卡顿**：`PlatePretextBlockLayout` 从“每次输入后全量 getComputedStyle + 估高”改为 dirty-only：MutationObserver 只标脏被改顶层块，全量只发生在首次/宽度或字体变化/结构替换；`NotesPlateEditor` 用 `memo(forwardRef(...))` 隔离父窗口 saveState 等重渲染。CHANGELOG 打字 10 字 wall ~63ms、收窄/还原均在 1s 观察窗口内无 long task；估高范围仅普通段落/标题，**65/416 顶层块**获估算，65 块真实高度平均误差 0.09px、最大 0.11px、0 >0.5px（R39 初版 407/407 估算中 18 块差一行；现以覆盖率换 marker/checkbox 正确与更准的文本块）。
 - **AI 手感小改**：续写结果的主按钮改为「接续到原文」，在捕获的选区/段落末尾原位追加，不再先拆成新段落（无捕获 range 时仍回退为插入下方）；其余 AI 交互逻辑保持。
-- **验证**：`typecheck:web`、`build:web`；列表 marker 恢复截图；表格插入/输入测试；AI mock 流式/替换/保存；切换+编辑保存（切换不产生 `notes_save`，输入才保存为 `新内容`）；CHANGELOG 估高/输入/收窄/切换性能探针；无前端异常。
+- **验证**：`typecheck:web`、`build:web`；列表 marker 恢复截图；表格插入/输入测试；AI mock 流式/替换/保存；切换+编辑保存（切换不产生 `notes_save`，输入才保存为 `新内容`）；CHANGELOG 估高/输入/收窄/切换性能探针；无前端异常。`npm run build` 生成 Windows x64 release `19,539,456 bytes`，SHA-256 `B71422C31A7AC02F97AB3628A642DF784DDF38B620549A3B27319A6FA8076494`。
 
 ### R39：快捷笔记迁移 Plate.js（Phase 0–3 首轮完成）
 
