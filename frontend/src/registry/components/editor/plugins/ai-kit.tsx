@@ -15,8 +15,12 @@ import { usePluginOption } from 'platejs/react';
 import { AILoadingBar, AIMenu } from '@/registry/ui/ai-menu';
 import { AIAnchorElement, AILeaf } from '@/registry/ui/ai-node';
 import { addCrashBreadcrumb, reportFrontendCrash } from '@/lib/crashLog';
-import { streamInsertChunkSafe } from './streamInsertChunkSafe';
+import {
+  normalizeContinueWritePreview,
+  streamInsertChunkSafe,
+} from './streamInsertChunkSafe';
 import { applyLexoraEditSuggestions } from './applyLexoraEditSuggestions';
+import { useNotesAiSkillRun } from '@/lib/notes/aiSkillRun';
 
 import { useChat } from '../use-chat';
 import { CursorOverlayKit } from './cursor-overlay-kit';
@@ -37,6 +41,7 @@ export const aiChatPlugin = AIChatPlugin.extend({
   shortcuts: { show: { keys: 'mod+j' } },
   useHooks: ({ editor, getOption }) => {
     useChat();
+    const activeSkillRun = useNotesAiSkillRun();
 
     const mode = usePluginOption(AIChatPlugin, 'mode');
     const toolName = usePluginOption(AIChatPlugin, 'toolName');
@@ -142,6 +147,9 @@ export const aiChatPlugin = AIChatPlugin.extend({
       },
       onFinish: () => {
         try {
+          if (mode === 'insert' && activeSkillRun === 'continueWrite') {
+            normalizeContinueWritePreview(editor);
+          }
           editor.getApi(AIChatPlugin).aiChat.stop();
         } catch (error) {
           reportFrontendCrash('ai.stream.finishError', error, {

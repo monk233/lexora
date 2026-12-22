@@ -55,7 +55,7 @@ export const notesZh: Record<string, string> = {
   "notes.skill.generateMarkdownSample.prompt": "生成一段 Markdown 示例。",
   "notes.skill.continueWrite.name": "续写",
   "notes.skill.continueWrite.prompt":
-    "跟随以上内容自然地续写，不重复已有文字，只续写一句：\n\n<Document>\n{editor}\n</Document>",
+    "紧接在以下内容的最后一句之后续写一个新句子。只输出这个新句子本身，不要重复、改写或复述上文任何句子，不要给出多个版本，也不要加引号。\n\n<Document>\n{editor}\n</Document>",
   "notes.skill.summarize.name": "添加摘要",
   "notes.skill.summarize.prompt": "为以下内容写一段简洁摘要：\n\n{editor}",
   "notes.skill.explain.name": "解释说明",
@@ -201,7 +201,7 @@ export const notesEn: Record<string, string> = {
   "notes.skill.generateMarkdownSample.prompt": "Generate a markdown sample.",
   "notes.skill.continueWrite.name": "Continue writing",
   "notes.skill.continueWrite.prompt":
-    "Continue naturally after the following content without repeating it. Write only one sentence:\n\n<Document>\n{editor}\n</Document>",
+    "Continue with one new sentence immediately after the last sentence below. Output only that new sentence, do not repeat, paraphrase, or restate any sentence from the document, do not offer multiple versions, and do not wrap it in quotes.\n\n<Document>\n{editor}\n</Document>",
   "notes.skill.summarize.name": "Add a summary",
   "notes.skill.summarize.prompt": "Write a concise summary of the following content:\n\n{editor}",
   "notes.skill.explain.name": "Explain",

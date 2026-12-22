@@ -8,6 +8,7 @@ import {
   useEditorChat,
   useLastAssistantMessage,
 } from '@platejs/ai/react';
+import { AI_PREVIEW_KEY } from '@platejs/ai';
 import { getTransientCommentKey } from '@platejs/comment';
 import { BlockSelectionPlugin, useIsSelecting } from '@platejs/selection/react';
 import { getTransientSuggestionKey } from '@platejs/suggestion';
@@ -30,6 +31,8 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ElementApi,
+  getPluginType,
   isHotkey,
   KEYS,
   NodeApi,
@@ -308,6 +311,60 @@ function restoreAiInlineReservation(
   reservation.el.style.marginBottom = reservation.marginBottom;
   if (reservation.editor) {
     reservation.editor.style.paddingBottom = reservation.paddingBottom;
+  }
+}
+
+/** Undo/cancel an inline purple generate preview and guarantee no AI preview
+ * blocks, anchor, or AI text marks survive (Discard must truly discard). */
+function clearAiInsertPreview(editor: any): void {
+  try {
+    editor.getTransforms(AIPlugin).ai.undo();
+  } catch (error) {
+    addCrashBreadcrumb('ai.preview.undoError', {
+      message: String((error as Error)?.message || error).slice(0, 300),
+    });
+  }
+  try {
+    const children = editor.children as any[];
+    const aiType = getPluginType(editor, KEYS.ai);
+    const aiChatType = getPluginType(editor, KEYS.aiChat);
+    const previewIndices = children
+      .map((node, index) => (node?.[AI_PREVIEW_KEY] ? index : -1))
+      .filter((index) => index >= 0);
+    const hasAnchor = children.some((node) => node?.type === aiChatType);
+    const hasMark = editor.api.some({
+      at: [],
+      mode: 'all',
+      match: (node: any) => TextApi.isText(node) && !!node[aiType],
+    });
+    if (previewIndices.length || hasAnchor || hasMark) {
+      addCrashBreadcrumb('ai.preview.forceCleanup', {
+        previewBlocks: previewIndices.length,
+        hasAnchor,
+        hasMark,
+      });
+      editor.tf.withoutSaving(() => {
+        editor.tf.withoutNormalizing(() => {
+          for (const index of [...previewIndices].sort((a, b) => b - a)) {
+            if (editor.api.node([index])) editor.tf.removeNodes({ at: [index] });
+          }
+          editor.tf.removeNodes({
+            at: [],
+            match: (node: any) =>
+              ElementApi.isElement(node) && node.type === aiChatType,
+          });
+          editor.tf.unsetNodes([aiType], {
+            at: [],
+            mode: 'all',
+            match: (node: any) => TextApi.isText(node) && !!node[aiType],
+          });
+        });
+      });
+    }
+  } catch (error) {
+    addCrashBreadcrumb('ai.preview.cleanupError', {
+      message: String((error as Error)?.message || error).slice(0, 300),
+    });
   }
 }
 
@@ -1370,13 +1427,14 @@ export function AILoadingBar() {
 
   const discardSkill = () => {
     addCrashBreadcrumb('ai.skill.discard', { skillRun });
-    editor.getTransforms(AIPlugin).ai.undo();
+    clearAiInsertPreview(editor);
     setNotesAiSkillRun(null);
-    api.aiChat.hide();
+    api.aiChat.hide({ undo: false, focus: false });
   };
 
   const retrySkill = () => {
     addCrashBreadcrumb('ai.skill.retry', { skillRun });
+    clearAiInsertPreview(editor);
     editor.setOption(AIChatPlugin, '_blockPath', null);
     editor.setOption(AIChatPlugin, '_blockChunks', '');
     editor.setOption(AIChatPlugin, 'streaming', false);

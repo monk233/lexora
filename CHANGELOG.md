@@ -4,6 +4,22 @@
 
 ## [Unreleased]
 
+### R39.20：续写重复内容去重；丢弃 preview 兜底清理
+
+- **现象复现**：cursor `/ai` → `continueWrite` 时，小模型有时会先输出一个截断前缀段，再换行重写完整句，或直接输出两段相同句子；最终紫色 preview 出现两条重复/前缀重复内容。
+- **防止模型复读**：更新 zh/en `notes.skill.continueWrite.prompt`，更明确要求「紧接最后一句只续写一个新句子；不要重复/改写/复述上文；不要多版本/引号」。中文：紧接最后一句续写一个新句子，只输出这个新句子本身，不复述上文、不给多版本、不加引号；英文同步。
+- **Preview 去重兜底**：`streamInsertChunkSafe.ts` 新增 `normalizeContinueWritePreview(editor)`，在 `ai-kit.tsx` 的 `useChatChunk.onFinish` 中（仅 `mode='insert' && activeSkillRun='continueWrite'`）执行，只处理带 `AI_PREVIEW_KEY` 的 preview blocks：
+  - 删除空/仅零宽 `\u200b` 的 preview 占位块；
+  - 相邻 preview 文本相同 → 保留一条；
+  - 前块是后块的真前缀（≥8 字符）→ 删除截断前缀，保留完整长句；
+  - 后块是前块的前缀 → 删除后块；
+  - 只操作 preview，不动用户原文；随后正常 `aiChat.stop()`，Accept/Discard 仍按 preview 范围工作。
+- **Discard 兜底保证真正移除**：新增 `clearAiInsertPreview(editor)`：先执行官方 `ai.undo()` 取消 preview/恢复原文；随后检查剩余 top-level `AI_PREVIEW_KEY` preview blocks、`aiChat` anchor、`ai` text marks，如仍存在则记录 `ai.preview.forceCleanup` 并强制删除/剥离；`AILoadingBar` 底部胶囊 Discard 使用该 helper 后 `aiChat.hide({undo:false, focus:false})`（不再二次 history undo），Retry 也先用该 helper 清理旧 preview 再 reload。
+- **验证**：
+  - 连续两条相同 preview 句（mock model 复读）：流式中出现重复；完成后 `purpleCount=1`、final body 仅一句、`confirm` 按钮正常出现；既有文本未改动。
+  - 截断前缀段 + 完整句（mock model 分段复读）：完成后 `purpleCount=1`，仅保留完整长句；点击 Discard 后 `purple=[]`、body 恢复 `前缀重复\n今天天气格外好\n尾段。`、`confirm=false`、无 fallback/errors。
+  - 非同句的两段续写（“第一句前半，第一句后半。”+“第二段独立内容。”）保持两段不误删；`Stop→Retry` 不同响应时旧 preview 被移除、只出现新内容；`typecheck:web`、`build:web` 通过。
+
 ### R39.19：初始 Ask AI 菜单改回浮动样式；确认胶囊只保留三按钮
 
 - **初始 Ask AI / 技能菜单改回之前的浮动面板**：`AIMenu` 的 inline layer 分支现在只处理 `isInlineLoading`（手动选区 edit 生成中）与 `isInlineConfirm`（edit 完成）；`messages.length === 0` 的初始 command 状态不再渲染 `nt-ai-composer`，而是走原有 Radix Popover（与 R39.16 之前一致：锚定选区/光标下方，输入框 + 纵向技能列表）。实测选区 Ask AI：`[data-ai-menu-content]` `[330,319,570,585]`、6 个技能项、无 inline composer；光标 `/ai`：`[330,351,570,585]`、5 个光标技能项；选择 `continueWrite` 后正常进入底部状态条/紫色内容/底部确认胶囊。

@@ -217,3 +217,65 @@ export function streamInsertChunkSafe(
     editor.setOption(AIChatPlugin, '_blockChunks', '');
   }
 }
+
+/** Continue-writing models occasionally restart the same sentence: first emit
+ * a truncated prefix paragraph and then the full sentence again, or emit the
+ * identical paragraph twice. Before the user accepts the purple preview,
+ * collapse those duplicated preview blocks. Only preview blocks are touched;
+ * original note content is never modified. */
+export function normalizeContinueWritePreview(editor: any) {
+  try {
+    const children = editor.children as any[];
+    const previewIndices: number[] = [];
+    children.forEach((node, index) => {
+      if (node && typeof node === 'object' && node[AI_PREVIEW_KEY]) {
+        previewIndices.push(index);
+      }
+    });
+    if (!previewIndices.length) return;
+    const normalizedText = (index: number) =>
+      NodeApi.string(children[index])
+        .replace(/\u200b/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const remove = new Set<number>();
+    const kept: number[] = [];
+    for (const index of previewIndices) {
+      const text = normalizedText(index);
+      if (!text) {
+        remove.add(index);
+        continue;
+      }
+      if (kept.length) {
+        const previousIndex = kept[kept.length - 1];
+        const previous = normalizedText(previousIndex);
+        if (text === previous) {
+          remove.add(index);
+          continue;
+        }
+        if (previous.length >= 8 && text.startsWith(previous)) {
+          // Earlier paragraph was only a truncated prefix of this fuller one.
+          remove.add(previousIndex);
+          kept[kept.length - 1] = index;
+          continue;
+        }
+        if (text.length >= 8 && previous.startsWith(text)) {
+          remove.add(index);
+          continue;
+        }
+      }
+      kept.push(index);
+    }
+    if (!remove.size) return;
+    editor.tf.withoutSaving(() => {
+      editor.tf.withoutNormalizing(() => {
+        for (const index of Array.from(remove).sort((a, b) => b - a)) {
+          if (editor.api.node([index])) editor.tf.removeNodes({ at: [index] });
+        }
+      });
+    });
+  } catch (error) {
+    // Never let cleanup hide the generated preview.
+    console.warn('[notes] AI preview normalize failed', error);
+  }
+}

@@ -569,3 +569,8 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 
 - `inlinePanelVisible = dockEl && open && (isInlineLoading || isInlineConfirm)`；`isInlineLoading = isLoading && mode !== 'insert' && !skillRun && toolName !== 'comment'`（手动选区 edit 生成中）；`isInlineConfirm = !isLoading && messages.length > 0 && mode === 'chat' && toolName === 'edit'`。初始 command（messages 为空）不再进入 inline branch，回退到原 Radix `Popover` + `CommandPrimitive.Input` + `AIMenuItems` 纵向技能列表。
 - Inline confirm JSX 仅保留 `.nt-ai-capsule-row` 内三个 `<button>`：Accept `.is-accept`、Discard、Retry；删除 More 状态/markup、展开输入、`insertDockResultBelow` 与隐藏 `AIChatEditor`。`.nt-ai-inline-layer` + 目标块 margin 预留 + auto-scroll 机制保持不变。
+
+### R39.20：续写去重与 preview 丢弃兜底
+
+- `streamInsertChunkSafe.normalizeContinueWritePreview(editor)`：遍历 `editor.children` 中 `node[AI_PREVIEW_KEY]` 顶层 preview blocks；清洗 `\u200b`/空白后，丢弃空块；顺序遍历，相同文本删后者，previous 是 current 真前缀（≥8）删 previous 并保留 current，current 是 previous 前缀则删 current。在 `aiChatPlugin.useHooks` 的 `useChatChunk.onFinish` 中，仅当 `mode==='insert' && activeSkillRun==='continueWrite'`（`useNotesAiSkillRun()`）时调用，然后 `aiChat.stop()`。
+- `AIMenu.clearAiInsertPreview(editor)`：先 `editor.getTransforms(AIPlugin).ai.undo()`；再检查顶层 `AI_PREVIEW_KEY` blocks、`aiChatType` anchors、`TextApi` 的 `aiType` marks；有残留则 breadcrumb `ai.preview.forceCleanup` + `removeNodes/unsetNodes` 强制清理（`withoutSaving/withoutNormalizing`）。`AILoadingBar.discardSkill` 调它后 `setNotesAiSkillRun(null)` + `api.aiChat.hide({undo:false, focus:false})`；`retrySkill` 也先调它再 reset `_blockPath/_blockChunks/streaming` + `reload()`。

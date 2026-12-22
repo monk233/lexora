@@ -329,3 +329,4 @@
 - R39.17：调研 Plate/Notion/ReadMe/Floating UI 后，改为真实布局内的 footer AI bar：command chips / loading / confirm 三态紧凑卡片，编辑区自动让位，永不遮挡/不截断；修复 debounce 保存竞态。
 - R39.18：用户选择极简行内胶囊——取消 footer，红/绿建议末尾放 `✓接受 ✕丢弃 ↩重试 ⋯` 小胶囊，`⋯` 才展开输入与插入下方；内容坐标绝对覆盖 + 临时 margin 预留 + 自动滚动，短窗完整显示且不遮挡。
 - R39.19：初始 Ask AI / `/ai` 菜单改回之前的浮动面板（输入+纵向技能列表）；完成态行内胶囊精简为只保留 `接受 / 丢弃 / 重试` 三按钮。
+- R39.20：`continueWrite` 增加严格不复读 prompt + preview 重复段/前缀去重兜底；Discard/Retry 增加 `clearAiInsertPreview` 强制清理残留 preview/anchor/ai mark 并避免二次 undo。
