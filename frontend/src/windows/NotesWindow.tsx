@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 
 import { notesAPI, type NoteContent, type NotesApi, type NoteStyle, type NoteSummary } from "@/lib/notes/api";
+import { restoreLegacyVideoBlocks, serializeNoteMarkdown, type NoteBlockLike } from "@/lib/notes/mediaMarkdown";
 import { PretextBlockLayout } from "@/lib/notes/pretextLayout";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -182,7 +183,9 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
         // Repair legacy changelog-style "+- " artifacts into real Markdown
         // list items so imported notes keep their intended outline.
         const normalized = (markdown || "").replace(/^\+-\s+/gm, "- ");
-        const blocks = editor.tryParseMarkdownToBlocks(normalized);
+        const parsed = editor.tryParseMarkdownToBlocks(normalized);
+        // Older saves serialized videos as Markdown images; restore them.
+        const blocks = restoreLegacyVideoBlocks(parsed as unknown as NoteBlockLike[]) as unknown as typeof parsed;
         const next = blocks.length ? blocks : [{ type: "paragraph" as const, content: "" }];
         editor.replaceBlocks(editor.document, next);
       } catch (error) {
@@ -218,7 +221,10 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
     try {
       const currentEditor = editorRef.current;
       if (currentEditor) {
-        latestMarkdownRef.current = currentEditor.blocksToMarkdownLossy(currentEditor.document);
+        latestMarkdownRef.current = serializeNoteMarkdown(
+          currentEditor.document as unknown as NoteBlockLike[],
+          (blocks) => currentEditor.blocksToMarkdownLossy(blocks as unknown as typeof currentEditor.document)
+        );
       }
       const result = await api.save(id, latestMarkdownRef.current);
       if (!result.ok) {

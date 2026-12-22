@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### R37：快捷笔记媒体持久化（视频重开可用、图片宽度/图注与文件块不丢）
+
+- **根因**：保存走 `blocksToMarkdownLossy`——视频被降级为 `![文件名](url)`，重开时被解析成 image 块，`<img src="data:video/…">` 自然显示为破图；图片/视频的 `previewWidth`（拖拽缩放手柄改的显示宽度）不进入 Markdown；带图注 `<figure>` 的外链导出也会丢掉 `<img width>`；file 块退化为普通链接。`note.content` 直接读回该 Markdown，所以离开笔记再打开即复现。
+- **修复**：新增 `frontend/src/lib/notes/mediaMarkdown.ts`。`serializeNoteMarkdown` 在导出前把顶层 image/video/file 块临时替换为唯一 token（普通段落，避免改动用户正文），调用 BlockNote 导出后把 token 替换成 BlockNote HTML 解析器原生支持的 raw HTML：有宽度的图片 → `<img src alt width>`（有图注时包 `<figure><figcaption>`）、视频 → `<video src data-name width controls>`（有图注时 `<figure>`）、文件 → 无图注 `<embed src data-name>` / 有图注 `<figure><a href>…</a><figcaption>…</figcaption></figure>`；URL/alt/图注均做 HTML 转义，图注换行转 `&#10;`。无宽度且无图注/普通图片继续输出标准 Markdown `![alt](url)`，纯文字笔记导出路径不变。`NotesWindow.flushSave` 改用它生成保存内容。
+- **旧文件兼容**：`loadEditor` 解析 Markdown 后调用 `restoreLegacyVideoBlocks`，把旧版导出的 `data:video/…` 或 `.mp4/.webm/.mov/.m4v/.ogv` URL 的 image 块（含子层）转回 video 块并保留 name/caption/previewWidth；旧文件里已丢失的图片宽度无法凭空恢复，重新拖拽调整后即可持久化。
+- **验证**：`typecheck:web`、`build:web`；新增 `mediaMarkdown.test.ts` **8/8**；真实 notes 编辑器探针：带图注/宽度图片 220→拖拽缩放到 260 → 保存 Markdown 含 `width="260"` → 新编辑器重新打开 `data-preview-width=260` 且渲染 260px；含普通图片、图注宽度图片、视频、图注视频、旧格式视频、音频、文件（有/无图注）的笔记经两次「编辑-保存-新实例重开」后共 8 个媒体块类型/名称/宽度/图注全部保持，目录文字保留，无前端异常。
+
 ### R36：用 Pretext 文本测量消除快捷笔记大文档重排卡顿
 
 - **引入 Pretext**：新增 `@chenglou/pretext@^1.0.0`（MIT，纯 JS/TS 画布文本测量与断行库，零 DOM reflow）。`frontend/src/lib/notes/pretextLayout.ts` 用其 `prepare/layout` 测量纯文本块、`prepareRichInline/measureRichInlineStats` 测量含粗体/斜体/链接/行内代码的富文本块，按当前字体、字号、行高、字距、块类型与可用宽度算出每个顶层块的精确高度；结果写入 `--nt-est-h`。

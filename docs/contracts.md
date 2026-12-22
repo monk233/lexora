@@ -1114,3 +1114,8 @@ editor.renderToPng(rectCss) -> string|null
 
 - 可估算的文本类顶层块（段落/标题/无序·有序·待办·折叠列表/引用）携带 `data-nt-est` 与 `--nt-est-h`，由 `content-visibility: auto` 在远离视口时跳过排版，估算高度保持滚动条与滚动锚定稳定；`codeBlock`、表格、分割线、媒体等不加标记、始终正常渲染。
 - 估算由 `@chenglou/pretext` 的画布测量 + 富文本断行完成；编辑停顿后才重估受影响块；窗口/全宽/目录宽度变化复用缓存句柄；字体/字号/主题字体切换分帧重估。支持 `content-visibility` 的 Chromium 生效，不支持时所有块按原样布局。
+
+### R37：快捷笔记媒体块格式
+
+- 顶层视频块保存为 `<video src="…" data-name="…" width="…" controls></video>`（带图注包 `<figure>` + `<figcaption>`）；自定义过显示宽度的图片保存为 `<img src="…" alt="…" width="…">`（带图注包 `<figure>`）；文件块无图注保存为 `<embed src="…" data-name="…">`、有图注保存为 `<figure><a href="…">名称</a><figcaption>…</figcaption></figure>`。URL/名称/图注做 HTML 转义。未缩放且无图注的图片仍为标准 Markdown 图片；音频沿用 raw `<audio>`。
+- 重新打开时上述 HTML 由 BlockNote HTML 解析器还原为相同块类型、名称、图注与 `previewWidth`；旧版被写成 `![name](data:video/…)` 的 image 块自动迁移为 video 块。嵌套层级中（非顶层）的媒体块不使用本映射，沿用 BlockNote 原导出行为。

@@ -305,3 +305,5 @@
 - R35：快捷笔记默认（非全宽）阅读列加宽至 1000px，左右留白改为 `clamp(32px, 4vw, 56px)` 响应式，全宽模式不变。
 
 - R36：引入 `@chenglou/pretext` 估算快捷笔记每个文本块高度，配合 `content-visibility: auto` + `contain-intrinsic-block-size` 跳过屏幕外块排版；时间片重估与选择性失效降低大文档输入、窗口缩放、字体/字号切换卡顿。
+
+- R37：快捷笔记媒体持久化——导出时用 BlockNote 可回读的 raw HTML 保留视频类型、图片/视频缩放宽度、图注与文件块；打开时自动把旧版视频 Markdown 图片迁移回视频块。
