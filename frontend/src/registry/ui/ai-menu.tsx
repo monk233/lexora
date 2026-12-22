@@ -67,6 +67,7 @@ import { setNotesAiSkillRun, useNotesAiSkillRun } from '@/lib/notes/aiSkillRun';
 import { addCrashBreadcrumb } from '@/lib/crashLog';
 
 import { AIChatEditor } from './ai-chat-editor';
+import { discardLexoraEditSuggestions } from '@/registry/components/editor/plugins/applyLexoraEditSuggestions';
 
 type AIAnchorRect = { x: number; y: number; width: number; height: number };
 
@@ -303,6 +304,7 @@ export function AIMenu() {
     },
     onOpenChange: (open) => {
       if (!open) {
+        discardLexoraEditSuggestions(editor);
         addCrashBreadcrumb('ai.menu.close', { mode });
         setAnchorRect(null);
         setInput('');
@@ -377,7 +379,6 @@ export function AIMenu() {
 
       <PopoverContent
         align="start"
-        avoidCollisions={false}
         className="w-max min-w-[240px] max-w-[min(92vw,560px)] border-none bg-transparent p-0 shadow-none"
         collisionPadding={12}
         onEscapeKeyDown={(e) => {
@@ -387,9 +388,10 @@ export function AIMenu() {
         }}
         side="bottom"
         sideOffset={6}
+        style={{ maxHeight: 'calc(100vh - 24px)', overflowY: 'auto' }}
       >
         <Command
-          className="w-full min-w-[240px] rounded-lg border shadow-md"
+          className="max-h-[calc(100vh-24px)] w-full min-w-[240px] overflow-y-auto rounded-lg border shadow-md"
           onValueChange={setValue}
           value={value}
         >
@@ -536,6 +538,7 @@ Start writing a new paragraph AFTER <Document> ONLY ONE SENTENCE`
     shortcut: 'Escape',
     value: 'discard',
     onSelect: ({ editor }) => {
+      discardLexoraEditSuggestions(editor);
       editor.getTransforms(AIPlugin).ai.undo();
       editor.getApi(AIChatPlugin).aiChat.hide();
     },
@@ -623,6 +626,7 @@ Start writing a new paragraph AFTER <Document> ONLY ONE SENTENCE`
         // Edit/diff mode uses inline suggestions instead of a preview editor.
         // With only text selected (no block-selection ids), stock
         // insertBelowAIChat early-returns; insert the hidden editor's blocks.
+        discardLexoraEditSuggestions(editor);
         if (aiEditor) insertBelowGenerate(editor, aiEditor, { format: 'none' });
         return;
       }
@@ -699,6 +703,7 @@ Start writing a new paragraph AFTER <Document> ONLY ONE SENTENCE`
       // Retry after a completed inline insertion can keep an old _blockPath
       // while ai.undo() removes that preview block; reset chunk state so the
       // next stream starts a fresh preview instead of indexing a stale path.
+      discardLexoraEditSuggestions(editor);
       editor.setOption(AIChatPlugin, '_blockPath', null);
       editor.setOption(AIChatPlugin, '_blockChunks', '');
       editor.setOption(AIChatPlugin, 'streaming', false);

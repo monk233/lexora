@@ -5,7 +5,6 @@ import { BaseAIPlugin, withAIBatch } from '@platejs/ai';
 import {
   AIChatPlugin,
   AIPlugin,
-  applyAISuggestions,
   getInsertPreviewStart,
   useChatChunk,
 } from '@platejs/ai/react';
@@ -17,6 +16,7 @@ import { AILoadingBar, AIMenu } from '@/registry/ui/ai-menu';
 import { AIAnchorElement, AILeaf } from '@/registry/ui/ai-node';
 import { addCrashBreadcrumb, reportFrontendCrash } from '@/lib/crashLog';
 import { streamInsertChunkSafe } from './streamInsertChunkSafe';
+import { applyLexoraEditSuggestions } from './applyLexoraEditSuggestions';
 
 import { useChat } from '../use-chat';
 import { CursorOverlayKit } from './cursor-overlay-kit';
@@ -121,7 +121,7 @@ export const aiChatPlugin = AIChatPlugin.extend({
           withAIBatch(
             editor,
             () => {
-              applyAISuggestions(editor, content);
+              applyLexoraEditSuggestions(editor, content, { isFirst });
             },
             {
               split: isFirst,

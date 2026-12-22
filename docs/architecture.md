@@ -533,3 +533,8 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 - 选区交互：`AIMenuItems` selection skill 与 `AIMenu` 手动选区输入均 `toolName:'edit', mode:'chat'`；AIKit `onChunk` 调 `applyAISuggestions` 写入 SuggestionPlugin 节点；done 后 `AIMenu` 显示 input+Accept/Discard/Insert below/Try again（隐藏 `AIChatEditor` 保持 `aiEditor` 选项供 Insert below）；`getSuggestionEndAnchor` 以 suggestion leaves 的 min-left + max-bottom 作为 anchor，`avoidCollisions={false}` 固定 side bottom；`insertBelow` edit 分支调用 `insertBelowGenerate` fallback。
 - 生成交互：光标 skill/manual 仍 `toolName:'generate', mode:'insert'` → `AILeaf` 紫色 inline preview；`AILoadingBar.showSkillConfirm` 仅 `isInsertResult`（insert 或 generate 非 chat）且完成后显示横向 3 按钮底部居中胶囊；无 skillRun 的手动光标输入也走该胶囊。`AIMenu` 对 insert/generate 结果返回 null。
 - 保存：`NotesPlateEditor.hasPendingAiDraft` 识别 `suggestion_*` mark + AI preview nodes；草稿期跳过 `onChange` autosave，Accept/Discard 后再保存。
+
+### R39.13：整段红/绿建议与 popover 视口约束
+
+- `applyLexoraEditSuggestions.ts`：单块选区 edit 首包通过 `editor.tf.setNodes({...suggestion_<id>: {type:'remove'}, transient})` 标记原选区全部文本（原位红色），再以同一 suggestion id 在 `chatSelection.focus` `insertNodes` 一个 `type:'insert'` 的绿色文本节点；后续 chunk 只更新绿色节点 `text` 为完整累计内容；多块环境继续调用官方 `applyAISuggestions`。`discardLexoraEditSuggestions` 删绿色 insert 节点并 unset 红色 remove mark，保留用户历史。
+- `AIMenu` `PopoverContent` 默认 Radix `avoidCollisions`（移除 false），`collisionPadding=12`，`style maxHeight: calc(100vh - 24px); overflowY: auto`；`Command` max-height 同步。短窗口自动 flip 到上方但完整显示。

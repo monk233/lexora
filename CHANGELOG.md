@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+### R39.13：修复确认面板底边遮挡与红/绿建议顺序错乱
+
+- **确认面板高度不足被遮挡**：`AIMenu` 的 `PopoverContent` 移除 `avoidCollisions={false}`，恢复 Radix 碰撞翻转/平移（`collisionPadding=12`）；加 `maxHeight: calc(100vh - 24px)`、`overflowY: auto`，并在 `Command` 加 `max-h-[calc(100vh-24px)] overflow-y-auto`。正常高度仍在选区下方；窗口高度不足时面板自动翻到选区上方但完整留在视口内。实测短窗口 `1300×560` 末段选区 near bottom：菜单 `[330,330,240,174]`、`inside=true`，四项「接受/丢弃/插入下方/重试」全部可见；正常 `1400×950` 菜单仍在选区下方 `[384,319]`。
+- **红/绿文字顺序错乱根因**：此前选区 edit 走 Plate `applyAISuggestions` → `diffToSuggestions` 的字符/词级 diff，会把原句与改写句的公共片段拆散，导致红色/绿色交错（截图中的「方便后续接着处理」等片段错位）。
+- **改为整段原选区红 + 完整 AI 结果绿续写**：新增 `applyLexoraEditSuggestions.ts`，单块选区（单段文本）edit 流式时：
+  - 首包用 SuggestionPlugin 给**整个原选区**加 `type:'remove'` 的 suggestion（红、原位保留、strikethrough），共享一个 suggestion id；
+  - 在选区 `focus`（红色原文之后）插入单个 `type:'insert'` 的绿色文本节点，初始为完整 chunk；后续 chunk 只替换绿色文本为累计全文，不再产生 diff 碎片；
+  - 双色 transient 标记仍兼容 `acceptAISuggestions` / `rejectAISuggestions` / undo / crash 草稿检测。多块/块选区仍回退官方 `applyAISuggestions`（保持复杂结构支持）。
+  - 新增 `discardLexoraEditSuggestions()` 清理 custom 红绿标记，接入静态 Discard、Try again、Insert below、AIMenu `onOpenChange(false)`；避免 `BaseAIPlugin.ai.undo` 对 custom 标记未清理导致丢弃/插入下方后仍残留建议。
+- **验证**：
+  - 选区 `improveWriting`：DONE 时 red=`["Formatting"]`、green=`["This formatting is much clearer."]`；正文顺序 `FormattingThis formatting is much clearer. applies...`（原红整段在前，绿完整结果紧随其后），草稿期 saved 保持原文；菜单 `[384,319,240,174]`。
+  - Accept → 建议清空/最终文本与 saved 为 `This formatting is much clearer. applies...`；Discard → 建议清空/原文与 saved 恢复；Insert below → 建议清空、原文保留、下一段插入 AI 结果且 saved 包含两段；Try again → `sends=2`、loading 清旧建议、完成重新出现 2 个建议，fallback=false/errors 0。
+  - 手动划词 Ask AI 同样 red 原选区+green 完整结果；短窗口 popover 完整可见（`final-ai-popover-short.png`）；`typecheck:web`、`build:web` 通过。
+
 ### R39.12：按 Plate 交互区分选区 AI diff（红/绿）与 AI command 生成（紫/底部胶囊）
 
 - **选区交互改为 Plate 原生 inline diff suggestions**：
