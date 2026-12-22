@@ -17,6 +17,8 @@ import "@/styles/plate-shell.css";
 import { NOTES_PLATE_PLUGINS } from "@/components/notes/plate-kit";
 import { deserializeNoteMarkdown, serializeNoteValue } from "@/components/notes/plateMarkdown";
 import { insertMediaFiles } from "@/components/notes/plateMediaInsert";
+import { normalizeNotesAiSkills, type NotesAiSkill } from "@/lib/notes/aiSkills";
+import { NotesAiSkillsProvider } from "@/lib/notes/notesAiSkillsContext";
 import { Editor } from "@/registry/ui/editor";
 import { TooltipProvider } from "@/registry/ui/tooltip";
 
@@ -32,6 +34,7 @@ export interface NotesPlateEditorProps {
   editable?: boolean;
   theme?: "light" | "dark";
   locale?: "zh" | "en";
+  aiSkills?: NotesAiSkill[];
   className?: string;
   onChange?: () => void;
 }
@@ -44,7 +47,7 @@ export interface NotesPlateEditorProps {
  * bridge live here.
  */
 export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPlateEditorProps>(
-  function NotesPlateEditor({ initialMarkdown, editable = true, className, onChange }, ref) {
+  function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, className, onChange }, ref) {
     const initialValue = useRef<Value | null>(null);
     if (!initialValue.current) initialValue.current = deserializeNoteMarkdown(initialMarkdown);
     const editor = usePlateEditor({ plugins: NOTES_PLATE_PLUGINS, value: initialValue.current });
@@ -163,7 +166,10 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
       [editor, editable]
     );
 
+    const skills = normalizeNotesAiSkills(aiSkills);
+
     return (
+      <NotesAiSkillsProvider value={skills}>
       <Plate editor={editor} readOnly={!editable} onChange={handleChange}>
         <TooltipProvider delayDuration={300}>
           <div
@@ -185,6 +191,7 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
           </div>
         </TooltipProvider>
       </Plate>
+      </NotesAiSkillsProvider>
     );
   }
 ));

@@ -8,10 +8,13 @@ import { useEditorPlugin, usePluginOption } from 'platejs/react';
 import { cn } from '@/lib/utils';
 
 import { ToolbarButton } from './toolbar';
+import { useI18n } from '@/lib/i18n';
+import { translateEditorLabel } from '@/lib/notes/editorI18n';
 
 export function SuggestionToolbarButton() {
   const { setOption } = useEditorPlugin(SuggestionPlugin);
   const isSuggesting = usePluginOption(SuggestionPlugin, 'isSuggesting');
+  const { t } = useI18n();
 
   return (
     <ToolbarButton
@@ -22,7 +25,7 @@ export function SuggestionToolbarButton() {
       )}
       onClick={() => setOption('isSuggesting', !isSuggesting)}
       onMouseDown={(e) => e.preventDefault()}
-      tooltip={isSuggesting ? 'Turn off suggesting' : 'Suggestion edits'}
+      tooltip={translateEditorLabel(t, isSuggesting ? 'Turn off suggesting' : 'Suggestion edits')}
     >
       <PencilLineIcon />
     </ToolbarButton>

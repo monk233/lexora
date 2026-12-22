@@ -34,6 +34,8 @@ import {
 } from '@/registry/ui/dropdown-menu';
 
 import { ToolbarButton, ToolbarMenuGroup } from './toolbar';
+import { useI18n } from '@/lib/i18n';
+import { translateEditorLabel } from '@/lib/notes/editorI18n';
 
 export const turnIntoItems = [
   {
@@ -136,6 +138,7 @@ export const turnIntoItems = [
 
 export function TurnIntoToolbarButton(props: DropdownMenuProps) {
   const editor = useEditorRef();
+  const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
 
   const value = useSelectionFragmentProp({
@@ -156,9 +159,9 @@ export function TurnIntoToolbarButton(props: DropdownMenuProps) {
           className="min-w-[125px]"
           isDropdown
           pressed={open}
-          tooltip="Turn into"
+          tooltip={translateEditorLabel(t, 'Turn into')}
         >
-          {selectedItem.label}
+          {translateEditorLabel(t, selectedItem.label)}
         </ToolbarButton>
       </DropdownMenuTrigger>
 
@@ -171,7 +174,7 @@ export function TurnIntoToolbarButton(props: DropdownMenuProps) {
         }}
       >
         <ToolbarMenuGroup
-          label="Turn into"
+          label={translateEditorLabel(t, 'Turn into')}
           onValueChange={(type) => {
             setBlockType(editor, type);
           }}
@@ -189,7 +192,7 @@ export function TurnIntoToolbarButton(props: DropdownMenuProps) {
                 </DropdownMenuItemIndicator>
               </span>
               {icon}
-              {label}
+              {translateEditorLabel(t, label)}
             </DropdownMenuRadioItem>
           ))}
         </ToolbarMenuGroup>

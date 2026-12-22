@@ -44,7 +44,7 @@ function extractInput(messages: any[]): string {
 }
 
 function buildLexoraPrompt(messages: any[], ctx: any): string {
-  const instruction = extractInput(messages).trim() || 'Help improve or continue this note.';
+  const rawInstruction = extractInput(messages).trim() || 'Help improve or continue this note.';
   const { text: contextText, hasSelection } = extractNotesAiContext(ctx?.children, ctx?.selection);
   const toolName = ctx?.toolName || 'generate';
   const preamble = [
@@ -55,11 +55,22 @@ function buildLexoraPrompt(messages: any[], ctx: any): string {
   const sourceLabel = hasSelection
     ? 'Selected note content (the response replaces exactly this selection):'
     : 'Current note context around the cursor:';
+  // Plate's built-in skill prompts use `{editor}` (and `<Document>{editor}</Document>`)
+  // for the editor context. The official demo resolves those server-side; the
+  // Lexora transport has to do it here, otherwise models receive the literal
+  // placeholder and skills such as Continue writing / Add a summary / Explain
+  // appear broken.
+  const referencesEditor = /\{editor\}/.test(rawInstruction);
+  const instruction = rawInstruction.replace(/\{editor\}/g, contextText.trim());
   const task =
     toolName === 'edit'
       ? `Apply this editing instruction to the content and return the complete edited replacement:\n${instruction}`
       : instruction;
-  return `${preamble}\n\nTask:\n${task}${contextText.trim() ? `\n\n${sourceLabel}\n${contextText}` : ''}`;
+  const contextBlock =
+    contextText.trim() && !referencesEditor
+      ? `\n\n${sourceLabel}\n${contextText}`
+      : '';
+  return `${preamble}\n\nTask:\n${task}${contextBlock}`;
 }
 
 function finishChunks(write: (chunk: any) => void, messageId: string, raw: (line: string) => void) {

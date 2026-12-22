@@ -21,15 +21,18 @@ import {
 } from '@/registry/ui/dropdown-menu';
 
 import { ToolbarButton } from './toolbar';
+import { useI18n } from '@/lib/i18n';
+import { translateEditorLabel } from '@/lib/notes/editorI18n';
 
 export function MoreToolbarButton(props: DropdownMenuProps) {
   const editor = useEditorRef();
+  const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
 
   return (
     <DropdownMenu modal={false} onOpenChange={setOpen} open={open} {...props}>
       <DropdownMenuTrigger asChild>
-        <ToolbarButton pressed={open} tooltip="Insert">
+        <ToolbarButton pressed={open} tooltip={translateEditorLabel(t, 'More')}>
           <MoreHorizontalIcon />
         </ToolbarButton>
       </DropdownMenuTrigger>
@@ -47,7 +50,7 @@ export function MoreToolbarButton(props: DropdownMenuProps) {
             }}
           >
             <KeyboardIcon />
-            Keyboard input
+            {translateEditorLabel(t, 'Keyboard input')}
           </DropdownMenuItem>
 
           <DropdownMenuItem
@@ -59,7 +62,7 @@ export function MoreToolbarButton(props: DropdownMenuProps) {
             }}
           >
             <SuperscriptIcon />
-            Superscript
+            {translateEditorLabel(t, 'Superscript')}
             {/* (⌘+,) */}
           </DropdownMenuItem>
           <DropdownMenuItem
@@ -71,7 +74,7 @@ export function MoreToolbarButton(props: DropdownMenuProps) {
             }}
           >
             <SubscriptIcon />
-            Subscript
+            {translateEditorLabel(t, 'Subscript')}
             {/* (⌘+.) */}
           </DropdownMenuItem>
         </DropdownMenuGroup>

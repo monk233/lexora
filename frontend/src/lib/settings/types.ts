@@ -138,6 +138,16 @@ export interface ChatSettings {
 
 export interface NotesSettings {
   hotkey: string;
+  aiSkills: NotesAiSkill[];
+}
+
+export interface NotesAiSkill {
+  id: string;
+  name: string;
+  prompt: string;
+  builtin: boolean;
+  enabled: boolean;
+  mode: "selection" | "cursor";
 }
 
 export interface ChatInstruction {

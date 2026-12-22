@@ -59,11 +59,15 @@ import {
   PopoverContent,
 } from '@/registry/ui/popover';
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/lib/i18n';
+import { useNotesAiSkills } from '@/lib/notes/notesAiSkillsContext';
+import { getNotesAiSkillName, getNotesAiSkillPrompt } from '@/lib/notes/aiSkills';
 
 import { AIChatEditor } from './ai-chat-editor';
 
 export function AIMenu() {
   const { api, editor } = useEditorPlugin(AIChatPlugin);
+  const { t } = useI18n();
   const mode = usePluginOption(AIChatPlugin, 'mode');
   const toolName = usePluginOption(AIChatPlugin, 'toolName');
 
@@ -182,19 +186,17 @@ export function AIMenu() {
 
       <PopoverContent
         align="center"
-        className="border-none bg-transparent p-0 shadow-none"
+        className="w-max min-w-[240px] max-w-[min(92vw,560px)] border-none bg-transparent p-0 shadow-none"
         onEscapeKeyDown={(e) => {
           e.preventDefault();
 
           api.aiChat.hide();
         }}
         side="bottom"
-        style={{
-          width: anchorElement?.offsetWidth,
-        }}
+        sideOffset={6}
       >
         <Command
-          className="w-full rounded-lg border shadow-md"
+          className="w-full min-w-[240px] rounded-lg border shadow-md"
           onValueChange={setValue}
           value={value}
         >
@@ -206,7 +208,7 @@ export function AIMenu() {
           {isLoading ? (
             <div className="flex grow select-none items-center gap-2 p-2 text-muted-foreground text-sm">
               <Loader2Icon className="size-4 animate-spin" />
-              {messages.length > 1 ? 'Editing...' : 'Thinking...'}
+              {messages.length > 1 ? t('notes.editor.ai.editing') : t('notes.editor.ai.thinking')}
             </div>
           ) : (
             <CommandPrimitive.Input
@@ -229,7 +231,7 @@ export function AIMenu() {
                 }
               }}
               onValueChange={setInput}
-              placeholder="Ask AI anything..."
+              placeholder={t('notes.editor.ai.placeholder')}
               value={input}
             />
           )}
@@ -558,6 +560,41 @@ const menuStateItems: Record<
   ],
 };
 
+const AI_ACTION_LABEL_KEYS: Record<string, string> = {
+  accept: 'notes.editor.ai.accept',
+  discard: 'notes.editor.ai.discard',
+  insertBelow: 'notes.editor.ai.insertBelow',
+  tryAgain: 'notes.editor.ai.tryAgain',
+  replace: 'notes.editor.ai.replace',
+};
+
+function skillIcon(id: string): React.ReactNode {
+  switch (id) {
+    case 'improveWriting':
+    case 'generateMdxSample':
+    case 'generateMarkdownSample':
+      return id === 'improveWriting' ? <Wand /> : <BookOpenCheck />;
+    case 'emojify':
+      return <SmileIcon />;
+    case 'makeLonger':
+      return <ListPlus />;
+    case 'makeShorter':
+      return <ListMinus />;
+    case 'fixSpelling':
+      return <Check />;
+    case 'simplifyLanguage':
+      return <FeatherIcon />;
+    case 'continueWrite':
+      return <PenLine />;
+    case 'summarize':
+      return <Album />;
+    case 'explain':
+      return <BadgeHelp />;
+    default:
+      return <Wand />;
+  }
+}
+
 export const AIMenuItems = ({
   input,
   setInput,
@@ -568,23 +605,45 @@ export const AIMenuItems = ({
   setValue: (value: string) => void;
 }) => {
   const editor = useEditorRef();
+  const { t } = useI18n();
+  const skills = useNotesAiSkills();
   const { messages } = usePluginOption(AIChatPlugin, 'chat');
   const aiEditor = usePluginOption(AIChatPlugin, 'aiEditor')!;
   const isSelecting = useIsSelecting();
 
-  const menuState = React.useMemo(() => {
-    if (messages && messages.length > 0) {
-      return isSelecting ? 'selectionSuggestion' : 'cursorSuggestion';
-    }
-
-    return isSelecting ? 'selectionCommand' : 'cursorCommand';
-  }, [isSelecting, messages]);
-
   const menuGroups = React.useMemo(() => {
-    const items = menuStateItems[menuState];
-
-    return items;
-  }, [menuState]);
+    if (messages && messages.length > 0) {
+      return menuStateItems[isSelecting ? 'selectionSuggestion' : 'cursorSuggestion'];
+    }
+    const interaction = isSelecting ? 'selection' : 'cursor';
+    const items = skills
+      .filter((skill) => skill.enabled !== false && skill.mode === interaction)
+      .map((skill) => ({
+        icon: skillIcon(skill.id),
+        label: getNotesAiSkillName(t, skill),
+        value: skill.id,
+        onSelect: ({ editor: currentEditor, input: userInput }: any) => {
+          const prompt = getNotesAiSkillPrompt(t, skill);
+          void currentEditor.getApi(AIChatPlugin).aiChat.submit(userInput, {
+            // Interaction is decided by skill category, not by guessing from
+            // whether the cursor happened to have a selection.
+            mode: skill.mode === 'selection' ? 'chat' : 'insert',
+            prompt,
+            toolName: 'generate',
+          });
+        },
+      }));
+    return [
+      {
+        heading: t(
+          interaction === 'selection'
+            ? 'notes.editor.ai.group.selection'
+            : 'notes.editor.ai.group.cursor'
+        ),
+        items,
+      },
+    ];
+  }, [isSelecting, messages, skills, t]);
 
   React.useEffect(() => {
     if (menuGroups.length > 0 && menuGroups[0].items.length > 0) {
@@ -594,6 +653,11 @@ export const AIMenuItems = ({
 
   return (
     <>
+      {menuGroups[0]?.items.length === 0 ? (
+        <div className="px-3 py-2 text-muted-foreground text-sm">
+          {t('notes.editor.ai.noSkills')}
+        </div>
+      ) : null}
       {menuGroups.map((group, index) => (
         <CommandGroup heading={group.heading} key={index}>
           {group.items.map((menuItem) => (
@@ -611,7 +675,11 @@ export const AIMenuItems = ({
               value={menuItem.value}
             >
               {menuItem.icon}
-              <span>{menuItem.label}</span>
+              <span>
+                {AI_ACTION_LABEL_KEYS[menuItem.value]
+                  ? t(AI_ACTION_LABEL_KEYS[menuItem.value])
+                  : menuItem.label}
+              </span>
             </CommandItem>
           ))}
         </CommandGroup>
@@ -622,6 +690,7 @@ export const AIMenuItems = ({
 
 export function AILoadingBar() {
   const editor = useEditorRef();
+  const { t } = useI18n();
 
   const toolName = usePluginOption(AIChatPlugin, 'toolName');
   const chat = usePluginOption(AIChatPlugin, 'chat');
@@ -670,7 +739,9 @@ export function AILoadingBar() {
         )}
       >
         <span className="h-4 w-4 animate-spin rounded-full border-2 border-muted-foreground border-t-transparent" />
-        <span>{status === 'submitted' ? 'Thinking...' : 'Writing...'}</span>
+        <span>
+          {status === 'submitted' ? t('notes.editor.ai.thinking') : t('notes.editor.ai.writing')}
+        </span>
         <Button
           className="flex items-center gap-1 text-xs"
           onClick={() => api.aiChat.stop()}
@@ -678,7 +749,7 @@ export function AILoadingBar() {
           variant="ghost"
         >
           <PauseIcon className="h-4 w-4" />
-          Stop
+          {t('notes.editor.ai.stop')}
           <kbd className="ml-1 rounded bg-border px-1 font-mono text-[10px] text-muted-foreground shadow-sm">
             Esc
           </kbd>
@@ -703,7 +774,7 @@ export function AILoadingBar() {
               onClick={() => handleComments('accept')}
               size="sm"
             >
-              Accept
+              {t('notes.editor.ai.accept')}
             </Button>
 
             <Button
@@ -711,7 +782,7 @@ export function AILoadingBar() {
               onClick={() => handleComments('reject')}
               size="sm"
             >
-              Reject
+              {t('notes.editor.ai.reject')}
             </Button>
           </div>
         </div>

@@ -495,3 +495,9 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 
 - `plate-kit.ts` 增加 `ExcalidrawKit`、`CodeDrawingKit`；不再注册 Footnote base plugins。`excalidraw-node.tsx` 自管懒加载与 debounce 保存（避免官方 hook 在 React18 mount 时 stale Slate element），`code-drawing-kit.tsx` 使用官方 `CodeDrawingElement`；`plateMediaMarkdown.ts` 的 `drawingRule(tag)` 把 `excalidraw`/`code_drawing` 节点编码为 `<tag payload="base64(JSON of non-id/children fields)" />` 并反解。
 - 样式：`inline-combobox.tsx` z-index `z-[1000]`；`calendar.tsx` 将 `(--cell-size)` v4 简写换成 `[var(--cell-size)]`；`suggestion-toolbar-button.tsx` 激活态显式绿色背景/文字；`plate-shell.css` 增补中文斜体 `font-synthesis:style` 与 `.slate-code_block .hljs-*` 配色。`slash-node.tsx`/`insert-toolbar-button.tsx` 删除 Footnote 项。
+
+### R39.6：Ask AI 技能配置与编辑器多语言
+
+- 数据：Rust `settings.rs` 新增 `NotesAiSkill { id, name, prompt, builtin, enabled, mode }` 与 `NotesSettings.ai_skills`，默认内置 11 个（6 selection + 5 cursor），规范化恢复内置、校验自定义 id `notes-custom-*`、名称≤20、提示词≤4000、最多 30 条；前端 `lib/notes/aiSkills.ts` 镜像规范化与 i18n 默认名称/提示词。`NotesPanel` 提供启用、提示词编辑/重置、自定义新增/删除/分类切换；`SettingsFormProvider` 保存 `notes.aiSkills`，`NotesRoot` 从 `get_state` 同步经 `NotesWindow`/`NotesPlateEditor` 的 `NotesAiSkillsProvider` 传给 editor。
+- AI：`ai-menu.tsx` 中 `AIMenuItems` 从上下文技能生成启用项（selection→`mode:'chat'`，cursor→`mode:'insert'`，`toolName:'generate'`）；结果态保留官方 Accept/Discard/Insert below/Try again。`use-chat.ts` `buildLexoraPrompt` 将 `{editor}` 替换为 `extractNotesAiContext` 文本（上下文已在编辑器侧通过 `ctx.children/selection` 携带）；Prompt 不再含未解析占位符。
+- UI：`ai-menu.tsx` Popover 改 `w-max min-w-[240px] max-w-[560px]`。多语言键独立于 `lib/i18n/notesMessages.ts`（118 对键，并入 MESSAGES）；`slash-node/turn-into-toolbar-button/floating-toolbar-buttons`、`link-toolbar-button/more/equation/comment/suggestion-toolbar-button`、`ai-menu`、`link-toolbar`、`date-node`、`excalidraw-node` 接入 `useI18n`/`translateEditorLabel`；日期 `Calendar` 使用 date-fns locale；Excalidraw 传 `langCode`。

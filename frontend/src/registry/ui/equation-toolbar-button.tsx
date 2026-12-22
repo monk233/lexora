@@ -7,11 +7,14 @@ import { useEditorRef } from 'platejs/react';
 import type * as React from 'react';
 
 import { ToolbarButton } from './toolbar';
+import { useI18n } from '@/lib/i18n';
+import { translateEditorLabel } from '@/lib/notes/editorI18n';
 
 export function InlineEquationToolbarButton(
   props: React.ComponentProps<typeof ToolbarButton>
 ) {
   const editor = useEditorRef();
+  const { t } = useI18n();
 
   return (
     <ToolbarButton
@@ -19,7 +22,7 @@ export function InlineEquationToolbarButton(
       onClick={() => {
         insertInlineEquation(editor);
       }}
-      tooltip="Mark as equation"
+      tooltip={translateEditorLabel(t, 'Inline equation')}
     >
       <RadicalIcon />
     </ToolbarButton>

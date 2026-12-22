@@ -29,6 +29,7 @@ import * as React from 'react';
 
 import { buttonVariants } from '@/registry/ui/button';
 import { Separator } from '@/registry/ui/separator';
+import { useI18n } from '@/lib/i18n';
 
 const popoverVariants = cva(
   'z-50 w-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-hidden'
@@ -43,6 +44,7 @@ export function LinkFloatingToolbar({
 }: {
   state?: LinkFloatingToolbarState;
 }) {
+  const { t } = useI18n();
   const activeCommentId = usePluginOption({ key: KEYS.comment }, 'activeId');
   const activeSuggestionId = usePluginOption(
     { key: KEYS.suggestion },
@@ -107,7 +109,7 @@ export function LinkFloatingToolbar({
         <FloatingLinkUrlInput
           className={inputVariants()}
           data-plate-focus
-          placeholder="Paste link"
+          placeholder={t('notes.editor.link.paste')}
         />
       </div>
       <Separator className="my-1" />
@@ -118,7 +120,7 @@ export function LinkFloatingToolbar({
         <input
           className={inputVariants()}
           data-plate-focus
-          placeholder="Text to display"
+          placeholder={t('notes.editor.link.text')}
           {...textInputProps}
         />
       </div>
@@ -134,7 +136,7 @@ export function LinkFloatingToolbar({
         type="button"
         {...editButtonProps}
       >
-        Edit link
+        {t('notes.editor.link.edit')}
       </button>
 
       <Separator orientation="vertical" />

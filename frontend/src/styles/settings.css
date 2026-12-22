@@ -2984,3 +2984,46 @@ html body .st-tools-voice.is-active {
     grid-template-columns: 1fr;
   }
 }
+
+/* Quick-notes Ask AI skills */
+.st-notes-skill-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.st-notes-skill-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.st-notes-skill-group-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.st-notes-skill-group-title {
+  margin: 0 0 3px;
+  color: var(--lx-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.st-notes-skill-mode {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.st-notes-skill-editor .st-hint {
+  flex: 1;
+}
+
+.st-notes-skill .st-notes-skill-editor .st-chat-instruction-editor-foot {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}

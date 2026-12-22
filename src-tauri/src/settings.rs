@@ -596,12 +596,130 @@ impl Default for RecordSettings {
 #[serde(default, rename_all = "camelCase")]
 pub struct NotesSettings {
     pub hotkey: String,
+    /// User-configurable Ask AI skills (built-in presets + custom). Built-in
+    /// display names/prompts live in the UI catalogs; `prompt` stores only an
+    /// optional override.
+    pub ai_skills: Vec<NotesAiSkill>,
 }
 
 impl Default for NotesSettings {
     fn default() -> Self {
-        Self { hotkey: DEFAULT_NOTES_SHORTCUT.to_string() }
+        Self {
+            hotkey: DEFAULT_NOTES_SHORTCUT.to_string(),
+            ai_skills: default_notes_ai_skills(),
+        }
     }
+}
+
+/// Interaction mode for an Ask AI skill in quick notes.
+pub const NOTES_AI_SKILL_MODES: [&str; 2] = ["selection", "cursor"];
+pub const NOTES_AI_SKILL_PRESET_IDS: [(&str, &str); 11] = [
+    ("improveWriting", "selection"),
+    ("emojify", "selection"),
+    ("makeLonger", "selection"),
+    ("makeShorter", "selection"),
+    ("fixSpelling", "selection"),
+    ("simplifyLanguage", "selection"),
+    ("generateMdxSample", "cursor"),
+    ("generateMarkdownSample", "cursor"),
+    ("continueWrite", "cursor"),
+    ("summarize", "cursor"),
+    ("explain", "cursor"),
+];
+const MAX_NOTES_AI_SKILLS: usize = 30;
+const MAX_NOTES_SKILL_NAME_CHARS: usize = 20;
+const MAX_NOTES_SKILL_PROMPT_CHARS: usize = 4000;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct NotesAiSkill {
+    pub id: String,
+    /// Custom display name. Built-in skills keep this empty and use locale keys.
+    pub name: String,
+    /// Optional prompt override; empty uses the localized built-in default.
+    pub prompt: String,
+    pub builtin: bool,
+    pub enabled: bool,
+    /// "selection" (rewrites selection in preview) or "cursor" (inserts at cursor).
+    pub mode: String,
+}
+
+impl Default for NotesAiSkill {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            prompt: String::new(),
+            builtin: false,
+            enabled: true,
+            mode: "cursor".to_string(),
+        }
+    }
+}
+
+pub fn default_notes_ai_skills() -> Vec<NotesAiSkill> {
+    NOTES_AI_SKILL_PRESET_IDS
+        .iter()
+        .map(|(id, mode)| NotesAiSkill {
+            id: (*id).to_string(),
+            builtin: true,
+            mode: (*mode).to_string(),
+            ..NotesAiSkill::default()
+        })
+        .collect()
+}
+
+fn normalize_notes_ai_skills(raw: Vec<NotesAiSkill>) -> Vec<NotesAiSkill> {
+    let mut out: Vec<NotesAiSkill> = Vec::new();
+    for (id, mode) in NOTES_AI_SKILL_PRESET_IDS {
+        let existing = raw.iter().find(|item| item.id.trim() == id);
+        out.push(NotesAiSkill {
+            id: id.to_string(),
+            name: String::new(),
+            prompt: existing
+                .map(|item| truncate(&item.prompt, MAX_NOTES_SKILL_PROMPT_CHARS))
+                .unwrap_or_default(),
+            builtin: true,
+            enabled: existing.map(|item| item.enabled).unwrap_or(true),
+            mode: mode.to_string(),
+        });
+    }
+    let mut seen: Vec<String> = out.iter().map(|item| item.id.clone()).collect();
+    for item in raw {
+        if out.len() >= MAX_NOTES_AI_SKILLS {
+            break;
+        }
+        if item.builtin {
+            continue;
+        }
+        let id = truncate(&item.id.trim().to_ascii_lowercase(), 56);
+        let is_custom_id = id.strip_prefix("notes-custom-").is_some_and(|rest| {
+            !rest.is_empty()
+                && rest.len() <= 40
+                && rest
+                    .chars()
+                    .all(|value| value.is_ascii_lowercase() || value.is_ascii_digit() || value == '_' || value == '-')
+        });
+        if !is_custom_id || seen.contains(&id) {
+            continue;
+        }
+        let name = truncate(item.name.trim(), MAX_NOTES_SKILL_NAME_CHARS);
+        let prompt = truncate(&item.prompt, MAX_NOTES_SKILL_PROMPT_CHARS);
+        if name.is_empty() || prompt.trim().is_empty() {
+            continue;
+        }
+        let mode = if item.mode.trim() == "selection" { "selection" } else { "cursor" };
+        seen.push(id.clone());
+        out.push(NotesAiSkill {
+            id,
+            name,
+            prompt,
+            builtin: false,
+            enabled: item.enabled,
+            mode: mode.to_string(),
+        });
+    }
+    out
 }
 
 /// IDs of the built-in quick-chat slash instructions. Their display names and
@@ -1491,6 +1609,8 @@ impl Settings {
         // toggles are plain booleans (missing keys default true via serde).
         self.record.hotkey = normalize_record_shortcut(&self.record.hotkey);
         self.notes.hotkey = normalize_notes_shortcut(&self.notes.hotkey);
+        let raw_notes_ai_skills = std::mem::take(&mut self.notes.ai_skills);
+        self.notes.ai_skills = normalize_notes_ai_skills(raw_notes_ai_skills);
         if original_version < 26 && self.record.hotkey == "Alt+Shift+R" {
             self.record.hotkey = DEFAULT_RECORD_SHORTCUT.to_string();
         }

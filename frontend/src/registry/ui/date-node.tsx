@@ -18,10 +18,32 @@ import {
 } from '@/registry/ui/popover';
 import { inlineSuggestionVariants } from '@/registry/lib/suggestion';
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/lib/i18n';
+import { enUS, zhCN } from 'date-fns/locale';
 
 export function DateElement(props: PlateElementProps<TDateElement>) {
   const { editor, element } = props;
   const readOnly = useReadOnly();
+  const { t, locale } = useI18n();
+
+  const displayLabel = (() => {
+    if (!element.date && !element.rawDate) return t('notes.editor.date.pick');
+    const raw = getDateDisplayLabel(element);
+    if (raw === 'Today') return t('notes.editor.date.today');
+    if (raw === 'Yesterday') return t('notes.editor.date.yesterday');
+    if (raw === 'Tomorrow') return t('notes.editor.date.tomorrow');
+    if (element.date) {
+      const parsed = new Date(`${element.date}T12:00:00`);
+      if (!Number.isNaN(parsed.getTime())) {
+        return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+        }).format(parsed);
+      }
+    }
+    return raw;
+  })();
 
   const trigger = (
     <span
@@ -32,11 +54,7 @@ export function DateElement(props: PlateElementProps<TDateElement>) {
       contentEditable={false}
       draggable
     >
-      {element.date || element.rawDate ? (
-        getDateDisplayLabel(element)
-      ) : (
-        <span>Pick a date</span>
-      )}
+      {displayLabel}
     </span>
   );
 
@@ -57,6 +75,7 @@ export function DateElement(props: PlateElementProps<TDateElement>) {
           <PopoverContent className="w-auto p-0">
             <Calendar
               autoFocus
+              locale={locale === 'zh' ? zhCN : enUS}
               mode="single"
               onSelect={(date) => {
                 if (!date) return;

@@ -32,6 +32,7 @@ import { notesAPI, type NoteContent, type NotesApi, type NoteStyle, type NoteSum
 import { PlatePretextBlockLayout } from "@/lib/notes/platePretextLayout";
 import { NotesPlateEditor, type NotesPlateEditorHandle } from "@/components/notes/NotesPlateEditor";
 import { useI18n } from "@/lib/i18n";
+import type { NotesAiSkill } from "@/lib/notes/aiSkills";
 import { cn } from "@/lib/utils";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -57,7 +58,13 @@ function formatNoteTime(ms: number | undefined, locale: string): string {
   }
 }
 
-export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
+export function NotesWindow({
+  api = notesAPI,
+  aiSkills,
+}: {
+  api?: NotesApi;
+  aiSkills?: NotesAiSkill[];
+}) {
   const { t, locale } = useI18n();
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [folders, setFolders] = useState<{ path: string; name: string }[]>([]);
@@ -1283,6 +1290,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
                   ref={editorRef}
                   initialMarkdown={latestMarkdownRef.current}
                   locale={locale === "en" ? "en" : "zh"}
+                  aiSkills={aiSkills}
                   theme={theme}
                   editable={!locked}
                   onChange={handleEditorChange}

@@ -27,6 +27,8 @@ import { KEYS, type TComboboxInputElement } from 'platejs';
 import type { PlateEditor, PlateElementProps } from 'platejs/react';
 import { PlateElement } from 'platejs/react';
 import type * as React from 'react';
+import { useI18n } from '@/lib/i18n';
+import { translateEditorLabel, translateSlashGroup } from '@/lib/notes/editorI18n';
 
 import {
   insertBlock,
@@ -227,6 +229,7 @@ export function SlashInputElement(
   props: PlateElementProps<TComboboxInputElement>
 ) {
   const { editor, element } = props;
+  const { t } = useI18n();
 
   return (
     <PlateElement {...props} as="span">
@@ -234,11 +237,11 @@ export function SlashInputElement(
         <InlineComboboxInput />
 
         <InlineComboboxContent>
-          <InlineComboboxEmpty>No results</InlineComboboxEmpty>
+          <InlineComboboxEmpty>{t('notes.editor.slash.noResults')}</InlineComboboxEmpty>
 
           {groups.map(({ group, items }) => (
             <InlineComboboxGroup key={group}>
-              <InlineComboboxGroupLabel>{group}</InlineComboboxGroupLabel>
+              <InlineComboboxGroupLabel>{translateSlashGroup(t, group)}</InlineComboboxGroupLabel>
 
               {items.map(
                 ({ focusEditor, icon, keywords, label, value, onSelect }) => (
@@ -252,7 +255,7 @@ export function SlashInputElement(
                     value={value}
                   >
                     <div className="mr-2 text-muted-foreground">{icon}</div>
-                    {label ?? value}
+                    {label ? translateEditorLabel(t, label) : value}
                   </InlineComboboxItem>
                 )
               )}

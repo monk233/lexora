@@ -1070,7 +1070,7 @@ export const zh: MessageCatalog = {
   "settings.notes.nav": "快捷笔记",
   "settings.notes.title": "快捷笔记",
   "settings.notes.placeholderTitle": "快捷笔记",
-  "settings.notes.placeholderDesc": "暂无更多配置。按 Alt+R 打开快捷笔记面板，笔记以 Markdown 文件保存在数据目录的 notes 文件夹。",
+  "settings.notes.placeholderDesc": "配置 Ask AI 技能与提示词；按 Alt+R 打开快捷笔记面板，笔记以 Markdown 文件保存在数据目录的 notes 文件夹。",
   "settings.hint.chatHotkey": "全局快捷键，默认 Alt+Space；再次按下隐藏小窗",
   "settings.hotkey.chatLabel": "快捷聊天快捷键",
   "settings.toast.chatHotkeySaved": "快捷聊天快捷键已更新",
@@ -2403,7 +2403,7 @@ export const en: MessageCatalog = {
   "settings.notes.nav": "Quick notes",
   "settings.notes.title": "Quick notes",
   "settings.notes.placeholderTitle": "Quick notes",
-  "settings.notes.placeholderDesc": "No additional settings yet. Press Alt+R to open Quick notes; notes are saved as Markdown under notes in the data folder.",
+  "settings.notes.placeholderDesc": "Configure Ask AI skills and prompts. Press Alt+R to open Quick notes; notes are saved as Markdown under notes in the data folder.",
   "settings.chat.title": "Quick chat",
   "settings.chat.desc": "Enable the quick-chat mini window and tune its system prompt. The shortcut lives in Keyboard shortcuts.",
   "settings.chat.enabled": "Enable quick-chat mini window",
@@ -2663,6 +2663,13 @@ export const en: MessageCatalog = {
   "record.select.submitting": "Confirming…",
   "record.select.actionsAria": "Selection actions",
 };
+
+import { notesEn, notesZh } from "./notesMessages";
+
+// Quick-notes editor & AI-skill strings live in a focused module; merge them
+// into the shared catalogs so useI18n()/translate() stay the single lookup path.
+Object.assign(zh, notesZh);
+Object.assign(en, notesEn);
 
 export const MESSAGES: Record<MessageLocale, MessageCatalog> = { zh, en };
 

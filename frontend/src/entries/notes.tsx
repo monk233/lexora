@@ -9,6 +9,11 @@ import { createRoot } from "react-dom/client";
 import { I18nProvider, normalizeLocale, type Locale } from "@/lib/i18n";
 import { invokeSafe } from "@/lib/tauri";
 import { initSystemTheme } from "@/lib/theme";
+import {
+  defaultNotesAiSkills,
+  normalizeNotesAiSkills,
+  type NotesAiSkill,
+} from "@/lib/notes/aiSkills";
 import { NotesWindow } from "@/windows/NotesWindow";
 
 document.documentElement.dataset.window = "notes";
@@ -18,13 +23,23 @@ function NotesRoot() {
   const [locale, setLocale] = useState<Locale>(() =>
     normalizeLocale(navigator.language || "zh")
   );
+  const [aiSkills, setAiSkills] = useState<NotesAiSkill[]>(() => defaultNotesAiSkills());
   useEffect(() => {
     let alive = true;
     const sync = async () => {
-      const state = await invokeSafe<{ locale?: string }>("get_state");
-      if (alive && state.locale) setLocale(normalizeLocale(state.locale));
+      const state = await invokeSafe<{
+        locale?: string;
+        settings?: { notes?: { aiSkills?: unknown } };
+      }>("get_state");
+      if (!alive) return;
+      if (state.locale) setLocale(normalizeLocale(state.locale));
+      if (state.settings?.notes?.aiSkills) {
+        setAiSkills(normalizeNotesAiSkills(state.settings.notes.aiSkills));
+      }
     };
     void sync();
+    const onFocus = () => void sync();
+    window.addEventListener("focus", onFocus);
     const event = window.__TAURI__?.event;
     let unlisten: (() => void) | undefined;
     let disposed = false;
@@ -38,12 +53,13 @@ function NotesRoot() {
     return () => {
       alive = false;
       disposed = true;
+      window.removeEventListener("focus", onFocus);
       unlisten?.();
     };
   }, []);
   return (
     <I18nProvider locale={locale}>
-      <NotesWindow />
+      <NotesWindow aiSkills={aiSkills} />
     </I18nProvider>
   );
 }

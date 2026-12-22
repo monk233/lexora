@@ -7,6 +7,7 @@ import type { TExcalidrawElement } from '@platejs/excalidraw';
 import type { PlateElementProps } from 'platejs/react';
 import { PlateElement, useEditorRef, useReadOnly } from 'platejs/react';
 import * as React from 'react';
+import { useI18n } from '@/lib/i18n';
 
 function findPathById(
   nodes: any[],
@@ -42,6 +43,7 @@ export function ExcalidrawElement(
   const { children, element } = props;
   const editor = useEditorRef();
   const readOnly = useReadOnly();
+  const { locale } = useI18n();
   const [Excalidraw, setExcalidraw] = React.useState<any>(null);
   const interactedRef = React.useRef(false);
   const pendingRef = React.useRef<any>(null);
@@ -116,6 +118,7 @@ export function ExcalidrawElement(
           <Excalidraw
             autoFocus={false}
             initialData={initialData}
+            langCode={locale === 'zh' ? 'zh-CN' : 'en'}
             onChange={readOnly ? undefined : handleChange}
           />
         ) : (
