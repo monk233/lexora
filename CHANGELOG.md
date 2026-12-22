@@ -17,6 +17,7 @@
   - 选区 `improveWriting`：DONE 时 red=`["Formatting"]`、green=`["This formatting is much clearer."]`；正文顺序 `FormattingThis formatting is much clearer. applies...`（原红整段在前，绿完整结果紧随其后），草稿期 saved 保持原文；菜单 `[384,319,240,174]`。
   - Accept → 建议清空/最终文本与 saved 为 `This formatting is much clearer. applies...`；Discard → 建议清空/原文与 saved 恢复；Insert below → 建议清空、原文保留、下一段插入 AI 结果且 saved 包含两段；Try again → `sends=2`、loading 清旧建议、完成重新出现 2 个建议，fallback=false/errors 0。
   - 手动划词 Ask AI 同样 red 原选区+green 完整结果；短窗口 popover 完整可见（`final-ai-popover-short.png`）；`typecheck:web`、`build:web` 通过。
+- **发布**：`npm run build` 生成 Windows x64 release `23,580,160 bytes`，SHA-256 `235BE6EAF74162D1A4714F3CC4EB7B1B5B1C1F487251F40FD9594250D6DADE2D`。
 
 ### R39.12：按 Plate 交互区分选区 AI diff（红/绿）与 AI command 生成（紫/底部胶囊）
 
