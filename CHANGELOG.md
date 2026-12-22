@@ -11,6 +11,7 @@
 - **流式插入防御**：`ai-kit.tsx` 的 `useChatChunk.onChunk`：① 首块插入 `aiChat` anchor 时改用安全路径 fallback（无 selection 时用当前 block 路径）；② 调 `streamInsertChunk` 前检查 `_blockPath` 对应节点是否存在，若已失效则记录 `ai.stream.staleBlockPath` breadcrumb 并重置 `_blockPath/_blockChunks`、必要时选中最后一个块，从当前光标重新锚定；③ 包住首块/插入/整段 onChunk/onFinish 的 try-catch，异常上报 `report_frontend_crash("ai.stream.*")` 而不是让 React 面板崩溃。
 - **切笔记中止 AI**：`NotesPlateEditor.setMarkdown` 在交换 children 前先 `aiChat.stop()` + `aiChat.hide({undo:false,focus:false})` + 清 `notesAiSkillRun`，并记录 `notes.switch.cancelAi`，避免旧请求继续往新文档插入。
 - **验证**：headless mock 回归「光标 `/ai → 生成 MDX 示例 → 确认条 → 重试」返回多块 MDX/Markdown（Callout/列表/标题），首轮确认条出现、重试后进入状态条、二轮完成确认条再次出现，`__sendCount=2`、无 `notes-crash-fallback`、console errors 0（`probe-retry-safe2.log`）；crashLog/ErrorBoundary 单测通过；`typecheck:web`、`build:web`、`cargo check`、`npm run build` 通过。
+- **发布**：`npm run build` 生成 Windows x64 release `23,580,160 bytes`，SHA-256 `4C3CDC19F307041F8A45C4E4D1E1B0EEA4F164D838DF066C375482D294279EDB`。
 
 ### R39.9：笔记 AI 崩溃日志捕获与面板恢复
 
