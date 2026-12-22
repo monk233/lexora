@@ -20,6 +20,7 @@
   - 设置 schema：Rust `NotesSettings.default_style: NoteStyle`（serde camelCase `defaultStyle`）；`NoteStyle` 新增 `customStyle`（Rust `custom_style`，旧持久化缺省 false）；`notes_set_style` 保存时置 `customStyle=true`。Rust `normalize` 校验 defaultStyle.font 为 default/serif/mono。前端 `NotesSettings.defaultStyle`、`NoteStyle.customStyle`、`DEFAULT_NOTE_STYLE`/`normalizeNoteStyle` 同步；fake API 默认值同步。
   - `NotesRoot` 从 `get_state.settings.notes.defaultStyle` 同步并传给 `NotesWindow`。`NotesWindow` 用 `resolveNoteStyle(style, defaults)`：无 style、`customStyle=false` 且全默认的旧笔记跟随全局默认；单篇笔记自定义（非默认字段或 customStyle=true）覆盖默认。全宽/字体（衬线/等宽）/小字号/目录 class 与编辑器、TOC 生成、布局重排均基于 resolved `activeStyle`；默认目录开启后会自动 requestAnimationFrame 更新 headings 并显示 TOC（实测 `.nt-main is-fullwidth`、`.nt-editor-wrap is-serif is-small is-fullwidth has-toc`、TOC 显示「目录 / 默认外观测试 / 二级标题」）。`updateStyle` 基于 resolved 默认值写回并标记 `customStyle:true`。
   - `NotesPanel` 重排为与 `PickerPanel` 一致的多 PanelCard：顶部第一张卡片 `默认外观`，含字体样式 `SegmentedControl`（默认/衬线/等宽）与 3 个 `Field + Switch`（小字号、全宽、目录，复用 `notes.fontSmall/Desc`、`notes.fullWidth/Desc`、`notes.toc/Desc`），变更通过 `form.save({notes:{defaultStyle:{...}}})` 保存；第二张卡片为 AI 技能分组。新增测试验证切换默认字体 `serif` 与开启小字号写入 `notes.defaultStyle`；前端 NotesPanel+i18n 21 项通过。
+- **发布**：`npm run build` 生成 Windows x64 release `23,591,424 bytes`，SHA-256 `760D375C8B58F0EA1BF66D26CC94B4DCA66B51B3DBD506D69CB7599B7A2786B6`。
 
 ### R39.20：续写重复内容去重；丢弃 preview 兜底清理
 
