@@ -13,6 +13,7 @@
   - `ai-kit.tsx` 改用 `streamInsertChunkSafe`；首块 anchor 路径改为无 selection 时 fallback 当前块；整个 `onChunk/onFinish` 异常捕获并上报 `ai.stream.*`。
   - `table-node.tsx`：`useTableResizeContext()` 缺少 provider 时返回 no-op context（`disableMarginLeft:true`、空 resize handlers），不再因瞬时/残留 table 子树使整个笔记面板崩溃；正常 table 的 resize 功能不变。
 - **验证**：headless mock 首个 chunk 一次性返回多块 MDX/Markdown（Heading + MDX Callout + Table + List），再重试一次：`FIRST_DONE {fb:false, bar:true, sends:1, table:1}`，`SECOND_DONE {fb:false, bar:true, sends:2, table:1}`，console errors 0（`probe-ai-multiblock-first2.log`）；上一轮多块逐块 Retry 回归仍无错（`probe-retry-safe2.log`）。`typecheck:web`、`build:web`、`cargo check`、`npm run build` 通过。
+- **发布**：`npm run build` 生成 Windows x64 release `23,579,648 bytes`，SHA-256 `74104AFA54ABB091A89887ED95659866F47043CB26D18E4D63F00253FF46EA73`。
 
 ### R39.10：根据 crash.log 定位并修复 AI「重试」崩溃
 
