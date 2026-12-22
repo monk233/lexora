@@ -145,16 +145,19 @@ function getGeneratedEndAnchor(): AIAnchorRect | null {
         '.slate-ai, [class*="bg-purple-50"], [class*="bg-purple-100"]'
       )
     ).filter((node): node is HTMLElement => node instanceof HTMLElement);
-    let last: HTMLElement | null = null;
+    const rects: DOMRect[] = [];
     for (const leaf of leaves) {
-      if ((leaf.textContent || '').trim()) last = leaf;
+      if (!(leaf.textContent || '').trim()) continue;
+      const clientRects = Array.from(leaf.getClientRects());
+      if (clientRects.length) rects.push(...clientRects);
+      else rects.push(leaf.getBoundingClientRect());
     }
-    if (!last) return null;
-    const rect = last.getBoundingClientRect();
-    if (!rect || rect.height <= 0) return null;
+    if (!rects.length) return null;
+    const right = Math.max(...rects.map((rect) => rect.right));
+    const bottom = Math.max(...rects.map((rect) => rect.bottom));
     return {
-      x: Math.max(rect.left + 1, rect.right),
-      y: rect.bottom,
+      x: right,
+      y: bottom,
       width: 0,
       height: 0,
     };
@@ -173,25 +176,23 @@ function getSuggestionEndAnchor(): AIAnchorRect | null {
         '.slate-suggestion, [class*="bg-emerald-100"], [class*="bg-red-100"]'
       )
     ).filter((node): node is HTMLElement => node instanceof HTMLElement);
-    let last: HTMLElement | null = null;
     let left = Number.POSITIVE_INFINITY;
     let bottom = 0;
     for (const leaf of leaves) {
-      if ((leaf.textContent || '').trim()) {
-        last = leaf;
-        const rect = leaf.getBoundingClientRect();
+      if (!(leaf.textContent || '').trim()) continue;
+      const clientRects = Array.from(leaf.getClientRects());
+      const rects = clientRects.length ? clientRects : [leaf.getBoundingClientRect()];
+      for (const rect of rects) {
         if (rect && rect.height > 0) {
           left = Math.min(left, rect.left);
           bottom = Math.max(bottom, rect.bottom);
         }
       }
     }
-    if (!last) return null;
-    const rect = last.getBoundingClientRect();
-    if (!rect || rect.height <= 0) return null;
+    if (!Number.isFinite(left) || bottom <= 0) return null;
     return {
-      x: Number.isFinite(left) ? left : rect.left,
-      y: bottom || rect.bottom,
+      x: left,
+      y: bottom,
       width: 0,
       height: 0,
     };
@@ -216,6 +217,30 @@ function getManualConfirmationAnchor(editor: any): AIAnchorRect {
   return getGeneratedEndAnchor() ?? selection ?? getAIAnchorRect(editor);
 }
 
+/** Non-overlay footer position: a dedicated strip below the shortened editor
+ * viewport, inside the notes column. Never covers note text or window edge. */
+function getDockedConfirmationAnchor(editor: any): AIAnchorRect {
+  const main = document.querySelector<HTMLElement>('.nt-main');
+  const wrap = document.querySelector<HTMLElement>('.nt-editor-wrap');
+  if (!main || !wrap) return getManualConfirmationAnchor(editor);
+  const mainRect = main.getBoundingClientRect();
+  const wrapRect = wrap.getBoundingClientRect();
+  const suggestion = getSuggestionEndAnchor();
+  const selection = getCurrentSelectionAnchor(editor);
+  const preferredX = suggestion?.x ?? selection?.x ?? wrapRect.left + 32;
+  const leftLimit = mainRect.left + 24;
+  const x = Math.min(
+    Math.max(leftLimit, preferredX),
+    Math.max(leftLimit, mainRect.right - 252)
+  );
+  return {
+    x,
+    y: wrapRect.bottom + 8,
+    width: 0,
+    height: 0,
+  };
+}
+
 export function AIMenu() {
   const { api, editor } = useEditorPlugin(AIChatPlugin);
   const { t } = useI18n();
@@ -238,17 +263,25 @@ export function AIMenu() {
     () => ({
       current: anchorRect
         ? {
-            getBoundingClientRect: () => ({
-              x: anchorRect.x,
-              y: anchorRect.y,
-              left: anchorRect.x,
-              top: anchorRect.y,
-              right: anchorRect.x + anchorRect.width,
-              bottom: anchorRect.y + anchorRect.height,
-              width: anchorRect.width,
-              height: anchorRect.height,
-              toJSON: () => anchorRect,
-            }),
+            getBoundingClientRect: () => {
+              const viewportWidth =
+                typeof window !== 'undefined' ? window.innerWidth : 1200;
+              const x = Math.min(
+                Math.max(12, anchorRect.x),
+                Math.max(12, viewportWidth - 252)
+              );
+              return {
+                x,
+                y: anchorRect.y,
+                left: x,
+                top: anchorRect.y,
+                right: x + anchorRect.width,
+                bottom: anchorRect.y + anchorRect.height,
+                width: anchorRect.width,
+                height: anchorRect.height,
+                toJSON: () => ({ ...anchorRect, x }),
+              };
+            },
           }
         : null,
     }),
@@ -259,15 +292,36 @@ export function AIMenu() {
     (part) => part.type === 'text'
   )?.text;
   const isLoading = status === 'streaming' || status === 'submitted';
+  const isEditConfirmation =
+    open &&
+    !isLoading &&
+    mode === 'chat' &&
+    toolName === 'edit' &&
+    !!(messages && messages.length > 0) &&
+    !!content?.trim();
 
   React.useEffect(() => {
     if (isLoading || !content || !open) return;
-    // Manual Ask AI confirmation follows the current cursor / generated end.
-    // (Skill runs show their own bottom confirmation bar and only keep a
-    // preview-only card for selection results.)
     if (skillRun && mode !== 'chat') return;
+    const main = document.querySelector<HTMLElement>('.nt-main');
+    const previousPadding = main?.style.paddingBottom ?? '';
+    if (isEditConfirmation && main) {
+      // Reserve a real footer strip below the editor viewport. The editor
+      // shrinks instead of being covered by a floating panel.
+      main.style.paddingBottom = '208px';
+      const wrap = document.querySelector<HTMLElement>('.nt-editor-wrap');
+      if (wrap) {
+        const wrapRect = wrap.getBoundingClientRect();
+        const suggestion = getSuggestionEndAnchor();
+        if (suggestion && suggestion.y > wrapRect.bottom - 10) {
+          wrap.scrollTop += suggestion.y - (wrapRect.bottom - 16);
+        }
+      }
+    }
     const update = () => {
-      const next = getManualConfirmationAnchor(editor);
+      const next = isEditConfirmation
+        ? getDockedConfirmationAnchor(editor)
+        : getManualConfirmationAnchor(editor);
       setAnchorRect((prev) =>
         prev &&
         Math.abs(prev.x - next.x) < 1 &&
@@ -279,12 +333,28 @@ export function AIMenu() {
     };
     update();
     document.addEventListener('selectionchange', update);
+    document.addEventListener('scroll', update, true);
     window.addEventListener('resize', update);
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(update);
+      const targets = [
+        document.querySelector<HTMLElement>('.nt-plate-content'),
+        document.querySelector<HTMLElement>('.nt-editor-wrap'),
+        main,
+      ];
+      for (const target of targets) {
+        if (target) observer.observe(target);
+      }
+    }
     return () => {
       document.removeEventListener('selectionchange', update);
+      document.removeEventListener('scroll', update, true);
       window.removeEventListener('resize', update);
+      observer?.disconnect();
+      if (main) main.style.paddingBottom = previousPadding;
     };
-  }, [content, isLoading, mode, open, skillRun, editor]);
+  }, [content, isLoading, mode, open, skillRun, editor, isEditConfirmation]);
 
   const setOpen = (open: boolean) => {
     if (open) {
@@ -384,6 +454,8 @@ export function AIMenu() {
         align="start"
         className="w-max min-w-[240px] max-w-[min(92vw,560px)] border-none bg-transparent p-0 shadow-none"
         collisionPadding={12}
+        data-ai-menu-content=""
+        data-ai-edit-dock={isEditConfirmation ? 'true' : 'false'}
         onEscapeKeyDown={(e) => {
           e.preventDefault();
 

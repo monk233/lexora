@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+### R39.16：确认面板改为非遮挡的底部停靠区
+
+- **问题**：选区 AI 改写结果很长时，靠近选区的浮层会压在绿色改写文字/后续正文上；即使自动滚动/翻转，也仍会遮住部分内容。用户要求「不遮挡内容 + 展示在下方 + 不被窗口截断」。
+- **方案**：选区 edit 完成态确认面板（`isEditConfirmation`：chat + edit + done）不再用浮层覆盖正文，而是**停靠在编辑器视口下方的专属底栏**：
+  - 由 `AIMenu` effect 在 `.nt-main` 上临时 `paddingBottom: 208px`（保持原 inline 值并在关闭/卸载时恢复）；`.nt-main` flex column 内 `.nt-editor-wrap` 自动缩短，为面板腾出真实布局空间，不覆盖任何正文/建议。
+  - `getDockedConfirmationAnchor` 以 `wrapRect.bottom + 8` 为 y（side bottom + 6、208px 底栏内留 14px 间距），x 优先跟随建议左边界并夹在 `.nt-main` left+24 与 right-252 之间；正文太长时把 `.nt-editor-wrap` scrollTop 调整到建议末尾之上可见。
+  - `getSuggestionEndAnchor` / `getGeneratedEndAnchor` 改用 `getClientRects()` 逐行取边界（多行建议 `bottom=max`、`left=min`、purple 末尾 right/bottom），避免 span 多行 bbox 与视觉末尾不一致；virtual anchor getBoundingClientRect 时按视口宽度夹紧 x。
+  - 移除上一版 padding-bottom/自动滚动草稿逻辑；PopoverContent 恢复 Radix 默认碰撞检测（初始 Ask AI 命令菜单在底部仍可正常可见）。`isEditConfirmation` 通过 `data-ai-edit-dock="true"` 标记。
+- **几何验证**：
+  - 长输出（4 段流式）窗口 `1100×620`：`.nt-editor-wrap` bottom=411，菜单 `[301,425,541,599]`，`inside=true`、`overlap=false`（与所有 suggestion leaf 无交集，且 wrap.bottom < menu.top），`mainPad=208px`，main bottom=619 > menu bottom=599。
+  - 矮窗口 `1100×520`：wrap bottom=311，菜单 `[301,325,541,499]`，`inside=true`、`overlap=false`，编辑器自动滚动 `scrollTop=159` 把绿色末尾滚入可见区域。
+  - 单块 Accept/Discard/Insert below/Retry 回归：菜单在底部停靠后仍全部通过；`typecheck:web`、`build:web` 通过。
+
 ### R39.15：修复流式改写绿色建议只停留在首包
 
 - **复现与根因**：多 chunk edit 流（如 `今天` → `今天天气真好` → `，阳光正好，适合出门走走。`）时绿色 suggestion 只显示首包「今天」；但隐藏 `AIChatEditor` 使用完整 `content`，所以「插入下方」插入完整一句话，而「接受」只接受绿色节点里残留的「今天」。定位到 `updateGreenText` 用 `editor.tf.setNodes({ text: content }, { at: path })` 更新绿色 inline text leaf 未可靠生效/触发渲染；绿色节点未随累计全文更新。

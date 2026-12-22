@@ -547,3 +547,8 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 ### R39.15：流式绿色 leaf 更新
 
 - `applyLexoraEditSuggestions.updateGreenText` 不再 `tf.setNodes({text},{at:leafPath})`，改为保留 leaf 属性并用 `tf.replaceNodes({...firstNode,text:content},{at:firstPath})` 替换；后续每包都用累计全文替换同一绿色节点，确保 UI、Accept 与 hidden `AIChatEditor`（Insert below）内容一致。
+
+### R39.16：非遮挡 footer 停靠
+
+- `AIMenu` 计算 `isEditConfirmation = open && !isLoading && mode==='chat' && toolName==='edit' && messages.length>0 && content`。effect 对该状态设置 `.nt-main.style.paddingBottom='208px'`，保存 previousPadding 并在 cleanup 恢复；同时将 `.nt-editor-wrap.scrollTop` 调整使建议末尾位于视口内。`getDockedConfirmationAnchor` 返回 `{x:clamped suggestion left, y:wrapRect.bottom+8}`，Popover side bottom 后菜单落在 footer 中（top=wrap.bottom+14，高 174，底栏余量 20px）。
+- `getSuggestionEndAnchor`/`getGeneratedEndAnchor` 使用 `getClientRects()` 汇总多行文本；virtual anchor x 动态夹在视口 12..width-252。PopoverContent 恢复 Radix 默认 collision（不再 `avoidCollisions={false}`）。
