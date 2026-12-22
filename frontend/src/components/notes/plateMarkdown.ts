@@ -29,11 +29,14 @@ function htmlText(html: string): string {
   return html.replace(/<[^>]*>/g, "");
 }
 
-function parseLegacyDetails(rawHtml: string): AnyNode | null {
-  const text = rawHtml.trim();
-  const openTag = text.match(/^<details\b[^>]*>/i);
-  if (!openTag) return null;
-  const summaryMatch = text.match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/i);
+function rawHtmlOf(node: AnyNode): string {
+  if (!node || node.type !== "p" || !Array.isArray(node.children) || !node.children.length) return "";
+  if (!node.children.every((child: AnyNode) => typeof child?.text === "string" && child.rawHtml)) return "";
+  return node.children.map((child: AnyNode) => child.text).join("\n");
+}
+
+function makeToggleNode(open: boolean, header: string, bodyNodes: AnyNode[]): AnyNode {
+  const summaryMatch = header.match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/i);
   let level = 3;
   let title = "";
   if (summaryMatch) {
@@ -45,51 +48,100 @@ function parseLegacyDetails(rawHtml: string): AnyNode | null {
       title = htmlText(summaryMatch[1]).trim();
     }
   }
-  const summaryEnd = summaryMatch && summaryMatch.index !== undefined
-    ? summaryMatch.index + summaryMatch[0].length
-    : openTag[0].length;
-  const closeIndex = text.toLowerCase().lastIndexOf("</details>");
-  const body = (closeIndex > summaryEnd ? text.slice(summaryEnd, closeIndex) : text.slice(summaryEnd)).trim();
-  let bodyNodes: AnyNode[] = [];
-  if (body) {
-    try {
-      const raw = getMarkdownHelper().getApi(MarkdownPlugin).markdown.deserialize(body);
-      bodyNodes = convertLegacyDetails(normalizePlateMediaValue(raw as AnyNode[]));
-    } catch {
-      bodyNodes = [{ type: "p", children: [{ text: body }] }];
-    }
-  }
-  const openAttr = openTag[0].match(/\bopen(?:\s*=\s*["']?([^"'\s>]+))?/i);
-  const open = openAttr ? openAttr[1]?.toLowerCase() !== "false" : false;
+  const detailsTag = header.match(/^<details\b[^>]*>/i)?.[0] ?? "";
+  const openMatch = detailsTag.match(/\bopen(?:\s*=\s*["']?([^"'\s>]+))?/i);
+  const resolvedOpen = openMatch ? (openMatch[1]?.toLowerCase() !== "false") : open;
   const toggleId = `toggle-${Math.random().toString(36).slice(2, 10)}`;
-  const children = [{ type: "p", id: `${toggleId}-title`, children: [{ text: title }] }, ...bodyNodes];
+  const children = [
+    ...(title ? [{ type: "p", id: `${toggleId}-title`, children: [{ text: title }] }] : []),
+    ...convertLegacyDetails(bodyNodes),
+  ];
   ensureNodeIds(children, toggleId);
   return {
     type: "toggle",
     id: toggleId,
-    open,
+    open: resolvedOpen,
     level,
     children,
   };
 }
 
+/**
+ * GFM-only markdown (no remark-mdx) keeps raw HTML as paragraph children with
+ * rawHtml: true. A details block therefore arrives as an opening raw block
+ * (with summary), normal body blocks, then a closing raw block. This walker
+ * groups those siblings into one Plate toggle node and works recursively for
+ * nested details.
+ */
 function convertLegacyDetails(nodes: AnyNode[]): AnyNode[] {
-  return nodes.map((node) => {
-    if (!node || typeof node !== "object") return node;
-    if (
-      node.type === "p" &&
-      node.children?.length === 1 &&
-      typeof node.children[0]?.text === "string" &&
-      /^\s*<details\b/i.test(node.children[0].text)
-    ) {
-      const toggle = parseLegacyDetails(node.children[0].text);
-      if (toggle) return toggle;
+  const out: AnyNode[] = [];
+  let i = 0;
+  while (i < nodes.length) {
+    const node = nodes[i];
+    const raw = rawHtmlOf(node);
+    if (raw && /^\s*<details\b/i.test(raw)) {
+      const header = raw.trim();
+      // Compact form: the whole <details> block lives in one raw node.
+      const closeInHeader = header.search(/<\/details\s*>/i);
+      if (closeInHeader >= 0) {
+        const inner = header.slice(0, closeInHeader);
+        const summaryMatch = inner.match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/i);
+        const bodyStart = summaryMatch && summaryMatch.index !== undefined
+          ? summaryMatch.index + summaryMatch[0].length
+          : inner.search(/>/) + 1;
+        const bodyText = inner.slice(bodyStart).trim();
+        let bodyNodes: AnyNode[] = [];
+        if (bodyText) {
+          try {
+            bodyNodes = normalizePlateMediaValue(
+              getMarkdownHelper().getApi(MarkdownPlugin).markdown.deserialize(bodyText) as AnyNode[]
+            );
+          } catch {
+            bodyNodes = [{ type: "p", children: [{ text: bodyText }] }];
+          }
+        }
+        out.push(makeToggleNode(false, header, bodyNodes));
+        i++;
+        continue;
+      }
+
+      let headerBlock = header;
+      let j = i + 1;
+      // Summary may arrive as its own raw HTML block if a blank line follows <details>.
+      const nextRaw = j < nodes.length ? rawHtmlOf(nodes[j]) : "";
+      if (!/<summary\b/i.test(headerBlock) && /<summary\b/i.test(nextRaw)) {
+        headerBlock += "\n" + nextRaw;
+        j++;
+      }
+      let depth = 1;
+      const body: AnyNode[] = [];
+      while (j < nodes.length) {
+        const r = rawHtmlOf(nodes[j]);
+        if (r) {
+          if (depth === 1 && /^\s*<\/details\s*>/i.test(r)) {
+            j++;
+            break;
+          }
+          const opens = (r.match(/<details\b/gi) || []).length;
+          const closes = (r.match(/<\/details\s*>/gi) || []).length;
+          depth += opens - closes;
+        }
+        body.push(nodes[j]);
+        j++;
+        if (depth <= 0) break;
+      }
+      out.push(makeToggleNode(false, headerBlock, body));
+      i = j;
+      continue;
     }
-    if (Array.isArray(node.children)) {
-      return { ...node, children: convertLegacyDetails(node.children) };
+    if (node && typeof node === "object" && Array.isArray(node.children)) {
+      out.push({ ...node, children: convertLegacyDetails(node.children) });
+    } else {
+      out.push(node);
     }
-    return node;
-  });
+    i++;
+  }
+  return out;
 }
 
 function ensureNodeIds(nodes: AnyNode[], prefix: string): void {

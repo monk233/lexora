@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 
 import { notesAPI, type NoteContent, type NotesApi, type NoteStyle, type NoteSummary } from "@/lib/notes/api";
-import { PretextBlockLayout } from "@/lib/notes/pretextLayout";
+import { PlatePretextBlockLayout } from "@/lib/notes/platePretextLayout";
 import { NotesPlateEditor, type NotesPlateEditorHandle } from "@/components/notes/NotesPlateEditor";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -99,7 +99,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
   const dirtyRef = useRef(false);
   const editorRef = useRef<NotesPlateEditorHandle | null>(null);
   const editorWrapRef = useRef<HTMLDivElement | null>(null);
-  const layoutRef = useRef<PretextBlockLayout | null>(null);
+  const layoutRef = useRef<PlatePretextBlockLayout | null>(null);
   const saveTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const flushRef = useRef<() => Promise<boolean>>(async () => true);
@@ -142,7 +142,14 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
       } finally {
         dirtyRef.current = false;
       }
-      if (activeNoteRef.current?.style?.toc) window.requestAnimationFrame(updateHeadings);
+      if (activeNoteRef.current?.style?.toc) {
+        // On the first note the Plate editor mounts after loadEditor(); give
+        // React one frame to commit headings before building the TOC index.
+        window.requestAnimationFrame(() => {
+          updateHeadings();
+          window.requestAnimationFrame(updateHeadings);
+        });
+      }
     },
     [updateHeadings]
   );
@@ -300,7 +307,7 @@ export function NotesWindow({ api = notesAPI }: { api?: NotesApi }) {
       layoutRef.current = null;
       return;
     }
-    const controller = new PretextBlockLayout(wrap);
+    const controller = new PlatePretextBlockLayout(wrap);
     layoutRef.current = controller;
     return () => {
       controller.dispose();

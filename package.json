@@ -42,13 +42,8 @@
   "dependencies": {
     "@ai-sdk/react": "^4.0.213",
     "@ariakit/react": "^0.4.44",
-    "@blocknote/core": "^0.58.0",
-    "@blocknote/mantine": "^0.58.0",
-    "@blocknote/react": "^0.58.0",
     "@chenglou/pretext": "^1.0.0",
     "@emoji-mart/data": "^1.2.1",
-    "@mantine/core": "^8.3.18",
-    "@mantine/hooks": "^8.3.18",
     "@platejs/ai": "^53.6.1",
     "@platejs/autoformat": "^53.0.0",
     "@platejs/basic-nodes": "^53.0.0",

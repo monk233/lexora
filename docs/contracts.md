@@ -1125,3 +1125,4 @@ editor.renderToPng(rectCss) -> string|null
 - 快捷笔记（仅 `html[data-window="notes"]`）采用 Notion 风格的皮肤 token 与组件样式；颜色、强调色跟随当前 Taste palette，浅色/暗色分别由 `data-theme` 切换；块类型下拉、斜线菜单等 body portal 继承同一套 `--nt-*` token。
 - 折叠标题：chevron 按钮 24×24，hover 圆底，展开时仅 SVG 旋转 90°；折叠子内容与标题文本列对齐，展开/折叠后的块高估时须与真实高度一致，点击 toggle 后下一帧刷新估算。列表 marker 不改变行盒高度；正文/列表行高 1.68；不可估算块（代码块/表格/分割线/媒体）保持原样渲染。
 - 换肤不改变笔记存储格式、布局宽度（侧栏 256px、阅读列上限 1000px）、快捷键或交互语义；R36 的 `content-visibility` 与 R37 的媒体往返契约继续成立。
+- R39（分支 `feat/notes-plate`）：笔记仍存 Markdown（R37 raw-HTML 媒体契约不变，由 Plate 自定义 markdown 规则输出/恢复）；旧 `<details>` 转 Plate `toggle` 并可往返。新增 `notes_ai_send(requestId, messages)` / `notes_ai_abort(requestId)` 命令，事件 `notes-ai-event` 仅定向到 `notes` 窗口，复用现有 `engine.chat_stream` 与模型配置；独立 `notes_ai_task` 不与 `chat_task` 共用，不要求额外外部服务。未配置模型时返回与聊天窗口一致的错误/提示并以 `type:error` 事件结束。

@@ -1,5 +1,4 @@
-import { propsToAttributes, serializeMd } from "@platejs/markdown";
-import { TogglePlugin } from "@platejs/toggle/react";
+import { serializeMd } from "@platejs/markdown";
 
 /**
  * Cross-format media compatibility for the Plate quick-notes editor.
@@ -15,16 +14,25 @@ import { TogglePlugin } from "@platejs/toggle/react";
 
 type AnyNode = Record<string, any>;
 
-function mdxElement(name: string, attributes: Record<string, unknown> = {}, children: AnyNode[] = []): AnyNode {
-  const clean = Object.fromEntries(
-    Object.entries(attributes).filter(([, value]) => value !== undefined && value !== null && value !== "")
-  );
-  return {
-    type: "mdxJsxFlowElement",
-    name,
-    attributes: propsToAttributes(clean),
-    children,
-  };
+function escapeAttr(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\r?\n/g, "&#10;");
+}
+
+function escapeText(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\r?\n/g, "&#10;");
+}
+
+function rawHtml(value: string): AnyNode {
+  return { type: "html", value };
 }
 
 function captionText(node: AnyNode): string {
@@ -46,6 +54,10 @@ function isVideoUrl(url: unknown): boolean {
   return /\.(mp4|m4v|webm|mov|ogv)(?:[?#]|$)/i.test(value);
 }
 
+function figure(caption: string, inner: string): AnyNode {
+  return rawHtml(`<figure>${inner}<figcaption>${escapeText(caption)}</figcaption></figure>`);
+}
+
 export const NOTES_MEDIA_MARKDOWN_RULES: AnyNode = {
   img: {
     serialize: (node: AnyNode) => {
@@ -59,9 +71,8 @@ export const NOTES_MEDIA_MARKDOWN_RULES: AnyNode = {
           children: [{ type: "image", url, alt: caption || "", title: undefined }],
         };
       }
-      const img = mdxElement("img", { src: url, alt: caption || undefined, width });
-      if (!caption) return img;
-      return mdxElement("figure", {}, [img, mdxElement("figcaption", {}, [{ type: "text", value: caption }])]);
+      const attrs = `src="${escapeAttr(url)}"${caption ? ` alt="${escapeAttr(caption)}"` : ""} width="${width}"`;
+      return caption ? figure(caption, `<img ${attrs}>`) : rawHtml(`<img ${attrs}>`);
     },
   },
   video: {
@@ -71,9 +82,9 @@ export const NOTES_MEDIA_MARKDOWN_RULES: AnyNode = {
       const caption = captionText(node);
       const width = mediaWidth(node);
       const name = typeof node.name === "string" ? node.name : typeof node["data-name"] === "string" ? node["data-name"] : "";
-      const video = mdxElement("video", { src: url, "data-name": name || undefined, width, controls: "true" });
-      if (!caption) return video;
-      return mdxElement("figure", {}, [video, mdxElement("figcaption", {}, [{ type: "text", value: caption }])]);
+      const attrs = `src="${escapeAttr(url)}"${name ? ` data-name="${escapeAttr(name)}"` : ""}${width ? ` width="${width}"` : ""} controls`;
+      const tag = `<video ${attrs}></video>`;
+      return caption ? figure(caption, tag) : rawHtml(tag);
     },
   },
   audio: {
@@ -81,9 +92,8 @@ export const NOTES_MEDIA_MARKDOWN_RULES: AnyNode = {
       const url = typeof node.url === "string" ? node.url : "";
       if (!url) return { type: "text", value: "" };
       const caption = captionText(node);
-      const audio = mdxElement("audio", { src: url, controls: "true" });
-      if (!caption) return audio;
-      return mdxElement("figure", {}, [audio, mdxElement("figcaption", {}, [{ type: "text", value: caption }])]);
+      const tag = `<audio src="${escapeAttr(url)}" controls></audio>`;
+      return caption ? figure(caption, tag) : rawHtml(tag);
     },
   },
   file: {
@@ -92,11 +102,10 @@ export const NOTES_MEDIA_MARKDOWN_RULES: AnyNode = {
       if (!url) return { type: "text", value: "" };
       const name = typeof node.name === "string" ? node.name : "";
       const caption = captionText(node);
-      if (!caption) return mdxElement("embed", { src: url, "data-name": name || undefined });
-      return mdxElement("figure", {}, [
-        mdxElement("a", { href: url }, [{ type: "text", value: name || url }]),
-        mdxElement("figcaption", {}, [{ type: "text", value: caption }]),
-      ]);
+      if (!caption) return rawHtml(`<embed src="${escapeAttr(url)}"${name ? ` data-name="${escapeAttr(name)}"` : ""}>`);
+      return rawHtml(
+        `<figure><a href="${escapeAttr(url)}">${escapeText(name || url)}</a><figcaption>${escapeText(caption)}</figcaption></figure>`
+      );
     },
   },
   toggle: {
@@ -108,7 +117,7 @@ export const NOTES_MEDIA_MARKDOWN_RULES: AnyNode = {
         : "";
       const level = Math.min(6, Math.max(1, Number(node.level) || 3));
       const rest = children.slice(1);
-      const escapedTitle = title.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const escapedTitle = escapeText(title);
       let body = "";
       if (options.editor && rest.length) {
         try {
@@ -117,18 +126,9 @@ export const NOTES_MEDIA_MARKDOWN_RULES: AnyNode = {
           console.warn("[notes] nested toggle serialization failed", error);
         }
       }
-      let isOpen = node.open !== false;
-      try {
-        const toggleOptions = (options as AnyNode).editor?.getOptions?.(TogglePlugin);
-        if (toggleOptions?.openIds instanceof Set && typeof node.id === "string") {
-          isOpen = toggleOptions.openIds.has(node.id);
-        }
-      } catch {
-        // fall back to the node's own open flag
-      }
-      const openAttr = isOpen ? " open" : "";
+      const openAttr = node.open === false ? "" : " open";
       const html = `<details${openAttr}>\n<summary><h${level}>${escapedTitle}</h${level}></summary>${body ? `\n\n${body}` : ""}\n</details>`;
-      return { type: "html", value: html };
+      return rawHtml(html);
     },
   },
 };
@@ -229,14 +229,17 @@ export function normalizePlateMediaValue<T extends AnyNode[]>(value: T): T {
       if (!node || typeof node !== "object") return node;
       const children = Array.isArray(node.children) ? walk(node.children) : node.children;
 
-      // R37 raw HTML kept by Plate's MDX parser as a plain paragraph.
+      // R37 raw HTML arrives from remark as a paragraph whose children are
+      // flagged `rawHtml` (a `<video>…</video>` pair can span two children).
+      const rawHtmlChildren = Array.isArray(children) && children.length > 0 &&
+        children.every((child: AnyNode) => typeof child?.text === "string" && child.rawHtml);
+      const rawHtmlText = rawHtmlChildren ? children.map((child: AnyNode) => child.text).join("") : "";
       if (
         node.type === "p" &&
-        children?.length === 1 &&
-        typeof children[0]?.text === "string" &&
-        /^\s*<(figure|img|video|audio|embed)\b/i.test(children[0].text)
+        rawHtmlText &&
+        /^\s*<(figure|img|video|audio|embed)\b/i.test(rawHtmlText)
       ) {
-        const converted = parseRawMediaHtml(children[0].text);
+        const converted = parseRawMediaHtml(rawHtmlText);
         if (converted) return converted;
       }
       // Old BlockNote serialized videos as Markdown images.

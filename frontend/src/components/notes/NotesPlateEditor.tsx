@@ -14,7 +14,6 @@ import { KEYS, type Value } from "platejs";
 import {
   Plate,
   PlateContent,
-  type PlateEditor,
   useEditorRef,
   usePlateEditor,
 } from "platejs/react";
@@ -47,7 +46,6 @@ import { ToolbarSeparator } from "@/registry/ui/toolbar";
 import { TooltipProvider } from "@/registry/ui/tooltip";
 import { TurnIntoToolbarButton } from "@/registry/ui/turn-into-toolbar-button";
 import { Toolbar } from "@/registry/ui/toolbar";
-import { TogglePlugin } from "@platejs/toggle/react";
 
 export interface NotesPlateEditorHandle {
   getMarkdown(): string;
@@ -69,24 +67,6 @@ interface ToolbarRect {
   x: number;
   y: number;
   below: boolean;
-}
-
-function seedToggleOpenIds(editor: PlateEditor, value: unknown[]): void {
-  const ids = new Set<string>();
-  const walk = (nodes: unknown[]): void => {
-    for (const raw of nodes) {
-      if (!raw || typeof raw !== "object") continue;
-      const node = raw as Record<string, unknown>;
-      if (node.type === "toggle" && node.open === true && typeof node.id === "string") ids.add(node.id);
-      if (Array.isArray(node.children)) walk(node.children);
-    }
-  };
-  walk(value);
-  try {
-    editor.setOption(TogglePlugin, "openIds", ids as never);
-  } catch {
-    // the option API is available in the browser editor; ignore in plain tests
-  }
 }
 
 /** Notion-style selection toolbar positioned from the real DOM range. */
@@ -169,11 +149,6 @@ export const NotesPlateEditor = forwardRef<NotesPlateEditorHandle, NotesPlateEdi
     const initialValue = useRef<Value | null>(null);
     if (!initialValue.current) initialValue.current = deserializeNoteMarkdown(initialMarkdown);
     const editor = usePlateEditor({ plugins: NOTES_PLATE_PLUGINS, value: initialValue.current });
-    useEffect(() => {
-      seedToggleOpenIds(editor, editor.children);
-      // only seed the initial document; later setMarkdown calls seed explicitly
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [editor]);
     const suppressChange = useRef(false);
     const [aiPanel, setAiPanel] = useState<NotesAiPanelState | null>(null);
     const aiRequestRef = useRef<{ requestId: string } | null>(null);
@@ -187,7 +162,6 @@ export const NotesPlateEditor = forwardRef<NotesPlateEditorHandle, NotesPlateEdi
           try {
             const nextValue = deserializeNoteMarkdown(markdown);
             editor.tf.setValue(nextValue);
-            seedToggleOpenIds(editor, nextValue);
           } finally {
             suppressChange.current = false;
           }

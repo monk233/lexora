@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+### R39：快捷笔记迁移 Plate.js（Phase 0–3 首轮完成）
+
+- **内核切换**：`NotesWindow` 由 BlockNote/Mantine 切到 Plate 53.6.1（`@platejs/react`/Slate），`notes` 入口移除 `@blocknote/mantine/style.css`，依赖移除 `@blocknote/core|mantine|react` 与 `@mantine/core|hooks`。`frontend/src/registry/` 由 Plate 官方 registry 复制（组件、插件 kit、shadcn 基础件）；`components/notes/plate-kit.ts` 装配块/行内样式/链接/列表/缩进/代码/表格/媒体/斜线/折叠/Markdown 插件。
+- **Markdown 兼容**：`plateMarkdown.ts` 负责反序列化/序列化；发现 `remark-mdx` 会把真实 CHANGELOG 后续内容吞进首个列表项（407 顶层块 → 5 块），改为仅 `remark-gfm` 并用 raw HTML block 归一化。`plateMediaMarkdown.ts` 恢复 R37 格式：`<img width>`/`<figure><img>`/`<video data-name width>`/`<figure><video>`/`<audio>`/`<embed>`/`<figure><a>` 与旧 `![x](data:video/…)` 加载为真正 Plate 媒体节点；保存时用 raw `html` mdast 输出 R37 风格 HTML，三轮 set→serialize 字节一致（图片宽度/名称/图注/视频/音频/文件）。不再保留原 BlockNote 导出路径。
+- **Notion UI**：新增 `plate-notes.css`，复用 R38 `--nt-*` token，把 Plate DOM（`.slate-h1…h6`、`.slate-p`、`[role=listitem]`、`.slate-code_block`、`.slate-table`、`.slate-img` 等）映射为原视觉；选区工具栏改为自建 DOM Range fixed 定位墨色胶囊（块类型下拉、加粗/斜体/下划线/删除线/行内代码、列表/待办/缩进、链接、AI）；斜线菜单与块类型菜单中文化并换 Notion 皮肤；serif/mono/small/full-width/锁定模式映射到 Plate DOM。
+- **媒体插入**：`plateMediaInsert.ts` 通过 FileReader 读取 data URL，粘贴/拖入/斜线选择文件插入 img/video/audio/file；图片按自然尺寸限制（最小 120、最大 720px），文件节点允许 `data:` URL 下载。实测粘贴 PNG+TXT 自动保存为 R37 raw HTML 并可点击。
+- **折叠标题**：旧 `<details open><summary><h3>…</h3></summary>…</details>` 递归迁移为 Plate `toggle` 节点（保留 H1–H6 level、open、子块与 id）；`ToggleElement` 使用本地 state + 节点 `open` 持久化，点击折叠实测 `aria-expanded=false`、子块 `display:none`，保存为无 `open` 的 `<details>`；展开后可再次折叠。原 details 展开内容往返保留。
+- **AI（Lexora 现有通道）**：Rust 新增 `notes_ai_send` / `notes_ai_abort`（`cargo check` 通过），复用 `engine.chat_stream` 与当前模型配置，独立 `notes_ai_task` 槽位，事件只发 `notes` 窗口（`notes-ai-event`），不打断聊天窗口；前端 `notesAiAPI` + `NotesAiPanel` 提供 ✨AI 选区按钮与 `/ai` 斜线入口：续写/改写/精简/翻译/解释 + 自定义指令、流式预览、停止/重试、替换选区/插入下方（Markdown 解析成块）、Ctrl+Z 可撤销。headless Chrome + mock 事件流端到端通过；真实模型 E2E 尚未跑。
+- **Pretext 适配**：新增 `platePretextLayout.ts`（挂载于 `.nt-editor-wrap`），对顶层纯文本段落/标题/列表项用 Pretext `prepare/layout` 估高写 `--nt-plate-est-h`，CSS `content-visibility:auto` + `contain-intrinsic-block-size`；MutationObserver/ResizeObserver/字体加载失效与 8ms 时间片。CHANGELOG 407/407 顶层块均获估算，平均误差 1.24px、最大 25.44px（18 块 >0.5px，主要跨行行内代码；R38 BlockNote 版本为 ≤0.2px）。复杂块（引用/代码卡/表格/媒体/折叠）不加 content-visibility。旧的 `pretextLayout.ts` 仅保留历史参考（不再由 NotesWindow 引用）。
+- **验证**：`typecheck:web`、`build:web` 通过；真实 CHANGELOG 407 顶层块、63 个目录项、末目录跳转落底；锁定/解锁 contenteditable 切换；serif/mono/small/fullwidth 计算样式正确；媒体 3 轮往返；AI mock 流式/替换/保存；无前端异常。分支 `feat/notes-plate`，master 保持 R38 `99a785f` 不自动合并。
+
 ### R38：快捷笔记 Notion 风格换肤（纯样式层，不换编辑器）
 
 - **视觉方向**：「安静的纸面、精确的墨色、紧凑的浮动墨色胶囊」——保留 BlockNote/Tiptap 与 Taste 调色板（浅色/暗色都跟随 `--lx-*`），只重做视觉语言。设计 token 挂在 `html[data-window="notes"]`（`--nt-panel / --nt-hair / --nt-menu-bg / --nt-float-*` 等），因此挂在 `<body>` 下的 Mantine portal（块类型下拉、斜线菜单、浮层）与主界面共享同一套颜色。

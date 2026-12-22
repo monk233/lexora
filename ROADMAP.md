@@ -309,3 +309,4 @@
 - R37：快捷笔记媒体持久化——导出时用 BlockNote 可回读的 raw HTML 保留视频类型、图片/视频缩放宽度、图注与文件块；打开时自动把旧版视频 Markdown 图片迁移回视频块。
 
 - R38：快捷笔记 Notion 风格换肤——重做标题/正文/列表/折叠标题/引用/代码/表格/附件排版与墨色浮动工具栏、斜线菜单、块类型下拉、块手柄及侧栏；Pretext 估算适配 toggle heading 折叠/展开。
+- R39：快捷笔记迁移 Plate.js（分支 `feat/notes-plate`）——Plate 53.6.1 内核、官方 UI kit、Notion 皮肤映射、R37 媒体 raw HTML 往返、媒体粘贴插入、旧折叠标题迁移、Lexora 通道 AI 写作面板（续写/改写/精简/翻译/解释/自定义、流式预览、替换/插入）与 Slate DOM 版 Pretext 高度估算。

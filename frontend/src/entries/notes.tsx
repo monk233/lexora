@@ -1,4 +1,3 @@
-import "@blocknote/mantine/style.css";
 import "@rare-ui/core/styles.layer.css";
 import "../styles/globals.css";
 import "../styles/taste.css";
