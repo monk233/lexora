@@ -323,3 +323,4 @@
 - R39.11：修复多块首包流式插入——`streamInsertChunkSafe` 按实际新增块数推算末尾并兜底最后子块；table 缺 TableResizeContext 时 no-op 降级，避免 MDX/表格样例生成中途崩溃。
 - R39.12：差异化 AI 交互——选区 AI 用 Plate inline diff（红原文/绿改进）直接写正文 + 下方确认菜单（Accept/Discard/Insert below/Try again）；光标 AI command 用紫色 inline preview + 底部居中确认胶囊；草稿建议不自动保存。
 - R39.13：确认面板碰撞翻转+限高滚动，短窗口不遮挡；选区改写改为整段原选区红 + 完整 AI 结果绿紧随其后（不再字符级交错），custom suggestion 清理接入 Discard/Try again/Insert below。
+- R39.14：自定义整段红/绿扩展到多段文字选区与块选区（按文档顺序 range edges）；多段/多块 Accept 将绿色换行恢复为段落并移除被删红字留下的空段。

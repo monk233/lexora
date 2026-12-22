@@ -12,13 +12,18 @@
  * so Accept / Discard / undo keep working with Plate's SuggestionPlugin.
  */
 
-import { AIChatPlugin, applyAISuggestions } from '@platejs/ai/react';
+import {
+  AIChatPlugin,
+  acceptAISuggestions,
+  applyAISuggestions,
+} from '@platejs/ai/react';
+import { BlockSelectionPlugin } from '@platejs/selection/react';
 import {
   BaseSuggestionPlugin,
   getSuggestionKey,
   getTransientSuggestionKey,
 } from '@platejs/suggestion';
-import { KEYS, TextApi } from 'platejs';
+import { KEYS, NodeApi, RangeApi, TextApi } from 'platejs';
 
 const editState = new WeakMap<
   any,
@@ -27,6 +32,10 @@ const editState = new WeakMap<
     removeData: any;
     insertData: any;
     userId: string;
+    content: string;
+    multiBlock: boolean;
+    startBlockIndex: number;
+    endBlockIndex: number;
   }
 >();
 
@@ -57,20 +66,23 @@ export function applyLexoraEditSuggestions(
   content: string,
   { isFirst = false }: { isFirst?: boolean } = {}
 ) {
-  const chatSelection = editor.getOption(AIChatPlugin, 'chatSelection');
-
-  // Multi-block / block selection still uses Plate's native diff so complex
-  // structural suggestions remain supported there.
-  let singleBlock = !!chatSelection;
-  if (singleBlock) {
+  let chatSelection = editor.getOption(AIChatPlugin, 'chatSelection');
+  if (!chatSelection) {
     try {
-      const blocks = editor.api.blocks({ at: chatSelection });
-      if (!blocks || blocks.length !== 1) singleBlock = false;
+      // Block-selection AI commands store no text range; reconstruct the
+      // range covering all selected blocks so multi-paragraph rewrites still
+      // keep the whole original red and append the AI result after it.
+      const selectedBlocks = editor
+        .getApi(BlockSelectionPlugin)
+        .blockSelection.getNodes();
+      if (selectedBlocks?.length) {
+        chatSelection = editor.api.nodesRange(selectedBlocks);
+      }
     } catch {
-      singleBlock = false;
+      chatSelection = null;
     }
   }
-  if (!singleBlock || !chatSelection) {
+  if (!chatSelection) {
     applyAISuggestions(editor, content);
     return;
   }
@@ -87,8 +99,20 @@ export function applyLexoraEditSuggestions(
       anchor: { ...chatSelection.anchor },
       focus: { ...chatSelection.focus },
     };
+    // Multi-paragraph selections may be dragged backwards; append green at
+    // the document-order END of the selected range, never at its anchor.
+    const [rangeStart, rangeEnd] = RangeApi.edges(chatSelection);
     const suggestionKey = getSuggestionKey(id);
-    state = { id, removeData, insertData, userId };
+    state = {
+      id,
+      removeData,
+      insertData,
+      userId,
+      content,
+      multiBlock: rangeStart.path[0] !== rangeEnd.path[0],
+      startBlockIndex: rangeStart.path[0],
+      endBlockIndex: rangeEnd.path[0],
+    };
     editState.set(editor, state);
 
     editor.tf.withoutSaving(() => {
@@ -118,19 +142,92 @@ export function applyLexoraEditSuggestions(
               [getTransientSuggestionKey()]: true,
             },
           ],
-          { at: range.focus, select: false }
+          { at: rangeEnd, select: false }
         );
       });
     });
     return;
   }
 
+  state.content = content;
   const suggestionKey = getSuggestionKey(state.id);
   editor.tf.withoutSaving(() => {
     editor.tf.withoutNormalizing(() => {
       updateGreenText(editor, suggestionKey, content);
     });
   });
+}
+
+/** Accept the custom red-original/green-rewrite suggestion. For multi-block
+ * selections also turns embedded newlines in the green rewrite into real
+ * paragraphs and removes empty paragraphs left behind by deleted red text. */
+export function acceptLexoraEditSuggestions(editor: any): boolean {
+  const state = editState.get(editor);
+  if (!state) return false;
+  const suggestionKey = getSuggestionKey(state.id);
+  const hasMarks = editor.api.some({
+    at: [],
+    mode: 'all',
+    match: (node: any) =>
+      TextApi.isText(node) && node[suggestionKey]?.id === state.id,
+  });
+  if (!hasMarks) {
+    editState.delete(editor);
+    return false;
+  }
+  const { content, multiBlock, startBlockIndex, endBlockIndex } = state;
+  acceptAISuggestions(editor);
+  editor.tf.withoutSaving(() => {
+    editor.tf.withoutNormalizing(() => {
+      if (
+        !multiBlock ||
+        typeof startBlockIndex !== 'number' ||
+        typeof endBlockIndex !== 'number'
+      ) {
+        return;
+      }
+      const blockEntry = editor.api.node([endBlockIndex]);
+      if (blockEntry) {
+        const blockText = NodeApi.string(blockEntry[0]);
+        const suffix = blockText.startsWith(content)
+          ? blockText.slice(content.length)
+          : '';
+        const lines = content
+          .replace(/\r/g, '')
+          .split('\n')
+          .filter((line, index, all) => line.length > 0 || index === all.length - 1);
+        if (!lines.length) lines.push('');
+        if (suffix) lines[lines.length - 1] += suffix;
+        editor.tf.replaceNodes(
+          {
+            ...(blockEntry[0] as any),
+            children: [{ text: lines[0] }],
+          },
+          { at: [endBlockIndex] }
+        );
+        for (let index = 1; index < lines.length; index++) {
+          editor.tf.insertNodes(
+            {
+              type: editor.getType(KEYS.p),
+              children: [{ text: lines[index] }],
+            },
+            { at: [endBlockIndex + index] }
+          );
+        }
+      }
+      // Remove fully selected paragraphs before the green block; their red
+      // originals were deleted and would otherwise remain as empty blocks.
+      for (let index = endBlockIndex - 1; index >= startBlockIndex; index--) {
+        const entry = editor.api.node([index]);
+        if (entry && NodeApi.string(entry[0]).length === 0) {
+          editor.tf.removeNodes({ at: [index] });
+        }
+      }
+    });
+  });
+  editState.delete(editor);
+  editor.getApi(AIChatPlugin).aiChat.hide();
+  return true;
 }
 
 /** Revert only Lexora's custom full-selection suggestions (red original +

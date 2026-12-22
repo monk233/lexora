@@ -538,3 +538,8 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 
 - `applyLexoraEditSuggestions.ts`：单块选区 edit 首包通过 `editor.tf.setNodes({...suggestion_<id>: {type:'remove'}, transient})` 标记原选区全部文本（原位红色），再以同一 suggestion id 在 `chatSelection.focus` `insertNodes` 一个 `type:'insert'` 的绿色文本节点；后续 chunk 只更新绿色节点 `text` 为完整累计内容；多块环境继续调用官方 `applyAISuggestions`。`discardLexoraEditSuggestions` 删绿色 insert 节点并 unset 红色 remove mark，保留用户历史。
 - `AIMenu` `PopoverContent` 默认 Radix `avoidCollisions`（移除 false），`collisionPadding=12`，`style maxHeight: calc(100vh - 24px); overflowY: auto`；`Command` max-height 同步。短窗口自动 flip 到上方但完整显示。
+
+### R39.14：多段/块选区的整段红绿
+
+- `applyLexoraEditSuggestions` 不再限制 singleBlock：无 `chatSelection` 时用 `BlockSelectionPlugin.blockSelection.getNodes()` + `editor.api.nodesRange` 重建 range；用 `RangeApi.edges` 规范化起止点，setNodes 全选区 remove mark（同 id），在 range end insert 单绿色节点并以累计全文更新。
+- `acceptLexoraEditSuggestions`：先 acceptAISuggestions；多块时以 `replaceNodes` 将绿色末尾块改为第一行段，剩余 `\n` 行作为新段落插入原位之后，并删除 start..end-1 中已被删空的红字段；最后 hide AI。单块 keep 原 accept 路径。

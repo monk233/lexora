@@ -67,7 +67,10 @@ import { setNotesAiSkillRun, useNotesAiSkillRun } from '@/lib/notes/aiSkillRun';
 import { addCrashBreadcrumb } from '@/lib/crashLog';
 
 import { AIChatEditor } from './ai-chat-editor';
-import { discardLexoraEditSuggestions } from '@/registry/components/editor/plugins/applyLexoraEditSuggestions';
+import {
+  acceptLexoraEditSuggestions,
+  discardLexoraEditSuggestions,
+} from '@/registry/components/editor/plugins/applyLexoraEditSuggestions';
 
 type AIAnchorRect = { x: number; y: number; width: number; height: number };
 
@@ -490,6 +493,14 @@ const aiChatItems = {
         return editor
           .getTransforms(AIChatPlugin)
           .aiChat.replaceSelection(aiEditor);
+      }
+      if (
+        mode === 'chat' &&
+        toolName === 'edit' &&
+        acceptLexoraEditSuggestions(editor)
+      ) {
+        editor.tf.focus({ edge: 'end' });
+        return;
       }
 
       editor.getTransforms(AIChatPlugin).aiChat.accept();

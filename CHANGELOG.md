@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### R39.14：多段选中时也整段红原文 + 绿结果续写
+
+- **复现与根因**：R39.13 的自定义红/绿逻辑只用于单块（单段）文字选区；用户跨段划选时仍走官方 `applyAISuggestions → diffToSuggestions` 字符级 diff，因此截图里仍出现红/绿碎片交错。修正 `applyLexoraEditSuggestions`：只要存在 `chatSelection` 或可通过 `BlockSelectionPlugin` 的选中块重建 `nodesRange`，无论单段/多段/块选区都使用自定义 suggestion。
+- **多段/块选区实现**：用 `RangeApi.edges(chatSelection)` 取文档顺序的 start/end（防反向拖选）；用 `setNodes(..., {at: range, marks:true})` 把选区内全部原文本标为同一 suggestion id 的 `remove`（红、原位不动），在文档顺序的 range end 处插入单个 `type:'insert'`（绿）文本节点，内容为完整累计 AI 结果；后续流式只更新绿色节点的累计全文。绿色紧接红色选区末尾之后，未选中的正文后缀保持在其后。
+- **多段 Accept 清理**：新增 `acceptLexoraEditSuggestions` 并从菜单 Accept 分支调用：先用 `acceptAISuggestions` 接受；对多块选区把绿色文本内嵌的换行拆成真实段落（`replaceNodes` 替换最后选中块为第一段，多余行作为新 `p` 插在后面），然后删除前面被删除红字留下的空段；保留未选中的前后缀。避免空段/`​` 零宽字符/反斜杠转义残留。单块选区不拆分，沿用原行为。`Discard/Try again/Insert below/onOpenChange` 继续显式清理 custom suggestion。
+- **验证**：
+  - 跨两段选区（第一段整段 + 第二段前 14 字符）点击「改进写作」：DONE red=`["第一段：集中记录差异、取舍和待确认事项，方便后续接着处理。","第二段：差"]`，green=`["改写后的第一段，这是完整结果。\\n改写后的第二段，紧跟在原文后面。"]`；正文顺序为两段红色原文紧跟绿色完整结果，随后才是第二段未选中的「异部分汇总…」后缀；保存草稿仍为原文；菜单在选区下方 `[384,375]`。
+  - 整两段选中后点击接受：`sugg=0`，最终正文/保存为 `# 多段选区\\n\\n改写后的第一段，这是完整结果。\\n\\n改写后的第二段，紧跟在原文后面。\\n\\n尾段。`，无空段零宽字符、无重复行、无错误；多段 Discard → 两段原文恢复、`sugg=0`、saved 原文。
+  - 单块选区 Accept/Discard/Insert below/Try again 与光标 AI command 回归仍通过；`typecheck:web`、`build:web` 通过。
+
 ### R39.13：修复确认面板底边遮挡与红/绿建议顺序错乱
 
 - **确认面板高度不足被遮挡**：`AIMenu` 的 `PopoverContent` 移除 `avoidCollisions={false}`，恢复 Radix 碰撞翻转/平移（`collisionPadding=12`）；加 `maxHeight: calc(100vh - 24px)`、`overflowY: auto`，并在 `Command` 加 `max-h-[calc(100vh-24px)] overflow-y-auto`。正常高度仍在选区下方；窗口高度不足时面板自动翻到选区上方但完整留在视口内。实测短窗口 `1300×560` 末段选区 near bottom：菜单 `[330,330,240,174]`、`inside=true`，四项「接受/丢弃/插入下方/重试」全部可见；正常 `1400×950` 菜单仍在选区下方 `[384,319]`。
