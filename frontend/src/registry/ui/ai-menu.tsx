@@ -63,6 +63,7 @@ import { useI18n } from '@/lib/i18n';
 import { useNotesAiSkills } from '@/lib/notes/notesAiSkillsContext';
 import { getNotesAiSkillName, getNotesAiSkillPrompt } from '@/lib/notes/aiSkills';
 import { setNotesAiSkillRun, useNotesAiSkillRun } from '@/lib/notes/aiSkillRun';
+import { addCrashBreadcrumb } from '@/lib/crashLog';
 
 import { AIChatEditor } from './ai-chat-editor';
 
@@ -250,6 +251,7 @@ export function AIMenu() {
   };
 
   const show = (anchorElement: HTMLElement) => {
+    addCrashBreadcrumb('ai.menu.open', { mode, toolName });
     setAnchorRect(getAIAnchorRect(editor, anchorElement));
     setNotesAiSkillRun(null);
     setOpen(true);
@@ -261,6 +263,7 @@ export function AIMenu() {
     },
     onOpenChange: (open) => {
       if (!open) {
+        addCrashBreadcrumb('ai.menu.close', { mode });
         setAnchorRect(null);
         setInput('');
         setNotesAiSkillRun(null);
@@ -391,6 +394,7 @@ export function AIMenu() {
                 }
                 if (isHotkey('enter')(e) && !e.shiftKey && !value) {
                   e.preventDefault();
+                  addCrashBreadcrumb('ai.manual.submit', { mode, inputChars: input.length });
                   setNotesAiSkillRun(null);
                   void api.aiChat.submit(input);
                   setInput('');
@@ -790,6 +794,7 @@ export const AIMenuItems = ({
         value: skill.id,
         onSelect: ({ editor: currentEditor, input: userInput }: any) => {
           const prompt = getNotesAiSkillPrompt(t, skill);
+          addCrashBreadcrumb('ai.skill.submit', { skill: skill.id, skillMode: skill.mode });
           setNotesAiSkillRun(skill.id);
           void currentEditor.getApi(AIChatPlugin).aiChat.submit(userInput, {
             // Interaction is decided by skill category, not by guessing from
@@ -912,6 +917,7 @@ export function AILoadingBar() {
   }, [showBar]);
 
   const acceptSkill = () => {
+    addCrashBreadcrumb('ai.skill.accept', { skillRun });
     const options = editor.getOptions(AIChatPlugin);
     if (options.mode === 'chat' && options.toolName === 'generate') {
       void editor
@@ -926,12 +932,14 @@ export function AILoadingBar() {
   };
 
   const discardSkill = () => {
+    addCrashBreadcrumb('ai.skill.discard', { skillRun });
     editor.getTransforms(AIPlugin).ai.undo();
     setNotesAiSkillRun(null);
     api.aiChat.hide();
   };
 
   const retrySkill = () => {
+    addCrashBreadcrumb('ai.skill.retry', { skillRun });
     void api.aiChat.reload();
   };
 
@@ -981,7 +989,10 @@ export function AILoadingBar() {
         </span>
         <Button
           className="flex items-center gap-1 text-xs"
-          onClick={() => api.aiChat.stop()}
+          onClick={() => {
+            addCrashBreadcrumb('ai.skill.stop', { skillRun });
+            api.aiChat.stop();
+          }}
           size="sm"
           variant="ghost"
         >

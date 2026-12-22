@@ -511,3 +511,9 @@ picker.js → invoke("picker_translate", {requestId,text,targetLang})
 
 - 反馈 B：`AILoadingBar` 增加 `showSkillConfirm` 分支（skillRun && !loading && ready/error && has final text），渲染 `ai-skill-confirm-bar`（flex-row：接受/丢弃/重试；Accept 调 `replaceSelection` 或 `accept`，Discard `AIPlugin.ai.undo`，Retry `aiChat.reload` 并保留 skillRun 以重新显示状态条）。`AIMenu` 对 skillRun 完成态：cursor insert 直接 return null；selection chat 仅保留只读 `AIChatEditor` Popover 预览（open 固定、onOpenChange 无效），不再渲染 A 的输入/菜单。
 - 反馈 A：`AIMenu` 完成时 effect 调 `getManualConfirmationAnchor`（展开选区取 editor selection rect；折叠光标优先 `getGeneratedEndAnchor` 取最后一个 AI leaf 末尾，否则 editor selection/getAIAnchorRect），监听 `selectionchange`/`resize`。`getAIAnchorRect` 继续用于打开时选区/折叠光标锚定与流式初始反馈。
+
+### R39.9：崩溃捕获与笔记面板恢复
+
+- `lib/crashLog.ts`：`installCrashLogging` 注册 `error`/`unhandledrejection` 并 hook `console.error` 生成 breadcrumb；`addCrashBreadcrumb` 在 AI menu/use-chat 关键节点记录；`reportFrontendCrash` 将 `{timestamp, window, kind, message, stack, componentStack?, breadcrumbs, href, userAgent}` 通过 `report_frontend_crash` 发给 Rust（失败写 localStorage）。Rust 将 payload JSON 写入 `logs/crash.log`（rotate 10MB）并在 `main.log` 记摘要；panic hook 同样写 crash.log。
+- `NotesErrorBoundary` 包裹 NotesRoot 的 NotesWindow；componentDidCatch 上报 `react-error-boundary` + componentStack；fallback 提供 reload/retry，监听 `notes-show` 自动 reload。
+- `notes::show` 遇 notes window 缺失记录日志并调用 `recreate_notes_window`（WebviewWindowBuilder：1060×720/min 760×520、transparent/decorations false/shadow false、notes.html）；`handle_destroyed` 记录 destruction；正常 show 记录日志。

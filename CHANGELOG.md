@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### R39.9：笔记 AI 崩溃日志捕获与面板恢复
+
+- **前端崩溃日志**：新增 `lib/crashLog.ts`，`entries/notes.tsx` 在渲染前调用 `installCrashLogging("notes")`：捕获 `window.error`、`unhandledrejection`、`console.error`（最近 40 条 breadcrumb），并记录 AI 生命周期（`ai.menu.open/close`、`ai.skill.submit/accept/discard/retry/stop`、`ai.manual.submit`、`ai.request.start/abort/done/error/sendFailed/exception`）。所有报告通过 Tauri command `report_frontend_crash` 写入 `<data>/logs/crash.log`（同时写一条摘要到 `main.log`）；bridge 不可用时保存到 `localStorage["lexora.lastCrash"]` 兜底。
+- **React ErrorBoundary 恢复**：新增 `components/notes/NotesErrorBoundary.tsx` 包裹 `NotesWindow`；渲染/生命周期崩溃时显示可操作的故障页（标题、说明、重新加载笔记面板、尝试恢复当前面板、错误详情堆栈、日志位置），并上报 `kind=react-error-boundary`（含 `stack`/`componentStack`/breadcrumbs）；在 fallback 状态再次触发 `notes-show`（Alt+R/托盘）会自动 `location.reload()` 恢复，不必重启应用。新增 zh/en `notes.crash.*` 6 个文案键（i18n 计数 1450）。
+- **Rust 侧兜底**：新增 `commands::report_frontend_crash`（payload 截断到 60k 字符、经 logger 脱敏；panic hook 也写入 `logs/crash.log`）；`notes::show` 在 notes 窗口丢失时记录日志并用 `WebviewWindowBuilder` 按原配置重建同 label 窗口；`notes::handle_destroyed` 记录销毁事件与原因提示；`notes_show` 正常日志输出。结构化捕获到 `window.error`、Promise rejection、boundary error、breadcrumbs、UA、URL、时间戳。
+- **测试**：`crashLog.test.tsx` 2 项通过（window.error + breadcrumbs 上报到 `report_frontend_crash`；ErrorBoundary 渲染崩溃显示中文 fallback、上报 componentStack、点击「尝试恢复」后重新渲染成功）；i18n 17 项通过；`typecheck:web`、`build:web`、`cargo check` 通过。
+
 ### R39.8：反馈 B 底部三按钮确认、反馈 A 跟随光标/生成结束位置
 
 - **反馈 B（技能）独立确认条**：`AILoadingBar` 在技能运行结束（`skillRun` 非空、非 loading、status ready/error、有最终文本）时不再让 AIMenu 复用反馈 A 的纵向菜单，而是在笔记区底部居中显示固定横向 **三按钮：接受 / 丢弃 / 重试**（`data-testid="ai-skill-confirm-bar"`，位于 `.nt-editor-wrap` 中心、bottom 24px）。划词技能仍保留只读结果预览卡 `AIChatEditor` 在选区处（无输入框/无按钮）；光标技能结果已内联在文档，不再弹任何 AIMenu。`AIMenu` 对 `skillRun` 分支在 loading 返回 null，完成后仅划词 chat 模式返回 `onOpenChange` 无效的只读预览 Popover，不再显示 A 的输入/确认菜单。

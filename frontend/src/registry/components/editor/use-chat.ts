@@ -19,6 +19,7 @@ import { DefaultChatTransport } from 'ai';
 import { useEditorRef, usePluginOption } from 'platejs/react';
 
 import { extractNotesAiContext } from '@/components/notes/plateMarkdown';
+import { addCrashBreadcrumb } from '@/lib/crashLog';
 import { notesAiAPI } from '@/lib/notes/aiApi';
 import { aiChatPlugin } from '@/registry/components/editor/plugins/ai-kit';
 
@@ -91,6 +92,12 @@ async function createLexoraResponse({
   const ctx = body?.ctx || {};
   const messages = body?.messages || [];
   const prompt = buildLexoraPrompt(messages, ctx);
+  addCrashBreadcrumb('ai.request.start', {
+    toolName: ctx?.toolName || 'generate',
+    mode: ctx?.mode || '',
+    promptChars: prompt.length,
+    hasSelection: !!ctx?.selection,
+  });
   const requestId = `notes-ai-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
   const messageId = `msg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
@@ -124,6 +131,7 @@ async function createLexoraResponse({
       };
       const onAbort = () => {
         if (closed) return;
+        addCrashBreadcrumb('ai.request.abort', { requestId });
         finished = true;
         void notesAiAPI.abort(requestId);
         finishChunks(write, messageId, raw);
@@ -143,6 +151,7 @@ async function createLexoraResponse({
           return;
         }
         if (payload.type === 'error') {
+          addCrashBreadcrumb('ai.request.error', { message: String(payload.message || '').slice(0, 400) });
           finished = true;
           const errorText = payload.message || 'AI request failed';
           write({ type: 'error', errorText });
@@ -154,6 +163,7 @@ async function createLexoraResponse({
           return;
         }
         if (payload.type === 'done') {
+          addCrashBreadcrumb('ai.request.done', { elapsedMs: payload.elapsedMs });
           finished = true;
           finishChunks(write, messageId, raw);
           close();
@@ -164,6 +174,7 @@ async function createLexoraResponse({
         .send(requestId, [{ role: 'user', content: prompt }])
         .then((result) => {
           if (!result?.ok && !finished) {
+            addCrashBreadcrumb('ai.request.sendFailed', { error: String(result?.error || '').slice(0, 300) });
             finished = true;
             write({
               type: 'error',
@@ -178,6 +189,7 @@ async function createLexoraResponse({
         })
         .catch((error) => {
           if (finished) return;
+          addCrashBreadcrumb('ai.request.exception', { message: String(error?.message || error).slice(0, 400) });
           finished = true;
           write({ type: 'error', errorText: String(error?.message || error) });
           write({ type: 'text-end', id: messageId });

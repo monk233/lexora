@@ -14,7 +14,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 use crate::engine::EngineError;
 use crate::settings::{
@@ -653,17 +653,65 @@ pub fn notes_reorder(
 /// Shows (and focuses) the notes panel. The window is hidden on close so its
 /// editor state/sidebar layout survives until the next Alt+R.
 pub fn show(app: &AppHandle) {
-    let Some(window) = app.get_webview_window(NOTES_LABEL) else {
-        if let Some(state) = state_of(app) {
-            state.log.warn("notes window missing");
+    let window = match app.get_webview_window(NOTES_LABEL) {
+        Some(window) => window,
+        None => {
+            if let Some(state) = state_of(app) {
+                state
+                    .log
+                    .warn("notes window missing (possibly crashed/destroyed); recreating");
+            }
+            match recreate_notes_window(app) {
+                Some(window) => window,
+                None => return,
+            }
         }
-        return;
     };
     let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();
+    if let Some(state) = state_of(app) {
+        state.log.info("notes window shown");
+    }
     let _ = app.emit_to(NOTES_LABEL, EVENT_SHOW, json!({}));
     let _ = app.emit_to(NOTES_LABEL, EVENT_REFRESH, json!({}));
+}
+
+/// Rebuilds the notes window if WebView2 destroyed it after a renderer crash.
+/// Keeping the same label preserves the capability grants and event target.
+fn recreate_notes_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
+    let built = WebviewWindowBuilder::new(
+        app,
+        NOTES_LABEL,
+        WebviewUrl::App("notes.html".into()),
+    )
+    .title("Lexora 快捷笔记")
+    .inner_size(1060.0, 720.0)
+    .min_inner_size(760.0, 520.0)
+    .resizable(true)
+    .decorations(false)
+    .transparent(true)
+    .shadow(false)
+    .visible(false)
+    .background_color(tauri::window::Color(0, 0, 0, 0))
+    .build();
+    match built {
+        Ok(window) => {
+            let _ = window.center();
+            if let Some(state) = state_of(app) {
+                state.log.info("notes window recreated");
+            }
+            Some(window)
+        }
+        Err(error) => {
+            if let Some(state) = state_of(app) {
+                state
+                    .log
+                    .error(&format!("failed to recreate notes window: {error}"));
+            }
+            None
+        }
+    }
 }
 
 pub fn hide(app: &AppHandle) -> bool {
@@ -691,7 +739,9 @@ pub fn toggle(app: &AppHandle) {
 
 pub fn handle_destroyed(app: &AppHandle) {
     *lock(&CURRENT_HOTKEY) = None;
-    let _ = app;
+    if let Some(state) = state_of(app) {
+        state.log.warn("notes window destroyed (renderer crash or shutdown)");
+    }
 }
 
 #[derive(Debug, Clone, Copy)]

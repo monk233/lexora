@@ -9,6 +9,8 @@ import { createRoot } from "react-dom/client";
 import { I18nProvider, normalizeLocale, type Locale } from "@/lib/i18n";
 import { invokeSafe } from "@/lib/tauri";
 import { initSystemTheme } from "@/lib/theme";
+import { addCrashBreadcrumb, installCrashLogging } from "@/lib/crashLog";
+import { NotesErrorBoundary } from "@/components/notes/NotesErrorBoundary";
 import {
   defaultNotesAiSkills,
   normalizeNotesAiSkills,
@@ -18,6 +20,7 @@ import { NotesWindow } from "@/windows/NotesWindow";
 
 document.documentElement.dataset.window = "notes";
 initSystemTheme();
+installCrashLogging("notes");
 
 function NotesRoot() {
   const [locale, setLocale] = useState<Locale>(() =>
@@ -27,6 +30,7 @@ function NotesRoot() {
   useEffect(() => {
     let alive = true;
     const sync = async () => {
+      addCrashBreadcrumb("notes.sync");
       const state = await invokeSafe<{
         locale?: string;
         settings?: { notes?: { aiSkills?: unknown } };
@@ -59,7 +63,9 @@ function NotesRoot() {
   }, []);
   return (
     <I18nProvider locale={locale}>
-      <NotesWindow aiSkills={aiSkills} />
+      <NotesErrorBoundary>
+        <NotesWindow aiSkills={aiSkills} />
+      </NotesErrorBoundary>
     </I18nProvider>
   );
 }

@@ -20,6 +20,7 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::engine::{CatalogEntry, DownloadProgress, EngineStatus, ModelInfo, TestResult};
+use crate::logger::Logger;
 use crate::settings::Settings;
 use crate::state::{lock, AppState, TranslateTask};
 
@@ -2097,6 +2098,22 @@ pub fn notes_show(app: AppHandle) -> Value {
 #[tauri::command]
 pub fn notes_hide(app: AppHandle) -> Value {
     crate::notes::hide(&app);
+    json!({ "ok": true })
+}
+
+/// Receives frontend crash reports (React ErrorBoundary / window.onerror /
+/// unhandledrejection) and persists them to `<data>/logs/crash.log`. The
+/// payload is bounded and passes through the logger's secret redaction.
+#[tauri::command]
+pub fn report_frontend_crash(state: State<'_, Arc<AppState>>, payload: Value) -> Value {
+    let mut text = serde_json::to_string(&payload).unwrap_or_else(|_| payload.to_string());
+    if text.chars().count() > 60_000 {
+        text = text.chars().take(60_000).collect();
+    }
+    let crash_log = Logger::new(&state.paths.logs_dir, "crash");
+    crash_log.error(&text);
+    let preview: String = text.chars().take(600).collect();
+    state.log.error(&format!("frontend crash report: {preview}"));
     json!({ "ok": true })
 }
 

@@ -96,8 +96,10 @@ fn main() {
             }
 
             let panic_log = log.clone();
+            let panic_crash = logger::Logger::new(&state.paths.logs_dir, "crash");
             std::panic::set_hook(Box::new(move |info| {
                 panic_log.error(&format!("panic: {info}"));
+                panic_crash.error(&format!("Rust panic: {info}"));
             }));
 
             if let Err(error) = tray::setup(app) {
@@ -384,6 +386,7 @@ fn main() {
             commands::notes_set_hotkey,
             commands::notes_show,
             commands::notes_hide,
+            commands::report_frontend_crash,
             notes::notes_list,
             notes::notes_read,
             notes::notes_create,

@@ -139,6 +139,12 @@ export const notesZh: Record<string, string> = {
   "notes.editor.code.plainText": "纯文本",
   // Misc
   "notes.editor.placeholder": "输入 / 调出命令，或直接开始写作…",
+  "notes.crash.title": "笔记面板出了点问题",
+  "notes.crash.desc": "刚才的操作触发了界面错误，笔记已自动保存在本地。可以尝试恢复面板或重新加载；重新加载不会丢失已保存的笔记。",
+  "notes.crash.reload": "重新加载笔记面板",
+  "notes.crash.recover": "尝试恢复当前面板",
+  "notes.crash.logHint": "崩溃详情与最近操作已写入数据目录 logs/crash.log，可用于定位问题。",
+  "notes.crash.details": "查看错误详情",
 };
 
 export const notesEn: Record<string, string> = {
@@ -273,4 +279,10 @@ export const notesEn: Record<string, string> = {
   "notes.editor.code.copy": "Copy",
   "notes.editor.code.plainText": "Plain Text",
   "notes.editor.placeholder": "Type / for commands, or start writing…",
+  "notes.crash.title": "The notes panel hit a problem",
+  "notes.crash.desc": "The last action triggered an interface error. Your note was autosaved locally. Try recovering the panel or reloading it; reloading keeps saved notes.",
+  "notes.crash.reload": "Reload notes panel",
+  "notes.crash.recover": "Try recovering panel",
+  "notes.crash.logHint": "Crash details and recent actions were written to logs/crash.log in the data folder for diagnosis.",
+  "notes.crash.details": "View error details",
 };

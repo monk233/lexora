@@ -318,3 +318,4 @@
 - R39.6：Ask AI 面板自适应宽度；AI 技能移入快捷笔记设置页（内置+自定义、可改提示词、按划词改写/光标续写分类、启用/删除/重置）；AI 菜单动态按技能与交互模式执行，修复 `{editor}` 占位符与上下文；编辑器划词栏/斜线菜单/Turn into/AI 菜单/Link/Date/Excalidraw 跟随界面语言。
 - R39.7：Ask AI 菜单按 Slate 选区/折叠光标 rect 用 virtual anchor 定位；选区手动提问显示就近 Thinking→Editing 反馈；技能（划词或斜杠）使用笔记区底部居中固定状态条 Thinking→Writing，完成/停止隐藏且 Stop abort 生效。
 - R39.8：技能反馈完成后使用笔记区底部居中横向三按钮（接受/丢弃/重试）独立确认条，不再复用反馈 A 的菜单；反馈 A 确认锚点随当前光标/展开选区或内联生成的末尾位置更新，并跟随选区变化/窗口缩放。
+- R39.9：笔记 AI 崩溃捕获与恢复——前端全局 error/rejection/breadcrumb/AI 生命周期写入 `logs/crash.log`，NotesWindow 加 ErrorBoundary fallback（重载/恢复/Alt+R 自动重载），Rust panic hook 写 crash.log，notes 窗口销毁后 Alt+R 可重建。
