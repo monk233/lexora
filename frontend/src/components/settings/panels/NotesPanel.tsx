@@ -1,9 +1,41 @@
 /* Quick-notes configuration: Ask AI skills (built-in presets + custom).
  * Mirrors the quick-chat instruction editor: localized built-in names/prompts,
  * per-skill enable switch, editable prompt with reset, custom name/category. */
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent as ReactDragEvent,
+  type ReactNode,
+} from "react";
 import { InputArea, Switch } from "@rare-ui/core";
-import { ArrowDown, ArrowUp, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
+import {
+  AudioLinesIcon,
+  BaselineIcon,
+  BoldIcon,
+  Code2Icon,
+  FilmIcon,
+  FileUpIcon,
+  GripVertical,
+  ImageIcon,
+  ItalicIcon,
+  LinkIcon,
+  ListIcon,
+  ListOrdered,
+  ListTodoIcon,
+  PaintBucketIcon,
+  Pencil,
+  PilcrowIcon,
+  Plus,
+  RadicalIcon,
+  RotateCcw,
+  SmileIcon,
+  StrikethroughIcon,
+  Trash2,
+  TypeIcon,
+  UnderlineIcon,
+  WandSparklesIcon,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Field, PanelCard, SegmentedControl, SelectControl } from "@/components/settings/ui";
@@ -39,6 +71,45 @@ import {
 } from "@/lib/notes/listDefaults";
 import { cn } from "@/lib/utils";
 
+const TOOLBAR_ICONS: Record<NotesSelectionToolbarId, ReactNode> = {
+  askAi: <WandSparklesIcon size={15} />,
+  turnInto: <PilcrowIcon size={15} />,
+  fontSize: <TypeIcon size={15} />,
+  textColor: <BaselineIcon size={15} />,
+  backgroundColor: <PaintBucketIcon size={15} />,
+  bold: <BoldIcon size={15} />,
+  italic: <ItalicIcon size={15} />,
+  underline: <UnderlineIcon size={15} />,
+  strikethrough: <StrikethroughIcon size={15} />,
+  code: <Code2Icon size={15} />,
+  inlineEquation: <RadicalIcon size={15} />,
+  link: <LinkIcon size={15} />,
+  bulletedList: <ListIcon size={15} />,
+  numberedList: <ListOrdered size={15} />,
+  todoList: <ListTodoIcon size={15} />,
+  emoji: <SmileIcon size={15} />,
+  image: <ImageIcon size={15} />,
+  video: <FilmIcon size={15} />,
+  audio: <AudioLinesIcon size={15} />,
+  file: <FileUpIcon size={15} />,
+};
+
+function reorderByDrop<T>(
+  list: T[],
+  idOf: (item: T) => string,
+  dragId: string,
+  targetId: string
+): T[] {
+  const from = list.findIndex((item) => idOf(item) === dragId);
+  const to = list.findIndex((item) => idOf(item) === targetId);
+  if (from < 0 || to < 0 || from === to) return list;
+  const next = [...list];
+  const [moved] = next.splice(from, 1);
+  const targetIndex = next.findIndex((item) => idOf(item) === targetId);
+  next.splice(from < to ? targetIndex + 1 : targetIndex, 0, moved);
+  return next;
+}
+
 function NotesSkillRow({
   skill,
   t,
@@ -48,6 +119,11 @@ function NotesSkillRow({
   onPromptChange,
   onModeChange,
   autoOpen,
+  dragging,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDrop,
 }: {
   skill: NotesAiSkill;
   t: ReturnType<typeof useI18n>["t"];
@@ -57,6 +133,11 @@ function NotesSkillRow({
   onPromptChange: (id: string, prompt: string) => void;
   onModeChange: (id: string, mode: NotesAiSkillMode) => void;
   autoOpen?: boolean;
+  dragging?: boolean;
+  onDragStart?: (event: ReactDragEvent<HTMLSpanElement>) => void;
+  onDragEnd?: () => void;
+  onDragOver?: (event: ReactDragEvent<HTMLDivElement>) => void;
+  onDrop?: (event: ReactDragEvent<HTMLDivElement>) => void;
 }) {
   const title = getNotesAiSkillName(t, skill);
   const defaultPrompt = skill.builtin ? getNotesAiSkillDefaultPrompt(t, skill.id) : "";
@@ -105,12 +186,42 @@ function NotesSkillRow({
 
   return (
     <div
-      className={cn("st-chat-instruction st-notes-skill", !skill.enabled && "is-disabled")}
+      className={cn(
+        "st-chat-instruction st-notes-skill",
+        !skill.enabled && "is-disabled",
+        dragging && "is-dragging"
+      )}
       data-testid={`notes-skill-row-${skill.id}`}
       data-skill-mode={skill.mode}
+      style={dragging ? { opacity: 0.5 } : undefined}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
     >
       <div className="st-chat-instruction-head">
         <div className="st-chat-instruction-title">
+          <span
+            className="st-notes-drag-handle"
+            draggable
+            role="button"
+            aria-label={t("settings.notes.dragToSort")}
+            title={t("settings.notes.dragToSort")}
+            data-testid={`notes-skill-drag-${skill.id}`}
+            onDragStart={onDragStart}
+            onDragEnd={onDragEnd}
+            onClick={(event) => event.preventDefault()}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: 16,
+              height: 22,
+              flexShrink: 0,
+              cursor: "grab",
+              color: "var(--lx-ink-muted)",
+            }}
+          >
+            <GripVertical size={14} aria-hidden="true" />
+          </span>
           <span className="st-chat-instruction-icon" aria-hidden="true">
             <Pencil size={14} />
           </span>
@@ -239,6 +350,10 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
   const notes = form.settings?.notes;
   const listRef = useRef<NotesAiSkill[]>([]);
   const [autoOpenId, setAutoOpenId] = useState<string | null>(null);
+  const draggedSkillRef = useRef<string | null>(null);
+  const draggedToolbarRef = useRef<string | null>(null);
+  const [draggingSkillId, setDraggingSkillId] = useState<string | null>(null);
+  const [draggingToolbarId, setDraggingToolbarId] = useState<string | null>(null);
   if (!notes) return null;
   const skills = normalizeNotesAiSkills(notes.aiSkills);
   const defaultStyle = normalizeNoteStyle(notes.defaultStyle);
@@ -270,12 +385,18 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
   };
   const toolbarName = (id: NotesSelectionToolbarId) =>
     t(NOTES_SELECTION_TOOLBAR_LABEL_KEYS[id]).replace(/\s*\([^)]*\)\s*$/, "");
-  const moveToolbarItem = (index: number, delta: number) => {
-    const target = index + delta;
-    if (target < 0 || target >= selectionToolbar.length) return;
-    const next = [...selectionToolbar];
-    [next[index], next[target]] = [next[target], next[index]];
-    saveSelectionToolbar(next);
+  const moveToolbarItemTo = (dragId: string, targetId: string) => {
+    if (dragId === targetId) return;
+    saveSelectionToolbar(
+      reorderByDrop(selectionToolbar, (item) => item, dragId, targetId)
+    );
+  };
+  const moveSkillTo = (dragId: string, targetId: string) => {
+    const list = listRef.current;
+    const dragged = list.find((item) => item.id === dragId);
+    const target = list.find((item) => item.id === targetId);
+    if (!dragged || !target || dragged.id === target.id || dragged.mode !== target.mode) return;
+    saveSkills(reorderByDrop(list, (item) => item.id, dragId, targetId));
   };
   const updateSkill = (id: string, updates: Partial<NotesAiSkill>) =>
     listRef.current.map((item) => (item.id === id ? { ...item, ...updates } : item));
@@ -342,6 +463,41 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
               skill={skill}
               t={t}
               autoOpen={skill.id === autoOpenId}
+              dragging={draggingSkillId === skill.id}
+              onDragStart={(event) => {
+                draggedSkillRef.current = skill.id;
+                setDraggingSkillId(skill.id);
+                event.dataTransfer.effectAllowed = "move";
+                event.dataTransfer.setData("text/plain", skill.id);
+                const row = event.currentTarget.closest(".st-notes-skill") as HTMLElement | null;
+                if (row) {
+                  try {
+                    event.dataTransfer.setDragImage(row, 20, 18);
+                  } catch {
+                    // jsdom / environments without a drag image implementation.
+                  }
+                }
+              }}
+              onDragEnd={() => {
+                draggedSkillRef.current = null;
+                setDraggingSkillId(null);
+              }}
+              onDragOver={(event) => {
+                const dragId = draggedSkillRef.current;
+                if (!dragId || dragId === skill.id) return;
+                const dragged = listRef.current.find((item) => item.id === dragId);
+                if (!dragged || dragged.mode !== skill.mode) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "move";
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                const dragId = draggedSkillRef.current;
+                if (!dragId) return;
+                moveSkillTo(dragId, skill.id);
+                draggedSkillRef.current = null;
+                setDraggingSkillId(null);
+              }}
               onToggle={(id, enabled) =>
                 saveSkills(updateSkill(id, { enabled }))
               }
@@ -468,41 +624,94 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
         description={t("settings.notes.selectionToolbarHint")}
       >
         <div className="st-notes-toolbar-config" data-testid="notes-toolbar-settings">
-          {selectionToolbar.map((id, index) => {
+          {selectionToolbar.map((id) => {
             const name = toolbarName(id);
             return (
-              <Field
+              <div
                 key={id}
-                label={name}
+                onDragOver={(event) => {
+                  const dragId = draggedToolbarRef.current;
+                  if (!dragId || dragId === id) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "move";
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  const dragId = draggedToolbarRef.current;
+                  if (!dragId || dragId === id) return;
+                  moveToolbarItemTo(dragId, id);
+                  draggedToolbarRef.current = null;
+                  setDraggingToolbarId(null);
+                }}
+              >
+                <Field
+                label={
+                  <span
+                    className="st-notes-toolbar-label"
+                    style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                  >
+                    <span
+                      className="st-notes-drag-handle"
+                      draggable
+                      role="button"
+                      aria-label={t("settings.notes.dragToSort")}
+                      title={t("settings.notes.dragToSort")}
+                      data-testid={`notes-toolbar-drag-${id}`}
+                      onDragStart={(event) => {
+                        draggedToolbarRef.current = id;
+                        setDraggingToolbarId(id);
+                        event.dataTransfer.effectAllowed = "move";
+                        event.dataTransfer.setData("text/plain", id);
+                        const row = event.currentTarget.closest(".st-field") as HTMLElement | null;
+                        if (row) {
+                          try {
+                            event.dataTransfer.setDragImage(row, 20, 18);
+                          } catch {
+                            // jsdom / environments without a drag image implementation.
+                          }
+                        }
+                      }}
+                      onDragEnd={() => {
+                        draggedToolbarRef.current = null;
+                        setDraggingToolbarId(null);
+                      }}
+                      onClick={(event) => event.preventDefault()}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        width: 16,
+                        height: 22,
+                        flexShrink: 0,
+                        cursor: "grab",
+                        color: "var(--lx-ink-muted)",
+                      }}
+                    >
+                      <GripVertical size={14} aria-hidden="true" />
+                    </span>
+                    <span
+                      className="st-notes-toolbar-icon"
+                      aria-hidden="true"
+                      data-testid={`notes-toolbar-icon-${id}`}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        width: 16,
+                        height: 16,
+                        flexShrink: 0,
+                        color: "var(--lx-ink-muted)",
+                      }}
+                    >
+                      {TOOLBAR_ICONS[id]}
+                    </span>
+                    <span>{name}</span>
+                  </span>
+                }
+                className={cn(draggingToolbarId === id && "is-dragging")}
                 data-testid={`notes-toolbar-item-${id}`}
                 action={
                   <div className="st-notes-toolbar-actions">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 w-7 shrink-0 px-0"
-                      aria-label={`${t("settings.notes.selectionToolbarMoveUp")} ${name}`}
-                      title={t("settings.notes.selectionToolbarMoveUp")}
-                      data-testid={`notes-toolbar-up-${id}`}
-                      disabled={index === 0}
-                      onClick={() => moveToolbarItem(index, -1)}
-                    >
-                      <ArrowUp size={14} aria-hidden="true" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 w-7 shrink-0 px-0"
-                      aria-label={`${t("settings.notes.selectionToolbarMoveDown")} ${name}`}
-                      title={t("settings.notes.selectionToolbarMoveDown")}
-                      data-testid={`notes-toolbar-down-${id}`}
-                      disabled={index === selectionToolbar.length - 1}
-                      onClick={() => moveToolbarItem(index, 1)}
-                    >
-                      <ArrowDown size={14} aria-hidden="true" />
-                    </Button>
                     <Switch
                       id={`notes-toolbar-enabled-${id}`}
                       size="sm"
@@ -516,7 +725,8 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
                     />
                   </div>
                 }
-              />
+                />
+              </div>
             );
           })}
           {NOTES_SELECTION_TOOLBAR_IDS.filter((id) => !selectionToolbar.includes(id)).map((id) => {
@@ -524,7 +734,27 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
             return (
               <Field
                 key={id}
-                label={name}
+                label={
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    <span
+                      className="st-notes-toolbar-icon"
+                      aria-hidden="true"
+                      data-testid={`notes-toolbar-icon-${id}`}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        width: 16,
+                        height: 16,
+                        flexShrink: 0,
+                        color: "var(--lx-ink-muted)",
+                      }}
+                    >
+                      {TOOLBAR_ICONS[id]}
+                    </span>
+                    <span>{name}</span>
+                  </span>
+                }
                 className="is-disabled"
                 data-testid={`notes-toolbar-item-${id}`}
                 action={

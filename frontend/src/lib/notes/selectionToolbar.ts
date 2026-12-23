@@ -23,9 +23,6 @@ export const NOTES_SELECTION_TOOLBAR_IDS = [
   "video",
   "audio",
   "file",
-  "comment",
-  "suggestion",
-  "more",
 ] as const;
 
 export type NotesSelectionToolbarId = (typeof NOTES_SELECTION_TOOLBAR_IDS)[number];
@@ -55,9 +52,6 @@ export const NOTES_SELECTION_TOOLBAR_LABEL_KEYS: Record<NotesSelectionToolbarId,
   video: "notes.editor.toolbar.video",
   audio: "notes.editor.toolbar.audio",
   file: "notes.editor.toolbar.file",
-  comment: "notes.editor.label.comment",
-  suggestion: "notes.editor.label.suggestionEdits",
-  more: "notes.editor.label.more",
 };
 
 export function normalizeNotesSelectionToolbar(raw: unknown): NotesSelectionToolbarId[] {

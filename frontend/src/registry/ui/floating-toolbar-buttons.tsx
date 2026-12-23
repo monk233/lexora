@@ -6,6 +6,7 @@ import {
   BoldIcon,
   Code2Icon,
   ItalicIcon,
+  MoreHorizontal,
   PaintBucketIcon,
   StrikethroughIcon,
   UnderlineIcon,
@@ -13,9 +14,10 @@ import {
 } from 'lucide-react';
 import { KEYS } from 'platejs';
 import { useEditorReadOnly } from 'platejs/react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { AIToolbarButton } from './ai-toolbar-button';
-import { CommentToolbarButton } from './comment-toolbar-button';
 import { EmojiToolbarButton } from './emoji-toolbar-button';
 import { InlineEquationToolbarButton } from './equation-toolbar-button';
 import { FontColorToolbarButton } from './font-color-toolbar-button';
@@ -28,13 +30,13 @@ import {
 } from './list-toolbar-button';
 import { MarkToolbarButton } from './mark-toolbar-button';
 import { MediaToolbarButton } from './media-toolbar-button';
-import { MoreToolbarButton } from './more-toolbar-button';
-import { SuggestionToolbarButton } from './suggestion-toolbar-button';
-import { ToolbarGroup, ToolbarSeparator } from './toolbar';
+import { ToolbarButton, ToolbarGroup, ToolbarSeparator } from './toolbar';
 import { TurnIntoToolbarButton } from './turn-into-toolbar-button';
 import { useI18n } from '@/lib/i18n';
 import { translateEditorLabel } from '@/lib/notes/editorI18n';
 import { useNotesSelectionToolbar } from '@/lib/notes/notesSelectionToolbarContext';
+
+const MAX_VISIBLE_ITEMS = 8;
 
 const ITEM_GROUP = {
   askAi: 'ai',
@@ -57,18 +59,42 @@ const ITEM_GROUP = {
   video: 'insert',
   audio: 'insert',
   file: 'insert',
-  comment: 'extra',
-  suggestion: 'extra',
-  more: 'extra',
 };
 
 export function FloatingToolbarButtons() {
   const readOnly = useEditorReadOnly();
   const { t } = useI18n();
   const configured = useNotesSelectionToolbar();
-  const items = configured.filter(
-    (id) => !readOnly || id === 'comment' || id === 'suggestion'
-  );
+  const items = readOnly ? [] : configured;
+  const [overflowOpen, setOverflowOpen] = useState(false);
+  const [overflowPos, setOverflowPos] = useState<{ left: number; top: number; width: number } | null>(null);
+
+  useEffect(() => {
+    if (!overflowOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (target.closest('[data-slot="notes-toolbar-overflow"]')) return;
+      if (target.closest('[data-testid="notes-toolbar-overflow"]')) return;
+      if (
+        target.closest(
+          '[data-radix-popper-content-wrapper], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [role="alertdialog"], [data-slot="alert-dialog-content"]'
+        )
+      ) {
+        return;
+      }
+      setOverflowOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOverflowOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [overflowOpen]);
 
   const renderItem = (id) => {
     switch (id) {
@@ -157,12 +183,6 @@ export function FloatingToolbarButtons() {
         return <MediaToolbarButton key={id} nodeType={KEYS.audio} />;
       case 'file':
         return <MediaToolbarButton key={id} nodeType={KEYS.file} />;
-      case 'comment':
-        return <CommentToolbarButton key={id} />;
-      case 'suggestion':
-        return <SuggestionToolbarButton key={id} />;
-      case 'more':
-        return <MoreToolbarButton key={id} />;
       default:
         return null;
     }
@@ -170,13 +190,81 @@ export function FloatingToolbarButtons() {
 
   if (!items.length) return null;
 
-  const nodes = [];
-  items.forEach((id, index) => {
-    if (index > 0 && ITEM_GROUP[items[index - 1]] !== ITEM_GROUP[id]) {
-      nodes.push(<ToolbarSeparator key={`sep-${id}`} />);
-    }
-    nodes.push(renderItem(id));
-  });
+  const visible = items.slice(0, MAX_VISIBLE_ITEMS);
+  const remaining = items.slice(MAX_VISIBLE_ITEMS);
 
-  return <ToolbarGroup>{nodes}</ToolbarGroup>;
+  const buildNodes = (list, prefix) => {
+    const nodes = [];
+    list.forEach((id, index) => {
+      if (index > 0 && ITEM_GROUP[list[index - 1]] !== ITEM_GROUP[id]) {
+        nodes.push(<ToolbarSeparator key={`${prefix}-sep-${id}`} />);
+      }
+      nodes.push(renderItem(id));
+    });
+    return nodes;
+  };
+
+  const toggleOverflow = (event) => {
+    if (overflowOpen) {
+      setOverflowOpen(false);
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const width = Math.min(500, window.innerWidth - 24);
+    const left = Math.min(Math.max(rect.right - width, 12), Math.max(12, window.innerWidth - width - 12));
+    let top = rect.bottom + 8;
+    if (top + 180 > window.innerHeight) top = Math.max(12, rect.top - 188);
+    setOverflowPos({ left, top, width });
+    setOverflowOpen(true);
+  };
+
+  const nodes = buildNodes(visible, 'main');
+  if (remaining.length > 0) {
+    nodes.push(<ToolbarSeparator key="overflow-sep" />);
+    nodes.push(
+      <ToolbarButton
+        key="overflow"
+        data-testid="notes-toolbar-overflow"
+        isDropdown
+        onClick={toggleOverflow}
+        pressed={overflowOpen}
+        tooltip={t('notes.editor.label.more')}
+      >
+        <MoreHorizontal />
+      </ToolbarButton>
+    );
+  }
+
+  return (
+    <>
+      <ToolbarGroup>{nodes}</ToolbarGroup>
+      {overflowOpen && remaining.length > 0 && overflowPos
+        ? createPortal(
+            <div
+              data-slot="notes-toolbar-overflow"
+              data-testid="notes-toolbar-overflow-panel"
+              className="ignore-click-outside/toolbar"
+              style={{
+                position: 'fixed',
+                left: overflowPos.left,
+                top: overflowPos.top,
+                zIndex: 45,
+                width: overflowPos.width,
+                maxWidth: 'calc(100vw - 24px)',
+                padding: 6,
+                border: '1px solid var(--lx-border)',
+                borderRadius: 10,
+                background: 'var(--lx-surface)',
+                boxShadow: '0 10px 28px rgba(0, 0, 0, 0.18)',
+              }}
+            >
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
+                {buildNodes(remaining, 'overflow')}
+              </div>
+            </div>,
+            document.body
+          )
+        : null}
+    </>
+  );
 }

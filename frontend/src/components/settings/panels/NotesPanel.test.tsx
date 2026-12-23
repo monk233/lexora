@@ -141,7 +141,21 @@ describe("NotesPanel AI skills", () => {
       "notes-toolbar-item-turnInto",
     ]);
 
-    fireEvent.click(screen.getByTestId("notes-toolbar-down-askAi"));
+    const dataTransfer = {
+      data: {} as Record<string, string>,
+      effectAllowed: "",
+      dropEffect: "",
+      setData(type: string, value: string) {
+        this.data[type] = value;
+      },
+      getData(type: string) {
+        return this.data[type] || "";
+      },
+      setDragImage() {},
+    };
+    fireEvent.dragStart(screen.getByTestId("notes-toolbar-drag-askAi"), { dataTransfer });
+    fireEvent.dragOver(screen.getByTestId("notes-toolbar-item-turnInto"), { dataTransfer });
+    fireEvent.drop(screen.getByTestId("notes-toolbar-item-turnInto"), { dataTransfer });
     await waitFor(() => {
       const next = savedToolbar();
       expect(next?.slice(0, 2)).toEqual(["turnInto", "askAi"]);
@@ -160,7 +174,32 @@ describe("NotesPanel AI skills", () => {
     await waitFor(() => {
       const next = savedToolbar();
       expect(next?.slice(0, 2)).toEqual(["askAi", "turnInto"]);
-      expect(next?.includes("more")).toBe(true);
+      expect(next?.includes("more")).toBe(false);
+    });
+  });
+
+  it("drag-reorders AI skills inside their mode group", async () => {
+    const api = renderPanel("zh");
+    await screen.findByTestId("notes-skill-drag-improveWriting");
+    const dataTransfer = {
+      data: {} as Record<string, string>,
+      effectAllowed: "",
+      dropEffect: "",
+      setData(type: string, value: string) {
+        this.data[type] = value;
+      },
+      getData(type: string) {
+        return this.data[type] || "";
+      },
+      setDragImage() {},
+    };
+    fireEvent.dragStart(screen.getByTestId("notes-skill-drag-improveWriting"), { dataTransfer });
+    fireEvent.dragOver(screen.getByTestId("notes-skill-row-emojify"), { dataTransfer });
+    fireEvent.drop(screen.getByTestId("notes-skill-row-emojify"), { dataTransfer });
+    await waitFor(() => {
+      const skills = savedSkills(api);
+      expect(skills?.[0].id).toBe("emojify");
+      expect(skills?.[1].id).toBe("improveWriting");
     });
   });
 });

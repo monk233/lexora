@@ -78,10 +78,12 @@ export function FloatingToolbar({
   );
 
   React.useEffect(() => {
+    const popupSelector =
+      '[data-slot="notes-toolbar-overflow"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [data-radix-popper-content-wrapper], [role="alertdialog"], [data-slot="alert-dialog-content"]';
     const activeInToolbar = () => {
       const root = toolbarElementRef.current;
       const active = document.activeElement as HTMLElement | null;
-      return Boolean(root && active && root.contains(active));
+      return Boolean(root && active && (root.contains(active) || active.closest(popupSelector)));
     };
     if (hidden && !controlFocused && !activeInToolbar()) {
       setRect(null);
@@ -101,13 +103,7 @@ export function FloatingToolbar({
         // input) must not collapse/hide the toolbar either.
         const toolbarRoot = toolbarElementRef.current;
         if (active && toolbarRoot?.contains(active)) return;
-        if (
-          active?.closest(
-            '[data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [data-radix-popper-content-wrapper], [role="alertdialog"], [data-slot="alert-dialog-content"]'
-          )
-        ) {
-          return;
-        }
+        if (active?.closest(popupSelector)) return;
         const selection = window.getSelection();
         const node = selection?.anchorNode ?? null;
         const element = node instanceof Element ? node : node?.parentElement ?? null;
@@ -153,7 +149,14 @@ export function FloatingToolbar({
   const toolbarRoot = toolbarElementRef.current;
   const active = document.activeElement as HTMLElement | null;
   const keepOpenForToolbarControl = Boolean(
-    hidden && (controlFocused || (toolbarRoot && active && toolbarRoot.contains(active)))
+    hidden &&
+      (controlFocused ||
+        (toolbarRoot &&
+          active &&
+          (toolbarRoot.contains(active) ||
+            active.closest(
+              '[data-slot="notes-toolbar-overflow"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [data-radix-popper-content-wrapper], [role="alertdialog"], [data-slot="alert-dialog-content"]'
+            ))))
   );
   if ((hidden && !keepOpenForToolbarControl) || !rect || configuredToolbar.length === 0) return null;
 
@@ -165,7 +168,10 @@ export function FloatingToolbar({
       onFocusCapture={() => setControlFocused(true)}
       onBlurCapture={(event) => {
         const next = event.relatedTarget as Node | null;
-        if (!next || !event.currentTarget.contains(next)) setControlFocused(false);
+        const nextElement = next as HTMLElement | null;
+        if (!next || (!event.currentTarget.contains(next) && !nextElement?.closest?.('[data-slot="notes-toolbar-overflow"], [data-radix-popper-content-wrapper], [data-slot="dropdown-menu-content"]'))) {
+          setControlFocused(false);
+        }
       }}
     >
       <Toolbar

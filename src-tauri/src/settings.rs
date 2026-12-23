@@ -17,7 +17,7 @@ use crate::notes::NoteStyle;
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 30;
+pub const SETTINGS_VERSION: u32 = 31;
 /// Tool provider ids currently implemented. The per-capability selection is
 /// stored separately so more providers can be added without reshaping the
 /// capability blocks.
@@ -627,7 +627,7 @@ impl Default for NotesSettings {
 }
 
 /// Selection toolbar ids in their default display order.
-pub const NOTES_SELECTION_TOOLBAR_IDS: [&str; 23] = [
+pub const NOTES_SELECTION_TOOLBAR_IDS: [&str; 20] = [
     "askAi",
     "turnInto",
     "fontSize",
@@ -645,12 +645,9 @@ pub const NOTES_SELECTION_TOOLBAR_IDS: [&str; 23] = [
     "todoList",
     "emoji",
     "image",
-    "video",
-    "audio",
-    "file",
-    "comment",
-    "suggestion",
-    "more",
+  "video",
+  "audio",
+  "file",
 ];
 
 /// Tools added in schema v29; old settings receive them appended (after their
@@ -2657,7 +2654,7 @@ mod tests {
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 30);
+        assert_eq!(SETTINGS_VERSION, 31);
         let expected = vec![
             "translate",
             "summarize",
@@ -4256,7 +4253,7 @@ mod tests {
     #[test]
     fn schema_25_record_settings_defaults_migrate_and_serialize_camel_case() {
         let defaults = Settings::default().normalize();
-        assert_eq!(SETTINGS_VERSION, 30);
+        assert_eq!(SETTINGS_VERSION, 31);
         assert_eq!(defaults.record, RecordSettings::default());
         assert_eq!(defaults.record.hotkey, "Alt+Q");
         assert_eq!(defaults.record.source_kind, "monitor");
@@ -4288,7 +4285,7 @@ mod tests {
         }))
         .unwrap();
         let migrated = legacy.normalize();
-        assert_eq!(migrated.version, 30);
+        assert_eq!(migrated.version, 31);
         assert_eq!(migrated.record, RecordSettings::default());
         assert_eq!(migrated.capture.region_shortcut, "Ctrl+Alt+P");
         assert_eq!(migrated.app.theme, "dark");
@@ -4317,7 +4314,7 @@ mod tests {
         }))
         .unwrap();
         let migrated_v24 = legacy_v24.normalize();
-        assert_eq!(migrated_v24.version, 30);
+        assert_eq!(migrated_v24.version, 31);
         assert_eq!(migrated_v24.record.audio_mode, "mute");
         assert_eq!(migrated_v24.record.microphone_id, "mic-usb");
         assert_eq!(migrated_v24.record.fps, 60);

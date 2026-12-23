@@ -18,6 +18,7 @@ export const notesZh: Record<string, string> = {
   "settings.notes.selectionToolbarMoveUp": "上移",
   "settings.notes.selectionToolbarMoveDown": "下移",
   "settings.notes.selectionToolbarReset": "恢复默认",
+  "settings.notes.dragToSort": "拖拽排序",
   "settings.notes.aiSkillsHint":
     "管理 Ask AI 菜单中的技能。按实际交互分为「划词改写」和「光标续写」；内置技能可修改提示词，也可恢复默认。",
   "settings.notes.aiSkillsAddSelection": "添加划词技能",
@@ -226,6 +227,7 @@ export const notesEn: Record<string, string> = {
   "settings.notes.selectionToolbarMoveUp": "Move up",
   "settings.notes.selectionToolbarMoveDown": "Move down",
   "settings.notes.selectionToolbarReset": "Reset to default",
+  "settings.notes.dragToSort": "Drag to reorder",
   "settings.notes.aiSkillsHint":
     "Manage skills shown in the Ask AI menu. They are grouped by interaction: selection rewrites and cursor continuations. Built-in prompts can be edited or reset.",
   "settings.notes.aiSkillsAddSelection": "Add selection skill",
