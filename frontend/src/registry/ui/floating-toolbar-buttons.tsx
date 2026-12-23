@@ -2,9 +2,11 @@
 'use client';
 
 import {
+  BaselineIcon,
   BoldIcon,
   Code2Icon,
   ItalicIcon,
+  PaintBucketIcon,
   StrikethroughIcon,
   UnderlineIcon,
   WandSparklesIcon,
@@ -14,9 +16,18 @@ import { useEditorReadOnly } from 'platejs/react';
 
 import { AIToolbarButton } from './ai-toolbar-button';
 import { CommentToolbarButton } from './comment-toolbar-button';
+import { EmojiToolbarButton } from './emoji-toolbar-button';
 import { InlineEquationToolbarButton } from './equation-toolbar-button';
+import { FontColorToolbarButton } from './font-color-toolbar-button';
+import { FontSizeToolbarButton } from './font-size-toolbar-button';
 import { LinkToolbarButton } from './link-toolbar-button';
+import {
+  BulletedListToolbarButton,
+  NumberedListToolbarButton,
+  TodoListToolbarButton,
+} from './list-toolbar-button';
 import { MarkToolbarButton } from './mark-toolbar-button';
+import { MediaToolbarButton } from './media-toolbar-button';
 import { MoreToolbarButton } from './more-toolbar-button';
 import { SuggestionToolbarButton } from './suggestion-toolbar-button';
 import { ToolbarGroup, ToolbarSeparator } from './toolbar';
@@ -27,6 +38,9 @@ import { useNotesSelectionToolbar } from '@/lib/notes/notesSelectionToolbarConte
 
 const ITEM_GROUP = {
   askAi: 'ai',
+  fontSize: 'format',
+  textColor: 'format',
+  backgroundColor: 'format',
   turnInto: 'format',
   bold: 'format',
   italic: 'format',
@@ -35,6 +49,14 @@ const ITEM_GROUP = {
   code: 'format',
   inlineEquation: 'format',
   link: 'format',
+  bulletedList: 'lists',
+  numberedList: 'lists',
+  todoList: 'lists',
+  emoji: 'insert',
+  image: 'insert',
+  video: 'insert',
+  audio: 'insert',
+  file: 'insert',
   comment: 'extra',
   suggestion: 'extra',
   more: 'extra',
@@ -59,6 +81,28 @@ export function FloatingToolbarButtons() {
         );
       case 'turnInto':
         return <TurnIntoToolbarButton key={id} />;
+      case 'fontSize':
+        return <FontSizeToolbarButton key={id} />;
+      case 'textColor':
+        return (
+          <FontColorToolbarButton
+            key={id}
+            nodeType={KEYS.color}
+            tooltip={t('notes.editor.toolbar.textColor')}
+          >
+            <BaselineIcon />
+          </FontColorToolbarButton>
+        );
+      case 'backgroundColor':
+        return (
+          <FontColorToolbarButton
+            key={id}
+            nodeType={KEYS.backgroundColor}
+            tooltip={t('notes.editor.toolbar.backgroundColor')}
+          >
+            <PaintBucketIcon />
+          </FontColorToolbarButton>
+        );
       case 'bold':
         return (
           <MarkToolbarButton key={id} nodeType={KEYS.bold} tooltip={translateEditorLabel(t, 'Bold (⌘+B)')}>
@@ -97,6 +141,22 @@ export function FloatingToolbarButtons() {
         return <InlineEquationToolbarButton key={id} />;
       case 'link':
         return <LinkToolbarButton key={id} />;
+      case 'bulletedList':
+        return <BulletedListToolbarButton key={id} />;
+      case 'numberedList':
+        return <NumberedListToolbarButton key={id} />;
+      case 'todoList':
+        return <TodoListToolbarButton key={id} />;
+      case 'emoji':
+        return <EmojiToolbarButton key={id} tooltip={t('notes.editor.toolbar.emoji')} />;
+      case 'image':
+        return <MediaToolbarButton key={id} nodeType={KEYS.img} />;
+      case 'video':
+        return <MediaToolbarButton key={id} nodeType={KEYS.video} />;
+      case 'audio':
+        return <MediaToolbarButton key={id} nodeType={KEYS.audio} />;
+      case 'file':
+        return <MediaToolbarButton key={id} nodeType={KEYS.file} />;
       case 'comment':
         return <CommentToolbarButton key={id} />;
       case 'suggestion':

@@ -17,7 +17,7 @@ use crate::notes::NoteStyle;
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 28;
+pub const SETTINGS_VERSION: u32 = 29;
 /// Tool provider ids currently implemented. The per-capability selection is
 /// stored separately so more providers can be added without reshaping the
 /// capability blocks.
@@ -612,16 +612,22 @@ impl Default for NotesSettings {
         Self {
             hotkey: DEFAULT_NOTES_SHORTCUT.to_string(),
             ai_skills: default_notes_ai_skills(),
-            default_style: NoteStyle::default(),
+            default_style: NoteStyle {
+                font_size: "md".to_string(),
+                ..NoteStyle::default()
+            },
             selection_toolbar: default_notes_selection_toolbar(),
         }
     }
 }
 
 /// Selection toolbar ids in their default display order.
-pub const NOTES_SELECTION_TOOLBAR_IDS: [&str; 12] = [
+pub const NOTES_SELECTION_TOOLBAR_IDS: [&str; 23] = [
     "askAi",
     "turnInto",
+    "fontSize",
+    "textColor",
+    "backgroundColor",
     "bold",
     "italic",
     "underline",
@@ -629,9 +635,33 @@ pub const NOTES_SELECTION_TOOLBAR_IDS: [&str; 12] = [
     "code",
     "inlineEquation",
     "link",
+    "bulletedList",
+    "numberedList",
+    "todoList",
+    "emoji",
+    "image",
+    "video",
+    "audio",
+    "file",
     "comment",
     "suggestion",
     "more",
+];
+
+/// Tools added in schema v29; old settings receive them appended (after their
+/// existing enabled tools) while keeping the user's prior order and choices.
+const NOTES_SELECTION_TOOLBAR_V29_ADDITIONS: [&str; 11] = [
+    "fontSize",
+    "textColor",
+    "backgroundColor",
+    "bulletedList",
+    "numberedList",
+    "todoList",
+    "emoji",
+    "image",
+    "video",
+    "audio",
+    "file",
 ];
 
 pub fn default_notes_selection_toolbar() -> Vec<String> {
@@ -1652,9 +1682,24 @@ impl Settings {
         self.notes.ai_skills = normalize_notes_ai_skills(raw_notes_ai_skills);
         let raw_selection_toolbar = std::mem::take(&mut self.notes.selection_toolbar);
         self.notes.selection_toolbar = normalize_notes_selection_toolbar(raw_selection_toolbar);
-        if !matches!(self.notes.default_style.font.as_str(), "default" | "serif" | "mono") {
+        if original_version < 29 {
+            for id in NOTES_SELECTION_TOOLBAR_V29_ADDITIONS {
+                if !self.notes.selection_toolbar.iter().any(|seen| seen == id) {
+                    self.notes.selection_toolbar.push(id.to_string());
+                }
+            }
+        }
+        if !matches!(self.notes.default_style.font.as_str(), "default" | "sans" | "serif" | "mono" | "kai") {
             self.notes.default_style.font = "default".to_string();
         }
+        if !matches!(self.notes.default_style.font_size.as_str(), "sm" | "md" | "lg" | "xl") {
+            self.notes.default_style.font_size = if self.notes.default_style.small_font {
+                "sm".to_string()
+            } else {
+                "md".to_string()
+            };
+        }
+        self.notes.default_style.small_font = self.notes.default_style.font_size == "sm";
         self.notes.default_style.custom_style = false;
         if original_version < 26 && self.record.hotkey == "Alt+Shift+R" {
             self.record.hotkey = DEFAULT_RECORD_SHORTCUT.to_string();
@@ -2598,7 +2643,7 @@ mod tests {
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 28);
+        assert_eq!(SETTINGS_VERSION, 29);
         let expected = vec![
             "translate",
             "summarize",
@@ -4197,7 +4242,7 @@ mod tests {
     #[test]
     fn schema_25_record_settings_defaults_migrate_and_serialize_camel_case() {
         let defaults = Settings::default().normalize();
-        assert_eq!(SETTINGS_VERSION, 28);
+        assert_eq!(SETTINGS_VERSION, 29);
         assert_eq!(defaults.record, RecordSettings::default());
         assert_eq!(defaults.record.hotkey, "Alt+Q");
         assert_eq!(defaults.record.source_kind, "monitor");
@@ -4229,7 +4274,7 @@ mod tests {
         }))
         .unwrap();
         let migrated = legacy.normalize();
-        assert_eq!(migrated.version, 28);
+        assert_eq!(migrated.version, 29);
         assert_eq!(migrated.record, RecordSettings::default());
         assert_eq!(migrated.capture.region_shortcut, "Ctrl+Alt+P");
         assert_eq!(migrated.app.theme, "dark");
@@ -4258,7 +4303,7 @@ mod tests {
         }))
         .unwrap();
         let migrated_v24 = legacy_v24.normalize();
-        assert_eq!(migrated_v24.version, 28);
+        assert_eq!(migrated_v24.version, 29);
         assert_eq!(migrated_v24.record.audio_mode, "mute");
         assert_eq!(migrated_v24.record.microphone_id, "mic-usb");
         assert_eq!(migrated_v24.record.fps, 60);

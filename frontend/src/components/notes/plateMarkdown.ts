@@ -209,6 +209,7 @@ export function deserializeNoteMarkdown(markdown: string): Value {
       )
     ) as Value;
     normalizeTaskListNodes(value);
+    value.forEach(extractListStyleMarkers);
     return value.length ? value : [{ type: KEYS.p, children: [{ text: "" }] }];
   } catch (error) {
     console.warn("[notes] markdown parse failed", error);
@@ -246,10 +247,103 @@ function normalizeTaskListNodes(nodes: AnyNode[]): void {
   }
 }
 
-export function serializeNoteValue(editor: PlateEditor): string {
+const LIST_MARKER_START = "\uE000lx:list:";
+const LIST_MARKER_END = "\uE001";
+const LIST_STYLE_MARKER_RE = /\uE000lx:list:(lower-alpha|upper-alpha|lower-roman|upper-roman|circle|square)\uE001/g;
+const CUSTOM_LIST_STYLES = new Set([
+  "lower-alpha",
+  "upper-alpha",
+  "lower-roman",
+  "upper-roman",
+  "circle",
+  "square",
+]);
+
+/** Read private-use markers placed at the end of custom list items (invisible,
+ * and not touched by Markdown's HTML escaping rules). */
+function extractListStyleMarkers(node: AnyNode): string | null {
+  if (!node || typeof node !== "object") return null;
+  let found: string | null = null;
+  if (typeof node.text === "string" && node.text.includes(LIST_MARKER_START)) {
+    node.text = node.text.replace(LIST_STYLE_MARKER_RE, (_match: string, style: string) => {
+      if (!found) found = style;
+      return "";
+    });
+  }
+  if (Array.isArray(node.children)) {
+    for (const child of node.children) {
+      const style = extractListStyleMarkers(child);
+      if (style && !found) found = style;
+    }
+  }
+  if (found && node.listStyleType) node.listStyleType = found;
+  return found;
+}
+
+function hasListStyleMarker(node: AnyNode): boolean {
+  if (!node || typeof node !== "object") return false;
+  if (typeof node.text === "string" && node.text.includes(LIST_MARKER_START)) return true;
+  return Array.isArray(node.children) && node.children.some(hasListStyleMarker);
+}
+
+/**
+ * Standard Markdown cannot represent letter/roman ordered lists or circle/
+ * square bullets, so append an invisible-in-render HTML comment marker to
+ * each custom list item before serialization. deserializeNoteMarkdown strips
+ * the marker and restores `listStyleType`; all other Markdown stays standard.
+ */
+function markCustomListStyles(nodes: AnyNode[]): { nodes: AnyNode[]; changed: boolean } {
+  let changed = false;
+  const walk = (node: AnyNode): AnyNode => {
+    if (!node || typeof node !== "object") return node;
+    let out = node;
+    if (Array.isArray(node.children)) {
+      const mapped = node.children.map(walk);
+      if (mapped.some((child, index) => child !== node.children[index])) {
+        out = { ...out, children: mapped };
+      }
+    }
+    const style = out.listStyleType;
+    if (typeof style === "string" && CUSTOM_LIST_STYLES.has(style) && !hasListStyleMarker(out)) {
+      const marker = `${LIST_MARKER_START}${style}${LIST_MARKER_END}`;
+      const children = Array.isArray(out.children) ? out.children.slice() : [];
+      const last = children[children.length - 1];
+      if (last && typeof last.text === "string" && Object.keys(last).every((key) => key === "text" || key.startsWith("suggestion"))) {
+        children[children.length - 1] = { ...last, text: last.text + marker };
+      } else {
+        children.push({ text: marker });
+      }
+      out = { ...out, children };
+      changed = true;
+    }
+    return out;
+  };
+  const mapped = nodes.map(walk);
+  return { nodes: mapped, changed };
+}
+
+function serializePrepared(editor: PlateEditor, value: Value): string {
+  const { nodes, changed } = markCustomListStyles(value as AnyNode[]);
+  if (!changed) return serializeNoteValueRaw(editor);
+  const mutable = editor as unknown as { children: Value };
+  const previous = mutable.children;
+  mutable.children = nodes as Value;
+  try {
+    return serializeNoteValueRaw(editor);
+  } finally {
+    mutable.children = previous;
+  }
+}
+
+function serializeNoteValueRaw(editor: PlateEditor): string {
   if (!editor.children?.length) return "";
   const markdown = editor.getApi(MarkdownPlugin).markdown.serialize();
   return markdown === "\u200b" ? "" : markdown;
+}
+
+export function serializeNoteValue(editor: PlateEditor): string {
+  if (!editor.children?.length) return "";
+  return serializePrepared(editor, editor.children as Value);
 }
 
 /**

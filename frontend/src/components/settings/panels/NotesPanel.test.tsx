@@ -94,10 +94,11 @@ describe("NotesPanel AI skills", () => {
       const patch = calls[calls.length - 1].args?.patch as Record<string, any>;
       expect(patch?.notes?.defaultStyle?.font).toBe("serif");
     });
-    fireEvent.click(document.getElementById("notes-default-small-font")!);
+    fireEvent.click(screen.getByTestId("notes-default-font-size-sm"));
     await waitFor(() => {
       const calls = api.callsOf("update_settings");
       const patch = calls[calls.length - 1].args?.patch as Record<string, any>;
+      expect(patch?.notes?.defaultStyle?.fontSize).toBe("sm");
       expect(patch?.notes?.defaultStyle?.smallFont).toBe(true);
     });
   });

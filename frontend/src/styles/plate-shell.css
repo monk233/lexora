@@ -19,6 +19,14 @@
   font-family: Georgia, "Times New Roman", "Songti SC", SimSun, serif;
 }
 
+.nt-editor-wrap.is-sans .nt-plate-content {
+  font-family: "Segoe UI", "Microsoft YaHei UI", "PingFang SC", Arial, sans-serif;
+}
+
+.nt-editor-wrap.is-kai .nt-plate-content {
+  font-family: "KaiTi", "STKaiti", "Kaiti SC", "楷体", serif;
+}
+
 /* Slate pins the placeholder to the block's top edge. The paragraph/heading
  * carries its own vertical padding, so that edge sits a few pixels above the
  * caret line. Center it on the single line the placeholder represents. */
@@ -53,6 +61,46 @@
 
 .nt-editor-wrap.is-small .nt-plate-content {
   font-size: 13px;
+}
+
+.nt-editor-wrap.is-font-sm .nt-plate-content {
+  font-size: 13px;
+}
+
+.nt-editor-wrap.is-font-md .nt-plate-content {
+  font-size: 16px;
+}
+
+.nt-editor-wrap.is-font-lg .nt-plate-content {
+  font-size: 18px;
+}
+
+.nt-editor-wrap.is-font-xl .nt-plate-content {
+  font-size: 20px;
+}
+
+.nt-editor-wrap.is-font-lg .nt-plate-content .slate-h1 {
+  font-size: 40px !important;
+}
+
+.nt-editor-wrap.is-font-lg .nt-plate-content .slate-h2 {
+  font-size: 28px !important;
+}
+
+.nt-editor-wrap.is-font-lg .nt-plate-content .slate-h3 {
+  font-size: 22px !important;
+}
+
+.nt-editor-wrap.is-font-xl .nt-plate-content .slate-h1 {
+  font-size: 44px !important;
+}
+
+.nt-editor-wrap.is-font-xl .nt-plate-content .slate-h2 {
+  font-size: 30px !important;
+}
+
+.nt-editor-wrap.is-font-xl .nt-plate-content .slate-h3 {
+  font-size: 24px !important;
 }
 
 .nt-editor-wrap.is-small .nt-plate-content .slate-h1 {

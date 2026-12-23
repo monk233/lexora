@@ -1348,6 +1348,25 @@ html[data-window="notes"] body {
   font-size: 17px;
 }
 
+.nt-font-option.is-sans .nt-font-sample {
+  font-family: "Segoe UI", "Microsoft YaHei UI", "PingFang SC", Arial, sans-serif;
+}
+
+.nt-font-option.is-kai .nt-font-sample {
+  font-family: "KaiTi", "STKaiti", "Kaiti SC", "楷体", serif;
+}
+
+.nt-font-size-options {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.nt-font-size-option {
+  min-height: 30px;
+  justify-content: center;
+  padding: 4px 2px;
+  font-size: 11px;
+}
+
 .nt-switch-row {
   display: flex;
   align-items: center;

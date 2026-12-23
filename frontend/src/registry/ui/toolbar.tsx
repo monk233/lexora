@@ -225,13 +225,11 @@ export function ToolbarSplitButtonPrimary({
   );
 }
 
-export function ToolbarSplitButtonSecondary({
-  className,
-  size,
-  variant,
-  ...props
-}: React.ComponentPropsWithoutRef<'span'> &
-  VariantProps<typeof dropdownArrowVariants>) {
+export const ToolbarSplitButtonSecondary = React.forwardRef<
+  HTMLSpanElement,
+  React.ComponentPropsWithoutRef<'span'> &
+    VariantProps<typeof dropdownArrowVariants>
+>(function ToolbarSplitButtonSecondary({ className, size, variant, ...props }, ref) {
   const handleClick = React.useCallback(
     (event: React.MouseEvent<HTMLSpanElement>) => {
       event.stopPropagation();
@@ -241,6 +239,7 @@ export function ToolbarSplitButtonSecondary({
 
   return (
     <span
+      ref={ref}
       className={cn(
         dropdownArrowVariants({
           size,
@@ -256,7 +255,7 @@ export function ToolbarSplitButtonSecondary({
       <ChevronDown className="size-3.5 text-muted-foreground" data-icon />
     </span>
   );
-}
+});
 
 export const ToolbarToggleItem = React.forwardRef<HTMLButtonElement, React.ComponentProps<typeof ToolbarPrimitive.ToggleItem> & VariantProps<typeof toolbarButtonVariants>>(function ToolbarToggleItem({
   className,

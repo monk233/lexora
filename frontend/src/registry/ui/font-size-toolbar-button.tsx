@@ -123,7 +123,7 @@ export function FontSizeToolbarButton() {
           />
         </PopoverTrigger>
         <PopoverContent
-          className="w-10 px-px py-1"
+          className="ignore-click-outside/toolbar w-10 px-px py-1"
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
           {FONT_SIZES.map((size) => (

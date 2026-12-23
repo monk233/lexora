@@ -72,6 +72,7 @@ function resolveNoteStyle(
   const explicit =
     style.customStyle === true ||
     style.font !== "default" ||
+    (style.fontSize !== undefined && style.fontSize !== "md") ||
     style.smallFont ||
     style.fullWidth ||
     style.toc;
@@ -568,7 +569,7 @@ export function NotesWindow({
     editorLoading,
     theme,
     activeStyle.font,
-    activeStyle.smallFont,
+    activeStyle.fontSize,
     activeStyle.fullWidth,
     activeStyle.toc,
   ]);
@@ -709,11 +710,11 @@ export function NotesWindow({
     const current = activeNoteRef.current;
     if (!current) return;
     const wasToc = Boolean(resolveNoteStyle(current.style, defaultStyleResolved).toc);
-    const next: NoteStyle = {
-      ...resolveNoteStyle(current.style, defaultStyleResolved),
-      ...patch,
-      customStyle: true,
-    };
+  const next: NoteStyle = normalizeNoteStyle({
+    ...resolveNoteStyle(current.style, defaultStyleResolved),
+    ...patch,
+    customStyle: true,
+  });
     const optimistic = { ...current, style: next };
     activeNoteRef.current = optimistic;
     setActiveNote(optimistic);
@@ -1447,7 +1448,7 @@ export function NotesWindow({
                     <div className="nt-appearance" data-testid="notes-appearance">
                       <div className="nt-appearance-label">{t("notes.fontStyle")}</div>
                       <div className="nt-font-options" role="group" aria-label={t("notes.fontStyle")}>
-                        {(["default", "serif", "mono"] as const).map((font) => (
+                        {(["default", "sans", "serif", "kai", "mono"] as const).map((font) => (
                           <button
                             key={font}
                             type="button"
@@ -1461,9 +1462,30 @@ export function NotesWindow({
                           </button>
                         ))}
                       </div>
+                      <div className="nt-appearance-label">{t("notes.fontSize")}</div>
+                      <div
+                        className="nt-font-options nt-font-size-options"
+                        role="group"
+                        aria-label={t("notes.fontSize")}
+                      >
+                        {(["sm", "md", "lg", "xl"] as const).map((size) => (
+                          <button
+                            key={size}
+                            type="button"
+                            className={cn(
+                              "nt-font-option nt-font-size-option",
+                              activeStyle.fontSize === size && "is-active"
+                            )}
+                            aria-pressed={activeStyle.fontSize === size}
+                            data-testid={"notes-font-size-" + size}
+                            onClick={() => void updateStyle({ fontSize: size })}
+                          >
+                            <span>{t("notes.fontSize." + size)}</span>
+                          </button>
+                        ))}
+                      </div>
                       <div className="nt-appearance-label">{t("notes.appearanceLabel")}</div>
                       {([
-                        ["smallFont", "notes.fontSmall", "notes.fontSmallDesc"],
                         ["fullWidth", "notes.fullWidth", "notes.fullWidthDesc"],
                         ["toc", "notes.toc", "notes.tocDesc"],
                       ] as const).map(([key, labelKey, descKey]) => (
@@ -1574,7 +1596,10 @@ export function NotesWindow({
                   locked && "is-locked",
                   activeStyle.font === "serif" && "is-serif",
                   activeStyle.font === "mono" && "is-mono",
-                  activeStyle.smallFont && "is-small",
+                  activeStyle.font === "sans" && "is-sans",
+                  activeStyle.font === "kai" && "is-kai",
+                  activeStyle.fontSize === "sm" && "is-small",
+                  `is-font-${activeStyle.fontSize}`,
                   activeStyle.fullWidth && "is-fullwidth",
                   activeStyle.toc && "has-toc"
                 )}

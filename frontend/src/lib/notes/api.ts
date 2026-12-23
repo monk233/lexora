@@ -13,7 +13,9 @@ export interface NoteSummary {
 }
 
 export interface NoteStyle {
-  font: "default" | "serif" | "mono";
+  font: "default" | "sans" | "serif" | "mono" | "kai";
+  /** Body font-size preset. Legacy `smallFont` maps to "sm". */
+  fontSize: "sm" | "md" | "lg" | "xl";
   smallFont: boolean;
   fullWidth: boolean;
   toc: boolean;
@@ -23,15 +25,32 @@ export interface NoteStyle {
 
 export const DEFAULT_NOTE_STYLE: NoteStyle = {
   font: "default",
+  fontSize: "md",
   smallFont: false,
   fullWidth: false,
   toc: false,
 };
 
 export function normalizeNoteStyle(input?: Partial<NoteStyle> | null): NoteStyle {
+  const fontSize =
+    input?.fontSize === "sm" ||
+    input?.fontSize === "md" ||
+    input?.fontSize === "lg" ||
+    input?.fontSize === "xl"
+      ? input.fontSize
+      : input?.smallFont === true
+        ? "sm"
+        : "md";
   return {
-    font: input?.font === "serif" || input?.font === "mono" ? input.font : "default",
-    smallFont: input?.smallFont === true,
+    font:
+      input?.font === "sans" ||
+      input?.font === "serif" ||
+      input?.font === "mono" ||
+      input?.font === "kai"
+        ? input.font
+        : "default",
+    fontSize,
+    smallFont: fontSize === "sm",
     fullWidth: input?.fullWidth === true,
     toc: input?.toc === true,
     customStyle: input?.customStyle === true,

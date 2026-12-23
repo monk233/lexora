@@ -85,7 +85,7 @@ export function FloatingToolbar({
         const active = document.activeElement as HTMLElement | null;
         if (
           active?.closest(
-            '[data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [data-radix-popper-content-wrapper]'
+            '[data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [data-radix-popper-content-wrapper], [role="alertdialog"], [data-slot="alert-dialog-content"]'
           )
         ) {
           return;
@@ -108,7 +108,9 @@ export function FloatingToolbar({
           setRect(null);
           return;
         }
-        const half = Math.min(330, window.innerWidth / 2 - 16);
+        // The toolbar may be as wide as 80vw (all configured tools); clamp its
+        // center by half that width so neither edge can leave the viewport.
+        const half = window.innerWidth * 0.4;
         const x = Math.min(Math.max(bounds.left + bounds.width / 2, half), window.innerWidth - half);
         const below = bounds.top < 110;
         setRect({ x, y: below ? bounds.bottom + 12 : bounds.top - 12, below });

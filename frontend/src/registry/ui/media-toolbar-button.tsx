@@ -1,8 +1,6 @@
 // @ts-nocheck
 'use client';
 
-import { PlaceholderPlugin } from '@platejs/media/react';
-
 import type { DropdownMenuProps } from '@radix-ui/react-dropdown-menu';
 import {
   AudioLinesIcon,
@@ -35,6 +33,8 @@ import {
   DropdownMenuTrigger,
 } from '@/registry/ui/dropdown-menu';
 import { Input } from '@/registry/ui/input';
+import { insertMediaFiles } from '@/components/notes/plateMediaInsert';
+import { useI18n } from '@/lib/i18n';
 
 import {
   ToolbarSplitButton,
@@ -82,6 +82,16 @@ export function MediaToolbarButton({
   ...props
 }: DropdownMenuProps & { nodeType: string }) {
   const currentConfig = MEDIA_CONFIG[nodeType];
+  const { t } = useI18n();
+  const label = t(
+    nodeType === KEYS.video
+      ? 'notes.editor.toolbar.video'
+      : nodeType === KEYS.audio
+        ? 'notes.editor.toolbar.audio'
+        : nodeType === KEYS.file
+          ? 'notes.editor.toolbar.file'
+          : 'notes.editor.toolbar.image'
+  );
 
   const editor = useEditorRef();
   const [open, setOpen] = React.useState(false);
@@ -91,7 +101,7 @@ export function MediaToolbarButton({
     accept: currentConfig.accept,
     multiple: true,
     onFilesSelected: ({ plainFiles: updatedFiles }) => {
-      editor.getTransforms(PlaceholderPlugin).insert.media(updatedFiles);
+      void insertMediaFiles(editor, updatedFiles);
     },
   });
 
@@ -109,7 +119,7 @@ export function MediaToolbarButton({
         }}
         pressed={open}
       >
-        <ToolbarSplitButtonPrimary>
+        <ToolbarSplitButtonPrimary aria-label={label} title={label}>
           {currentConfig.icon}
         </ToolbarSplitButtonPrimary>
 
@@ -126,16 +136,17 @@ export function MediaToolbarButton({
           <DropdownMenuContent
             align="start"
             alignOffset={-32}
+            className="ignore-click-outside/toolbar"
             onClick={(e) => e.stopPropagation()}
           >
             <DropdownMenuGroup>
               <DropdownMenuItem onSelect={() => openFilePicker()}>
                 {currentConfig.icon}
-                Upload from computer
+                {t('notes.editor.media.uploadLocal')}
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setDialogOpen(true)}>
                 <LinkIcon />
-                Insert via URL
+                {t('notes.editor.media.insertUrl')}
               </DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>
@@ -148,9 +159,10 @@ export function MediaToolbarButton({
         }}
         open={dialogOpen}
       >
-        <AlertDialogContent className="gap-6">
+        <AlertDialogContent className="ignore-click-outside/toolbar gap-6">
           <MediaUrlDialogContent
             currentConfig={currentConfig}
+            label={label}
             nodeType={nodeType}
             setOpen={setDialogOpen}
           />
@@ -162,18 +174,21 @@ export function MediaToolbarButton({
 
 function MediaUrlDialogContent({
   currentConfig,
+  label,
   nodeType,
   setOpen,
 }: {
   currentConfig: (typeof MEDIA_CONFIG)[string];
+  label: string;
   nodeType: string;
   setOpen: (value: boolean) => void;
 }) {
   const editor = useEditorRef();
+  const { t } = useI18n();
   const [url, setUrl] = React.useState('');
 
   const embedMedia = React.useCallback(() => {
-    if (!isUrl(url)) return toast.error('Invalid URL');
+    if (!isUrl(url)) return toast.error(t('notes.editor.media.invalidUrl'));
 
     setOpen(false);
     editor.tf.insertNodes({
@@ -182,12 +197,14 @@ function MediaUrlDialogContent({
       type: nodeType,
       url,
     });
-  }, [url, editor, nodeType, setOpen]);
+  }, [url, editor, nodeType, setOpen, t]);
 
   return (
     <>
       <AlertDialogHeader>
-        <AlertDialogTitle>{currentConfig.title}</AlertDialogTitle>
+        <AlertDialogTitle>
+          {t('notes.editor.media.insertTitle', { type: label })}
+        </AlertDialogTitle>
       </AlertDialogHeader>
 
       <AlertDialogDescription className="group relative w-full">
@@ -212,14 +229,14 @@ function MediaUrlDialogContent({
       </AlertDialogDescription>
 
       <AlertDialogFooter>
-        <AlertDialogCancel>Cancel</AlertDialogCancel>
+        <AlertDialogCancel>{t('notes.editor.media.cancel')}</AlertDialogCancel>
         <AlertDialogAction
           onClick={(e) => {
             e.preventDefault();
             embedMedia();
           }}
         >
-          Accept
+          {t('notes.editor.media.accept')}
         </AlertDialogAction>
       </AlertDialogFooter>
     </>

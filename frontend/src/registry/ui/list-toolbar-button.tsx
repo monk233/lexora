@@ -11,23 +11,39 @@ import { useEditorRef, useEditorSelector } from 'platejs/react';
 import * as React from 'react';
 
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/registry/ui/dropdown-menu';
-
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/registry/ui/popover';
 import {
   ToolbarButton,
   ToolbarSplitButton,
   ToolbarSplitButtonPrimary,
   ToolbarSplitButtonSecondary,
 } from './toolbar';
+import { useI18n } from '@/lib/i18n';
+
+const optionClass =
+  'flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent focus:bg-accent';
 
 export function BulletedListToolbarButton() {
   const editor = useEditorRef();
+  const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
+  const savedSelection = React.useRef(null);
+  const captureSelection = () => {
+    savedSelection.current = editor.selection;
+  };
+  const applyListStyle = (style) => {
+    const selection = savedSelection.current ?? editor.selection;
+    if (selection) editor.tf.select(selection as never);
+    editor.tf.focus();
+    toggleList(editor, { listStyleType: style });
+  };
+  const selectStyle = (style) => {
+    applyListStyle(style);
+    setOpen(false);
+  };
 
   const pressed = useEditorSelector(
     (editor) =>
@@ -39,73 +55,81 @@ export function BulletedListToolbarButton() {
     []
   );
 
+  const options = [
+    [ListStyleType.Disc, 'notes.editor.listStyle.disc', 'rounded-full border border-current bg-current'],
+    [ListStyleType.Circle, 'notes.editor.listStyle.circle', 'rounded-full border border-current'],
+    [ListStyleType.Square, 'notes.editor.listStyle.square', 'border border-current bg-current'],
+  ];
+
   return (
     <ToolbarSplitButton pressed={open}>
       <ToolbarSplitButtonPrimary
         className="data-[state=on]:bg-accent data-[state=on]:text-accent-foreground"
+        aria-label={t('notes.editor.label.bulletedList')}
         data-state={pressed ? 'on' : 'off'}
-        onClick={() => {
-          toggleList(editor, {
-            listStyleType: ListStyleType.Disc,
-          });
-        }}
+        onPointerDown={captureSelection}
+        onClick={() => applyListStyle(ListStyleType.Disc)}
       >
         <List className="size-4" />
       </ToolbarSplitButtonPrimary>
 
-      <DropdownMenu modal={false} onOpenChange={setOpen} open={open}>
-        <DropdownMenuTrigger asChild>
-          <ToolbarSplitButtonSecondary />
-        </DropdownMenuTrigger>
-
-        <DropdownMenuContent align="start" alignOffset={-32}>
-          <DropdownMenuGroup>
-            <DropdownMenuItem
-              onClick={() =>
-                toggleList(editor, {
-                  listStyleType: ListStyleType.Disc,
-                })
-              }
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          if (next) captureSelection();
+          setOpen(next);
+        }}
+      >
+        <PopoverTrigger asChild>
+          <ToolbarSplitButtonSecondary
+            aria-label={t('notes.editor.label.bulletedList')}
+            onPointerDown={captureSelection}
+          />
+        </PopoverTrigger>
+        <PopoverContent
+          align="start"
+          sideOffset={6}
+          className="ignore-click-outside/toolbar z-50 w-auto min-w-[140px] rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+          onOpenAutoFocus={(event) => event.preventDefault()}
+        >
+          {options.map(([style, labelKey, marker]) => (
+            <button
+              key={style}
+              type="button"
+              className={optionClass}
+              data-testid={`list-style-${style}`}
+              onClick={() => selectStyle(style)}
             >
-              <div className="flex items-center gap-2">
-                <div className="size-2 rounded-full border border-current bg-current" />
-                Default
-              </div>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() =>
-                toggleList(editor, {
-                  listStyleType: ListStyleType.Circle,
-                })
-              }
-            >
-              <div className="flex items-center gap-2">
-                <div className="size-2 rounded-full border border-current" />
-                Circle
-              </div>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() =>
-                toggleList(editor, {
-                  listStyleType: ListStyleType.Square,
-                })
-              }
-            >
-              <div className="flex items-center gap-2">
-                <div className="size-2 border border-current bg-current" />
-                Square
-              </div>
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+              <span className="flex size-4 items-center justify-center" aria-hidden="true">
+                <span className={`block size-2 ${marker}`} />
+              </span>
+              {t(labelKey)}
+            </button>
+          ))}
+        </PopoverContent>
+      </Popover>
     </ToolbarSplitButton>
   );
 }
 
 export function NumberedListToolbarButton() {
   const editor = useEditorRef();
+  const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
+  const savedSelection = React.useRef(null);
+  const captureSelection = () => {
+    savedSelection.current = editor.selection;
+  };
+  const applyListStyle = (style) => {
+    const selection = savedSelection.current ?? editor.selection;
+    if (selection) editor.tf.select(selection as never);
+    editor.tf.focus();
+    toggleList(editor, { listStyleType: style });
+  };
+  const selectStyle = (style) => {
+    applyListStyle(style);
+    setOpen(false);
+  };
 
   const pressed = useEditorSelector(
     (editor) =>
@@ -119,75 +143,58 @@ export function NumberedListToolbarButton() {
     []
   );
 
+  const options = [
+    [ListStyleType.Decimal, 'notes.editor.listStyle.decimal'],
+    [ListStyleType.LowerAlpha, 'notes.editor.listStyle.lowerAlpha'],
+    [ListStyleType.UpperAlpha, 'notes.editor.listStyle.upperAlpha'],
+    [ListStyleType.LowerRoman, 'notes.editor.listStyle.lowerRoman'],
+    [ListStyleType.UpperRoman, 'notes.editor.listStyle.upperRoman'],
+  ];
+
   return (
     <ToolbarSplitButton pressed={open}>
       <ToolbarSplitButtonPrimary
         className="data-[state=on]:bg-accent data-[state=on]:text-accent-foreground"
+        aria-label={t('notes.editor.label.numberedList')}
         data-state={pressed ? 'on' : 'off'}
-        onClick={() =>
-          toggleList(editor, {
-            listStyleType: ListStyleType.Decimal,
-          })
-        }
+        onPointerDown={captureSelection}
+        onClick={() => applyListStyle(ListStyleType.Decimal)}
       >
         <ListOrdered className="size-4" />
       </ToolbarSplitButtonPrimary>
 
-      <DropdownMenu modal={false} onOpenChange={setOpen} open={open}>
-        <DropdownMenuTrigger asChild>
-          <ToolbarSplitButtonSecondary />
-        </DropdownMenuTrigger>
-
-        <DropdownMenuContent align="start" alignOffset={-32}>
-          <DropdownMenuGroup>
-            <DropdownMenuItem
-              onSelect={() =>
-                toggleList(editor, {
-                  listStyleType: ListStyleType.Decimal,
-                })
-              }
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          if (next) captureSelection();
+          setOpen(next);
+        }}
+      >
+        <PopoverTrigger asChild>
+          <ToolbarSplitButtonSecondary
+            aria-label={t('notes.editor.label.numberedList')}
+            onPointerDown={captureSelection}
+          />
+        </PopoverTrigger>
+        <PopoverContent
+          align="start"
+          sideOffset={6}
+          className="ignore-click-outside/toolbar z-50 w-auto min-w-[190px] rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+          onOpenAutoFocus={(event) => event.preventDefault()}
+        >
+          {options.map(([style, labelKey]) => (
+            <button
+              key={style}
+              type="button"
+              className={optionClass}
+              data-testid={`list-style-${style}`}
+              onClick={() => selectStyle(style)}
             >
-              Decimal (1, 2, 3)
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() =>
-                toggleList(editor, {
-                  listStyleType: ListStyleType.LowerAlpha,
-                })
-              }
-            >
-              Lower Alpha (a, b, c)
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() =>
-                toggleList(editor, {
-                  listStyleType: ListStyleType.UpperAlpha,
-                })
-              }
-            >
-              Upper Alpha (A, B, C)
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() =>
-                toggleList(editor, {
-                  listStyleType: ListStyleType.LowerRoman,
-                })
-              }
-            >
-              Lower Roman (i, ii, iii)
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() =>
-                toggleList(editor, {
-                  listStyleType: ListStyleType.UpperRoman,
-                })
-              }
-            >
-              Upper Roman (I, II, III)
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+              {t(labelKey)}
+            </button>
+          ))}
+        </PopoverContent>
+      </Popover>
     </ToolbarSplitButton>
   );
 }
@@ -195,11 +202,12 @@ export function NumberedListToolbarButton() {
 export function TodoListToolbarButton(
   props: React.ComponentProps<typeof ToolbarButton>
 ) {
+  const { t } = useI18n();
   const state = useIndentTodoToolBarButtonState({ nodeType: 'todo' });
   const { props: buttonProps } = useIndentTodoToolBarButton(state);
 
   return (
-    <ToolbarButton {...props} {...buttonProps} tooltip="Todo">
+    <ToolbarButton {...props} {...buttonProps} tooltip={t('notes.editor.label.todoList')}>
       <ListTodoIcon />
     </ToolbarButton>
   );

@@ -52,6 +52,9 @@ struct NotesMeta {
 pub struct NoteStyle {
     pub font: String,
     pub small_font: bool,
+    /// Body font-size preset: "sm" | "md" | "lg" | "xl". Empty in legacy
+    /// records; normalize_style derives it from small_font.
+    pub font_size: String,
     pub full_width: bool,
     pub toc: bool,
     /// True when the user changed appearance for this note individually;
@@ -61,7 +64,7 @@ pub struct NoteStyle {
 
 impl Default for NoteStyle {
     fn default() -> Self {
-        Self { font: "default".to_string(), small_font: false, full_width: false, toc: false, custom_style: false }
+        Self { font: "default".to_string(), small_font: false, font_size: String::new(), full_width: false, toc: false, custom_style: false }
     }
 }
 
@@ -275,7 +278,7 @@ fn created_ms(path: &Path, meta: &NotesMeta, id: &str) -> u64 {
 }
 
 fn note_style(meta: &NotesMeta, id: &str) -> NoteStyle {
-    meta.styles.get(id).cloned().unwrap_or_default()
+    normalize_style(meta.styles.get(id).cloned().unwrap_or_default())
 }
 
 fn build_listing(root: &Path) -> Value {
@@ -431,9 +434,13 @@ fn replace_meta_key(meta: &mut NotesMeta, old: &str, new: &str) {
 }
 
 fn normalize_style(mut style: NoteStyle) -> NoteStyle {
-    if !matches!(style.font.as_str(), "default" | "serif" | "mono") {
+    if !matches!(style.font.as_str(), "default" | "sans" | "serif" | "mono" | "kai") {
         style.font = "default".to_string();
     }
+    if !matches!(style.font_size.as_str(), "sm" | "md" | "lg" | "xl") {
+        style.font_size = if style.small_font { "sm" } else { "md" }.to_string();
+    }
+    style.small_font = style.font_size == "sm";
     style
 }
 

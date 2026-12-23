@@ -194,7 +194,7 @@ export function FontColorToolbarButton({
         </ToolbarButton>
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent align="start">
+      <DropdownMenuContent align="start" className="ignore-click-outside/toolbar">
         <ColorPicker
           clearColor={clearColor}
           color={selectedColor || color}

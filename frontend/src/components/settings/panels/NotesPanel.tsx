@@ -241,10 +241,10 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
   const saveDefaultStyle = (patch: Partial<NoteStyle>) => {
     form.save({
       notes: {
-        defaultStyle: {
+        defaultStyle: normalizeNoteStyle({
           ...defaultStyle,
           ...patch,
-        },
+        }),
       },
     });
   };
@@ -362,7 +362,7 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
             <SegmentedControl
               ariaLabel={t("notes.fontStyle")}
               value={defaultStyle.font}
-              options={(["default", "serif", "mono"] as const).map((font) => ({
+              options={(["default", "sans", "serif", "kai", "mono"] as const).map((font) => ({
                 value: font,
                 label: t("notes.font." + font),
                 id: `notes-default-font-${font}`,
@@ -374,21 +374,23 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
             />
           </div>
         </Field>
-        <Field
-          label={t("notes.fontSmall")}
-          hint={t("notes.fontSmallDesc")}
-          action={
-            <Switch
-              id="notes-default-small-font"
-              size="sm"
-              checked={defaultStyle.smallFont}
-              aria-label={t("notes.fontSmall")}
-              onCheckedChange={(checked) =>
-                saveDefaultStyle({ smallFont: checked === true })
+        <Field label={t("notes.fontSize")}>
+          <div id="notes-default-font-size">
+            <SegmentedControl
+              ariaLabel={t("notes.fontSize")}
+              value={defaultStyle.fontSize}
+              options={(["sm", "md", "lg", "xl"] as const).map((size) => ({
+                value: size,
+                label: t("notes.fontSize." + size),
+                id: `notes-default-font-size-${size}`,
+                testId: `notes-default-font-size-${size}`,
+              }))}
+              onChange={(value) =>
+                saveDefaultStyle({ fontSize: value as NoteStyle["fontSize"] })
               }
             />
-          }
-        />
+          </div>
+        </Field>
         <Field
           label={t("notes.fullWidth")}
           hint={t("notes.fullWidthDesc")}
