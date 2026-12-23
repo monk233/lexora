@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+### R39.26：“转换为”下拉限高五 + 搜索；AI 确认面板方向键在真实焦点顺序下可靠切换
+
+- **“转换为”下拉菜单**：
+  - 选项列表最大高度 `160px`（每项 32px，默认完整展示 5 行），其余通过滚动查看。实测 15 项时 `clientHeight=160 / scrollHeight=480`，首屏可见 `正文、一级标题、二级标题、三级标题、四级标题`。
+  - 下拉顶部新增自动聚焦的搜索框（占位「搜索类型…」/ "Search block types…"），支持按本地化名称、英文原名、keywords、块类型值过滤；无结果时显示「无匹配结果」。搜索框内 Enter 应用首个过滤结果并关闭，`ArrowDown` 跳到首个结果交给 Radix 菜单导航，Esc 关闭；输入时不触发菜单 typeahead。实测输入「标题」过滤出 6 项、输入「一级」仅 1 项、Enter 应用为 H1；输入 `zzz` 显示无匹配结果。搜索框 `size=1` + `w-full` 不撑宽下拉，菜单仍宽 122px。
+  - 修复在搜索框聚焦（编辑器失焦、DOM selection 折叠）时 `FloatingToolbar` 被卸载导致整个下拉关闭的问题：工具栏的 selection 更新在焦点位于 Radix 下拉/子菜单/Popover portal 内时保留当前定位，不隐藏；
+- **AI 确认面板方向键**：
+  - 旧实现依赖确认面板容器的 React `onKeyDown` 冒泡；真实 WebView2 中 Plate 的全局热键会先看到编辑子树内的方向键，且流结束后的收尾可能把焦点还给编辑器，导致「看似聚焦在接受但左右键不切选项」。改为 `useConfirmPanelNavigation`：确认态激活时在 `window` 上注册 **capture** `keydown` 监听，仅当 `document.activeElement` 位于当前确认面板内时处理 ←/→/↑/↓ 循环切换 接受/丢弃/重试 与 Enter 触发当前按钮，`preventDefault + stopPropagation + stopImmediatePropagation` 阻止 Plate 热键抢键。
+  - 自动聚焦在 0 / 60 / 180ms 复验：若晚到的流清理把焦点送回编辑器或 body，则重新聚焦首个确认按钮；若焦点已被用户移到其它笔记控件或已在面板内操作则不再抢焦点。
+  - 行内红/绿建议确认胶囊与底部技能确认条都接入同一捕获逻辑；实测两类流程：自动聚焦「接受」→ 右键依次到「丢弃」「重试」→ 左键返回 → Enter 执行丢弃/接受并正确更新正文。
+- **验证**：i18n 17 项 + NotesPanel 5 项、旧四项 19 项、AI 续写丢弃回归、各 headless 探针通过；`typecheck:web`、`build:web`、`npm run build` 通过。
+- **发布**：Windows x64 release `23,602,176 bytes`，SHA-256 `8524AED016B17FAA682E9F6DF7A87D07D2D592034444F36A1436C90D1EA466E9`。
+
 ### R39.25：快捷笔记十项体验修复（占位/列表/图片/拖拽/划词工具栏配置/AI 确认聚焦）
 
 - **1) 多重 Placeholder 重叠 + 小字号列表对齐**：
