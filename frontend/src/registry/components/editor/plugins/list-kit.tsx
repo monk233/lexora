@@ -6,12 +6,37 @@ import {
   isOrderedList,
   OrderedListRules,
   TaskListRules,
+  toggleList,
 } from '@platejs/list';
 import { ListPlugin } from '@platejs/list/react';
-import { KEYS } from 'platejs';
+import { createRuleFactory, KEYS } from 'platejs';
 
 import { IndentKit } from '@/registry/components/editor/plugins/indent-kit';
 import { BlockList } from '@/registry/ui/block-list';
+
+const isListInputBlocked = (editor) =>
+  editor.api.some({ match: { type: [editor.getType(KEYS.codeBlock)] } });
+
+const createOrderedStyleRule = (variant, pattern, listStyleType) =>
+  createRuleFactory({
+    type: 'blockStart',
+    variant,
+    enabled: ({ editor }) => !isListInputBlocked(editor),
+    trigger: ' ',
+    match: () => pattern,
+    apply: ({ editor }, match) => {
+      editor.tf.delete({ at: match.range });
+      toggleList(editor, { listStyleType });
+      return true;
+    },
+  })();
+
+const customOrderedRules = [
+  createOrderedStyleRule('lowerRomanDot', /^[ivxlcdm]+\.$/, 'lower-roman'),
+  createOrderedStyleRule('upperRomanDot', /^[IVXLCDM]+\.$/, 'upper-roman'),
+  createOrderedStyleRule('lowerAlphaDot', /^[a-z]\.$/, 'lower-alpha'),
+  createOrderedStyleRule('upperAlphaDot', /^[A-Z]\.$/, 'upper-alpha'),
+];
 
 export const ListKit = [
   ...IndentKit,
@@ -21,6 +46,7 @@ export const ListKit = [
       BulletedListRules.markdown({ variant: '*' }),
       OrderedListRules.markdown({ variant: '.' }),
       OrderedListRules.markdown({ variant: ')' }),
+      ...customOrderedRules,
       TaskListRules.markdown({ checked: false }),
       TaskListRules.markdown({ checked: true }),
     ],

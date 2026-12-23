@@ -1763,7 +1763,7 @@ html[data-window="notes"] body {
 }
 
 /* Same robust focus ring for the bottom skill confirmation bar buttons. */
-[data-testid="ai-skill-confirm-bar"] button:focus {
+html[data-window="notes"] [data-testid="ai-skill-confirm-bar"] button:focus {
   outline: 2px solid var(--lx-accent) !important;
   outline-offset: 1px !important;
   box-shadow: 0 0 0 2px var(--lx-accent) !important;
@@ -3022,6 +3022,49 @@ html[data-window="notes"] .nt-main .nt-editor.bn-root {
  * hit area so it is usable even when the block isn't already selected. */
 .nt-floating-toolbar-main > div:last-child {
   display: none !important;
+}
+
+/* Radix portals (emoji picker, dropdowns, list popovers) must paint above
+ * the floating selection toolbar and the overflow panel. */
+html[data-window="notes"] body > [data-radix-popper-content-wrapper] {
+  z-index: 120 !important;
+}
+
+/* Notes controls/options keep their hover/active background but never draw
+ * browser or library focus outlines/rings (portaled menus are outside
+ * .nt-shell, so the quiet-controls reset alone cannot reach them). */
+html[data-window="notes"] body
+  :where(
+    button,
+    a,
+    [role="button"],
+    [role="menuitem"],
+    [role="menuitemradio"],
+    [role="menuitemcheckbox"],
+    [role="option"],
+    [role="tab"],
+    [role="radio"],
+    [role="checkbox"],
+    [role="switch"],
+    [role="combobox"]
+  ):focus,
+html[data-window="notes"] body
+  :where(
+    button,
+    a,
+    [role="button"],
+    [role="menuitem"],
+    [role="menuitemradio"],
+    [role="menuitemcheckbox"],
+    [role="option"],
+    [role="tab"],
+    [role="radio"],
+    [role="checkbox"],
+    [role="switch"],
+    [role="combobox"]
+  ):focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
 }
 
 .nt-plate-content .slate-gutterLeft {

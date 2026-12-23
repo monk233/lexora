@@ -14,15 +14,11 @@ import {
   usePluginOption,
 } from 'platejs/react';
 import * as React from 'react';
-import { setBlockType } from '@/registry/components/editor/transforms';
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuGroup,
   ContextMenuItem,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '@/registry/ui/context-menu';
 import { useIsTouchDevice } from '@/registry/hooks/use-is-touch-device';
@@ -35,29 +31,133 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
   const { api, editor } = useEditorPlugin(BlockMenuPlugin);
   const [value, setValue] = React.useState<Value>(null);
-  const [imageMenu, setImageMenu] = React.useState(false);
+  const [clipboard, setClipboard] = React.useState({ text: '', html: '' });
   const isTouch = useIsTouchDevice();
   const readOnly = useEditorReadOnly();
   const openId = usePluginOption(BlockMenuPlugin, 'openId');
   const isOpen = openId === BLOCK_CONTEXT_MENU_ID;
+  const blockSelection = editor.getApi(BlockSelectionPlugin).blockSelection;
 
-  const handleTurnInto = React.useCallback(
-    (type: string) => {
-      editor
-        .getApi(BlockSelectionPlugin)
-        .blockSelection.getNodes()
-        .forEach(([, path]) => {
-          setBlockType(editor, type, { at: path });
-        });
+  const readClipboard = React.useCallback(async () => {
+    let text = '';
+    let html = '';
+    try {
+      if (navigator.clipboard?.read) {
+        const items = await navigator.clipboard.read();
+        for (const item of items) {
+          if (item.types.includes('text/html')) {
+            html = await (await item.getType('text/html')).text();
+          }
+          if (item.types.includes('text/plain')) {
+            text = await (await item.getType('text/plain')).text();
+          }
+        }
+      }
+      if (!text && !html && navigator.clipboard?.readText) {
+        text = await navigator.clipboard.readText();
+      }
+    } catch {
+      try {
+        if (navigator.clipboard?.readText) {
+          text = await navigator.clipboard.readText();
+        }
+      } catch {
+        // Clipboard permission denied — keep both paste actions disabled.
+      }
+    }
+    setClipboard({ text: text || '', html: html || '' });
+  }, []);
+
+  const selectedBlocks = () => blockSelection.getNodes({ sort: true });
+  const hasTextSelection = () => Boolean(editor.selection && editor.api.isExpanded());
+  const selectedText = () => {
+    if (hasTextSelection()) return editor.api.string(editor.selection);
+    const blocks = selectedBlocks();
+    if (blocks.length) {
+      return blocks.map(([, path]) => editor.api.string(path)).join('\n');
+    }
+    const block = editor.api.block();
+    return block ? editor.api.string(block[1]) : '';
+  };
+
+  const copySelection = React.useCallback(async () => {
+    const text = selectedText();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Older WebView may deny clipboard writes for a portaled menu action.
+    }
+    void readClipboard();
+  }, [editor]);
+
+  const deleteSelection = React.useCallback(() => {
+    if (hasTextSelection()) {
+      editor.tf.delete();
+    } else if (selectedBlocks().length) {
+      blockSelection.removeNodes();
+    } else {
+      const block = editor.api.block();
+      if (block) editor.tf.removeNodes({ at: block[1] });
+    }
+    editor.tf.focus();
+  }, [editor]);
+
+  const cutSelection = React.useCallback(async () => {
+    const text = selectedText();
+    if (text) {
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        // Still remove the selection if clipboard write is unavailable.
+      }
+    }
+    deleteSelection();
+    void readClipboard();
+  }, [editor]);
+
+  const collapseBlockSelectionForPaste = React.useCallback(() => {
+    if (!hasTextSelection() && selectedBlocks().length) {
+      const blocks = selectedBlocks();
+      const lastPath = blocks[blocks.length - 1][1];
+      const end = editor.api.end(lastPath);
+      if (end) editor.tf.select(end);
+    }
+    editor.tf.focus();
+  }, [editor]);
+
+  const pasteClipboard = React.useCallback(
+    (plain: boolean) => {
+      const text = clipboard.text;
+      if (!text && (plain || !clipboard.html)) return;
+      collapseBlockSelectionForPaste();
+      if (!plain && clipboard.html) {
+        try {
+          const data = new DataTransfer();
+          data.setData('text/html', clipboard.html);
+          if (text) data.setData('text/plain', text);
+          editor.tf.insertData(data);
+          return;
+        } catch {
+          // Fall through to plain text insertion.
+        }
+      }
+      editor.tf.insertText(text);
     },
-    [editor]
+    [clipboard, editor]
   );
 
   const handleAlign = React.useCallback(
     (align: 'center' | 'left' | 'right') => {
-      editor
-        .getTransforms(BlockSelectionPlugin)
-        .blockSelection.setNodes({ align });
+      const blocks = selectedBlocks();
+      if (blocks.length) {
+        editor
+          .getTransforms(BlockSelectionPlugin)
+          .blockSelection.setNodes({ align });
+        return;
+      }
+      const block = editor.api.block();
+      if (block) editor.tf.setNodes({ align }, { at: block[1] });
     },
     [editor]
   );
@@ -70,23 +170,14 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
     <ContextMenu
       modal={false}
       onOpenChange={(open) => {
-        if (!open) {
-          api.blockMenu.hide();
-        }
+        if (!open) api.blockMenu.hide();
       }}
     >
       <ContextMenuTrigger
         asChild
         onContextMenu={(event) => {
-          const dataset = (event.target as HTMLElement).dataset;
-          const disabled =
-            dataset?.slateEditor === 'true' ||
-            readOnly ||
-            dataset?.plateOpenContextMenu === 'false';
-
-          if (disabled) return event.preventDefault();
-          setImageMenu(Boolean((event.target as HTMLElement).closest('.slate-img')));
-
+          setValue(null);
+          void readClipboard();
           setTimeout(() => {
             api.blockMenu.show(BLOCK_CONTEXT_MENU_ID, {
               x: event.clientX,
@@ -99,151 +190,53 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
       </ContextMenuTrigger>
       {isOpen && (
         <ContextMenuContent
-          className={imageMenu ? "w-auto min-w-[168px]" : "w-64"}
+          className="w-56"
           onCloseAutoFocus={(e) => {
             e.preventDefault();
             editor.getApi(BlockSelectionPlugin).blockSelection.focus();
-
             if (value === 'askAI') {
               editor.getApi(AIChatPlugin).aiChat.show();
             }
-
             setValue(null);
           }}
         >
-          {imageMenu ? (
-            <ContextMenuGroup>
-              <ContextMenuItem
-                onClick={() => {
-                  setValue('askAI');
-                }}
-              >
-                {translateEditorLabel(t, 'Ask AI')}
-              </ContextMenuItem>
-              <ContextMenuItem
-                onClick={() => {
-                  editor
-                    .getTransforms(BlockSelectionPlugin)
-                    .blockSelection.removeNodes();
-                  editor.tf.focus();
-                }}
-              >
-                {t('notes.editor.blockMenu.delete')}
-              </ContextMenuItem>
-              <ContextMenuItem
-                onClick={() => {
-                  editor
-                    .getTransforms(BlockSelectionPlugin)
-                    .blockSelection.duplicate();
-                }}
-              >
-                {t('notes.editor.code.copy')}
-              </ContextMenuItem>
-              <ContextMenuSub>
-                <ContextMenuSubTrigger>{t('notes.editor.blockMenu.align')}</ContextMenuSubTrigger>
-                <ContextMenuSubContent className="w-48">
-                  <ContextMenuItem onClick={() => handleAlign('left')}>
-                    {t('notes.editor.blockMenu.alignLeft')}
-                  </ContextMenuItem>
-                  <ContextMenuItem onClick={() => handleAlign('center')}>
-                    {t('notes.editor.blockMenu.alignCenter')}
-                  </ContextMenuItem>
-                  <ContextMenuItem onClick={() => handleAlign('right')}>
-                    {t('notes.editor.blockMenu.alignRight')}
-                  </ContextMenuItem>
-                </ContextMenuSubContent>
-              </ContextMenuSub>
-            </ContextMenuGroup>
-          ) : (
-            <>
-              <ContextMenuGroup>
-                <ContextMenuItem
-                  onClick={() => {
-                    setValue('askAI');
-                  }}
-                >
-                  {translateEditorLabel(t, 'Ask AI')}
-                </ContextMenuItem>
-                <ContextMenuItem
-                  onClick={() => {
-                    editor
-                      .getTransforms(BlockSelectionPlugin)
-                      .blockSelection.removeNodes();
-                    editor.tf.focus();
-                  }}
-                >
-                  {t('notes.editor.blockMenu.delete')}
-                </ContextMenuItem>
-                <ContextMenuItem
-                  onClick={() => {
-                    editor
-                      .getTransforms(BlockSelectionPlugin)
-                      .blockSelection.duplicate();
-                  }}
-                >
-                  {t('notes.editor.blockMenu.duplicate')}
-                </ContextMenuItem>
-                <ContextMenuSub>
-                  <ContextMenuSubTrigger>{translateEditorLabel(t, 'Turn into')}</ContextMenuSubTrigger>
-                  <ContextMenuSubContent className="w-48">
-                    <ContextMenuItem onClick={() => handleTurnInto(KEYS.p)}>
-                      {t('notes.editor.blockMenu.paragraph')}
-                    </ContextMenuItem>
-                    <ContextMenuItem onClick={() => handleTurnInto(KEYS.h1)}>
-                      {translateEditorLabel(t, 'Heading 1')}
-                    </ContextMenuItem>
-                    <ContextMenuItem onClick={() => handleTurnInto(KEYS.h2)}>
-                      {translateEditorLabel(t, 'Heading 2')}
-                    </ContextMenuItem>
-                    <ContextMenuItem onClick={() => handleTurnInto(KEYS.h3)}>
-                      {translateEditorLabel(t, 'Heading 3')}
-                    </ContextMenuItem>
-                    <ContextMenuItem onClick={() => handleTurnInto(KEYS.blockquote)}>
-                      {translateEditorLabel(t, 'Blockquote')}
-                    </ContextMenuItem>
-                    <ContextMenuItem onClick={() => handleTurnInto(KEYS.codeDrawing)}>
-                      {translateEditorLabel(t, 'Code Drawing')}
-                    </ContextMenuItem>
-                  </ContextMenuSubContent>
-                </ContextMenuSub>
-              </ContextMenuGroup>
-
-              <ContextMenuGroup>
-                <ContextMenuItem
-                  onClick={() =>
-                    editor
-                      .getTransforms(BlockSelectionPlugin)
-                      .blockSelection.setIndent(1)
-                  }
-                >
-                  {t('notes.editor.blockMenu.indent')}
-                </ContextMenuItem>
-                <ContextMenuItem
-                  onClick={() =>
-                    editor
-                      .getTransforms(BlockSelectionPlugin)
-                      .blockSelection.setIndent(-1)
-                  }
-                >
-                  {t('notes.editor.blockMenu.outdent')}
-                </ContextMenuItem>
-                <ContextMenuSub>
-                  <ContextMenuSubTrigger>{t('notes.editor.blockMenu.align')}</ContextMenuSubTrigger>
-                  <ContextMenuSubContent className="w-48">
-                    <ContextMenuItem onClick={() => handleAlign('left')}>
-                      {t('notes.editor.blockMenu.alignLeft')}
-                    </ContextMenuItem>
-                    <ContextMenuItem onClick={() => handleAlign('center')}>
-                      {t('notes.editor.blockMenu.alignCenter')}
-                    </ContextMenuItem>
-                    <ContextMenuItem onClick={() => handleAlign('right')}>
-                      {t('notes.editor.blockMenu.alignRight')}
-                    </ContextMenuItem>
-                  </ContextMenuSubContent>
-                </ContextMenuSub>
-              </ContextMenuGroup>
-            </>
-          )}
+          <ContextMenuGroup>
+            <ContextMenuItem onClick={() => setValue('askAI')}>
+              {translateEditorLabel(t, 'Ask AI')}
+            </ContextMenuItem>
+            <ContextMenuItem disabled={readOnly} onClick={() => void cutSelection()}>
+              {t('notes.editor.blockMenu.cut')}
+            </ContextMenuItem>
+            <ContextMenuItem onClick={() => void copySelection()}>
+              {t('notes.editor.blockMenu.copy')}
+            </ContextMenuItem>
+            <ContextMenuItem
+              disabled={readOnly || (!clipboard.text && !clipboard.html)}
+              onClick={() => pasteClipboard(false)}
+            >
+              {t('notes.editor.blockMenu.paste')}
+            </ContextMenuItem>
+            <ContextMenuItem
+              disabled={readOnly || !clipboard.text.trim()}
+              onClick={() => pasteClipboard(true)}
+            >
+              {t('notes.editor.blockMenu.pastePlain')}
+            </ContextMenuItem>
+          </ContextMenuGroup>
+          <ContextMenuGroup>
+            <ContextMenuItem disabled={readOnly} onClick={() => handleAlign('left')}>
+              {t('notes.editor.blockMenu.alignLeft')}
+            </ContextMenuItem>
+            <ContextMenuItem disabled={readOnly} onClick={() => handleAlign('center')}>
+              {t('notes.editor.blockMenu.alignCenter')}
+            </ContextMenuItem>
+            <ContextMenuItem disabled={readOnly} onClick={() => handleAlign('right')}>
+              {t('notes.editor.blockMenu.alignRight')}
+            </ContextMenuItem>
+            <ContextMenuItem disabled={readOnly} onClick={deleteSelection}>
+              {t('notes.editor.blockMenu.delete')}
+            </ContextMenuItem>
+          </ContextMenuGroup>
         </ContextMenuContent>
       )}
     </ContextMenu>

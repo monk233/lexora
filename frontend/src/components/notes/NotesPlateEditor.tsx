@@ -402,6 +402,7 @@ function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectio
             data-testid="notes-plate-editor"
             onPasteCapture={handleFilesPaste}
             onKeyDownCapture={handleEditorKeyDownCapture}
+            onContextMenu={(event) => event.preventDefault()}
           >
             <Editor
               variant="none"

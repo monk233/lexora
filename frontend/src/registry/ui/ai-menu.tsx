@@ -428,6 +428,7 @@ export function AIMenu() {
   const [input, setInput] = React.useState('');
 
   const chat = usePluginOption(AIChatPlugin, 'chat');
+  const aiEditor = usePluginOption(AIChatPlugin, 'aiEditor');
   const [dockEl, setDockEl] = React.useState<HTMLElement | null>(null);
   const [panelPosition, setPanelPosition] = React.useState<{
     top: number;
@@ -476,6 +477,8 @@ export function AIMenu() {
     (part) => part.type === 'text'
   )?.text;
   const isLoading = status === 'streaming' || status === 'submitted';
+  const isInsertResult =
+    mode === 'insert' || (toolName === 'generate' && mode !== 'chat');
   const isEditConfirmation =
     open &&
     !isLoading &&
@@ -483,16 +486,20 @@ export function AIMenu() {
     toolName === 'edit' &&
     !!(messages && messages.length > 0) &&
     !!content?.trim();
-  const isInlineLoading =
-    isLoading && mode !== 'insert' && !skillRun && toolName !== 'comment';
+  const isInlineLoading = isLoading;
   const isInlineConfirm =
     !isLoading &&
     !!messages &&
     messages.length > 0 &&
-    mode === 'chat' &&
-    toolName === 'edit';
+    !!content?.trim() &&
+    ((mode === 'chat' && toolName === 'edit') ||
+      isInsertResult ||
+      !!skillRun ||
+      toolName === 'comment');
   const inlinePanelVisible =
-    !!dockEl && open && (isInlineLoading || isInlineConfirm);
+    !!dockEl &&
+    (open || isLoading || !!skillRun || isInsertResult || toolName === 'comment') &&
+    (isInlineLoading || isInlineConfirm);
 
   React.useLayoutEffect(() => {
     if (!inlinePanelVisible || !dockEl) {
@@ -748,7 +755,24 @@ export function AIMenu() {
 
   useConfirmPanelNavigation(inlinePanelVisible && isInlineConfirm, panelRef);
 
+  const handleComments = (type: 'accept' | 'reject') => {
+    if (type === 'accept') {
+      editor.tf.unsetNodes([getTransientCommentKey()], {
+        at: [],
+        match: (n) => TextApi.isText(n) && !!n[KEYS.comment],
+      });
+    } else {
+      editor.getTransforms(commentPlugin).comment.unsetMark({ transient: true });
+    }
+    setNotesAiSkillRun(null);
+    api.aiChat.hide();
+  };
+
   const acceptDockResult = () => {
+    if (toolName === 'comment') {
+      handleComments('accept');
+      return;
+    }
     if (
       mode === 'chat' &&
       toolName === 'edit' &&
@@ -757,41 +781,56 @@ export function AIMenu() {
       editor.tf.focus({ edge: 'end' });
       return;
     }
+    if (skillRun || isInsertResult) {
+      const options = editor.getOptions(AIChatPlugin);
+      if (options.mode === 'chat' && options.toolName === 'generate') {
+        void editor.getTransforms(AIChatPlugin).aiChat.replaceSelection(aiEditor);
+      } else {
+        editor.getTransforms(AIChatPlugin).aiChat.accept();
+        editor.tf.focus({ edge: 'end' });
+      }
+      setNotesAiSkillRun(null);
+      api.aiChat.hide();
+      return;
+    }
     editor.getTransforms(AIChatPlugin).aiChat.accept();
     editor.tf.focus({ edge: 'end' });
   };
 
   const discardDockResult = () => {
+    if (toolName === 'comment') {
+      handleComments('reject');
+      return;
+    }
+    if (skillRun || isInsertResult) {
+      clearAiInsertPreview(editor);
+      setNotesAiSkillRun(null);
+      api.aiChat.hide({ undo: false, focus: false });
+      return;
+    }
     discardLexoraEditSuggestions(editor);
     editor.getTransforms(AIPlugin).ai.undo();
     api.aiChat.hide();
   };
 
   const retryDockResult = () => {
-    discardLexoraEditSuggestions(editor);
+    if (skillRun || isInsertResult) {
+      clearAiInsertPreview(editor);
+    } else {
+      discardLexoraEditSuggestions(editor);
+    }
     editor.setOption(AIChatPlugin, '_blockPath', null);
     editor.setOption(AIChatPlugin, '_blockChunks', '');
     editor.setOption(AIChatPlugin, 'streaming', false);
     void api.aiChat.reload();
   };
 
-  if (isLoading && mode === 'insert') return null;
-  if (isLoading && skillRun) return null;
-
-  // Generate/command results (inline purple AI content) are confirmed by the
-  // bottom-center capsule inside AILoadingBar; never show a popover for them.
-  if (
-    !isLoading &&
-    messages &&
-    messages.length > 0 &&
-    (mode === 'insert' || (toolName === 'generate' && mode !== 'chat'))
-  ) {
+  if (isLoading && !inlinePanelVisible) return null;
+  if (!isLoading && isInsertResult && messages && messages.length > 0 && !inlinePanelVisible) {
     return null;
   }
-
-  if (toolName === 'comment') return null;
-
-  if (!open) return null;
+  if (toolName === 'comment' && !inlinePanelVisible) return null;
+  if (!open && !inlinePanelVisible) return null;
 
   if (dockEl && inlinePanelVisible) {
     return createPortal(
@@ -816,7 +855,7 @@ export function AIMenu() {
             />
             <span className="nt-ai-loading-text">
               {content
-                ? t('notes.editor.ai.editing')
+                ? t('notes.editor.ai.writing')
                 : t('notes.editor.ai.thinking')}
             </span>
             <button
@@ -1424,259 +1463,5 @@ export const AIMenuItems = ({
 };
 
 export function AILoadingBar() {
-  const editor = useEditorRef();
-  const { t } = useI18n();
-  const content = useLastAssistantMessage()?.parts.find(
-    (part) => part.type === 'text'
-  )?.text;
-
-  const toolName = usePluginOption(AIChatPlugin, 'toolName');
-  const chat = usePluginOption(AIChatPlugin, 'chat');
-  const mode = usePluginOption(AIChatPlugin, 'mode');
-  const skillRun = useNotesAiSkillRun();
-  const aiEditor = usePluginOption(AIChatPlugin, 'aiEditor');
-
-  const { messages, status } = chat;
-
-  const { api } = useEditorPlugin(AIChatPlugin);
-
-  const isLoading = status === 'streaming' || status === 'submitted';
-  const showStatusBar =
-    isLoading && (!!skillRun || mode === 'insert' || toolName === 'comment');
-  const isInsertResult =
-    mode === 'insert' || (toolName === 'generate' && mode !== 'chat');
-  const showSkillConfirm =
-    !isLoading &&
-    (status === 'ready' || status === 'error') &&
-    !!(messages && messages.length > 0) &&
-    !!content?.trim() &&
-    isInsertResult;
-  const showBar = showStatusBar || showSkillConfirm;
-  const [barLeft, setBarLeft] = React.useState<number | null>(null);
-  const confirmBarRef = React.useRef<HTMLDivElement | null>(null);
-
-  React.useEffect(() => {
-    if (!showSkillConfirm) return;
-    const focusFirst = () => {
-      const bar = confirmBarRef.current;
-      if (!bar) return;
-      const active = document.activeElement as HTMLElement | null;
-      if (active && bar.contains(active)) return;
-      if (active && active !== document.body && !active.closest('.nt-plate-content, .nt-editor')) return;
-      const first = bar.querySelector<HTMLButtonElement>('button:not([disabled])');
-      first?.focus({ preventScroll: true });
-    };
-    focusFirst();
-    const timers = [
-      window.setTimeout(focusFirst, 60),
-      window.setTimeout(focusFirst, 180),
-    ];
-    return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [showSkillConfirm, content]);
-
-  useConfirmPanelNavigation(showSkillConfirm, confirmBarRef);
-
-  React.useEffect(() => {
-    if (!showBar) return;
-    const update = () => {
-      const wrap =
-        document.querySelector<HTMLElement>('.nt-editor-wrap') ||
-        document.querySelector<HTMLElement>('.nt-plate-editor');
-      if (!wrap) {
-        setBarLeft(window.innerWidth / 2);
-        return;
-      }
-      const rect = wrap.getBoundingClientRect();
-      setBarLeft(rect.left + rect.width / 2);
-    };
-    update();
-    window.addEventListener('resize', update);
-    let observer: ResizeObserver | null = null;
-    const wrap = document.querySelector<HTMLElement>('.nt-editor-wrap');
-    if (wrap && typeof ResizeObserver !== 'undefined') {
-      observer = new ResizeObserver(update);
-      observer.observe(wrap);
-    }
-    return () => {
-      window.removeEventListener('resize', update);
-      observer?.disconnect();
-    };
-  }, [showBar]);
-
-  const acceptSkill = () => {
-    addCrashBreadcrumb('ai.skill.accept', { skillRun });
-    const options = editor.getOptions(AIChatPlugin);
-    if (options.mode === 'chat' && options.toolName === 'generate') {
-      void editor
-        .getTransforms(AIChatPlugin)
-        .aiChat.replaceSelection(aiEditor!);
-    } else {
-      editor.getTransforms(AIChatPlugin).aiChat.accept();
-      editor.tf.focus({ edge: 'end' });
-    }
-    setNotesAiSkillRun(null);
-    api.aiChat.hide();
-  };
-
-  const discardSkill = () => {
-    addCrashBreadcrumb('ai.skill.discard', { skillRun });
-    clearAiInsertPreview(editor);
-    setNotesAiSkillRun(null);
-    api.aiChat.hide({ undo: false, focus: false });
-  };
-
-  const retrySkill = () => {
-    addCrashBreadcrumb('ai.skill.retry', { skillRun });
-    clearAiInsertPreview(editor);
-    editor.setOption(AIChatPlugin, '_blockPath', null);
-    editor.setOption(AIChatPlugin, '_blockChunks', '');
-    editor.setOption(AIChatPlugin, 'streaming', false);
-    void api.aiChat.reload();
-  };
-
-  const handleComments = (type: 'accept' | 'reject') => {
-    if (type === 'accept') {
-      editor.tf.unsetNodes([getTransientCommentKey()], {
-        at: [],
-        match: (n) => TextApi.isText(n) && !!n[KEYS.comment],
-      });
-    }
-
-    if (type === 'reject') {
-      editor
-        .getTransforms(commentPlugin)
-        .comment.unsetMark({ transient: true });
-    }
-
-    api.aiChat.hide();
-  };
-
-  useHotkeys('esc', () => {
-    api.aiChat.stop();
-
-    // remove when you implement the route /api/ai/command
-    (chat as any)._abortFakeStream();
-  });
-
-  if (showStatusBar) {
-    return (
-      <div
-        data-skill-run={skillRun || ''}
-        data-testid="ai-status-bar"
-        className={cn(
-          'flex items-center gap-3 rounded-md border border-border bg-muted px-3 py-1.5 text-muted-foreground text-sm shadow-md'
-        )}
-        style={{
-          position: 'fixed',
-          left: barLeft ?? '50vw',
-          bottom: 24,
-          transform: 'translateX(-50%)',
-          zIndex: 60,
-        }}
-      >
-        <span className="h-4 w-4 animate-spin rounded-full border-2 border-muted-foreground border-t-transparent" />
-        <span>
-          {content ? t('notes.editor.ai.writing') : t('notes.editor.ai.thinking')}
-        </span>
-        <Button
-          className="flex items-center gap-1 text-xs"
-          onClick={() => {
-            addCrashBreadcrumb('ai.skill.stop', { skillRun });
-            api.aiChat.stop();
-          }}
-          size="sm"
-          variant="ghost"
-        >
-          <PauseIcon className="h-4 w-4" />
-          {t('notes.editor.ai.stop')}
-          <kbd className="ml-1 rounded bg-border px-1 font-mono text-[10px] text-muted-foreground shadow-sm">
-            Esc
-          </kbd>
-        </Button>
-      </div>
-    );
-  }
-
-  if (showSkillConfirm) {
-    return (
-      <div
-        className="flex flex-row items-center gap-2 whitespace-nowrap rounded-lg border border-border bg-popover p-1.5 shadow-md"
-        data-skill-run={skillRun || ''}
-        data-testid="ai-skill-confirm-bar"
-        ref={confirmBarRef}
-        style={{
-          position: 'fixed',
-          left: barLeft ?? '50vw',
-          bottom: 24,
-          transform: 'translateX(-50%)',
-          zIndex: 60,
-        }}
-      >
-        <Button
-          className="gap-1.5"
-          onClick={acceptSkill}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          <Check className="size-4" />
-          {t('notes.editor.ai.accept')}
-        </Button>
-        <Button
-          className="gap-1.5"
-          onClick={discardSkill}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          <X className="size-4" />
-          {t('notes.editor.ai.discard')}
-        </Button>
-        <Button
-          className="gap-1.5"
-          onClick={retrySkill}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          <CornerUpLeft className="size-4" />
-          {t('notes.editor.ai.tryAgain')}
-        </Button>
-      </div>
-    );
-  }
-
-  if (toolName === 'comment' && status === 'ready') {
-    return (
-      <div
-        className={cn(
-          'absolute bottom-4 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-0 rounded-xl border border-border/50 bg-popover p-1 text-muted-foreground text-sm shadow-xl backdrop-blur-sm',
-          'p-3'
-        )}
-      >
-        {/* Header with controls */}
-        <div className="flex w-full items-center justify-between gap-3">
-          <div className="flex items-center gap-5">
-            <Button
-              disabled={isLoading}
-              onClick={() => handleComments('accept')}
-              size="sm"
-            >
-              {t('notes.editor.ai.accept')}
-            </Button>
-
-            <Button
-              disabled={isLoading}
-              onClick={() => handleComments('reject')}
-              size="sm"
-            >
-              {t('notes.editor.ai.reject')}
-            </Button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   return null;
 }
