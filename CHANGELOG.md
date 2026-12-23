@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### R39.27：AI 确认面板方向键切换时焦点高亮可见
+
+- **现象**：R39.26 后方向键确实切换了聚焦选项，但除初始「接受」外其余选项看不出被选中，用户误以为没有切换。
+- **根因**：`notes.css` 的全局「Quiet controls」规则 `.nt-shell button:focus { outline: 0 !important; box-shadow: none !important }`（specificity 0,2,1）压过了 `.nt-ai-pill-btn:focus`（0,2,0）的 focus outline/box-shadow，只剩背景色的轻微变化；初始「接受」的强调色是 `.is-accept` 自带样式。
+- **修复**：焦点样式使用 `.nt-shell .nt-ai-pill-btn:focus`（specificity 0,3,0）并同时提供 `outline: 2px solid var(--lx-accent) !important` + `outline-offset: 1px` + `box-shadow: 0 0 0 2px var(--lx-accent) !important` + accent 12%/16% 背景高亮；底部 `[data-testid="ai-skill-confirm-bar"] button:focus` 同样加 outline/box-shadow/背景高亮。使用纯 `:focus` 而非仅 `:focus-visible`，确保 WebView2 中程序化 `.focus()` 切换也能显示。
+- **验证**：行内确认胶囊与底部技能确认条均实测：初始「接受」、右移到「丢弃」/「重试」、左回时当前按钮 computed `outline: 2px solid rgb(209,21,10)` 且 box-shadow ring 与背景高亮随之移动；Enter 仍正常执行。`typecheck:web`、`build:web`、`npm run build` 通过。
+- **发布**：Windows x64 release `23,602,176 bytes`，SHA-256 `34580EA5D682F44408FA9B91874642568D555985AC8384909705958354ED6F24`。
+
 ### R39.26：“转换为”下拉限高五 + 搜索；AI 确认面板方向键在真实焦点顺序下可靠切换
 
 - **“转换为”下拉菜单**：
