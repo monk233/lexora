@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### R39.38：AI 行内思考态改为 Plate 风格无边框加载（Sparkle + 三点跳动）
+
+- 用户反馈 R39.37 的边框加载胶囊 + 停止按钮不适合行内，要求参考 Plate.js 换效果。
+- **新加载视觉**（仍在光标下方行内位置、仍无底部条）：
+  - 移除 `.nt-ai-capsule` 边框/背景/阴影与方形 spinner/Kbd 胶囊；改为无框 `.nt-ai-inline-thinking` 行：`Sparkles` 图标柔和脉动（accent 色，scale/rotate/opacity 1.5s 循环）+ `思考中`/`书写中` 文案（自动去掉原省略号，三个 accent 圆点依次上跳 1.15s 循环）+ 轻量透明「⏸ 停止」文本按钮（hover 才出现淡底色，无边框、无 Esc kbd）。
+  - 新增 `@keyframes nt-ai-sparkle`、`@keyframes nt-ai-dot-bounce`，`prefers-reduced-motion` 下关闭动画并保持可读透明度；`role=status` + `aria-label` 保留完整状态文案，停止按钮 `aria-label` 保留。
+- **验证**：`typecheck:web`、`build:web`、`npm run build` 通过；cursor skill 行内探针：loading 状态 `[data-testid="ai-inline-thinking"]` = true、文本 `思考中|停止`、无边框胶囊/底部条；confirm 行内胶囊（接受/丢弃/重试）与 Enter 接受/正文插入回归通过，`ERRORS []`；截图确认行内视觉轻盈。
+- **发布**：Windows x64 release `23,628,800 bytes`，SHA-256 `AB41FB267941FCAA77EBA88CF1E6E1B3C74FF2D553A51FB8DAB1814FE0285ED8`。
+
 ### R39.37：Emoji 层级、有序列表自动识别、统一右键菜单、移除焦点边框与全部 AI 行内胶囊
 
 - **1) 表情面板被划词栏遮挡**：notes.css 新增 `html[data-window="notes"] body > [data-radix-popper-content-wrapper] { z-index: 120 !important; }`，让 Emoji 选择器/下拉等所有 Radix popper 浮层高于划词工具栏（z-50）与溢出面板（z-0）；529 个 emoji 面板完整可见。
