@@ -3021,7 +3021,7 @@ html[data-window="notes"] .nt-main .nt-editor.bn-root {
 /* Give the block drag handle a little breathing room and an explicit hover
  * hit area so it is usable even when the block isn't already selected. */
 .nt-plate-content .slate-gutterLeft {
-  transform: translateX(calc(-100% - 10px)) !important;
+  transform: translateX(calc(-100% - 18px)) !important;
   pointer-events: auto !important;
   z-index: 60 !important;
 }
