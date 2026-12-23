@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+### R39.29：斜杠命令菜单新增格式/媒体工具，列表默认样式可配置
+
+- **“/”命令菜单新增“格式与媒体”分组（Tools）**：文字颜色、背景颜色、字体大小、表情、图片、视频、音频、文件 8 项，中文/英文标签与关键词过滤均接入 `notes.editor.toolbar.*` 文案。
+  - 文字颜色 / 背景颜色：选择后打开色板面板（18 色 + 默认清除），对当前选区/光标应用 `color` 或 `backgroundColor` mark，随后输入的文字继承所选颜色；实测 slash 选红色 → `rgb(254,0,0)`、背景黄 → `rgb(254,255,0)`。
+  - 字体大小：面板提供 12/14/16/18/20/24/30/36/48 与默认清除；实测 slash 选 24 → 输入文本 `font-size:24px`。
+  - 表情：40 个常用 emoji 网格，点击插入光标/选区；实测插入 😀。
+  - 图片/视频/音频/文件：打开本地化媒体对话框，支持「本地上传」（复用 `insertMediaFiles`，按类型插入 data URL 节点）与「插入链接」（校验 URL 后插入对应媒体节点，文件带 name）；输入框自动聚焦并做 0/60/180ms 复验（避免斜杠输入清理抢回焦点）；实测 slash 图片 + `https://example.com/slash.png` → 图片节点插入、对话框关闭。
+  - 实现：新增 `NotesSlashTools`（在 `NotesPlateEditor` 内挂载）与 `notesCommandBus`；slash 菜单项选择后由 `InlineComboboxItem` 清理 `/` 输入，再打开对应面板。
+- **有序/无序列表默认行为配置**：
+  - `NotesSettings` 新增 `orderedListStyle`（默认 `decimal`，可选 lower-alpha/upper-alpha/lower-roman/upper-roman）与 `unorderedListStyle`（默认 `disc`，可选 circle/square）；settings schema 升至 **30**，`normalize()` 对非法值回落默认。
+  - 设置页新增「列表默认样式」卡片两个下拉；值经 `NotesRoot → NotesWindow → NotesPlateEditor` 传入 `NotesListDefaultsProvider`。
+  - `/无序列表`、`/有序列表`、`insertBlock`/`setBlockType`（转换）和划词工具栏列表主按钮（实心圆点/数字按钮）都使用配置的默认样式；下拉菜单仍可显式选择其他样式。实测注入 `unordered=square, ordered=lower-roman` 后：`/无序列表` 节点带 `slate-listStyleType-square`；`/有序列表` 渲染 `<ol style="list-style-type: lower-roman">`。
+- **验证**：i18n 17 + NotesPanel 6（23 项）、Rust settings 62 项通过；slash 综合探针输出 8 项工具列表、颜色/背景/字号/emoji/图片链接/默认列表样式全部成功、ERRORS `[]`；`typecheck:web`、`build:web`、`cargo check`、`npm run build` 通过。
+- **发布**：Windows x64 release `23,626,752 bytes`，SHA-256 `B5FBA803083B36C4CF1C722BB4C23B812ECD0E3290C0B75FF2081F641929B679`。
+
 ### R39.28：外观字体大小/字体切换，划词工具栏新增 8 类组件与列表样式增强
 
 - **1) 外观与布局新增字体大小、扩展字体切换**：
