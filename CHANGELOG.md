@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+### R39.34：拖拽手柄不再穿过划词工具栏、溢出面板样式精修并去掉末尾竖线
+
+- 用户反馈：下方拖拽手柄穿过划词工具栏；点击“更多”的溢出面板太丑；移除划词工具栏最后面的竖线。
+- **手柄层级**：`.nt-plate-content .slate-gutterLeft { z-index: 30 !important }`（原 60）低于浮层工具栏 `z-50`，手柄不再绘制在划词工具栏上方；间距 18px 与垂直居中保持不变。
+- **三点按钮**：去掉 `isDropdown`/`pressed`，不再渲染多余 chevron 与粉色选中态，改为纯 `MoreHorizontal` 图标按钮（实测宽 32px，末尾无竖线）；同时移除溢出按钮前的 `ToolbarSeparator`。
+- **溢出面板精修**：
+  - 宽度 500px → **360px**（小屏取 `window.innerWidth - 24`），高度约 86px、两行紧凑排布。
+  - 圆角 14px、边框 `color-mix(--lx-border 82%, transparent)`、`color-mix(--lx-surface 95%, transparent)` 半透明底色 + `backdrop-filter: blur(14px) saturate(1.2)`、柔和双层阴影 `0 14px 36px / 0 2px 8px`。
+  - 去掉内部组间竖线，工具统一 `flex-wrap` + `gap:4px`，仅保留图标按钮/拆分按钮本身，铺排更规整。
+  - 实测溢出面板 rect `[384,179,360,86]`，12 个工具；面板内删除线、Emoji（529 个）仍正常；工具栏无尾随竖线；`ERRORS []`。
+- **验证**：`typecheck:web`、`build:web`、`npm run build` 通过；工具栏溢出探针通过；手柄几何/层级确认（gutter z-index 30）。
+- **发布**：Windows x64 release `23,629,312 bytes`，SHA-256 `9E6E319339C36BB010D4D8EEA15D3DC9A1E28CBF74E8C35C5FF40061ABDB84FC`。
+
 ### R39.33：划词栏移除评论/建议/更多、最多展示 8 项 + 溢出三点按钮、设置页拖拽排序
 
 - **1) 删除划词工具栏组件**：`comment`（评论）、`suggestion`（建议修改）、`more`（更多）从 `selectionToolbar.ts`、`floating-toolbar-buttons.tsx` 与 Rust `NOTES_SELECTION_TOOLBAR_IDS` 删除；Rust settings schema 升至 **31**，旧配置经 `normalize` 自动过滤掉这 3 个 ID；默认工具栏 20 项。
