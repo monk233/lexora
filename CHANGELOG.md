@@ -4,6 +4,24 @@
 
 ## [Unreleased]
 
+### R39.37：Emoji 层级、有序列表自动识别、统一右键菜单、移除焦点边框与全部 AI 行内胶囊
+
+- **1) 表情面板被划词栏遮挡**：notes.css 新增 `html[data-window="notes"] body > [data-radix-popper-content-wrapper] { z-index: 120 !important; }`，让 Emoji 选择器/下拉等所有 Radix popper 浮层高于划词工具栏（z-50）与溢出面板（z-0）；529 个 emoji 面板完整可见。
+- **2) 手动输入列表标记自动转换**：`list-kit.tsx` 用 `createRuleFactory` 新增自定义 blockStart 规则（调用 factory 生成 rule）：`a.` → `lower-alpha`、`A.` → `upper-alpha`、`i.` → `lower-roman`、`I.` → `upper-roman`，罗马规则优先于单字母规则；原有 `1.`/`1)` 与 `-`/`*` 保持。实测逐键输入 `a.`+空格等分别生成 `<ol style="list-style-type: lower-alpha / upper-alpha / lower-roman / upper-roman">`，`1.` 仍为 decimal。
+- **3) 原生右键菜单冲突 & 菜单精简**：
+  - 重写 `BlockContextMenu`：不再对 editor background/dataset 条件 `return preventDefault`，统一走 Radix ContextMenu（继续 `api.blockMenu.show(BLOCK_CONTEXT_MENU_ID,{x,y})`）；NotesPlateEditor 外层补 `onContextMenu preventDefault` 兜底抑制原生菜单（不阻断 Trigger 冒泡）。
+  - 菜单只有：询问 AI、剪切、复制、粘贴、粘贴为纯文本、左对齐、居中、右对齐、删除；移除创建副本/转换为/缩进/出缩进/对齐子菜单及图片专用分支。
+  - 剪切/复制读取当前文本选区或块选区文本并写入 `navigator.clipboard`；粘贴在 clipboard 有 HTML 时尝试 `editor.tf.insertData(DataTransfer)`（否则纯文本）；粘贴为纯文本仅用 clipboard 文本；菜单打开时异步 `navigator.clipboard.read()` 检测可用性，无文本/hmtl 时禁用粘贴项；删除按文本选区/块选区/当前块执行。
+  - 实测：右键段落自定义菜单 9 项且顺序正确、`defaultPrevented=true`、无原生菜单；复制 → clipboard `右键测试文字`；第二次粘贴为纯文本插入该文本成功；`ERRORS []`。
+- **4) 按钮/选项类元素移除聚焦边框**：notes.css 新增 notes 窗口范围的 `:where(button, a, [role=button], [role=menuitem], [role=option], [role=tab], [role=radio], [role=checkbox], [role=switch], [role=combobox]):focus/:focus-visible { outline:none !important; box-shadow:none !important }`，覆盖 `.nt-shell` 之外 portal 菜单/按钮；AI 确认胶囊高优先级 outline/box-shadow 保留（提高底部规则 specificity 以保留）。实测右键菜单活动项 `outline: 3px none`、`box-shadow:none`。
+- **5) 统一 AI 全部为行内胶囊**：
+  - `AIMenu` 的 `isInlineLoading = isLoading`（所有 mode/skill/comment）；`isInlineConfirm` 覆盖选区 edit、insert/generate、cursor skill、comment 所有结果；inlinePanelVisible 不再依赖 `open`（由 open/loading/skillRun/isInsertResult/comment 激活）。行内 loading 文案统一为 思考中…/书写中…；确认胶囊复用同一 接受/丢弃/重试 + 方向键/Enter 导航。
+  - 接受/丢弃/重试按类型统一：skill/insert 走原 acceptSkill 逻辑（replaceSelection / aiChat.accept / clearAiInsertPreview、setNotesAiSkillRun(null)、hide）；edit 走 acceptLexoraEditSuggestions/undo；comment 走 transient comment accept/reject。
+  - `AILoadingBar` 内容清空为 `return null`：移除底部居中 `ai-status-bar`（思考/writing）与 `ai-skill-confirm-bar`（确认）及 comment 底部条。
+  - 实测 cursor skill `continueWrite`：流式时 `ai-inline-panel data-ai-dock-mode="loading"` 显示「思考中… | 停止」，`ai-status-bar=false/ai-skill-confirm-bar=false`；完成后同位置 `data-ai-dock-mode="confirm"` 显示 接受/丢弃/重试、active=接受；Enter 后正文插入结果、面板消失、底部 bar 始终不存在；选区改写行内确认回归通过，`ERRORS []`。
+- **验证**：i18n 17 + NotesPanel 7（24 项，新增 4 个 blockMenu 文案，总键 1513）通过；autoformat 自定义探针、右键菜单探针、AI 行内探针、旧四项 19、异步保存 19 通过；typecheck / build:web / npm run build 通过。
+- **发布**：Windows x64 release `23,628,800 bytes`，SHA-256 `28CBA6E6A77CB36E25198BB724EC342A081C30CDC78BA505D391CEFDB2416B48`。
+
 ### R39.36：字体大小 tooltip 样式统一、新空段落清理继承标记、颜色菜单互切不关闭
 
 - **1) 字体大小组件 title 样式与其他组件不一致**：新增 `ToolbarTooltipContent`（导出 `toolbar.tsx` 内原有 `TooltipContent`：`rounded-md bg-primary px-3 py-1.5 text-primary-foreground text-xs`、无箭头）；`FontSizeToolbarButton` 改用该 surface，与 ToolbarButton 自带 tooltip 完全一致。
