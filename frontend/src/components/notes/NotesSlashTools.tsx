@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { isUrl, KEYS } from "platejs";
 import { useEditorRef } from "platejs/react";
+import { useEmojiDropdownMenuState } from "@platejs/emoji/react";
 import { X } from "lucide-react";
 
 import { insertMediaFiles } from "@/components/notes/plateMediaInsert";
@@ -9,6 +10,7 @@ import {
   subscribeNotesCommandTool,
   type NotesCommandTool,
 } from "@/lib/notes/notesCommandBus";
+import { EmojiPicker } from "@/registry/ui/emoji-toolbar-button";
 
 const COLORS = [
   "#000000",
@@ -32,13 +34,6 @@ const COLORS = [
 ];
 
 const FONT_SIZES = [12, 14, 16, 18, 20, 24, 30, 36, 48];
-
-const EMOJIS = [
-  "😀", "😁", "😂", "😊", "😍", "🤔", "😎", "😭", "😡", "👍",
-  "👎", "👏", "🙏", "💪", "❤️", "🔥", "⭐", "🎉", "✅", "❌",
-  "💡", "📌", "📝", "📅", "⏰", "🔗", "📎", "📁", "📷", "🎵",
-  "▶️", "☕", "🍎", "🌟", "✨", "💯", "🚀", "🎯", "🧠", "👀",
-];
 
 const MEDIA_TOOLS = ["image", "video", "audio", "file"] as const;
 type MediaTool = (typeof MEDIA_TOOLS)[number];
@@ -78,6 +73,7 @@ export function NotesSlashTools() {
   const [tool, setTool] = useState<NotesCommandTool | null>(null);
   const [mediaUrl, setMediaUrl] = useState("");
   const [mediaError, setMediaError] = useState("");
+  const [emojiAnchor, setEmojiAnchor] = useState<{ left: number; top: number } | null>(null);
   const selectionRef = useRef<unknown>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const urlInputRef = useRef<HTMLInputElement | null>(null);
@@ -88,6 +84,37 @@ export function NotesSlashTools() {
         selectionRef.current = editor.selection;
         setMediaUrl("");
         setMediaError("");
+        if (next === "emoji") {
+          let rect: DOMRect | null = null;
+          try {
+            const selection = editor.selection;
+            if (selection) {
+              const domRange = editor.api.toDOMRange(selection as never);
+              rect = domRange?.getBoundingClientRect() ?? null;
+            }
+          } catch {
+            rect = null;
+          }
+          if (!rect || (!rect.width && !rect.height && !rect.top && !rect.left)) {
+            const domSelection = window.getSelection();
+            if (domSelection?.rangeCount) {
+              const rangeRect = domSelection.getRangeAt(0).getBoundingClientRect();
+              if (rangeRect.width || rangeRect.height || rangeRect.top || rangeRect.left) rect = rangeRect;
+            }
+          }
+          if (!rect) {
+            const editorRect = document.querySelector(".nt-plate-content")?.getBoundingClientRect();
+            rect = new DOMRect(editorRect?.left ?? 200, editorRect?.top ?? 120, 1, 24);
+          }
+          const width = 320;
+          const height = 368;
+          const left = Math.min(Math.max(rect.left, 8), Math.max(8, window.innerWidth - width - 8));
+          let top = rect.bottom + 8;
+          if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 8);
+          setEmojiAnchor({ left, top });
+        } else {
+          setEmojiAnchor(null);
+        }
         setTool(next);
       }),
     [editor]
@@ -142,12 +169,6 @@ export function NotesSlashTools() {
   const clearMark = (key: string) => {
     restoreSelection();
     editor.tf.removeMarks(key);
-    setTool(null);
-  };
-
-  const insertEmoji = (emoji: string) => {
-    restoreSelection();
-    editor.tf.insertText(emoji);
     setTool(null);
   };
 
@@ -344,6 +365,29 @@ export function NotesSlashTools() {
     );
   }
 
+  if (tool === "emoji") {
+    return (
+      <>
+        <div
+          style={{ position: "fixed", inset: 0, zIndex: 1099 }}
+          onMouseDown={close}
+          aria-hidden="true"
+        />
+        <div
+          data-testid="notes-slash-emoji-panel"
+          style={{
+            position: "fixed",
+            left: emojiAnchor?.left ?? Math.max(8, (window.innerWidth - 320) / 2),
+            top: emojiAnchor?.top ?? 96,
+            zIndex: 1100,
+          }}
+        >
+          <SlashEmojiPicker onClose={close} />
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <div
@@ -479,33 +523,33 @@ export function NotesSlashTools() {
           </>
         ) : null}
 
-        {tool === "emoji" ? (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(10, 1fr)", gap: 2 }}>
-            {EMOJIS.map((emoji, index) => (
-              <button
-                key={emoji}
-                type="button"
-                aria-label={emoji}
-                data-testid={`notes-slash-emoji-${index}`}
-                onClick={() => insertEmoji(emoji)}
-                style={{
-                  width: 30,
-                  height: 30,
-                  padding: 0,
-                  border: 0,
-                  borderRadius: 7,
-                  background: "transparent",
-                  cursor: "pointer",
-                  fontSize: 20,
-                  lineHeight: 1,
-                }}
-              >
-                {emoji}
-              </button>
-            ))}
-          </div>
-        ) : null}
       </div>
     </>
+  );
+}
+
+function SlashEmojiPicker({ onClose }: { onClose: () => void }) {
+  const { emojiPickerState, isOpen, setIsOpen } = useEmojiDropdownMenuState();
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (isOpen) return;
+    if (!started.current) {
+      started.current = true;
+      setIsOpen(true);
+      return;
+    }
+    onClose();
+  }, [isOpen, onClose, setIsOpen]);
+
+  return (
+    <EmojiPicker
+      {...emojiPickerState}
+      isOpen={isOpen}
+      setIsOpen={(open) => {
+        setIsOpen(open);
+        if (!open) onClose();
+      }}
+    />
   );
 }

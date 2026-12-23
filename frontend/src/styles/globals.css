@@ -44,7 +44,6 @@ html[data-window] body {
 
 ::selection {
   background: var(--lx-accent-soft);
-  color: var(--lx-ink);
 }
 
 /* ---- Reusable InfoTip (hover / focus / click) ------------------------- */

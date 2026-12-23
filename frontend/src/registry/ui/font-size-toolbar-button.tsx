@@ -17,13 +17,14 @@ import {
 import { cn } from '@/lib/utils';
 
 import { ToolbarButton } from './toolbar';
+import { useNotesBaseFontSize } from '@/lib/notes/notesFontSizeContext';
 
 const DEFAULT_FONT_SIZE = '16';
 
-const FONT_SIZE_MAP = {
-  h1: '36',
-  h2: '24',
-  h3: '20',
+const HEADING_SIZE_RATIO = {
+  h1: 36 / 16,
+  h2: 24 / 16,
+  h3: 20 / 16,
 } as const;
 
 const FONT_SIZES = [
@@ -44,7 +45,9 @@ const FONT_SIZES = [
 ] as const;
 
 export function FontSizeToolbarButton() {
-  const [inputValue, setInputValue] = React.useState(DEFAULT_FONT_SIZE);
+  const baseFontSize = useNotesBaseFontSize();
+  const defaultFontSize = String(baseFontSize);
+  const [inputValue, setInputValue] = React.useState(defaultFontSize);
   const [isFocused, setIsFocused] = React.useState(false);
   const { editor, tf } = useEditorPlugin(FontSizePlugin);
 
@@ -57,12 +60,12 @@ export function FontSizeToolbarButton() {
 
     const [block] = editor.api.block<TElement>() || [];
 
-    if (!block?.type) return DEFAULT_FONT_SIZE;
+    if (!block?.type) return defaultFontSize;
 
-    return block.type in FONT_SIZE_MAP
-      ? FONT_SIZE_MAP[block.type as keyof typeof FONT_SIZE_MAP]
-      : DEFAULT_FONT_SIZE;
-  }, []);
+    return block.type in HEADING_SIZE_RATIO
+      ? String(Math.round(baseFontSize * HEADING_SIZE_RATIO[block.type as keyof typeof HEADING_SIZE_RATIO]))
+      : defaultFontSize;
+  }, [baseFontSize]);
 
   const handleInputChange = () => {
     const newSize = toUnitLess(inputValue);
@@ -111,6 +114,16 @@ export function FontSizeToolbarButton() {
             onFocus={() => {
               setIsFocused(true);
               setInputValue(toUnitLess(cursorFontSize));
+            }}
+            onMouseDown={(e) => {
+              // Keep the floating toolbar mounted while the input takes focus:
+              // stop the document mousedown listener from collapsing it and
+              // focus synchronously before the editor selection is cleared.
+              e.preventDefault();
+              e.stopPropagation();
+              setIsFocused(true);
+              setInputValue(toUnitLess(cursorFontSize));
+              e.currentTarget.focus();
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {

@@ -21,6 +21,7 @@ import { normalizeNotesAiSkills, type NotesAiSkill } from "@/lib/notes/aiSkills"
 import { NotesAiSkillsProvider } from "@/lib/notes/notesAiSkillsContext";
 import { NotesSelectionToolbarProvider } from "@/lib/notes/notesSelectionToolbarContext";
 import { NotesListDefaultsProvider } from "@/lib/notes/notesListDefaultsContext";
+import { NotesBaseFontSizeProvider } from "@/lib/notes/notesFontSizeContext";
 import type { NotesListDefaults } from "@/lib/notes/listDefaults";
 import { NotesSlashTools } from "@/components/notes/NotesSlashTools";
 import { setNotesAiSkillRun } from "@/lib/notes/aiSkillRun";
@@ -55,6 +56,7 @@ export interface NotesPlateEditorProps {
   aiSkills?: NotesAiSkill[];
   selectionToolbar?: NotesSelectionToolbarId[];
   listDefaults?: Partial<NotesListDefaults> | null;
+  baseFontSize?: number;
   className?: string;
   onChange?: () => void;
 }
@@ -118,7 +120,7 @@ function originalChildrenWithoutAiDraft(value: unknown): unknown {
  * bridge live here.
  */
 export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPlateEditorProps>(
-function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectionToolbar, listDefaults, className, onChange }, ref) {
+function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectionToolbar, listDefaults, baseFontSize, className, onChange }, ref) {
     const { t } = useI18n();
     const initialValue = useRef<Value | null>(null);
     if (!initialValue.current) initialValue.current = deserializeNoteMarkdown(initialMarkdown);
@@ -336,6 +338,7 @@ function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectio
     return (
       <NotesAiSkillsProvider value={skills}>
       <NotesListDefaultsProvider value={listDefaults}>
+      <NotesBaseFontSizeProvider value={baseFontSize ?? 16}>
       <NotesSelectionToolbarProvider value={toolbarItems}>
       <Plate editor={editor} readOnly={!editable} onChange={handleChange}>
         <TooltipProvider delayDuration={300}>
@@ -366,6 +369,7 @@ function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectio
         </TooltipProvider>
       </Plate>
       </NotesSelectionToolbarProvider>
+      </NotesBaseFontSizeProvider>
       </NotesListDefaultsProvider>
       </NotesAiSkillsProvider>
     );
@@ -382,6 +386,7 @@ function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectio
   previous.onChange === next.onChange &&
   previous.listDefaults?.ordered === next.listDefaults?.ordered &&
   previous.listDefaults?.unordered === next.listDefaults?.unordered &&
+  previous.baseFontSize === next.baseFontSize &&
   (previous.selectionToolbar || []).join("|") === (next.selectionToolbar || []).join("|")
 );
 

@@ -67,9 +67,23 @@ export function FloatingToolbar({
 
   const { clickOutsideRef, hidden } = useFloatingToolbar(floatingToolbarState);
   const [rect, setRect] = React.useState<{ x: number; y: number; below: boolean } | null>(null);
+  const [controlFocused, setControlFocused] = React.useState(false);
+  const toolbarElementRef = React.useRef<HTMLDivElement | null>(null);
+  const attachToolbarRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      toolbarElementRef.current = node;
+      clickOutsideRef(node);
+    },
+    [clickOutsideRef]
+  );
 
   React.useEffect(() => {
-    if (hidden) {
+    const activeInToolbar = () => {
+      const root = toolbarElementRef.current;
+      const active = document.activeElement as HTMLElement | null;
+      return Boolean(root && active && root.contains(active));
+    };
+    if (hidden && !controlFocused && !activeInToolbar()) {
       setRect(null);
       return;
     }
@@ -83,6 +97,10 @@ export function FloatingToolbar({
         // the editor and the DOM selection collapses; keep the toolbar
         // mounted so its portal stays open.
         const active = document.activeElement as HTMLElement | null;
+        // Focusing controls inside the toolbar itself (e.g. the font-size
+        // input) must not collapse/hide the toolbar either.
+        const toolbarRoot = toolbarElementRef.current;
+        if (active && toolbarRoot?.contains(active)) return;
         if (
           active?.closest(
             '[data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [data-radix-popper-content-wrapper], [role="alertdialog"], [data-slot="alert-dialog-content"]'
@@ -130,12 +148,26 @@ export function FloatingToolbar({
       window.removeEventListener('scroll', update, true);
       window.removeEventListener('resize', update);
     };
-  }, [hidden]);
+  }, [hidden, controlFocused]);
 
-  if (hidden || !rect || configuredToolbar.length === 0) return null;
+  const toolbarRoot = toolbarElementRef.current;
+  const active = document.activeElement as HTMLElement | null;
+  const keepOpenForToolbarControl = Boolean(
+    hidden && (controlFocused || (toolbarRoot && active && toolbarRoot.contains(active)))
+  );
+  if ((hidden && !keepOpenForToolbarControl) || !rect || configuredToolbar.length === 0) return null;
 
   return createPortal(
-    <div ref={clickOutsideRef}>
+    <div
+      ref={attachToolbarRef}
+      onMouseDownCapture={() => setControlFocused(true)}
+      onPointerDownCapture={() => setControlFocused(true)}
+      onFocusCapture={() => setControlFocused(true)}
+      onBlurCapture={(event) => {
+        const next = event.relatedTarget as Node | null;
+        if (!next || !event.currentTarget.contains(next)) setControlFocused(false);
+      }}
+    >
       <Toolbar
         {...props}
         className={cn(

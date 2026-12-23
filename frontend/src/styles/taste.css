@@ -1334,7 +1334,6 @@ html body .ls-action-cancel {
 
 html body ::selection {
   background: var(--lx-accent-soft);
-  color: var(--lx-ink);
 }
 
 html body .st-save-pill[data-state="saved"] {

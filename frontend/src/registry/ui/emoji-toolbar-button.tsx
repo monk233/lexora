@@ -276,7 +276,7 @@ function EmojiPickerContent({
               ref={section.root}
               style={{ width: getRowWidth }}
             >
-              <div className="sticky -top-px z-1 bg-popover/90 p-1 py-2 font-semibold text-sm backdrop-blur-xs">
+              <div className="p-1 py-2 font-semibold text-sm">
                 {i18n.categories[categoryId]}
               </div>
               <div

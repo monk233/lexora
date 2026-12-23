@@ -4,7 +4,6 @@
 import { AIChatPlugin } from '@platejs/ai/react';
 import {
   AudioLinesIcon,
-  BaselineIcon,
   CalendarIcon,
   ChevronRightIcon,
   Code2,
@@ -18,7 +17,6 @@ import {
   LightbulbIcon,
   ListIcon,
   ListOrdered,
-  PaintBucketIcon,
   PenToolIcon,
   PilcrowIcon,
   Quote,
@@ -29,7 +27,6 @@ import {
   SuperscriptIcon,
   Table,
   TableOfContentsIcon,
-  TypeIcon,
 } from 'lucide-react';
 import { KEYS, type TComboboxInputElement } from 'platejs';
 import type { PlateEditor, PlateElementProps } from 'platejs/react';
@@ -167,24 +164,6 @@ const groups: Group[] = [
     group: 'Tools',
     items: (
       [
-        {
-          tool: 'textColor',
-          icon: <BaselineIcon />,
-          keywords: ['text color', 'color', 'foreground'],
-          label: 'Text color',
-        },
-        {
-          tool: 'backgroundColor',
-          icon: <PaintBucketIcon />,
-          keywords: ['background color', 'highlight', 'background'],
-          label: 'Background color',
-        },
-        {
-          tool: 'fontSize',
-          icon: <TypeIcon />,
-          keywords: ['text size', 'font size', 'size'],
-          label: 'Text size',
-        },
         {
           tool: 'emoji',
           icon: <SmileIcon />,

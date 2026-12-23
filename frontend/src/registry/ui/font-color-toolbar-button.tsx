@@ -202,7 +202,7 @@ export function FontColorToolbarButton({
           colorsQueue={colorsQueue}
           customColors={DEFAULT_CUSTOM_COLORS}
           recordColorUsage={recordColorUsage}
-          updateColor={updateColorAndClose}
+          updateColor={updateColor}
           updateCustomColor={updateColor}
           updatedColor={updatedColor}
         />

@@ -3005,6 +3005,44 @@ html[data-window="notes"] .nt-main .nt-editor.bn-root {
   background: color-mix(in srgb, var(--lx-accent) 16%, transparent);
 }
 
+/* The Plate editor uses native ::selection; keep the edited text's own
+ * color and background marks visible while selected. */
+.nt-main .nt-editor .nt-plate-content::selection,
+.nt-main .nt-editor .nt-plate-content ::selection {
+  background-color: color-mix(in srgb, var(--lx-accent) 14%, transparent);
+  color: inherit;
+}
+
+.nt-main .nt-editor .nt-plate-content [style*="background-color"]::selection,
+.nt-main .nt-editor .nt-plate-content [style*="background:"]::selection {
+  background-color: transparent;
+}
+
+/* Give the block drag handle a little breathing room and an explicit hover
+ * hit area so it is usable even when the block isn't already selected. */
+.nt-plate-content .slate-gutterLeft {
+  transform: translateX(calc(-100% - 10px)) !important;
+  pointer-events: auto !important;
+  z-index: 60 !important;
+}
+
+.nt-plate-content .slate-gutterLeft .slate-blockToolbar {
+  width: 24px !important;
+  margin-right: 0 !important;
+}
+
+.nt-plate-content .slate-gutterLeft:hover,
+.nt-plate-content .slate-gutterLeft:focus-within,
+.nt-plate-content .group:hover > .slate-gutterLeft,
+.nt-plate-content .group\/container:hover > .slate-gutterLeft {
+  opacity: 1 !important;
+}
+
+.nt-plate-content .slate-gutterLeft button {
+  pointer-events: auto !important;
+  cursor: grab;
+}
+
 .nt-main .nt-editor .bn-block-content {
   padding-block: 2px;
 }

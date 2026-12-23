@@ -912,9 +912,7 @@ export function AIMenu() {
             <CommandPrimitive.Input
               autoFocus
               className={cn(
-                'flex h-9 w-full min-w-0 border-input bg-transparent px-3 py-1 text-base outline-none transition-[color,box-shadow] placeholder:text-muted-foreground md:text-sm dark:bg-input/30',
-                'aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40',
-                'border-b focus-visible:ring-transparent'
+                'flex h-9 w-full min-w-0 border-0 bg-transparent px-3 py-1 text-base outline-none ring-0 shadow-none transition-[color,box-shadow] placeholder:text-muted-foreground focus:border-0 focus:outline-none focus:ring-0 focus-visible:ring-0 focus-visible:ring-transparent md:text-sm dark:bg-input/30'
               )}
               data-plate-focus
               onKeyDown={(e) => {

@@ -46,6 +46,7 @@ import { addCrashBreadcrumb } from "@/lib/crashLog";
 import type { NotesAiSkill } from "@/lib/notes/aiSkills";
 import type { NotesSelectionToolbarId } from "@/lib/notes/selectionToolbar";
 import type { NotesListDefaults } from "@/lib/notes/listDefaults";
+import { NOTES_FONT_SIZE_PX } from "@/lib/notes/notesFontSizeContext";
 import { cn } from "@/lib/utils";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -1632,6 +1633,7 @@ export function NotesWindow({
                   aiSkills={aiSkills}
                   selectionToolbar={selectionToolbar}
                   listDefaults={listDefaults}
+                  baseFontSize={NOTES_FONT_SIZE_PX[activeStyle.fontSize]}
                   theme={theme}
                   editable={!locked}
                   onChange={handleEditorChange}
