@@ -86,6 +86,7 @@ function Draggable(props: PlateElementProps) {
         resetPreview();
       },
     });
+  const { dropLine } = useDropLine({ id: element.id as string });
 
   const isInColumn = path.length === 3;
   const isInTable = path.length === 4;
@@ -118,9 +119,10 @@ function Draggable(props: PlateElementProps) {
 
   return (
     <div
+      data-drop-line={dropLine || undefined}
       className={cn(
         'relative',
-        isDragging && 'opacity-50',
+        isDragging && 'opacity-50 slate-block-dragging',
         getPluginByType(editor, element.type)?.node.isContainer
           ? 'group/container'
           : 'group'
@@ -166,7 +168,7 @@ function Draggable(props: PlateElementProps) {
       )}
 
       <div
-        className={cn('absolute -left-0 hidden w-full')}
+        className={cn('slate-dragPreview absolute -left-0 hidden w-full')}
         contentEditable={false}
         ref={previewRef}
         style={{ top: `${-previewTop}px` }}
@@ -182,7 +184,7 @@ function Draggable(props: PlateElementProps) {
         ref={nodeRef}
       >
         <MemoizedChildren>{children}</MemoizedChildren>
-        <DropLine />
+        <DropLine id={element.id as string} />
       </div>
     </div>
   );
@@ -335,9 +337,10 @@ const DragHandle = React.memo(function DragHandle({
 
 const DropLine = React.memo(function DropLine({
   className,
+  id,
   ...props
-}: React.ComponentProps<'div'>) {
-  const { dropLine } = useDropLine();
+}: React.ComponentProps<'div'> & { id?: string }) {
+  const { dropLine } = useDropLine({ id });
 
   if (!dropLine) return null;
 
