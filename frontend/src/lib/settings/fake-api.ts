@@ -8,6 +8,7 @@ import { deepMerge, type PlainObject } from "./constants";
 import { DEFAULT_RECORD_SETTINGS } from "@/lib/record/types";
 import { defaultNotesAiSkills } from "@/lib/notes/aiSkills";
 import { DEFAULT_NOTE_STYLE } from "@/lib/notes/api";
+import { DEFAULT_NOTES_SELECTION_TOOLBAR } from "@/lib/notes/selectionToolbar";
 import type {
   ApiResult,
   CatalogEntry,
@@ -292,6 +293,7 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
         hotkey: "Alt+R",
         aiSkills: defaultNotesAiSkills(),
         defaultStyle: { ...DEFAULT_NOTE_STYLE },
+        selectionToolbar: [...DEFAULT_NOTES_SELECTION_TOOLBAR],
       },
       tools: {
         webProvider: "deepseek",
@@ -615,6 +617,7 @@ export function createFakeSettingsApi(options: FakeSettingsApiOptions = {}): Fak
           hotkey: "Alt+R",
           aiSkills: defaultNotesAiSkills(),
           defaultStyle: { ...DEFAULT_NOTE_STYLE },
+          selectionToolbar: [...DEFAULT_NOTES_SELECTION_TOOLBAR],
         }),
         hotkey: saved,
       };

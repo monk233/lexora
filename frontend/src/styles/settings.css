@@ -3027,3 +3027,28 @@ html body .st-tools-voice.is-active {
   align-items: flex-start;
   flex-wrap: wrap;
 }
+
+/* Quick notes · selection toolbar configuration */
+.st-notes-toolbar-config {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.st-notes-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.st-notes-toolbar-config .st-field.is-disabled .st-label {
+  color: var(--lx-ink-muted);
+}
+
+.st-notes-toolbar-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 8px;
+  margin-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--lx-border) 70%, transparent);
+}

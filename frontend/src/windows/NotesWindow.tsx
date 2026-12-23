@@ -26,6 +26,7 @@ import {
   Star,
   TriangleAlert,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 
@@ -41,7 +42,9 @@ import { PlatePretextBlockLayout } from "@/lib/notes/platePretextLayout";
 import { serializeNoteValueSnapshot } from "@/components/notes/plateMarkdown";
 import { NotesPlateEditor, type NotesPlateEditorHandle } from "@/components/notes/NotesPlateEditor";
 import { useI18n } from "@/lib/i18n";
+import { addCrashBreadcrumb } from "@/lib/crashLog";
 import type { NotesAiSkill } from "@/lib/notes/aiSkills";
+import type { NotesSelectionToolbarId } from "@/lib/notes/selectionToolbar";
 import { cn } from "@/lib/utils";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -90,10 +93,12 @@ export function NotesWindow({
   api = notesAPI,
   aiSkills,
   defaultStyle,
+  selectionToolbar,
 }: {
   api?: NotesApi;
   aiSkills?: NotesAiSkill[];
   defaultStyle?: NoteStyle;
+  selectionToolbar?: NotesSelectionToolbarId[];
 }) {
   const { t, locale } = useI18n();
   const defaultStyleResolved = useMemo(
@@ -117,6 +122,7 @@ export function NotesWindow({
   const [locked, setLocked] = useState(false);
   const [loading, setLoading] = useState(true);
   const [editorLoading, setEditorLoading] = useState(false);
+  const [fileDragActive, setFileDragActive] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [toast, setToast] = useState<string | null>(null);
   const [dragNote, setDragNote] = useState<string | null>(null);
@@ -936,7 +942,6 @@ export function NotesWindow({
           <FileText size={14} strokeWidth={1.7} aria-hidden="true" />
           <span className="nt-note-copy">
             <span className="nt-note-title">{note.title}</span>
-            <span className="nt-note-excerpt">{note.excerpt || t("notes.emptyExcerpt")}</span>
           </span>
         </button>
         <div className="nt-note-tools">
@@ -992,6 +997,35 @@ export function NotesWindow({
   });
 
   const rootDropActive = dropTarget?.kind === "folder" && dropTarget.folder === "";
+
+  const hasDraggedFiles = (event: DragEvent<HTMLElement>) =>
+    Array.from(event.dataTransfer?.types || []).includes("Files");
+  const onNotesDragEnter = (event: DragEvent<HTMLElement>) => {
+    if (!hasDraggedFiles(event)) return;
+    event.preventDefault();
+    setFileDragActive(true);
+  };
+  const onNotesDragOver = (event: DragEvent<HTMLElement>) => {
+    if (!hasDraggedFiles(event)) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+    if (!fileDragActive) setFileDragActive(true);
+  };
+  const onNotesDragLeave = (event: DragEvent<HTMLElement>) => {
+    const related = event.relatedTarget as Node | null;
+    if (related && event.currentTarget.contains(related)) return;
+    setFileDragActive(false);
+  };
+  const onNotesDrop = (event: DragEvent<HTMLElement>) => {
+    if (!hasDraggedFiles(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setFileDragActive(false);
+    const files = Array.from(event.dataTransfer?.files || []);
+    if (!files.length || !activeIdRef.current) return;
+    addCrashBreadcrumb("notes.drop.files", { count: files.length });
+    void editorRef.current?.insertFiles(files);
+  };
 
   return (
     <div className={cn("nt-shell", !sidebarOpen && "is-sidebar-closed", maximized && "is-maximized")} data-testid="notes-window">
@@ -1373,6 +1407,11 @@ export function NotesWindow({
           className={cn("nt-main", activeStyle.fullWidth && "is-fullwidth")}
           data-testid="notes-main"
           onContextMenu={(event) => event.preventDefault()}
+          onDragEnter={onNotesDragEnter}
+          onDragOver={onNotesDragOver}
+          onDragLeave={onNotesDragLeave}
+          onDrop={onNotesDrop}
+          onDragEnd={() => setFileDragActive(false)}
         >
           {activeNote ? (
             <>
@@ -1563,6 +1602,7 @@ export function NotesWindow({
                   initialMarkdown={latestMarkdownRef.current}
                   locale={locale === "en" ? "en" : "zh"}
                   aiSkills={aiSkills}
+                  selectionToolbar={selectionToolbar}
                   theme={theme}
                   editable={!locked}
                   onChange={handleEditorChange}
@@ -1619,6 +1659,15 @@ export function NotesWindow({
               )}
             </div>
           )}
+          {fileDragActive ? (
+            <div className="nt-drop-overlay" data-testid="notes-drop-overlay" aria-hidden="true">
+              <div className="nt-drop-card">
+                <Upload size={26} strokeWidth={1.8} aria-hidden="true" />
+                <strong>{t("notes.editor.dropTitle")}</strong>
+                <span>{t("notes.editor.dropDesc")}</span>
+              </div>
+            </div>
+          ) : null}
         </main>
       </div>
 

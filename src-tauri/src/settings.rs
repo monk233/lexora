@@ -17,7 +17,7 @@ use crate::notes::NoteStyle;
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 27;
+pub const SETTINGS_VERSION: u32 = 28;
 /// Tool provider ids currently implemented. The per-capability selection is
 /// stored separately so more providers can be added without reshaping the
 /// capability blocks.
@@ -603,6 +603,8 @@ pub struct NotesSettings {
     pub ai_skills: Vec<NotesAiSkill>,
     /// Default appearance applied to notes that have no per-note override.
     pub default_style: NoteStyle,
+    /// Tools shown in the floating selection toolbar, in display order.
+    pub selection_toolbar: Vec<String>,
 }
 
 impl Default for NotesSettings {
@@ -611,8 +613,43 @@ impl Default for NotesSettings {
             hotkey: DEFAULT_NOTES_SHORTCUT.to_string(),
             ai_skills: default_notes_ai_skills(),
             default_style: NoteStyle::default(),
+            selection_toolbar: default_notes_selection_toolbar(),
         }
     }
+}
+
+/// Selection toolbar ids in their default display order.
+pub const NOTES_SELECTION_TOOLBAR_IDS: [&str; 12] = [
+    "askAi",
+    "turnInto",
+    "bold",
+    "italic",
+    "underline",
+    "strikethrough",
+    "code",
+    "inlineEquation",
+    "link",
+    "comment",
+    "suggestion",
+    "more",
+];
+
+pub fn default_notes_selection_toolbar() -> Vec<String> {
+    NOTES_SELECTION_TOOLBAR_IDS
+        .iter()
+        .map(|id| (*id).to_string())
+        .collect()
+}
+
+fn normalize_notes_selection_toolbar(raw: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for item in raw {
+        let id = item.trim();
+        if NOTES_SELECTION_TOOLBAR_IDS.contains(&id) && !out.iter().any(|seen| seen == id) {
+            out.push(id.to_string());
+        }
+    }
+    out
 }
 
 /// Interaction mode for an Ask AI skill in quick notes.
@@ -1613,6 +1650,8 @@ impl Settings {
         self.notes.hotkey = normalize_notes_shortcut(&self.notes.hotkey);
         let raw_notes_ai_skills = std::mem::take(&mut self.notes.ai_skills);
         self.notes.ai_skills = normalize_notes_ai_skills(raw_notes_ai_skills);
+        let raw_selection_toolbar = std::mem::take(&mut self.notes.selection_toolbar);
+        self.notes.selection_toolbar = normalize_notes_selection_toolbar(raw_selection_toolbar);
         if !matches!(self.notes.default_style.font.as_str(), "default" | "serif" | "mono") {
             self.notes.default_style.font = "default".to_string();
         }
@@ -2559,7 +2598,7 @@ mod tests {
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 27);
+        assert_eq!(SETTINGS_VERSION, 28);
         let expected = vec![
             "translate",
             "summarize",
@@ -4158,7 +4197,7 @@ mod tests {
     #[test]
     fn schema_25_record_settings_defaults_migrate_and_serialize_camel_case() {
         let defaults = Settings::default().normalize();
-        assert_eq!(SETTINGS_VERSION, 27);
+        assert_eq!(SETTINGS_VERSION, 28);
         assert_eq!(defaults.record, RecordSettings::default());
         assert_eq!(defaults.record.hotkey, "Alt+Q");
         assert_eq!(defaults.record.source_kind, "monitor");
@@ -4190,7 +4229,7 @@ mod tests {
         }))
         .unwrap();
         let migrated = legacy.normalize();
-        assert_eq!(migrated.version, 27);
+        assert_eq!(migrated.version, 28);
         assert_eq!(migrated.record, RecordSettings::default());
         assert_eq!(migrated.capture.region_shortcut, "Ctrl+Alt+P");
         assert_eq!(migrated.app.theme, "dark");
@@ -4219,7 +4258,7 @@ mod tests {
         }))
         .unwrap();
         let migrated_v24 = legacy_v24.normalize();
-        assert_eq!(migrated_v24.version, 27);
+        assert_eq!(migrated_v24.version, 28);
         assert_eq!(migrated_v24.record.audio_mode, "mute");
         assert_eq!(migrated_v24.record.microphone_id, "mic-usb");
         assert_eq!(migrated_v24.record.fps, 60);

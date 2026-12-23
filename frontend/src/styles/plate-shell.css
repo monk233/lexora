@@ -27,6 +27,26 @@
   transform: translateY(-50%);
 }
 
+/* Image resize handles and the focus ring sit just outside the media box.
+ * The editor root carries overflow-x-hidden from the upstream Editor, which
+ * clipped the outer handle when a resized image was aligned to the left or
+ * right edge (and on full-width images both handles). Keep the handles inside
+ * the wrapper while letting them paint; the wrapper itself still clips. */
+.nt-editor-wrap .nt-editor.nt-plate-editor .nt-plate-content {
+  overflow-x: visible;
+}
+
+/* The list plugin pins the task checkbox to top-1 with a fixed size-4 (4px /
+ * 16px), which only centers against the default 24px line-height. Follow the
+ * editor's own font size so the small-font option keeps the box vertically
+ * centered on the first text line. */
+.nt-plate-content ol > div > button[role="checkbox"] {
+  top: 0.25em !important;
+  width: 1em !important;
+  height: 1em !important;
+  border-radius: 0.25em !important;
+}
+
 .nt-editor-wrap.is-mono .nt-plate-content {
   font-family: "Cascadia Code", Consolas, "Courier New", monospace;
 }

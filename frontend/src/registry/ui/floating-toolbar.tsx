@@ -18,6 +18,7 @@ import {
 } from 'platejs/react';
 
 import { cn } from '@/lib/utils';
+import { useNotesSelectionToolbar } from '@/lib/notes/notesSelectionToolbarContext';
 
 import { Toolbar } from './toolbar';
 
@@ -37,6 +38,7 @@ export function FloatingToolbar({
 }) {
   const editorId = useEditorId();
   const focusedEditorId = useEventEditorValue('focus');
+  const configuredToolbar = useNotesSelectionToolbar();
   const isFloatingLinkOpen = !!usePluginOption({ key: KEYS.link }, 'mode');
   const isAIChatOpen = usePluginOption({ key: KEYS.aiChat }, 'open');
 
@@ -116,7 +118,7 @@ export function FloatingToolbar({
     };
   }, [hidden]);
 
-  if (hidden || !rect) return null;
+  if (hidden || !rect || configuredToolbar.length === 0) return null;
 
   return createPortal(
     <div ref={clickOutsideRef}>

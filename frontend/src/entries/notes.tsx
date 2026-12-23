@@ -21,6 +21,11 @@ import {
   normalizeNoteStyle,
   type NoteStyle,
 } from "@/lib/notes/api";
+import {
+  DEFAULT_NOTES_SELECTION_TOOLBAR,
+  normalizeNotesSelectionToolbar,
+  type NotesSelectionToolbarId,
+} from "@/lib/notes/selectionToolbar";
 import { NotesWindow } from "@/windows/NotesWindow";
 
 document.documentElement.dataset.window = "notes";
@@ -33,13 +38,16 @@ function NotesRoot() {
   );
   const [aiSkills, setAiSkills] = useState<NotesAiSkill[]>(() => defaultNotesAiSkills());
   const [defaultStyle, setDefaultStyle] = useState<NoteStyle>(() => ({ ...DEFAULT_NOTE_STYLE }));
+  const [selectionToolbar, setSelectionToolbar] = useState<NotesSelectionToolbarId[]>(() => [
+    ...DEFAULT_NOTES_SELECTION_TOOLBAR,
+  ]);
   useEffect(() => {
     let alive = true;
     const sync = async () => {
       addCrashBreadcrumb("notes.sync");
       const state = await invokeSafe<{
         locale?: string;
-        settings?: { notes?: { aiSkills?: unknown; defaultStyle?: unknown } };
+        settings?: { notes?: { aiSkills?: unknown; defaultStyle?: unknown; selectionToolbar?: unknown } };
       }>("get_state");
       if (!alive) return;
       if (state.locale) setLocale(normalizeLocale(state.locale));
@@ -50,6 +58,9 @@ function NotesRoot() {
         setDefaultStyle(
           normalizeNoteStyle(state.settings.notes.defaultStyle as Partial<NoteStyle>)
         );
+      }
+      if (state.settings?.notes?.selectionToolbar !== undefined) {
+        setSelectionToolbar(normalizeNotesSelectionToolbar(state.settings.notes.selectionToolbar));
       }
     };
     void sync();
@@ -75,7 +86,11 @@ function NotesRoot() {
   return (
     <I18nProvider locale={locale}>
       <NotesErrorBoundary>
-        <NotesWindow aiSkills={aiSkills} defaultStyle={defaultStyle} />
+        <NotesWindow
+          aiSkills={aiSkills}
+          defaultStyle={defaultStyle}
+          selectionToolbar={selectionToolbar}
+        />
       </NotesErrorBoundary>
     </I18nProvider>
   );

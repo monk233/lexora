@@ -101,4 +101,44 @@ describe("NotesPanel AI skills", () => {
       expect(patch?.notes?.defaultStyle?.smallFont).toBe(true);
     });
   });
+
+  it("configures the selection toolbar tools and their order", async () => {
+    const api = renderPanel("zh");
+    await screen.findByTestId("notes-toolbar-settings");
+    const savedToolbar = () => {
+      const calls = api.callsOf("update_settings");
+      const patch = calls[calls.length - 1]?.args?.patch as Record<string, any>;
+      return patch?.notes?.selectionToolbar as string[] | undefined;
+    };
+    const itemOrder = () =>
+      Array.from(
+        screen.getByTestId("notes-toolbar-settings").querySelectorAll("[data-testid^='notes-toolbar-item-']")
+      ).map((el) => el.getAttribute("data-testid"));
+    expect(itemOrder().slice(0, 2)).toEqual([
+      "notes-toolbar-item-askAi",
+      "notes-toolbar-item-turnInto",
+    ]);
+
+    fireEvent.click(screen.getByTestId("notes-toolbar-down-askAi"));
+    await waitFor(() => {
+      const next = savedToolbar();
+      expect(next?.slice(0, 2)).toEqual(["turnInto", "askAi"]);
+    });
+    expect(itemOrder().slice(0, 2)).toEqual([
+      "notes-toolbar-item-turnInto",
+      "notes-toolbar-item-askAi",
+    ]);
+
+    fireEvent.click(document.getElementById("notes-toolbar-enabled-bold")!);
+    await waitFor(() => {
+      expect(savedToolbar()?.includes("bold")).toBe(false);
+    });
+
+    fireEvent.click(screen.getByTestId("notes-toolbar-reset"));
+    await waitFor(() => {
+      const next = savedToolbar();
+      expect(next?.slice(0, 2)).toEqual(["askAi", "turnInto"]);
+      expect(next?.includes("more")).toBe(true);
+    });
+  });
 });

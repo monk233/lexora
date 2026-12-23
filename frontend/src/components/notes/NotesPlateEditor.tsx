@@ -6,7 +6,7 @@ import {
   useImperativeHandle,
   useRef,
   type ClipboardEvent,
-  type DragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { KEYS, type Value } from "platejs";
 import { AIChatPlugin } from "@platejs/ai/react";
@@ -19,7 +19,12 @@ import { deserializeNoteMarkdown, serializeNoteValue } from "@/components/notes/
 import { insertMediaFiles } from "@/components/notes/plateMediaInsert";
 import { normalizeNotesAiSkills, type NotesAiSkill } from "@/lib/notes/aiSkills";
 import { NotesAiSkillsProvider } from "@/lib/notes/notesAiSkillsContext";
+import { NotesSelectionToolbarProvider } from "@/lib/notes/notesSelectionToolbarContext";
 import { setNotesAiSkillRun } from "@/lib/notes/aiSkillRun";
+import {
+  normalizeNotesSelectionToolbar,
+  type NotesSelectionToolbarId,
+} from "@/lib/notes/selectionToolbar";
 import { addCrashBreadcrumb } from "@/lib/crashLog";
 import { Editor } from "@/registry/ui/editor";
 import { AILoadingBar } from "@/registry/ui/ai-menu";
@@ -33,6 +38,8 @@ export interface NotesPlateEditorHandle {
   setMarkdown(markdown: string): void;
   /** Restore a captured value directly (no Markdown round-trip). */
   setValue(value: Value): void;
+  /** Insert dropped files as media nodes into the current note. */
+  insertFiles(files: File[]): Promise<void>;
   getValue(): Value;
   focus(): void;
 }
@@ -43,6 +50,7 @@ export interface NotesPlateEditorProps {
   theme?: "light" | "dark";
   locale?: "zh" | "en";
   aiSkills?: NotesAiSkill[];
+  selectionToolbar?: NotesSelectionToolbarId[];
   className?: string;
   onChange?: () => void;
 }
@@ -106,7 +114,7 @@ function originalChildrenWithoutAiDraft(value: unknown): unknown {
  * bridge live here.
  */
 export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPlateEditorProps>(
-  function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, className, onChange }, ref) {
+  function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectionToolbar, className, onChange }, ref) {
     const { t } = useI18n();
     const initialValue = useRef<Value | null>(null);
     if (!initialValue.current) initialValue.current = deserializeNoteMarkdown(initialMarkdown);
@@ -219,6 +227,7 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
           getSaveValue: pendingOriginalValue,
           setMarkdown: (markdown: string) => replaceDocument(deserializeNoteMarkdown(markdown)),
           setValue: (value: Value) => replaceDocument(value),
+          insertFiles: (files: File[]) => insertMediaFiles(editor, files),
           getValue: () => editor.children,
           focus: () => editor.tf.focus(),
         };
@@ -269,6 +278,43 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
       onChange?.();
     }, [editor, onChange, schedulePostAiCheck]);
 
+    // A selected image is a void block, so Enter has no text point to split.
+    // Insert a fresh paragraph right after it and put the caret there so the
+    // user can keep typing without leaving the keyboard.
+    const handleEditorKeyDownCapture = useCallback(
+      (event: ReactKeyboardEvent<HTMLDivElement>) => {
+        if (!editable || event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+        const target = event.target as HTMLElement | null;
+        if (target?.closest("input, textarea, select")) return;
+        const selection = editor.selection;
+        if (!selection) return;
+        let imageEntry: [unknown, number[]] | undefined;
+        try {
+          imageEntry = editor.api.above({
+            at: selection,
+            match: (node) => (node as { type?: string })?.type === KEYS.img,
+          }) as [unknown, number[]] | undefined;
+        } catch {
+          return;
+        }
+        if (!imageEntry) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const imagePath = imageEntry[1];
+        const nextPath = [...imagePath.slice(0, -1), imagePath[imagePath.length - 1] + 1];
+        try {
+          const paragraph = editor.api.create.block({ type: KEYS.p, children: [{ text: "" }] });
+          editor.tf.insertNodes(paragraph, { at: nextPath, select: true });
+          const caret = editor.api.end(nextPath);
+          if (caret) editor.tf.select(caret);
+          editor.tf.focus();
+        } catch (error) {
+          addCrashBreadcrumb("notes.editor.enterAfterImageError", { message: String(error) });
+        }
+      },
+      [editable, editor]
+    );
+
     const handleFilesPaste = useCallback(
       (event: ClipboardEvent<HTMLDivElement>) => {
         const files = Array.from(event.clipboardData?.files || []);
@@ -280,31 +326,19 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
       [editor, editable]
     );
 
-    const handleFilesDrop = useCallback(
-      (event: DragEvent<HTMLDivElement>) => {
-        const files = Array.from(event.dataTransfer?.files || []);
-        if (!files.length || !editable) return;
-        event.preventDefault();
-        event.stopPropagation();
-        void insertMediaFiles(editor, files);
-      },
-      [editor, editable]
-    );
-
     const skills = normalizeNotesAiSkills(aiSkills);
+    const toolbarItems = normalizeNotesSelectionToolbar(selectionToolbar);
 
     return (
       <NotesAiSkillsProvider value={skills}>
+      <NotesSelectionToolbarProvider value={toolbarItems}>
       <Plate editor={editor} readOnly={!editable} onChange={handleChange}>
         <TooltipProvider delayDuration={300}>
           <div
             className={cn("nt-editor nt-plate-editor", className)}
             data-testid="notes-plate-editor"
             onPasteCapture={handleFilesPaste}
-            onDropCapture={handleFilesDrop}
-            onDragOver={(event) => {
-              if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
-            }}
+            onKeyDownCapture={handleEditorKeyDownCapture}
           >
             <Editor
               variant="none"
@@ -325,6 +359,7 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
           </div>
         </TooltipProvider>
       </Plate>
+      </NotesSelectionToolbarProvider>
       </NotesAiSkillsProvider>
     );
   }
@@ -337,7 +372,8 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
   previous.locale === next.locale &&
   previous.editable === next.editable &&
   previous.className === next.className &&
-  previous.onChange === next.onChange
+  previous.onChange === next.onChange &&
+  (previous.selectionToolbar || []).join("|") === (next.selectionToolbar || []).join("|")
 );
 
 export default NotesPlateEditor;

@@ -156,7 +156,7 @@ export function TurnIntoToolbarButton(props: DropdownMenuProps) {
     <DropdownMenu modal={false} onOpenChange={setOpen} open={open} {...props}>
       <DropdownMenuTrigger asChild>
         <ToolbarButton
-          className="min-w-[125px]"
+          className="w-auto whitespace-nowrap !min-w-0"
           isDropdown
           pressed={open}
           tooltip={translateEditorLabel(t, 'Turn into')}
@@ -167,7 +167,7 @@ export function TurnIntoToolbarButton(props: DropdownMenuProps) {
 
       <DropdownMenuContent
         align="start"
-        className="ignore-click-outside/toolbar min-w-0"
+        className="ignore-click-outside/toolbar w-auto !min-w-0"
         onCloseAutoFocus={(e) => {
           e.preventDefault();
           editor.tf.focus();
@@ -182,7 +182,7 @@ export function TurnIntoToolbarButton(props: DropdownMenuProps) {
         >
           {turnIntoItems.map(({ icon, label, value: itemValue }) => (
             <DropdownMenuRadioItem
-              className="min-w-[180px] pl-2 *:first:[span]:hidden"
+              className="w-auto !min-w-0 whitespace-nowrap pl-2 pr-6 *:first:[span]:hidden"
               key={itemValue}
               value={itemValue}
             >

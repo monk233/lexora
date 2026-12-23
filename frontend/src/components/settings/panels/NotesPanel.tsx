@@ -3,7 +3,7 @@
  * per-skill enable switch, editable prompt with reset, custom name/category. */
 import { useEffect, useRef, useState } from "react";
 import { InputArea, Switch } from "@rare-ui/core";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Field, PanelCard, SegmentedControl } from "@/components/settings/ui";
@@ -24,6 +24,13 @@ import {
   normalizeNoteStyle,
   type NoteStyle,
 } from "@/lib/notes/api";
+import {
+  DEFAULT_NOTES_SELECTION_TOOLBAR,
+  NOTES_SELECTION_TOOLBAR_IDS,
+  NOTES_SELECTION_TOOLBAR_LABEL_KEYS,
+  normalizeNotesSelectionToolbar,
+  type NotesSelectionToolbarId,
+} from "@/lib/notes/selectionToolbar";
 import { cn } from "@/lib/utils";
 
 function NotesSkillRow({
@@ -246,6 +253,20 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
     listRef.current = next;
     form.save({ notes: { aiSkills: next } });
   };
+
+  const selectionToolbar = normalizeNotesSelectionToolbar(notes.selectionToolbar);
+  const saveSelectionToolbar = (next: string[]) => {
+    form.save({ notes: { selectionToolbar: next } });
+  };
+  const toolbarName = (id: NotesSelectionToolbarId) =>
+    t(NOTES_SELECTION_TOOLBAR_LABEL_KEYS[id]).replace(/\s*\([^)]*\)\s*$/, "");
+  const moveToolbarItem = (index: number, delta: number) => {
+    const target = index + delta;
+    if (target < 0 || target >= selectionToolbar.length) return;
+    const next = [...selectionToolbar];
+    [next[index], next[target]] = [next[target], next[index]];
+    saveSelectionToolbar(next);
+  };
   const updateSkill = (id: string, updates: Partial<NotesAiSkill>) =>
     listRef.current.map((item) => (item.id === id ? { ...item, ...updates } : item));
 
@@ -398,6 +419,100 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
             />
           }
         />
+      </PanelCard>
+      <PanelCard
+        title={t("settings.notes.selectionToolbarTitle")}
+        description={t("settings.notes.selectionToolbarHint")}
+      >
+        <div className="st-notes-toolbar-config" data-testid="notes-toolbar-settings">
+          {selectionToolbar.map((id, index) => {
+            const name = toolbarName(id);
+            return (
+              <Field
+                key={id}
+                label={name}
+                data-testid={`notes-toolbar-item-${id}`}
+                action={
+                  <div className="st-notes-toolbar-actions">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 w-7 shrink-0 px-0"
+                      aria-label={`${t("settings.notes.selectionToolbarMoveUp")} ${name}`}
+                      title={t("settings.notes.selectionToolbarMoveUp")}
+                      data-testid={`notes-toolbar-up-${id}`}
+                      disabled={index === 0}
+                      onClick={() => moveToolbarItem(index, -1)}
+                    >
+                      <ArrowUp size={14} aria-hidden="true" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 w-7 shrink-0 px-0"
+                      aria-label={`${t("settings.notes.selectionToolbarMoveDown")} ${name}`}
+                      title={t("settings.notes.selectionToolbarMoveDown")}
+                      data-testid={`notes-toolbar-down-${id}`}
+                      disabled={index === selectionToolbar.length - 1}
+                      onClick={() => moveToolbarItem(index, 1)}
+                    >
+                      <ArrowDown size={14} aria-hidden="true" />
+                    </Button>
+                    <Switch
+                      id={`notes-toolbar-enabled-${id}`}
+                      size="sm"
+                      checked
+                      aria-label={`${t("settings.notes.selectionToolbarEnabled")} ${name}`}
+                      onCheckedChange={(checked) => {
+                        if (checked === false) {
+                          saveSelectionToolbar(selectionToolbar.filter((item) => item !== id));
+                        }
+                      }}
+                    />
+                  </div>
+                }
+              />
+            );
+          })}
+          {NOTES_SELECTION_TOOLBAR_IDS.filter((id) => !selectionToolbar.includes(id)).map((id) => {
+            const name = toolbarName(id);
+            return (
+              <Field
+                key={id}
+                label={name}
+                className="is-disabled"
+                data-testid={`notes-toolbar-item-${id}`}
+                action={
+                  <div className="st-notes-toolbar-actions">
+                    <Switch
+                      id={`notes-toolbar-enabled-${id}`}
+                      size="sm"
+                      checked={false}
+                      aria-label={`${t("settings.notes.selectionToolbarEnabled")} ${name}`}
+                      onCheckedChange={(checked) => {
+                        if (checked === true) saveSelectionToolbar([...selectionToolbar, id]);
+                      }}
+                    />
+                  </div>
+                }
+              />
+            );
+          })}
+          <div className="st-notes-toolbar-foot">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-testid="notes-toolbar-reset"
+              onClick={() => saveSelectionToolbar([...DEFAULT_NOTES_SELECTION_TOOLBAR])}
+            >
+              <RotateCcw size={13} aria-hidden="true" />
+              {t("settings.notes.selectionToolbarReset")}
+            </Button>
+          </div>
+        </div>
       </PanelCard>
       <PanelCard
         title={t("settings.notes.aiSkillsTitle")}

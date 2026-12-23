@@ -36,6 +36,10 @@ const insertList = (editor: PlateEditor, type: string) => {
     editor.api.create.block({
       indent: 1,
       listStyleType: type,
+      // A freshly inserted task item must carry the unchecked state
+      // explicitly; without it Markdown serialization emits a plain "*"
+      // bullet and a note switch turns the checkbox into a bullet dot.
+      ...(type === KEYS.listTodo ? { [KEYS.listChecked]: false } : {}),
     }),
     { select: true }
   );
@@ -174,6 +178,7 @@ const setList = (
     editor.api.create.block({
       indent: 1,
       listStyleType: type,
+      ...(type === KEYS.listTodo ? { [KEYS.listChecked]: false } : {}),
     }),
     {
       at: entry[1],

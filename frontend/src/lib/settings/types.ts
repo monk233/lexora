@@ -142,6 +142,7 @@ export interface NotesSettings {
   hotkey: string;
   aiSkills: NotesAiSkill[];
   defaultStyle?: NoteStyle;
+  selectionToolbar?: string[];
 }
 
 export interface NotesAiSkill {

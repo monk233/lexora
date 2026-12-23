@@ -208,10 +208,41 @@ export function deserializeNoteMarkdown(markdown: string): Value {
         getMarkdownHelper().getApi(MarkdownPlugin).markdown.deserialize(normalized) as AnyNode[]
       )
     ) as Value;
+    normalizeTaskListNodes(value);
     return value.length ? value : [{ type: KEYS.p, children: [{ text: "" }] }];
   } catch (error) {
     console.warn("[notes] markdown parse failed", error);
     return [{ type: KEYS.p, children: [{ text: markdown || "" }] }];
+  }
+}
+
+/**
+ * GFM keeps adjacent `- [ ] task` and `- bullet` items in one list node. The
+ * Markdown plugin's list deserializer remembers "todo" for every later item
+ * in that list, turning ordinary bullets after a task item into checkboxes.
+ * Real task items always carry a boolean `checked`; items without it are the
+ * ordinary bullets that followed a task item and get their disc style back.
+ */
+function normalizeTaskListNodes(nodes: AnyNode[]): void {
+  for (const node of nodes) {
+    if (!node || typeof node !== "object") continue;
+    if (node.listStyleType === KEYS.listTodo && node.checked === undefined) {
+      node.listStyleType = "disc";
+    }
+    // GFM serializes an empty task checkbox with a placeholder `&#x20;`
+    // space so the marker survives; restore a truly empty task paragraph so
+    // the editor placeholder and emptiness checks still apply after reload.
+    if (
+      node.listStyleType === KEYS.listTodo &&
+      typeof node.checked === "boolean" &&
+      Array.isArray(node.children) &&
+      node.children.length === 1 &&
+      typeof node.children[0]?.text === "string" &&
+      /^\s+$/.test(node.children[0].text)
+    ) {
+      node.children[0].text = "";
+    }
+    if (Array.isArray(node.children)) normalizeTaskListNodes(node.children);
   }
 }
 

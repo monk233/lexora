@@ -78,6 +78,40 @@ import {
 
 type AIAnchorRect = { x: number; y: number; width: number; height: number };
 
+/**
+ * Confirmation panels are outside the editable: arrow keys move focus between
+ * accept/discard/retry and Enter activates the focused action. (Handling Enter
+ * here also works for programmatic key events that do not run the browser's
+ * native button click default.)
+ */
+function moveConfirmFocus(event: React.KeyboardEvent<HTMLDivElement>) {
+  if (event.key === 'Enter') {
+    const focused = document.activeElement as HTMLButtonElement | null;
+    if (
+      focused &&
+      focused.tagName === 'BUTTON' &&
+      event.currentTarget.contains(focused) &&
+      !focused.disabled
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      focused.click();
+    }
+    return;
+  }
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+  const buttons = Array.from(
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])')
+  ).filter((button) => button.getBoundingClientRect().width > 0);
+  if (!buttons.length) return;
+  const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  if (index < 0) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+  buttons[(index + delta + buttons.length) % buttons.length].focus({ preventScroll: true });
+}
+
 function getAIAnchorRect(editor: any, fallback?: HTMLElement | null): AIAnchorRect {
   try {
     const slateSelection = editor?.selection;
@@ -678,6 +712,16 @@ export function AIMenu() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoading]);
 
+  React.useEffect(() => {
+    if (!inlinePanelVisible || !isInlineConfirm || !panelPosition) return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    const first = panel.querySelector<HTMLButtonElement>(
+      '.nt-ai-capsule-row button:not([disabled])'
+    );
+    first?.focus({ preventScroll: true });
+  }, [inlinePanelVisible, isInlineConfirm, panelPosition, content]);
+
   const acceptDockResult = () => {
     if (
       mode === 'chat' &&
@@ -731,6 +775,7 @@ export function AIMenu() {
         data-ai-dock-mode={isLoading ? 'loading' : 'confirm'}
         data-testid="ai-inline-panel"
         ref={panelRef}
+        onKeyDown={isInlineConfirm ? moveConfirmFocus : undefined}
         style={{
           top: panelPosition?.top ?? 0,
           left: panelPosition?.left ?? 0,
@@ -769,6 +814,7 @@ export function AIMenu() {
             >
               <button
                 className="nt-ai-pill-btn is-accept"
+                data-ai-confirm-action="accept"
                 onClick={acceptDockResult}
                 type="button"
               >
@@ -777,6 +823,7 @@ export function AIMenu() {
               </button>
               <button
                 className="nt-ai-pill-btn"
+                data-ai-confirm-action="discard"
                 onClick={discardDockResult}
                 type="button"
               >
@@ -785,6 +832,7 @@ export function AIMenu() {
               </button>
               <button
                 className="nt-ai-pill-btn"
+                data-ai-confirm-action="retry"
                 onClick={retryDockResult}
                 type="button"
               >
@@ -1382,6 +1430,15 @@ export function AILoadingBar() {
     isInsertResult;
   const showBar = showStatusBar || showSkillConfirm;
   const [barLeft, setBarLeft] = React.useState<number | null>(null);
+  const confirmBarRef = React.useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    if (!showSkillConfirm) return;
+    const bar = confirmBarRef.current;
+    if (!bar) return;
+    const first = bar.querySelector<HTMLButtonElement>('button:not([disabled])');
+    first?.focus({ preventScroll: true });
+  }, [showSkillConfirm, content]);
 
   React.useEffect(() => {
     if (!showBar) return;
@@ -1510,6 +1567,8 @@ export function AILoadingBar() {
         className="flex flex-row items-center gap-2 whitespace-nowrap rounded-lg border border-border bg-popover p-1.5 shadow-md"
         data-skill-run={skillRun || ''}
         data-testid="ai-skill-confirm-bar"
+        ref={confirmBarRef}
+        onKeyDown={moveConfirmFocus}
         style={{
           position: 'fixed',
           left: barLeft ?? '50vw',

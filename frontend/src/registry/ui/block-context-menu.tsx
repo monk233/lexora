@@ -35,6 +35,7 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
   const { api, editor } = useEditorPlugin(BlockMenuPlugin);
   const [value, setValue] = React.useState<Value>(null);
+  const [imageMenu, setImageMenu] = React.useState(false);
   const isTouch = useIsTouchDevice();
   const readOnly = useEditorReadOnly();
   const openId = usePluginOption(BlockMenuPlugin, 'openId');
@@ -84,6 +85,7 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
             dataset?.plateOpenContextMenu === 'false';
 
           if (disabled) return event.preventDefault();
+          setImageMenu(Boolean((event.target as HTMLElement).closest('.slate-img')));
 
           setTimeout(() => {
             api.blockMenu.show(BLOCK_CONTEXT_MENU_ID, {
@@ -97,7 +99,7 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
       </ContextMenuTrigger>
       {isOpen && (
         <ContextMenuContent
-          className="w-64"
+          className={imageMenu ? "w-auto min-w-[168px]" : "w-64"}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
             editor.getApi(BlockSelectionPlugin).blockSelection.focus();
@@ -109,98 +111,139 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
             setValue(null);
           }}
         >
-          <ContextMenuGroup>
-            <ContextMenuItem
-              onClick={() => {
-                setValue('askAI');
-              }}
-            >
-              {translateEditorLabel(t, 'Ask AI')}
-            </ContextMenuItem>
-            <ContextMenuItem
-              onClick={() => {
-                editor
-                  .getTransforms(BlockSelectionPlugin)
-                  .blockSelection.removeNodes();
-                editor.tf.focus();
-              }}
-            >
-              {t('notes.editor.blockMenu.delete')}
-            </ContextMenuItem>
-            <ContextMenuItem
-              onClick={() => {
-                editor
-                  .getTransforms(BlockSelectionPlugin)
-                  .blockSelection.duplicate();
-              }}
-            >
-              {t('notes.editor.blockMenu.duplicate')}
-              {/* <ContextMenuShortcut>⌘ + D</ContextMenuShortcut> */}
-            </ContextMenuItem>
-            <ContextMenuSub>
-              <ContextMenuSubTrigger>{translateEditorLabel(t, 'Turn into')}</ContextMenuSubTrigger>
-              <ContextMenuSubContent className="w-48">
-                <ContextMenuItem onClick={() => handleTurnInto(KEYS.p)}>
-                  {t('notes.editor.blockMenu.paragraph')}
-                </ContextMenuItem>
-
-                <ContextMenuItem onClick={() => handleTurnInto(KEYS.h1)}>
-                  {translateEditorLabel(t, 'Heading 1')}
-                </ContextMenuItem>
-                <ContextMenuItem onClick={() => handleTurnInto(KEYS.h2)}>
-                  {translateEditorLabel(t, 'Heading 2')}
-                </ContextMenuItem>
-                <ContextMenuItem onClick={() => handleTurnInto(KEYS.h3)}>
-                  {translateEditorLabel(t, 'Heading 3')}
+          {imageMenu ? (
+            <ContextMenuGroup>
+              <ContextMenuItem
+                onClick={() => {
+                  setValue('askAI');
+                }}
+              >
+                {translateEditorLabel(t, 'Ask AI')}
+              </ContextMenuItem>
+              <ContextMenuItem
+                onClick={() => {
+                  editor
+                    .getTransforms(BlockSelectionPlugin)
+                    .blockSelection.removeNodes();
+                  editor.tf.focus();
+                }}
+              >
+                {t('notes.editor.blockMenu.delete')}
+              </ContextMenuItem>
+              <ContextMenuItem
+                onClick={() => {
+                  editor
+                    .getTransforms(BlockSelectionPlugin)
+                    .blockSelection.duplicate();
+                }}
+              >
+                {t('notes.editor.code.copy')}
+              </ContextMenuItem>
+              <ContextMenuSub>
+                <ContextMenuSubTrigger>{t('notes.editor.blockMenu.align')}</ContextMenuSubTrigger>
+                <ContextMenuSubContent className="w-48">
+                  <ContextMenuItem onClick={() => handleAlign('left')}>
+                    {t('notes.editor.blockMenu.alignLeft')}
+                  </ContextMenuItem>
+                  <ContextMenuItem onClick={() => handleAlign('center')}>
+                    {t('notes.editor.blockMenu.alignCenter')}
+                  </ContextMenuItem>
+                  <ContextMenuItem onClick={() => handleAlign('right')}>
+                    {t('notes.editor.blockMenu.alignRight')}
+                  </ContextMenuItem>
+                </ContextMenuSubContent>
+              </ContextMenuSub>
+            </ContextMenuGroup>
+          ) : (
+            <>
+              <ContextMenuGroup>
+                <ContextMenuItem
+                  onClick={() => {
+                    setValue('askAI');
+                  }}
+                >
+                  {translateEditorLabel(t, 'Ask AI')}
                 </ContextMenuItem>
                 <ContextMenuItem
-                  onClick={() => handleTurnInto(KEYS.blockquote)}
+                  onClick={() => {
+                    editor
+                      .getTransforms(BlockSelectionPlugin)
+                      .blockSelection.removeNodes();
+                    editor.tf.focus();
+                  }}
                 >
-                  {translateEditorLabel(t, 'Blockquote')}
+                  {t('notes.editor.blockMenu.delete')}
                 </ContextMenuItem>
                 <ContextMenuItem
-                  onClick={() => handleTurnInto(KEYS.codeDrawing)}
+                  onClick={() => {
+                    editor
+                      .getTransforms(BlockSelectionPlugin)
+                      .blockSelection.duplicate();
+                  }}
                 >
-                  {translateEditorLabel(t, 'Code Drawing')}
+                  {t('notes.editor.blockMenu.duplicate')}
                 </ContextMenuItem>
-              </ContextMenuSubContent>
-            </ContextMenuSub>
-          </ContextMenuGroup>
+                <ContextMenuSub>
+                  <ContextMenuSubTrigger>{translateEditorLabel(t, 'Turn into')}</ContextMenuSubTrigger>
+                  <ContextMenuSubContent className="w-48">
+                    <ContextMenuItem onClick={() => handleTurnInto(KEYS.p)}>
+                      {t('notes.editor.blockMenu.paragraph')}
+                    </ContextMenuItem>
+                    <ContextMenuItem onClick={() => handleTurnInto(KEYS.h1)}>
+                      {translateEditorLabel(t, 'Heading 1')}
+                    </ContextMenuItem>
+                    <ContextMenuItem onClick={() => handleTurnInto(KEYS.h2)}>
+                      {translateEditorLabel(t, 'Heading 2')}
+                    </ContextMenuItem>
+                    <ContextMenuItem onClick={() => handleTurnInto(KEYS.h3)}>
+                      {translateEditorLabel(t, 'Heading 3')}
+                    </ContextMenuItem>
+                    <ContextMenuItem onClick={() => handleTurnInto(KEYS.blockquote)}>
+                      {translateEditorLabel(t, 'Blockquote')}
+                    </ContextMenuItem>
+                    <ContextMenuItem onClick={() => handleTurnInto(KEYS.codeDrawing)}>
+                      {translateEditorLabel(t, 'Code Drawing')}
+                    </ContextMenuItem>
+                  </ContextMenuSubContent>
+                </ContextMenuSub>
+              </ContextMenuGroup>
 
-          <ContextMenuGroup>
-            <ContextMenuItem
-              onClick={() =>
-                editor
-                  .getTransforms(BlockSelectionPlugin)
-                  .blockSelection.setIndent(1)
-              }
-            >
-              {t('notes.editor.blockMenu.indent')}
-            </ContextMenuItem>
-            <ContextMenuItem
-              onClick={() =>
-                editor
-                  .getTransforms(BlockSelectionPlugin)
-                  .blockSelection.setIndent(-1)
-              }
-            >
-              {t('notes.editor.blockMenu.outdent')}
-            </ContextMenuItem>
-            <ContextMenuSub>
-              <ContextMenuSubTrigger>{t('notes.editor.blockMenu.align')}</ContextMenuSubTrigger>
-              <ContextMenuSubContent className="w-48">
-                <ContextMenuItem onClick={() => handleAlign('left')}>
-                  {t('notes.editor.blockMenu.alignLeft')}
+              <ContextMenuGroup>
+                <ContextMenuItem
+                  onClick={() =>
+                    editor
+                      .getTransforms(BlockSelectionPlugin)
+                      .blockSelection.setIndent(1)
+                  }
+                >
+                  {t('notes.editor.blockMenu.indent')}
                 </ContextMenuItem>
-                <ContextMenuItem onClick={() => handleAlign('center')}>
-                  {t('notes.editor.blockMenu.alignCenter')}
+                <ContextMenuItem
+                  onClick={() =>
+                    editor
+                      .getTransforms(BlockSelectionPlugin)
+                      .blockSelection.setIndent(-1)
+                  }
+                >
+                  {t('notes.editor.blockMenu.outdent')}
                 </ContextMenuItem>
-                <ContextMenuItem onClick={() => handleAlign('right')}>
-                  {t('notes.editor.blockMenu.alignRight')}
-                </ContextMenuItem>
-              </ContextMenuSubContent>
-            </ContextMenuSub>
-          </ContextMenuGroup>
+                <ContextMenuSub>
+                  <ContextMenuSubTrigger>{t('notes.editor.blockMenu.align')}</ContextMenuSubTrigger>
+                  <ContextMenuSubContent className="w-48">
+                    <ContextMenuItem onClick={() => handleAlign('left')}>
+                      {t('notes.editor.blockMenu.alignLeft')}
+                    </ContextMenuItem>
+                    <ContextMenuItem onClick={() => handleAlign('center')}>
+                      {t('notes.editor.blockMenu.alignCenter')}
+                    </ContextMenuItem>
+                    <ContextMenuItem onClick={() => handleAlign('right')}>
+                      {t('notes.editor.blockMenu.alignRight')}
+                    </ContextMenuItem>
+                  </ContextMenuSubContent>
+                </ContextMenuSub>
+              </ContextMenuGroup>
+            </>
+          )}
         </ContextMenuContent>
       )}
     </ContextMenu>
