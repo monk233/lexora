@@ -363,18 +363,77 @@ export function NotesWindow({
     async (id: string) => {
       if (id === activeIdRef.current) return;
       const seq = ++openSeqRef.current;
-      // Capture the note being left now (cheap value reference), but do not
-      // serialize or wait for its disk write here. The snapshot is persisted
-      // in the background after the target note has been swapped in.
+      // Capture the note being left now (cheap value reference) and show the
+      // target's header/shell immediately. Its content is read and rendered
+      // afterwards with the loading state inside the target note; the old
+      // note's serialization/write also runs later in the background.
       const leaving = capturePendingSave();
+      const previousNote = activeNoteRef.current;
+      const previousMarkdown = latestMarkdownRef.current;
+      const summary = notesRef.current.find((note) => note.id === id);
+      const pendingHere = pendingSavesRef.current.get(id);
+      if (editorWrapRef.current) editorWrapRef.current.scrollTop = 0;
+
+      if (summary) {
+        const optimistic: NoteContent = { ...summary, content: pendingHere?.markdown ?? "" };
+        activeIdRef.current = id;
+        activeNoteRef.current = optimistic;
+        latestMarkdownRef.current = optimistic.content;
+        setActiveId(id);
+        setActiveNote(optimistic);
+        setTitleDraft(summary.title);
+        setMenuNoteId(null);
+        setAppearanceOpen(false);
+        setLocked(false);
+        setSaveState(pendingHere ? "saving" : "idle");
+      }
       setEditorLoading(true);
+
+      // This note is still in memory from an unfinished background save: show
+      // its snapshot at once, skip the stale file read and let the queue retry.
+      if (summary && pendingHere && editorRef.current) {
+        editorRef.current.setValue(pendingHere.value);
+        setEditorLoading(false);
+        if (pendingHere.failed) {
+          pendingHere.failed = false;
+          pendingHere.task = null;
+          delete pendingHere.markdown;
+        }
+        void startPendingSave(id, pendingHere, true);
+        if (leaving) void startPendingSave(leaving.id, leaving.entry, true);
+        return;
+      }
+
+      const revertToPrevious = () => {
+        setEditorLoading(false);
+        if (previousNote) {
+          activeIdRef.current = previousNote.id;
+          activeNoteRef.current = previousNote;
+          latestMarkdownRef.current = previousMarkdown;
+          setActiveId(previousNote.id);
+          setActiveNote(previousNote);
+          setTitleDraft(previousNote.title);
+          setSaveState(pendingSavesRef.current.has(previousNote.id) ? "saving" : "idle");
+        } else if (summary) {
+          activeIdRef.current = null;
+          activeNoteRef.current = null;
+          latestMarkdownRef.current = "";
+          setActiveId(null);
+          setActiveNote(null);
+          setTitleDraft("");
+          setSaveState("idle");
+        }
+      };
+
       let result: Awaited<ReturnType<NotesApi["read"]>>;
       try {
         result = await api.read(id);
       } catch (error) {
-        setEditorLoading(false);
+        if (seq === openSeqRef.current) {
+          revertToPrevious();
+          showToast(String(error));
+        }
         if (leaving) void startPendingSave(leaving.id, leaving.entry, true);
-        showToast(String(error));
         return;
       }
       if (seq !== openSeqRef.current) {
@@ -383,8 +442,8 @@ export function NotesWindow({
         if (leaving) void startPendingSave(leaving.id, leaving.entry, true);
         return;
       }
-      setEditorLoading(false);
       if (!result.ok || !result.note) {
+        revertToPrevious();
         if (leaving) void startPendingSave(leaving.id, leaving.entry, true);
         showToast(result.error || "Cannot read note");
         return;
@@ -1481,10 +1540,22 @@ export function NotesWindow({
                   activeStyle.toc && "has-toc"
                 )}
                 data-testid="notes-editor-wrap"
+                onKeyDownCapture={
+                  editorLoading
+                    ? (event) => {
+                        // The opaque loading layer hides the previous note's
+                        // DOM while the target note loads; swallow keys so they
+                        // cannot edit that hidden document.
+                        event.preventDefault();
+                        event.stopPropagation();
+                      }
+                    : undefined
+                }
               >
                 {editorLoading ? (
-                  <div className="nt-editor-loading">
+                  <div className="nt-editor-loading" data-testid="notes-editor-loading" role="status">
                     <LoaderCircle size={16} className="nt-spin" aria-hidden="true" />
+                    <span>{t("notes.loading")}</span>
                   </div>
                 ) : null}
                 <NotesPlateEditor

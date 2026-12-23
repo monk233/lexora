@@ -791,9 +791,15 @@ html[data-window="notes"] body {
   inset: 8px 0 0;
   z-index: 2;
   display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
+  gap: 8px;
+  padding-bottom: 48px;
+  background: var(--lx-bg);
   color: var(--lx-ink-muted);
-  pointer-events: none;
+  font-size: 12px;
+  pointer-events: auto;
 }
 
 .nt-editor {

@@ -328,6 +328,16 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
       </NotesAiSkillsProvider>
     );
   }
-));
+), (previous, next) =>
+  // `initialMarkdown` only seeds the editor on mount; note switches replace the
+  // document imperatively (setMarkdown / setValue), so parent ref churn in this
+  // prop must not re-render the whole editor with the previous note still shown.
+  previous.aiSkills === next.aiSkills &&
+  previous.theme === next.theme &&
+  previous.locale === next.locale &&
+  previous.editable === next.editable &&
+  previous.className === next.className &&
+  previous.onChange === next.onChange
+);
 
 export default NotesPlateEditor;
