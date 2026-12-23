@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+### R39.36：字体大小 tooltip 样式统一、新空段落清理继承标记、颜色菜单互切不关闭
+
+- **1) 字体大小组件 title 样式与其他组件不一致**：新增 `ToolbarTooltipContent`（导出 `toolbar.tsx` 内原有 `TooltipContent`：`rounded-md bg-primary px-3 py-1.5 text-primary-foreground text-xs`、无箭头）；`FontSizeToolbarButton` 改用该 surface，与 ToolbarButton 自带 tooltip 完全一致。
+- **2) 改变字号/颜色/背景色后输入占位符与光标冲突**：
+  - 复现：将选区设为 48px 后回车，新空段落继承 `font-size:48px` 的文本 mark；段落高度 80px，但占位符仍按默认 16px 绘制在顶部，与 80px 高的光标重叠。
+  - 修复：`NotesPlateEditor.handleChange` 在新文档值处理时调度一次 `setTimeout(0)` 清理：仅针对顶层、空内容、无列表样式的 `KEYS.p`，若直接文本叶子带 `fontSize/color/backgroundColor/bold/italic/underline/strikethrough/code` 等 mark，则用 `editor.tf.unsetNodes(markKeys, { at: [blockIndex, childIndex] })` 清除继承 mark；有内容/已应用样式的文本不触碰。
+  - 实测：上一段 48px 文本保留；随后新空段落从 `span style="font-size:48px"`、rect 高 80px → 无 marks、rect 高 **32px**，占位符/光标恢复正常；旧四项回归 19、异步保存 19 探针通过。
+- **3) 文字颜色与背景颜色菜单互切立即关闭**：
+  - 根因：前一个颜色菜单关闭时 `onToggle(false)` 固定 100ms 后 `editor.tf.focus()`，抢走刚打开的另一个颜色菜单焦点。
+  - 修复：模块级 `openColorMenuCount` + 每实例 `openRef` 追踪当前打开的颜色菜单数；关闭后的延迟 focus 仅在 `openColorMenuCount === 0` 时执行；非模态 `DropdownMenu modal={false}` 保持；组件卸载时回收计数。
+  - 实测：打开文字颜色 → 点击背景颜色：始终 `menus=1`、toolbar=true，pressed 状态由 baseline 转到 paint-bucket，600ms 后仍保持；反向背景→文字同样 `menus=1`、pressed 来回切换正常、`ERRORS []`。
+- **发布**：Windows x64 release `23,629,824 bytes`，SHA-256 `B4DE95470857ECBD8C442DFD7266A3DE2A4D525D300A84E3891DB402D47698BD`。
+
 ### R39.35：表情面板遮挡 / 工具栏末尾竖线 / title 统一与补全 / 拖拽手柄 title / 颜色双击不退出
 
 - **1) 表情选择面板被溢出面板遮挡**：溢出面板 `zIndex` 45 → **0**（仅高于普通文档流，低于后续挂载的 Radix popper 浮层）；从溢出面板打开 Emoji 时 529 个 emoji 选择器完整显示在上层，分类栏/搜索框不再被遮住；列表、媒体链接等嵌套弹层同样受益。
