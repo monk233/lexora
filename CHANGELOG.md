@@ -4,6 +4,24 @@
 
 ## [Unreleased]
 
+### R39.30：笔记斜杠/划词交互六项修复
+
+- **1) 斜杠命令瘦身 + 表情选择器统一并跟随光标**：
+  - “格式与媒体”分组移除 文字颜色、背景颜色、字体大小，仅保留 表情、图片、视频、音频、文件。
+  - 斜杠“表情”改复用划词栏同款完整 `EmojiPicker`（529 个原生 emoji、搜索 `Search all emoji`、分类导航），不再使用简版 40 个网格；打开前按 Slate selection 的 `toDOMRange()` 光标矩形定位，面板贴近光标并在底部/右侧自动夹取；实测面板 `[330,248,320,368]`、选择 😀 后插入成功。
+  - Emoji 分类标题去掉 `sticky/-top-px/z-1/bg-popover/90/backdrop-blur-xs`，改为普通 `p-1 py-2 font-semibold text-sm`，随滚动条滚走；实测 `position: static`。
+- **2) 询问 AI 输入框**：`CommandPrimitive.Input` 移除 `border-b border-input` 和 focus ring，改为 `border-0 ring-0 shadow-none focus:border-0 focus:outline-none focus:ring-0 focus-visible:ring-0`；实测聚焦后 `border-bottom=0px / boxShadow=none`。
+- **3) 块拖拽手柄**：`.slate-gutterLeft` 改为 `translateX(calc(-100% - 10px))`（与正文间距 10px）、工具栏宽 24px、`pointer-events:auto`、`z-index:60`；显式补齐 `:hover/:focus-within/group-hover` 的 `opacity:1 !important`；实测手柄 24×24 可命中、初始 opacity 0、悬停变 1，与正文间距 10px。
+- **4) 划词字号与外观字号联动 + 输入框可输入**：
+  - 新增 `notesFontSizeContext`；`NotesWindow` 按 `activeStyle.fontSize` 传 `baseFontSize`（sm 13 / md 16 / lg 18 / xl 20），`FontSizeToolbarButton` 在无显式 fontSize mark 时显示该基准字号（标题按比例），并随外观修改重新计算。实测 `is-font-lg` 时选中文字输入框显示 `18`。
+  - 根因修复：`useFloatingToolbar().clickOutsideRef` 是回调 ref（无 `.current`），且失焦时 `hidden` 立即变 true 卸载工具栏。改为自建 `toolbarElementRef` 合并回调；工具栏容器增加 `controlFocused`（`onMouseDownCapture/onPointerDownCapture/onFocusCapture` 置 true、blur 离开时 false），`hidden` 时仍保持定位与渲染；字号输入框 `onMouseDown` 阻止默认并同步 `focus()`。实测点击输入框后 toolbar 保持、active INPUT、popover 打开；Ctrl+A 输入 `24` 回车后选区 span `font-size:24px`、输入框显示 `24`、工具栏仍在。
+- **5) 选区效果不覆盖文字自身颜色/背景 + 颜色下拉选择后不关闭**：
+  - 移除 `globals.css` 与 `taste.css` 的全局 `::selection { color: var(--lx-ink) }`；笔记 `.nt-plate-content ::selection` 使用 14% accent 透明背景并 `color: inherit`；对带 `background-color`/`background:` 的行内元素使用透明选区背景。实测红色文字选中仍为红色（截图目视确认），黄色背景文字选中后 `::selection background-color=rgba(0,0,0,0)`，黄色保持。
+  - `FontColorToolbarButton` 的默认色板回调由 `updateColorAndClose` 改为 `updateColor`；文字颜色和背景颜色选择后下拉均保持打开（实测 `menu=true`），Esc/点击外部才关闭。
+- **6) 划词栏表情二次点击不退出 + 分类标题随滚动**：修复 `FloatingToolbar` 对工具栏容器内控件的 focus 保持后，表情按钮点开→再点关闭时 popover 关闭但 toolbar 仍为 true、选区保留；分类标题不再粘滞（见第 1 项）。
+- **验证**：`typecheck:web`、`build:web` 通过；旧四项回归 19、异步保存 19、AI 确认焦点探针通过；本轮 slant/字色/背景/字号/表情/拖拽/AI 输入框专项探针通过，`ERRORS []`。
+- **发布**：Windows x64 release `23,627,264 bytes`，SHA-256 `1D886ACBC64CCDF6D9ABFD707E5158D06261898ED5D43447E94E56DB3AD25261`。
+
 ### R39.29：斜杠命令菜单新增格式/媒体工具，列表默认样式可配置
 
 - **“/”命令菜单新增“格式与媒体”分组（Tools）**：文字颜色、背景颜色、字体大小、表情、图片、视频、音频、文件 8 项，中文/英文标签与关键词过滤均接入 `notes.editor.toolbar.*` 文案。
