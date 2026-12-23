@@ -28,7 +28,11 @@ import { useI18n } from "@/lib/i18n";
 
 export interface NotesPlateEditorHandle {
   getMarkdown(): string;
+  /** Cheap value snapshot for asynchronous serialization. */
+  getSaveValue(): Value;
   setMarkdown(markdown: string): void;
+  /** Restore a captured value directly (no Markdown round-trip). */
+  setValue(value: Value): void;
   getValue(): Value;
   focus(): void;
 }
@@ -148,25 +152,8 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
 
     useImperativeHandle(
       ref,
-      () => ({
-        getMarkdown: () => {
-          if (!hasPendingAiDraft(editor.children as unknown[])) {
-            return serializeNoteValue(editor);
-          }
-          // A save timer scheduled just before suggestions appeared must not
-          // write the red/green draft into the note. Serialize the original
-          // text projection instead of the live suggestion tree.
-          const live = editor.children;
-          const original = originalChildrenWithoutAiDraft(live) as Value;
-          const mutable = editor as unknown as { children: Value };
-          mutable.children = original;
-          try {
-            return serializeNoteValue(editor);
-          } finally {
-            mutable.children = live;
-          }
-        },
-        setMarkdown: (markdown: string) => {
+      () => {
+        const replaceDocument = (nextValue: Value) => {
           suppressChangeBriefly();
           try {
             const chat = editor.getOption(AIChatPlugin, "chat") as
@@ -188,7 +175,6 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
               /* AI plugin state may not be initialized yet */
             }
             setNotesAiSkillRun(null);
-            const nextValue = deserializeNoteMarkdown(markdown);
             // Direct children swap avoids setValue's per-block operations and
             // the list plugin's O(n²) adjacent-path error serialization on
             // note switches. History belongs to the previous note; reset it.
@@ -205,12 +191,38 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
             }
             (editor.onChange as unknown as (() => void) | undefined)?.();
           } catch (error) {
-            console.warn("[notes] setMarkdown failed", error);
+            console.warn("[notes] replace document failed", error);
           }
-        },
-        getValue: () => editor.children,
-        focus: () => editor.tf.focus(),
-      }),
+        };
+
+        const pendingOriginalValue = (): Value => {
+          if (!hasPendingAiDraft(editor.children as unknown[])) return editor.children;
+          // A save timer scheduled just before suggestions appeared must not
+          // write the red/green draft into the note. Project the original text
+          // instead of the live suggestion tree.
+          return originalChildrenWithoutAiDraft(editor.children as unknown[]) as Value;
+        };
+
+        return {
+          getMarkdown: () => {
+            const value = pendingOriginalValue();
+            if (value === editor.children) return serializeNoteValue(editor);
+            const live = editor.children;
+            const mutable = editor as unknown as { children: Value };
+            mutable.children = value;
+            try {
+              return serializeNoteValue(editor);
+            } finally {
+              mutable.children = live;
+            }
+          },
+          getSaveValue: pendingOriginalValue,
+          setMarkdown: (markdown: string) => replaceDocument(deserializeNoteMarkdown(markdown)),
+          setValue: (value: Value) => replaceDocument(value),
+          getValue: () => editor.children,
+          focus: () => editor.tf.focus(),
+        };
+      },
       [editor, suppressChangeBriefly]
     );
 

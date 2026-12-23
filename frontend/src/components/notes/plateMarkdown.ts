@@ -222,6 +222,24 @@ export function serializeNoteValue(editor: PlateEditor): string {
 }
 
 /**
+ * Serialize a detached editor value through the scratch editor. The note save
+ * pipeline captures the value of the note being left and runs this after the
+ * next note has painted, so Markdown generation (the expensive part for large
+ * notes) never blocks switching.
+ */
+export function serializeNoteValueSnapshot(value: Value): string {
+  const helper = getMarkdownHelper();
+  const mutable = helper as unknown as { children: Value };
+  const previous = mutable.children;
+  try {
+    mutable.children = value;
+    return serializeNoteValue(helper);
+  } finally {
+    mutable.children = previous;
+  }
+}
+
+/**
  * Context extraction for official Plate AIKit requests. The request carries
  * the current Slate value + selection; read them through a scratch editor
  * (same plugins as notes) without touching the live note editor.

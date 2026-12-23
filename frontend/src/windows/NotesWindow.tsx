@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from "react";
+import type { Value } from "platejs";
 import {
   ArrowDown,
   ArrowUp,
@@ -37,6 +38,7 @@ import {
   type NoteSummary,
 } from "@/lib/notes/api";
 import { PlatePretextBlockLayout } from "@/lib/notes/platePretextLayout";
+import { serializeNoteValueSnapshot } from "@/components/notes/plateMarkdown";
 import { NotesPlateEditor, type NotesPlateEditorHandle } from "@/components/notes/NotesPlateEditor";
 import { useI18n } from "@/lib/i18n";
 import type { NotesAiSkill } from "@/lib/notes/aiSkills";
@@ -44,6 +46,13 @@ import { cn } from "@/lib/utils";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 type DropTarget = { kind: "note"; id: string } | { kind: "folder"; folder: string };
+type PendingSaveEntry = {
+  value: Value;
+  markdown?: string;
+  task: Promise<boolean> | null;
+  failed: boolean;
+};
+type PendingSave = { id: string; entry: PendingSaveEntry };
 
 const DEFAULT_NOTE_CONTENT = "";
 
@@ -132,6 +141,12 @@ export function NotesWindow({
   const activeNoteRef = useRef<NoteContent | null>(null);
   const latestMarkdownRef = useRef(DEFAULT_NOTE_CONTENT);
   const dirtyRef = useRef(false);
+  // Background save pipeline: one queued snapshot per note, with writes for
+  // the same note chained so an older snapshot can never land after a newer
+  // one. A note stays here until its newest snapshot is confirmed on disk.
+  const pendingSavesRef = useRef<Map<string, PendingSaveEntry>>(new Map());
+  const saveChainRef = useRef<Map<string, Promise<boolean>>>(new Map());
+  const openSeqRef = useRef(0);
   const editorRef = useRef<NotesPlateEditorHandle | null>(null);
   const editorWrapRef = useRef<HTMLDivElement | null>(null);
   const layoutRef = useRef<PlatePretextBlockLayout | null>(null);
@@ -199,45 +214,128 @@ export function NotesWindow({
     }, 550);
   }, []);
 
-  const flushSave = useCallback(async (): Promise<boolean> => {
+  /**
+   * Serialize and write one captured value in the background. The snapshot is
+   * captured synchronously; Markdown generation and the Tauri/disk write run
+   * on this task, chained after any previous write for the same note. With
+   * deferForSwitch the task first waits until the newly opened note has
+   * painted, so leaving a note never blocks the switch.
+   */
+  const startPendingSave = useCallback(
+    (id: string, entry: PendingSaveEntry, deferForSwitch = false): Promise<boolean> => {
+      if (entry.task) return entry.task;
+      const previous = saveChainRef.current.get(id);
+      const task = (async (): Promise<boolean> => {
+        if (previous) {
+          try {
+            await previous;
+          } catch {
+            /* the previous task resolves false on failure; keep the queue moving */
+          }
+        }
+        if (deferForSwitch) {
+          // Wait until the new note has actually painted. Two animation
+          // frames guarantee a render opportunity has passed; the timeout is
+          // a fallback for throttled/hidden windows where rAF may not fire.
+          await new Promise<void>((resolve) => {
+            let settled = false;
+            const finish = () => {
+              if (settled) return;
+              settled = true;
+              resolve();
+            };
+            if (typeof window.requestAnimationFrame === "function") {
+              window.requestAnimationFrame(() => window.requestAnimationFrame(finish));
+              window.setTimeout(finish, 80);
+            } else {
+              window.setTimeout(finish, 0);
+            }
+          });
+        }
+        const fail = (error: unknown): false => {
+          if (pendingSavesRef.current.get(id) === entry) {
+            entry.failed = true;
+            if (activeIdRef.current === id) {
+              dirtyRef.current = true;
+              setSaveState("error");
+            }
+            showToast(error instanceof Error ? error.message : String(error));
+          }
+          return false;
+        };
+        try {
+          entry.markdown = serializeNoteValueSnapshot(entry.value);
+        } catch (error) {
+          return fail(error);
+        }
+        try {
+          const result = await api.save(id, entry.markdown);
+          if (!result.ok) {
+            return fail(new Error(result.error || "Save failed"));
+          }
+          const now = result.updatedAt ?? Date.now();
+          if (pendingSavesRef.current.get(id) === entry) {
+            pendingSavesRef.current.delete(id);
+            // Newer keystrokes may not have been captured yet (dirtyRef); the
+            // note is not fully saved in that case even though this snapshot is.
+            if (activeIdRef.current === id && !dirtyRef.current) setSaveState("saved");
+          }
+          notesRef.current = notesRef.current.map((note) => (note.id === id ? { ...note, updatedAt: now } : note));
+          setNotes((prev) => prev.map((note) => (note.id === id ? { ...note, updatedAt: now } : note)));
+          if (activeNoteRef.current?.id === id) {
+            const updated = { ...activeNoteRef.current, updatedAt: now };
+            activeNoteRef.current = updated;
+            setActiveNote(updated);
+          }
+          return true;
+        } catch (error) {
+          return fail(error);
+        }
+      })();
+      entry.task = task;
+      saveChainRef.current.set(id, task);
+      void task.then(() => {
+        if (saveChainRef.current.get(id) === task) saveChainRef.current.delete(id);
+      });
+      return task;
+    },
+    [api, showToast]
+  );
+
+  /** Cheap synchronous snapshot of the active note's edited value. */
+  const capturePendingSave = useCallback((): PendingSave | null => {
     if (saveTimerRef.current !== null) {
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
-    if (!dirtyRef.current) return true;
+    if (!dirtyRef.current) return null;
+    const id = activeIdRef.current;
+    const currentEditor = editorRef.current;
+    if (!id || !currentEditor) return null;
+    let value: Value;
+    try {
+      value = currentEditor.getSaveValue();
+    } catch (error) {
+      showToast(String(error));
+      return null;
+    }
+    dirtyRef.current = false;
+    const entry: PendingSaveEntry = { value, task: null, failed: false };
+    pendingSavesRef.current.set(id, entry);
+    setSaveState("saving");
+    return { id, entry };
+  }, [showToast]);
+
+  const flushSave = useCallback(async (): Promise<boolean> => {
+    const pending = capturePendingSave();
+    if (pending) return startPendingSave(pending.id, pending.entry);
     const id = activeIdRef.current;
     if (!id) return true;
-    dirtyRef.current = false;
-    setSaveState("saving");
-    try {
-      const currentEditor = editorRef.current;
-      if (currentEditor) {
-        latestMarkdownRef.current = currentEditor.getMarkdown();
-      }
-      const result = await api.save(id, latestMarkdownRef.current);
-      if (!result.ok) {
-        dirtyRef.current = true;
-        setSaveState("error");
-        showToast(result.error || "Save failed");
-        return false;
-      }
-      if (activeIdRef.current === id) setSaveState("saved");
-      const now = Date.now();
-      notesRef.current = notesRef.current.map((note) => (note.id === id ? { ...note, updatedAt: now } : note));
-      setNotes((prev) => prev.map((note) => (note.id === id ? { ...note, updatedAt: now } : note)));
-      if (activeNoteRef.current?.id === id) {
-        const updated = { ...activeNoteRef.current, updatedAt: now };
-        activeNoteRef.current = updated;
-        setActiveNote(updated);
-      }
-      return true;
-    } catch (error) {
-      dirtyRef.current = true;
-      setSaveState("error");
-      showToast(String(error));
-      return false;
-    }
-  }, [api, showToast]);
+    // No new edits, but an earlier snapshot may still be writing: await it for
+    // callers that need ordering (rename / delete / lock / close).
+    const tail = saveChainRef.current.get(id);
+    return tail ? tail : true;
+  }, [capturePendingSave, startPendingSave]);
   flushRef.current = flushSave;
 
   const handleEditorChange = useCallback(() => {
@@ -264,15 +362,35 @@ export function NotesWindow({
   const openNote = useCallback(
     async (id: string) => {
       if (id === activeIdRef.current) return;
-      await flushRef.current();
+      const seq = ++openSeqRef.current;
+      // Capture the note being left now (cheap value reference), but do not
+      // serialize or wait for its disk write here. The snapshot is persisted
+      // in the background after the target note has been swapped in.
+      const leaving = capturePendingSave();
       setEditorLoading(true);
-      const result = await api.read(id);
+      let result: Awaited<ReturnType<NotesApi["read"]>>;
+      try {
+        result = await api.read(id);
+      } catch (error) {
+        setEditorLoading(false);
+        if (leaving) void startPendingSave(leaving.id, leaving.entry, true);
+        showToast(String(error));
+        return;
+      }
+      if (seq !== openSeqRef.current) {
+        // A newer switch superseded this read. The leaving snapshot still has
+        // to be persisted (the newer switch may not have captured it again).
+        if (leaving) void startPendingSave(leaving.id, leaving.entry, true);
+        return;
+      }
       setEditorLoading(false);
       if (!result.ok || !result.note) {
+        if (leaving) void startPendingSave(leaving.id, leaving.entry, true);
         showToast(result.error || "Cannot read note");
         return;
       }
       const note = result.note;
+      const pendingTarget = pendingSavesRef.current.get(note.id);
       activeIdRef.current = note.id;
       activeNoteRef.current = note;
       latestMarkdownRef.current = note.content;
@@ -282,12 +400,27 @@ export function NotesWindow({
       setMenuNoteId(null);
       setAppearanceOpen(false);
       setLocked(false);
-      setSaveState("idle");
+      setSaveState(pendingTarget ? "saving" : "idle");
       setEditorLoading(true);
-      loadEditor(note.content);
+      if (pendingTarget && editorRef.current) {
+        // This note was left while its save was still pending. Load the latest
+        // in-memory snapshot directly instead of the stale file on disk.
+        editorRef.current.setValue(pendingTarget.value);
+      } else {
+        loadEditor(pendingTarget?.markdown ?? note.content);
+      }
       setEditorLoading(false);
+      if (leaving) void startPendingSave(leaving.id, leaving.entry, true);
+      if (pendingTarget) {
+        if (pendingTarget.failed) {
+          pendingTarget.failed = false;
+          pendingTarget.task = null;
+          delete pendingTarget.markdown;
+        }
+        void startPendingSave(note.id, pendingTarget, true);
+      }
     },
-    [api, loadEditor, showToast]
+    [api, capturePendingSave, loadEditor, showToast, startPendingSave]
   );
 
   const refreshListing = useCallback(async (): Promise<boolean> => {
@@ -388,13 +521,23 @@ export function NotesWindow({
   }, [refreshListing]);
 
   const newNote = async (folder?: string) => {
-    await flushSave();
-    const result = await api.create(folder);
+    const seq = ++openSeqRef.current;
+    const leaving = capturePendingSave();
+    let result: Awaited<ReturnType<NotesApi["create"]>>;
+    try {
+      result = await api.create(folder);
+    } catch (error) {
+      if (leaving) void startPendingSave(leaving.id, leaving.entry, true);
+      showToast(String(error));
+      return;
+    }
+    if (leaving) void startPendingSave(leaving.id, leaving.entry, true);
     if (!result.ok || !result.note) {
       showToast(result.error || "Cannot create note");
       return;
     }
     if (result.listing) applyListing(result.listing);
+    if (seq !== openSeqRef.current) return;
     const note = result.note;
     activeIdRef.current = note.id;
     activeNoteRef.current = note;
@@ -477,6 +620,7 @@ export function NotesWindow({
       showToast(result.error || "Cannot delete note");
       return;
     }
+    pendingSavesRef.current.delete(id);
     if (result.listing) applyListing(result.listing);
     if (id === activeIdRef.current) {
       activeIdRef.current = null;
@@ -862,7 +1006,11 @@ export function NotesWindow({
             className="nt-title-icon nt-close"
             aria-label={t("notes.close")}
             data-testid="notes-close"
-            onClick={() => void api.hide()}
+            onClick={() => {
+              // Keep pending snapshots writing even though the window is hidden.
+              void api.hide();
+              void flushSave();
+            }}
           >
             <X size={16} aria-hidden="true" />
           </button>
