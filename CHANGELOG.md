@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+### R39.24：切换笔记先切到目标笔记壳层，再在目标笔记内显示加载态
+
+- **问题**：R39.23 虽然把保存移到后台，但 `openNote` 仍先 `await api.read(id)`、再更新 `activeNote`，期间旧笔记标题与界面留在屏幕上并叠加 spinner；慢读或大笔记解析时用户看到「旧笔记 + 转圈」数秒，误以为还在保存旧笔记。
+- **立即切换目标外壳**：`openNote` 现在先利用侧栏已有的 `NoteSummary` 立即更新 `activeId / activeNote / titleDraft / 活跃行 / 外观 style`，并清 `menu / appearance / locked`；随后才 `await api.read(id)` 读取并渲染目标内容。读取/解析期间界面已经是目标笔记标题与元信息。
+- **加载态显示在目标笔记内**：
+  - `nt-editor-loading` 改为 `background: var(--lx-bg)` 的不透明遮罩覆盖编辑区视口（切换时重置 `scrollTop=0`），旧笔记内容不再露出；同时禁用编辑区键盘事件，避免加载期间误改隐藏的旧文档；`pointer-events: auto` 阻止点击穿透。
+  - spinner 下增加本地化文字 `t("notes.loading")`（「正在读取笔记…」/ "Loading notes…"），与「保存中…」状态明确区分。
+  - 读取失败时 `revertToPrevious()` 回退到切换前的笔记标题与状态；旧笔记内容全程未被修改（编辑器在加载期间不换文档），回退后内容仍在。
+  - 若目标笔记仍有未完成保存的内存快照（`pendingHere`），直接 `setValue(pending.value)` 回载并排队重试，不读旧磁盘、不显示加载遮罩。
+- **减少切换无关重渲染**：`NotesPlateEditor` 的 `memo` 比较忽略 `initialMarkdown` 变化（该 prop 只用于首次挂载 seed；后续切换通过 `setMarkdown/setValue` 命令式换文档），避免父组件更新 `latestMarkdownRef` 时带着旧文档整棵重渲染。
+- **验证**（mock `notes_read` 延迟 1400ms）：点击后 **7ms** 标题已切到目标笔记；加载遮罩位于目标笔记内、背景不透明、文字「正在读取笔记…」；约 **1413ms** 目标内容到达且遮罩消失；旧笔记编辑仍在后台正确落盘。异步保存 19 项、四项修复 19 项、AI 续写/丢弃/重试回归、`typecheck:web`、`build:web`、`npm run build` 全过。
+- **发布**：`npm run build` 生成 Windows x64 release `23,593,984 bytes`，SHA-256 `2D5CA8D7C04030646011372E533F2B0B37658F41BAABC952FD91AA87BEE7AA06`。
+
 ### R39.23：切换笔记异步保存（快照后后台串行写盘，不阻塞切换且不丢数据）
 
 - **问题**：此前 `openNote` 在切走前 `await flushSave()`，要等整篇 Markdown 序列化和磁盘写入都完成；低配机器 / 大笔记上点击其它笔记就会卡住。`newNote` 同样在创建前等待保存。
