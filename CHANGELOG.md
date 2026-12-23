@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+### R39.33：划词栏移除评论/建议/更多、最多展示 8 项 + 溢出三点按钮、设置页拖拽排序
+
+- **1) 删除划词工具栏组件**：`comment`（评论）、`suggestion`（建议修改）、`more`（更多）从 `selectionToolbar.ts`、`floating-toolbar-buttons.tsx` 与 Rust `NOTES_SELECTION_TOOLBAR_IDS` 删除；Rust settings schema 升至 **31**，旧配置经 `normalize` 自动过滤掉这 3 个 ID；默认工具栏 20 项。
+- **2) 最多展示 8 项 + 三点溢出**：
+  - `FloatingToolbarButtons` 新增 `MAX_VISIBLE_ITEMS = 8`；可见区只渲染配置顺序前 8 项（按组保留分隔符），其余进入 `MoreHorizontal`（三点）按钮。
+  - 点击三点按钮在工具栏下方弹出 `notes-toolbar-overflow-panel`（自定义 portal 面板，宽度最多 500px、flex-wrap、`ignore-click-outside/toolbar`、z-index 45），按原组件原样渲染剩余 12 项（删除线/代码/行内公式/链接/列表/表情/图片/视频/音频/文件），可直接操作；点击三点或面板外/Esc 关闭。
+  - `FloatingToolbar` 焦点保持逻辑新增 `[data-slot="notes-toolbar-overflow"]`，避免点击溢出面板按钮时收起整条工具栏；面板内 Emoji/颜色等二级弹层 z-index 在其上，嵌套 Popover/Dropdown 正常打开。
+  - 实测默认配置可见区按钮：AI、正文、字号(-/16/+)、文字颜色、背景颜色、粗体、斜体、下划线 + 三点（rect 宽 509px）；溢出面板 12 按钮（含删除线、Emoji、图片、文件等）。面板内删除线 → 选区 `<s class="slate-strikethrough">` 生效且工具栏/面板保留；面板内 Emoji → 完整 529 个 emoji 选择器正常弹出（320×368），工具栏与面板保持。
+- **3) 设置页拖拽排序 + 划词工具栏原生图标**：
+  - AI 技能配置行：新增 `GripVertical` 拖拽手柄（`notes-skill-drag-${id}`），HTML5 DnD 在**同一 mode 分组**内拖拽重排，`saveSkills` 持久化；拖拽中行半透明；跨组（selection/cursor）不允许拖动改变 mode。
+  - 划词工具栏配置行：移除上/下箭头按钮，新增前端 `GripVertical` 拖拽手柄（`notes-toolbar-drag-${id}`），拖拽重排 `selectionToolbar` 并保存；每一项（含未启用项）名称前展示对应 lucide 原生图标（如 AI=WandSparkles、正文=Pilcrow、字号=Type、文字色=Baseline、背景色=PaintBucket、列表=List/ListOrdered、媒体=Image/Film/AudioLines/FileUp 等），并有 `notes-toolbar-icon-${id}` 便于识别。
+  - 新增文案 `settings.notes.dragToSort`（拖拽排序/Drag to reorder）；i18n 键数 1508 → 1509。
+- **验证**：i18n 17 + NotesPanel 7（24 项）通过（含新的拖拽排序测试）；Rust settings 62 项通过；溢出工具栏探针通过、`ERRORS []`；`typecheck:web`、`build:web`、`cargo check`、`npm run build` 通过。
+- **发布**：Windows x64 release `23,629,312 bytes`，SHA-256 `2EBA8479D24A62A68E8E6A7B46263F10F160E0615735D4FACA2307F0C2B9516A`。
+
 ### R39.32：恢复 Plate.js 原生拖拽/投放效果，仅保留拖拽按钮间距与居中
 
 - 用户反馈 R39.31 的拖拽/投放视觉“太吓人”，要求按 Plate.js 原本效果即可。
