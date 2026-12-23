@@ -107,6 +107,11 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
     const initialValue = useRef<Value | null>(null);
     if (!initialValue.current) initialValue.current = deserializeNoteMarkdown(initialMarkdown);
     const editor = usePlateEditor({ plugins: NOTES_PLATE_PLUGINS, value: initialValue.current });
+    // Slate keeps the same `children` reference for selection-only changes.
+    // Plate still runs onChange for those; remember the last handled value so
+    // clicks / arrow keys never look like document edits (which used to
+    // serialize and save the whole note after every caret move).
+    const handledValueRef = useRef<Value>(editor.children);
 
     useEffect(() => {
       try {
@@ -189,6 +194,7 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
             // note switches. History belongs to the previous note; reset it.
             const mutable = editor as unknown as { children: Value };
             mutable.children = nextValue;
+            handledValueRef.current = nextValue;
             editor.selection = null;
             editor.marks = null;
             editor.operations = [];
@@ -228,7 +234,14 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
     );
 
     const handleChange = useCallback(() => {
-      if (suppressChange.current) return;
+      if (suppressChange.current) {
+        // Document swaps and the first mount commit are not user edits; keep
+        // the snapshot in sync so the next selection change is ignored too.
+        handledValueRef.current = editor.children;
+        return;
+      }
+      if (editor.children === handledValueRef.current) return;
+      handledValueRef.current = editor.children;
       const streaming = !!editor.getOption(AIChatPlugin, "streaming");
       const saving = typeof editor.api.isSaving === "function" ? editor.api.isSaving() : true;
       if (streaming || !saving) {

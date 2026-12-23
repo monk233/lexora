@@ -288,13 +288,24 @@ const InlineComboboxContent: typeof ComboboxPopover = ({
     if (!items.length) return;
 
     const currentIndex = items.findIndex((item) => item.id === activeId);
+    const list = event.currentTarget;
+    const revealActiveItem = () => {
+      // Wrapping jumps across the whole list; Ariakit only scrolls for its own
+      // adjacent moves, so bring the new first/last item into view ourselves.
+      const active = list.querySelector<HTMLElement>(
+        '[data-active-item="true"]'
+      );
+      active?.scrollIntoView({ block: 'nearest' });
+    };
 
     if (event.key === 'ArrowUp' && currentIndex <= 0) {
       event.preventDefault();
       store.setActiveId(store.last());
+      requestAnimationFrame(revealActiveItem);
     } else if (event.key === 'ArrowDown' && currentIndex >= items.length - 1) {
       event.preventDefault();
       store.setActiveId(store.first());
+      requestAnimationFrame(revealActiveItem);
     }
   }
 

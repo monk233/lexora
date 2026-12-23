@@ -756,9 +756,14 @@ export function NotesWindow({
   };
 
   const onTitleBarMouseDown = (event: ReactMouseEvent<HTMLElement>) => {
-    if (event.button !== 0) return;
+    // The second mousedown of a double click must not start a drag; Tauri's
+    // built-in drag-region script is not used here (the titlebar has no
+    // data-tauri-drag-region attribute), so React owns both gestures and a
+    // double click toggles maximize exactly once.
+    if (event.button !== 0 || event.detail > 1) return;
     const target = event.target as HTMLElement;
     if (target.closest("button, input, textarea, a, [contenteditable], [role='button']")) return;
+    event.preventDefault();
     void dragWindow()?.startDragging?.().catch(() => undefined);
   };
 
@@ -789,7 +794,6 @@ export function NotesWindow({
     <div className={cn("nt-shell", !sidebarOpen && "is-sidebar-closed", maximized && "is-maximized")} data-testid="notes-window">
       <header
         className="nt-titlebar"
-        data-tauri-drag-region
         onMouseDown={onTitleBarMouseDown}
         onDoubleClick={(event) => {
           if ((event.target as HTMLElement).closest("button, input, textarea")) return;
@@ -804,7 +808,7 @@ export function NotesWindow({
           <span className="nt-brand-sep" aria-hidden="true">/</span>
           <span className="nt-brand-module">{t("notes.title")}</span>
         </div>
-        <div className="nt-titlebar-spacer" data-tauri-drag-region />
+        <div className="nt-titlebar-spacer" />
         <div className="nt-titlebar-actions">
           {activeNote ? (
             <button

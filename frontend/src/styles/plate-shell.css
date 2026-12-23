@@ -19,6 +19,14 @@
   font-family: Georgia, "Times New Roman", "Songti SC", SimSun, serif;
 }
 
+/* Slate pins the placeholder to the block's top edge. The paragraph/heading
+ * carries its own vertical padding, so that edge sits a few pixels above the
+ * caret line. Center it on the single line the placeholder represents. */
+.nt-plate-content [data-slate-placeholder="true"] {
+  top: 50% !important;
+  transform: translateY(-50%);
+}
+
 .nt-editor-wrap.is-mono .nt-plate-content {
   font-family: "Cascadia Code", Consolas, "Courier New", monospace;
 }
