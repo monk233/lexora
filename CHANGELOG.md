@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### R39.32：恢复 Plate.js 原生拖拽/投放效果，仅保留拖拽按钮间距与居中
+
+- 用户反馈 R39.31 的拖拽/投放视觉“太吓人”，要求按 Plate.js 原本效果即可。
+- **回退**：`block-draggable.tsx` 恢复为 Plate 原始实现（`opacity-50` 源块、原始预览、原始 `DropLine`、不注入 `data-drop-line`、不额外读取 `useDropLine`）；移除 `notes.css` 中自定义的 `slate-block-dragging` 虚线/低透明度、`slate-dragPreview` 背景阴影边框、3px/4px accent 粗投放线、目标块 accent 高亮，以及 `body.dragging .slate-blockWrapper::after` 的 ±10px 扩大投放区（该覆盖区会同时触发多块红色高亮）。
+- **保留**：拖拽手柄与正文间距 18px；`.slate-blockToolbarWrapper/.slate-blockToolbar` 撑满块高、按钮 `top:50% + translateY(-50%)` 的垂直居中；实测文字/按钮中心同为 y=262，gap=18px。
+- **验证**：`typecheck:web`、`build:web`、`npm run build` 通过；手柄几何/悬停探针通过；拖拽视觉已回到 Plate 原生样式。
+- **发布**：Windows x64 release `23,627,264 bytes`，SHA-256 `82CEB5A9BEB4FBC3E8096BBA8B1D7F676694173156F92DB55B3FD77F715BAB09`。
+
 ### R39.31：拖拽手柄间距/垂直居中 + 拖拽与投放反馈增强
 
 - **手柄间距与垂直居中**：`.slate-gutterLeft` 与正文间距从 10px 增至 18px；`.slate-blockToolbarWrapper`/`.slate-blockToolbar` 高度改为 100% 并 `align-items:center`，按钮 `top:50%; transform:translateY(-50%)`；实测文字块 y=246..278（中心 262），手柄按钮 y=250..274（中心 262），横向 gap=18px，24×24 命中区正常。
