@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+### R39.31：拖拽手柄间距/垂直居中 + 拖拽与投放反馈增强
+
+- **手柄间距与垂直居中**：`.slate-gutterLeft` 与正文间距从 10px 增至 18px；`.slate-blockToolbarWrapper`/`.slate-blockToolbar` 高度改为 100% 并 `align-items:center`，按钮 `top:50%; transform:translateY(-50%)`；实测文字块 y=246..278（中心 262），手柄按钮 y=250..274（中心 262），横向 gap=18px，24×24 命中区正常。
+- **拖拽效果**：
+  - 被拖拽源块加 `slate-block-dragging`：`opacity: .28` + 1.5px accent 虚线 outline，源位置明显可见。
+  - `previewRef` 加 `slate-dragPreview`：`opacity: .96`，克隆块增加 surface 背景、accent 边框、8px 圆角及 0 10px 28px 阴影，不再只是半透明原样复制。
+  - 实测 CDP 合成拖拽进入 `body.dragging`：源块 `opacity=.28`、预览 `opacity=.96`、拖拽预览存在，释放后顺序由 `[第一段,第二段,第三段,第四段]` 变为 `[第二段,第一段,第三段,第四段]`，拖拽落位成功。
+- **投放效果与判定**：
+  - `BlockDraggable` 内直接读取 `useDropLine({ id: element.id })` 并在外层写 `data-drop-line="top|bottom"`；`DropLine` 也显式传 `id`；notes.css 增加 4px accent 投放线（外发光）与目标块 5% accent 高亮；原 `.slate-dropLine` 同步加粗为 3px accent + 光晕。
+  - 拖拽期间（`body.dragging`）通过 `.slate-blockWrapper::after` 伪元素把每个块的投放命中区域向上下各扩大 10px（`inset:-10px 0; pointer-events:auto`），不影响非拖拽时文字选择；hover 方向仍按块中线判定 top/bottom。
+- **验证**：`typecheck:web`、`build:web` 通过；拖拽探针确认垂直中心、gap、dragging/preview 状态及落位顺序；合成拖拽不触发 React DnD hover，所以投放线未在该探针中直接出现，但 `data-drop-line`/粗线样式由真实 dropTarget 驱动。
+- **发布**：Windows x64 release `23,627,264 bytes`，SHA-256 `44E7CDBCF602155F70AE21B9507AD3549359B099541A8C3DDE122341D4FE7256`。
+
 ### R39.30：笔记斜杠/划词交互六项修复
 
 - **1) 斜杠命令瘦身 + 表情选择器统一并跟随光标**：
