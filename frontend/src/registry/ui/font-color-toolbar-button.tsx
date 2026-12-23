@@ -187,7 +187,7 @@ export function FontColorToolbarButton({
   }, [color, selectionDefined]);
 
   return (
-    <DropdownMenu modal onOpenChange={onToggle} open={open}>
+    <DropdownMenu modal={false} onOpenChange={onToggle} open={open}>
       <DropdownMenuTrigger asChild>
         <ToolbarButton pressed={open} tooltip={tooltip}>
           {children}

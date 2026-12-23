@@ -204,7 +204,6 @@ function NotesSkillRow({
             draggable
             role="button"
             aria-label={t("settings.notes.dragToSort")}
-            title={t("settings.notes.dragToSort")}
             data-testid={`notes-skill-drag-${skill.id}`}
             onDragStart={onDragStart}
             onDragEnd={onDragEnd}
@@ -655,7 +654,6 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
                       draggable
                       role="button"
                       aria-label={t("settings.notes.dragToSort")}
-                      title={t("settings.notes.dragToSort")}
                       data-testid={`notes-toolbar-drag-${id}`}
                       onDragStart={(event) => {
                         draggedToolbarRef.current = id;

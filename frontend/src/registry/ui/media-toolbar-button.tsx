@@ -108,6 +108,7 @@ export function MediaToolbarButton({
   return (
     <>
       <ToolbarSplitButton
+        tooltip={label}
         onClick={() => {
           openFilePicker();
         }}
@@ -119,7 +120,7 @@ export function MediaToolbarButton({
         }}
         pressed={open}
       >
-        <ToolbarSplitButtonPrimary aria-label={label} title={label}>
+        <ToolbarSplitButtonPrimary aria-label={label}>
           {currentConfig.icon}
         </ToolbarSplitButtonPrimary>
 

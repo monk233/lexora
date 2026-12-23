@@ -100,7 +100,7 @@ export function FloatingToolbarButtons() {
     switch (id) {
       case 'askAi':
         return (
-          <AIToolbarButton key={id} tooltip={translateEditorLabel(t, 'AI commands')}>
+          <AIToolbarButton key={id} tooltip={translateEditorLabel(t, 'Ask AI')}>
             <WandSparklesIcon />
             {translateEditorLabel(t, 'Ask AI')}
           </AIToolbarButton>
@@ -235,7 +235,7 @@ export function FloatingToolbarButtons() {
 
   return (
     <>
-      <ToolbarGroup>{nodes}</ToolbarGroup>
+      <ToolbarGroup className="nt-floating-toolbar-main">{nodes}</ToolbarGroup>
       {overflowOpen && remaining.length > 0 && overflowPos
         ? createPortal(
             <div
@@ -246,7 +246,7 @@ export function FloatingToolbarButtons() {
                 position: 'fixed',
                 left: overflowPos.left,
                 top: overflowPos.top,
-                zIndex: 45,
+                zIndex: 0,
                 width: overflowPos.width,
                 maxWidth: 'calc(100vw - 24px)',
                 padding: 8,

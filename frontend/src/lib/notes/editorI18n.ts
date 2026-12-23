@@ -66,7 +66,9 @@ export function translateEditorLabel(t: TranslateFunction, label: string): strin
   if (!slug) return label;
   const key = slug.startsWith("notes.") ? slug : `notes.editor.label.${slug}`;
   const translated = t(key);
-  return translated === key ? label : translated;
+  const text = translated === key ? label : translated;
+  // Toolbar titles share one format: no shortcut/description parentheses.
+  return text.replace(/\s*[（(][^（）()]*[）)]\s*/g, " ").replace(/\s+/g, " ").trim();
 }
 
 export function translateSlashGroup(t: TranslateFunction, group: string): string {

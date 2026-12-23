@@ -18,6 +18,8 @@ import { cn } from '@/lib/utils';
 
 import { ToolbarButton } from './toolbar';
 import { useNotesBaseFontSize } from '@/lib/notes/notesFontSizeContext';
+import { useI18n } from '@/lib/i18n';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/registry/ui/tooltip';
 
 const DEFAULT_FONT_SIZE = '16';
 
@@ -45,6 +47,7 @@ const FONT_SIZES = [
 ] as const;
 
 export function FontSizeToolbarButton() {
+  const { t } = useI18n();
   const baseFontSize = useNotesBaseFontSize();
   const defaultFontSize = String(baseFontSize);
   const [inputValue, setInputValue] = React.useState(defaultFontSize);
@@ -94,7 +97,9 @@ export function FontSizeToolbarButton() {
   const displayValue = isFocused ? inputValue : cursorFontSize;
 
   return (
-    <div className="flex h-7 items-center gap-1 rounded-md bg-muted/60 p-0">
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <div className="flex h-7 items-center gap-1 rounded-md bg-muted/60 p-0">
       <ToolbarButton onClick={() => handleFontSizeChange(-1)}>
         <Minus />
       </ToolbarButton>
@@ -158,9 +163,12 @@ export function FontSizeToolbarButton() {
         </PopoverContent>
       </Popover>
 
-      <ToolbarButton onClick={() => handleFontSizeChange(1)}>
-        <Plus />
-      </ToolbarButton>
-    </div>
+          <ToolbarButton onClick={() => handleFontSizeChange(1)}>
+            <Plus />
+          </ToolbarButton>
+        </div>
+      </TooltipTrigger>
+      <TooltipContent>{t('notes.editor.toolbar.fontSize')}</TooltipContent>
+    </Tooltip>
   );
 }

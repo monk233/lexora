@@ -64,7 +64,7 @@ export function BulletedListToolbarButton() {
   ];
 
   return (
-    <ToolbarSplitButton pressed={open}>
+    <ToolbarSplitButton pressed={open} tooltip={t('notes.editor.label.bulletedList')}>
       <ToolbarSplitButtonPrimary
         className="data-[state=on]:bg-accent data-[state=on]:text-accent-foreground"
         aria-label={t('notes.editor.label.bulletedList')}
@@ -155,7 +155,7 @@ export function NumberedListToolbarButton() {
   ];
 
   return (
-    <ToolbarSplitButton pressed={open}>
+    <ToolbarSplitButton pressed={open} tooltip={t('notes.editor.label.numberedList')}>
       <ToolbarSplitButtonPrimary
         className="data-[state=on]:bg-accent data-[state=on]:text-accent-foreground"
         aria-label={t('notes.editor.label.numberedList')}

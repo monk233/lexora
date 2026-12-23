@@ -19,11 +19,6 @@ import {
 import * as React from 'react';
 
 import { Button } from '@/registry/ui/button';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/registry/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 const UNDRAGGABLE_KEYS = [KEYS.column, KEYS.tr, KEYS.td];
@@ -236,8 +231,6 @@ const DragHandle = React.memo(function DragHandle({
   const element = useElement();
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
         <div
           className="flex size-full items-center justify-center"
           data-plate-prevent-deselect
@@ -327,9 +320,6 @@ const DragHandle = React.memo(function DragHandle({
         >
           <GripVertical className="text-muted-foreground" />
         </div>
-      </TooltipTrigger>
-      <TooltipContent>Drag to move</TooltipContent>
-    </Tooltip>
   );
 });
 
