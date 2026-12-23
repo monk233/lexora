@@ -4,6 +4,26 @@
 
 ## [Unreleased]
 
+### R39.25：快捷笔记十项体验修复（占位/列表/图片/拖拽/划词工具栏配置/AI 确认聚焦）
+
+- **1) 多重 Placeholder 重叠 + 小字号列表对齐**：
+  - 根因一：Slate 自身 placeholder 只在整篇恰好一个空文本节点时显示，但 `BlockPlaceholderPlugin` 的 pristine 判断只识别普通段落，空待办/其它空块会同时命中两个占位。`block-placeholder-kit` 的 `query` 现在检测同一 Slate 条件，实际已有全篇占位时不再加块级占位（实测空待办只有「输入 / 调出命令…」，插入第二个空块后才显示「输入内容…」）。
+  - 根因二：待办 checkbox 固定 `top:4px + 16px`，仅匹配默认 24px 行高；小字号 13px/19.5px 行高下偏下。`plate-shell.css` 改为 `top:0.25em / width:1em / height:1em`，实测默认与 13px 下 checkbox 中心与行盒中心偏差均为 `0px`。
+- **2) 图片左/右对齐显示不全 / 无法调整**：根因是编辑根 `.nt-plate-content` 自带 `overflow-x-hidden`，把位于图片外侧的 resize handle 与 focus ring 裁剪掉（整宽图片两侧 handle 全部被裁；左对齐裁左手柄、右对齐裁右手柄，拖拽也抓不到）。`plate-shell.css` 对该根恢复 `overflow-x: visible`（滚动仍由 `.nt-editor-wrap` 负责）；实测 320px 图片左对齐 `297..617` 完整、右对齐 `639..959` 完整，resize handle 可抓取并成功拖动改变宽度到 92px 并保存 `width="92"`。
+- **3) 图片右键菜单精简**：`BlockContextMenu` 记录右键目标是否在 `.slate-img` 内；图片菜单只渲染 **询问 AI / 删除 / 复制 / 对齐方式**（对齐子菜单 左/居中/右），其它块仍保留原菜单。实测图片菜单 4 项、宽 168px。
+- **4) 选中图片 Enter 换行**：`NotesPlateEditor` 在捕获阶段识别当前选区祖先为 `KEYS.img` 的 Enter（排除输入框/Shift+Enter/IME），阻止默认后在图片路径 `+1` 处插入新 `p` 并把 caret 放入其中。实测图片后出现新段落，输入「回车后的新段落」保存为 `图片 → 新段落 → 尾段`。
+- **5) 全笔记区域拖入文件 + 友好提示**：文件拖拽处理从 `.nt-editor` 提升到 `<main class="nt-main">`；编辑器 handle 新增 `insertFiles(files)`，`dragenter/dragover` 判断 `dataTransfer.types` 含 `Files` 时显示不透明虚线投放浮层与「松开即可插入到当前笔记 / 支持图片、视频、音频及其他文件」，`dragleave/drop/dragend` 清理。实测在 header 上拖动出现提示，在 editor wrap 松手插入 1 张图片并保存，不重复插入；离开 main 提示消失。
+- **6) 切换笔记后待办变圆点**：根因两处 ——（a）斜杠菜单 `insertList`/`setList` 创建 todo 时缺 `checked:false`，Markdown 序列化成 `*`（普通圆点）；（b）GFM 解析允许 todo 后跟普通 bullet 同属一个 list，上游 list 反序列化记住 `todo` 导致后面的普通 bullet 也变成 checkbox。修复：`transforms.ts` 对 todo 补齐 `checked:false`；`plateMarkdown.ts` 反序列化后把 `listStyleType=todo` 且无 boolean `checked` 的项还原为 `disc`，并把空 todo 的占位空格还原为空文本。实测空待办保存为 `* [ ] &#x20;`，切换后仍是 checkbox 且仍显示占位；待办后的普通列表恢复为圆点。
+- **7) 移除列表摘要**：`NotesWindow` 笔记行不再渲染 `.nt-note-excerpt`（搜索仍用 excerpt/searchText）。
+- **8) 「转换为」宽度自适应**：`TurnIntoToolbarButton` 移除 `min-w-[125px]` 与菜单项 `min-w-[180px]`，content/item 改 `w-auto min-w-0 whitespace-nowrap`。实测划词后按钮宽 56px（原 min 125），下拉宽 122px，选项宽 112px。
+- **9) 设置页新增划词工具栏配置**：
+  - Rust `NotesSettings.selection_toolbar: Vec<String>`，schema `SETTINGS_VERSION=28`，默认 12 项顺序 `askAi, turnInto, bold, italic, underline, strikethrough, code, inlineEquation, link, comment, suggestion, more`；normalize 仅保留合法 id、去重并保持用户顺序。
+  - 前端新增 `lib/notes/selectionToolbar.ts`（默认/规范化/标签映射）与 `NotesSelectionToolbarContext`；`NotesRoot → NotesWindow → NotesPlateEditor → FloatingToolbar` 下发配置；`FloatingToolbarButtons` 按配置顺序渲染并按类别动态插入分隔线，全部隐藏时 toolbar 不渲染。
+  - `NotesPanel` 在默认外观与 AI 技能之间增加「划词工具栏」卡片：已启用项按当前顺序以 `Field` 行展示，支持 **上移/下移** 与开关；关闭的项保留在列表下方可重新开启；提供「恢复默认」。新增/修改的 i18n 键已同步 zh/en（总数 1473）。
+- **10) AI 完成后自动聚焦确认面板**：红/绿行内建议确认胶囊（`.nt-ai-inline-actions`）与底部技能确认条（`ai-skill-confirm-bar`）出现时自动 `focus()` 第一个操作按钮；两处容器新增 `moveConfirmFocus`：←/→/↑/↓ 循环切换 接受/丢弃/重试，Enter 触发当前焦点操作；`.nt-ai-pill-btn:focus-visible` 增加 accent outline。实测两类确认面板焦点均落在「接受」，方向键依次切到「丢弃」「重试」并循环，Enter 可执行丢弃或接受并正确更新正文。
+- **验证**：新增/重跑 headless 断言包括 旧四项 19 项、异步保存 19 项、本轮占位/列表对齐/图片菜单与对齐/回车/拖拽/工具栏配置/宽度/AI 聚焦探针全通过；`typecheck:web`、`build:web`、`cargo check`、Rust settings 62 项、i18n 17 项 + NotesPanel 5 项（增划词工具栏配置用例）均通过。
+- **发布**：`npm run build` 生成 Windows x64 release `23,601,664 bytes`，SHA-256 `CAEEB0FDFAE0380E00F1F841D9641722BC8140F8ED2FFE41C3C1C00DC7E0EA76`。
+
 ### R39.24：切换笔记先切到目标笔记壳层，再在目标笔记内显示加载态
 
 - **问题**：R39.23 虽然把保存移到后台，但 `openNote` 仍先 `await api.read(id)`、再更新 `activeNote`，期间旧笔记标题与界面留在屏幕上并叠加 spinner；慢读或大笔记解析时用户看到「旧笔记 + 转圈」数秒，误以为还在保存旧笔记。
