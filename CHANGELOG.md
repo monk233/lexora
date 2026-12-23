@@ -4,6 +4,22 @@
 
 ## [Unreleased]
 
+### R39.28：外观字体大小/字体切换，划词工具栏新增 8 类组件与列表样式增强
+
+- **1) 外观与布局新增字体大小、扩展字体切换**：
+  - `NoteStyle` 新增 `fontSize: "sm" | "md" | "lg" | "xl"`（13/16/18/20px；标题按比例放大），旧 `smallFont` 保留为兼容字段并映射到 `sm`。`font` 扩展为 `default / sans / serif / kai / mono`（新增无衬线、楷体字体栈）。
+  - 设置页默认外观卡片与笔记「外观与布局」菜单均改为：**字体样式 5 选一**（默认/无衬线/衬线/楷体/等宽）+ **字体大小 4 档**（小/标准/大/特大）；移除容易和字号重复的小字号开关。`NotesPanel`/Rust settings 默认外观、单篇自定义与旧数据归一化同步生效。
+- **2) 划词工具栏新增组件（本地选择 + 插入链接）**：
+  - `selectionToolbar` 新增 11 项：`fontSize`（文字大小）、`textColor`、`backgroundColor`、`bulletedList`、`numberedList`、`todoList`、`emoji`、`image`、`video`、`audio`、`file`；默认工具栏 23 项按格式/列表/插入/评论分组动态分隔。Rust schema 升至 **29**，旧版本已保存的工具栏配置保留原顺序并自动追加这批新工具。
+  - 现有 `FontColorToolbarButton`（color/backgroundColor）、`FontSizeToolbarButton`、`EmojiToolbarButton`、`MediaToolbarButton` 接入浮动划词工具栏；文字颜色、背景色、字号 +/-、emoji 插入实测生效（选 red=`rgb(254,0,0)`、bg yellow、字号 17px、emoji 替换选区为 😀）。
+  - 媒体组件的「本地上传」改用笔记 `insertMediaFiles`（data URL 插入图片/视频/音频/文件）；「插入链接」打开本地化 `AlertDialog` 输入 URL 并插入对应媒体节点。实测图片链接 `https://example.com/test.png` 插入成功、弹窗关闭且无报错；对话框/菜单标题与「取消/确定/无效链接」已本地化。
+  - 修复浮动工具栏交互：所有工具栏内 Radix 弹层加 `ignore-click-outside/toolbar`（颜色、字号、emoji、列表、媒体 URL 对话框），避免点击弹层触发 `useFloatingToolbar` 隐藏整条工具栏；`FloatingToolbar` 在焦点位于下拉/子菜单/Popover/AlertDialog portal 时保留当前定位；宽工具栏定位改为按 40vw 夹取中心，23 项工具栏左右不再超出视口；`ToolbarSplitButtonSecondary` 改为 `forwardRef`，修复 Media/List 拆分按钮下拉锚点缺失导致菜单定位到 `top=-340` 的问题；`TurnIntoToolbarButton` 的搜索框 `size=1` 不撑宽菜单。
+- **3) 有序/无序列表样式增强**：
+  - 有序列表：Decimal (1,2,3)、Lower Alpha (a,b,c)、Upper Alpha (A,B,C)、Lower Roman (i,ii,iii)、Upper Roman (I,II,III)；无序列表：Default 实心圆点、Circle 空心圆点、Square 实心正方形。`list-toolbar-button` 下拉改为 Popover + 原生按钮（中文/英文标签），打开前保存 Slate selection，点击时恢复选区并聚焦编辑器后 `toggleList`；实测鼠标点击 Lower Alpha 后首个段落渲染 `<ol style="list-style-type: lower-alpha">`。
+  - Markdown 持久化：标准 GFM 不保留这些样式，序列化前给自定义列表项文本尾部追加私有 Unicode 标记 `\uE000lx:list:STYLE\uE001`，反序列化时剥离标记并还原 `listStyleType`；普通列表不变。实测保存后切换笔记再回读，Lower Alpha 样式仍保留且不显示标记文本。
+- **验证**：i18n 17 项（1503 键）+ NotesPanel 5 项、Rust settings 62 项 + notes 2 项、旧四项 19 项、异步保存 19 项、AI 确认聚焦探针、外观字体大小/字体、颜色/背景色/字号/emoji/图片链接、列表样式探针均通过；`typecheck:web`、`build:web`、`cargo check`、`npm run build` 通过。
+- **发布**：Windows x64 release `23,612,928 bytes`，SHA-256 `44398D4AB3DA3E4160CF90AAFA78525E7C26A6EE2D44661F6EE36D946EF3D698`。
+
 ### R39.27：AI 确认面板方向键切换时焦点高亮可见
 
 - **现象**：R39.26 后方向键确实切换了聚焦选项，但除初始「接受」外其余选项看不出被选中，用户误以为没有切换。
