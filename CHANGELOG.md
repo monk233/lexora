@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### R39.22：笔记四项体验修复（占位居中 / 最大化闪回 / 斜杠首尾循环 / 无变更不保存）
+
+- **1) Placeholder 垂直居中**：根因是 Slate 把 placeholder 内联在 `top:0`（对齐段落 padding 上沿），而笔记段落有 `padding:4px 0`，占位文字比光标高约 4px；官方 `**:data-slate-placeholder` 工具类在当前 Tailwind 3 构建中未生成。`plate-shell.css` 增 `.nt-plate-content [data-slate-placeholder="true"] { top:50% !important; transform:translateY(-50%) }`。实测占位框 `182.28..206.28`、光标框 `184.28..204.28`，中心同为 `194.28`（差 0px）。
+- **2) 双击标题栏最大化闪回**：`NotesWindow` 标题栏移除 `data-tauri-drag-region`，避免 Tauri `drag.js` 在第二次 mousedown 调 `internal_toggle_maximize` 后 React `onDoubleClick` 又调用 `toggleMaximize`（两次切换相抵，最大化后立刻还原），同时第二次 mousedown 不再重复 `startDragging`。标题栏改由 React 统一处理：`onMouseDown` 仅 `detail===1` 时 `preventDefault + startDragging`，`onDoubleClick` 只切换一次。Mock 实测：单击 drag=1/toggle=0；双击 drag 只增 1、toggle 恰好 1 且 `is-maximized` 为 true；再双击还原（toggle=2）。
+- **3) 斜杠菜单首尾循环只需按一次**：根因是 Ariakit 只在相邻移动时把 active item 滚入视口。首项按 ↑ 实际已切到末项、末项按 ↓ 实际已切到首项，但弹层未滚动所以看起来没动；再按一次才触发滚动。`InlineComboboxContent` 在循环 `setActiveId` 后下一帧对新的 `[data-active-item="true"]` 调 `scrollIntoView({block:'nearest'})`。实测首项 `AI` 按 ↑ 一次 → `行内公式` 且 scrollTop 0→436 可见；末项按 ↓ 一次 → `AI` 且滚回可见。
+- **4) 跳过 selection-only 变更，消除光标移动/切换笔记的多余保存**：`NotesPlateEditor.handleChange` 现在比对 `editor.children` 引用，纯光标/点击导致 selection 操作直接忽略；`setMarkdown` 文档替换时同步 `handledValueRef`。此前 Plate 对 selection-only 也触发 onChange，点击段落或方向键就把 `dirtyRef` 置真，550ms 后整篇 `getMarkdown()` 序列化并写盘（内容完全没变），切换笔记时 `flushSave` 又会再保存一次；低配机器因此卡顿。实测：点击/方向键 0 次保存；真实输入自动保存 1 次；自动保存完成后切换笔记 0 次额外保存；仍有未落盘的真实编辑时切换仅 flush 一次，不丢数据。
+- 验证：headless Chrome 19 项断言全部通过；AI 续写去重/丢弃、完成后重试两轮回归无错误；`typecheck:web`、`build:web`、`npm run build` 通过。
+- **发布**：`npm run build` 生成 Windows x64 release `23,591,936 bytes`，SHA-256 `D8385FE749C824FEDE1EF333AE26F76DD4A74E9362A1CAB0436D67380045D7FE`。
+
 ### R39.21：笔记右键/本地化/提示词与默认外观配置页
 
 - **1) 移除笔记区域原生右键菜单**：`NotesWindow` 的 `.nt-main` 增加 `onContextMenu={(event)=>event.preventDefault()}`，在 Bubble 阶段拦截编辑区/图片/媒体的 WebView 原生菜单（如“将图像另存为/复制图像/…”），同时不阻断 Plate `BlockContextMenu` 自身的自定义菜单事件。实测在图片上派发 `contextmenu`：`dispatchReturn=false`、`defaultPrevented=true`。
