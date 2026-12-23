@@ -3023,7 +3023,7 @@ html[data-window="notes"] .nt-main .nt-editor.bn-root {
 .nt-plate-content .slate-gutterLeft {
   transform: translateX(calc(-100% - 18px)) !important;
   pointer-events: auto !important;
-  z-index: 60 !important;
+  z-index: 30 !important;
 }
 
 .nt-plate-content .slate-gutterLeft .slate-blockToolbar {

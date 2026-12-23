@@ -210,7 +210,7 @@ export function FloatingToolbarButtons() {
       return;
     }
     const rect = event.currentTarget.getBoundingClientRect();
-    const width = Math.min(500, window.innerWidth - 24);
+    const width = Math.min(360, window.innerWidth - 24);
     const left = Math.min(Math.max(rect.right - width, 12), Math.max(12, window.innerWidth - width - 12));
     let top = rect.bottom + 8;
     if (top + 180 > window.innerHeight) top = Math.max(12, rect.top - 188);
@@ -220,14 +220,12 @@ export function FloatingToolbarButtons() {
 
   const nodes = buildNodes(visible, 'main');
   if (remaining.length > 0) {
-    nodes.push(<ToolbarSeparator key="overflow-sep" />);
     nodes.push(
       <ToolbarButton
         key="overflow"
+        className="ml-1"
         data-testid="notes-toolbar-overflow"
-        isDropdown
         onClick={toggleOverflow}
-        pressed={overflowOpen}
         tooltip={t('notes.editor.label.more')}
       >
         <MoreHorizontal />
@@ -251,15 +249,17 @@ export function FloatingToolbarButtons() {
                 zIndex: 45,
                 width: overflowPos.width,
                 maxWidth: 'calc(100vw - 24px)',
-                padding: 6,
-                border: '1px solid var(--lx-border)',
-                borderRadius: 10,
-                background: 'var(--lx-surface)',
-                boxShadow: '0 10px 28px rgba(0, 0, 0, 0.18)',
+                padding: 8,
+                border: '1px solid color-mix(in srgb, var(--lx-border) 82%, transparent)',
+                borderRadius: 14,
+                background: 'color-mix(in srgb, var(--lx-surface) 95%, transparent)',
+                backdropFilter: 'blur(14px) saturate(1.2)',
+                WebkitBackdropFilter: 'blur(14px) saturate(1.2)',
+                boxShadow: '0 14px 36px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.06)',
               }}
             >
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
-                {buildNodes(remaining, 'overflow')}
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4 }}>
+                {remaining.map((id) => renderItem(id))}
               </div>
             </div>,
             document.body
