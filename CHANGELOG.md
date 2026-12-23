@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+### R39.23：切换笔记异步保存（快照后后台串行写盘，不阻塞切换且不丢数据）
+
+- **问题**：此前 `openNote` 在切走前 `await flushSave()`，要等整篇 Markdown 序列化和磁盘写入都完成；低配机器 / 大笔记上点击其它笔记就会卡住。`newNote` 同样在创建前等待保存。
+- **同步捕获、后台序列化与写盘**：
+  - `NotesPlateEditor` 新增 `getSaveValue()`：只取当前 `editor.children` 引用（有红/绿 AI suggestion 草稿时投影为原文，不把草稿写盘），并新增 `setValue()` 直接回载快照。
+  - `plateMarkdown.ts` 新增 `serializeNoteValueSnapshot(value)`，用现有 scratch editor 在后台任务里序列化快照；与旧实时序列化对富文本（标题/列表/引用/代码块/表格/链接/粗斜体）比对输出逐字节一致。
+  - `NotesWindow` 用 `pendingSavesRef` 保存每个笔记最新未落盘快照、`saveChainRef` 让同一笔记的多次写盘串行（旧快照不会覆盖新快照）。`capturePendingSave()` 只同步抓取轻量 value 引用；`startPendingSave()` 才做 Markdown 生成与 `api.save`。切笔记时先换入目标笔记，并等新笔记绘制完成（双 `requestAnimationFrame`，隐藏窗口 80ms 兜底）后再在后台保存旧笔记。
+  - `openNote` 不再 `await flushSave()`；若切回的笔记仍有待写快照，直接用 `setValue(pending.value)` 载入内存最新内容，不读旧磁盘文件；待写完成后转「已保存」。后台保存完成只更新对应笔记的 `updatedAt`，不覆盖当前笔记的保存状态。失败时保留未落盘快照；回到该笔记或再次离开时重试。
+  - `newNote` 同样先捕获旧笔记再异步创建，新笔记立即可见；`rename` / `delete` / 锁定与关闭按钮仍保持需要的保存顺序或主动 flush（关闭按钮隐藏前会发起未落盘快照保存）。
+- **验证**：
+  - 异步保存 6 场景 19 项断言全过：模拟 1100ms 慢写盘时切换仅 107ms（写盘仍在进行）；切回未完成保存的笔记 9ms 即显示含已输入文字的内存快照；保存中再次编辑最终落盘为新内容且写盘顺序正确；模拟首次保存失败后回载未保存文本并重试成功；关闭按钮能保存待落盘编辑；富文本结构保留。
+  - 既有四项修复 19 项断言、AI 续写去重/丢弃/重试回归通过；`typecheck:web`、`build:web`、`npm run build` 通过。
+- **发布**：`npm run build` 生成 Windows x64 release `23,593,472 bytes`，SHA-256 `C4110E250ECB38519540F25F9AE21122B7C18BE42B58994BA49CC66EF9EED428`。
+
 ### R39.22：笔记四项体验修复（占位居中 / 最大化闪回 / 斜杠首尾循环 / 无变更不保存）
 
 - **1) Placeholder 垂直居中**：根因是 Slate 把 placeholder 内联在 `top:0`（对齐段落 padding 上沿），而笔记段落有 `padding:4px 0`，占位文字比光标高约 4px；官方 `**:data-slate-placeholder` 工具类在当前 Tailwind 3 构建中未生成。`plate-shell.css` 增 `.nt-plate-content [data-slate-placeholder="true"] { top:50% !important; transform:translateY(-50%) }`。实测占位框 `182.28..206.28`、光标框 `184.28..204.28`，中心同为 `194.28`（差 0px）。
