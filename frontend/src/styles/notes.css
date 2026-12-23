@@ -1716,6 +1716,17 @@ html[data-window="notes"] body {
   outline-offset: 1px;
 }
 
+/* Keyboard navigation moves focus programmatically between the review
+ * actions. In WebView2 that does not always match :focus-visible, so the
+ * currently focused action needs a plain :focus indicator as well. */
+.nt-shell .nt-ai-pill-btn:focus {
+  outline: 2px solid var(--lx-accent) !important;
+  outline-offset: 1px !important;
+  box-shadow: 0 0 0 2px var(--lx-accent) !important;
+  background: color-mix(in srgb, var(--lx-accent) 12%, transparent);
+  color: var(--lx-ink);
+}
+
 .nt-ai-pill-btn.is-accept {
   color: var(--lx-accent);
   background: var(--lx-accent-soft);
@@ -1725,6 +1736,19 @@ html[data-window="notes"] body {
 .nt-ai-pill-btn.is-accept:focus-visible {
   color: var(--lx-accent);
   background: color-mix(in srgb, var(--lx-accent) 16%, transparent);
+}
+
+.nt-ai-pill-btn.is-accept:focus {
+  color: var(--lx-accent);
+  background: color-mix(in srgb, var(--lx-accent) 16%, transparent);
+}
+
+/* Same robust focus ring for the bottom skill confirmation bar buttons. */
+[data-testid="ai-skill-confirm-bar"] button:focus {
+  outline: 2px solid var(--lx-accent) !important;
+  outline-offset: 1px !important;
+  box-shadow: 0 0 0 2px var(--lx-accent) !important;
+  background: color-mix(in srgb, var(--lx-accent) 12%, transparent);
 }
 
 .nt-ai-pill-sep {
