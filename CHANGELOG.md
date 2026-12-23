@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+### R39.35：表情面板遮挡 / 工具栏末尾竖线 / title 统一与补全 / 拖拽手柄 title / 颜色双击不退出
+
+- **1) 表情选择面板被溢出面板遮挡**：溢出面板 `zIndex` 45 → **0**（仅高于普通文档流，低于后续挂载的 Radix popper 浮层）；从溢出面板打开 Emoji 时 529 个 emoji 选择器完整显示在上层，分类栏/搜索框不再被遮住；列表、媒体链接等嵌套弹层同样受益。
+- **2) 划词栏末尾竖线**：`ToolbarGroup` 自带一个末尾 `<Separator>` 包裹层；给划词栏的 `ToolbarGroup` 加 `nt-floating-toolbar-main`，CSS 将其 `> div:last-child` 隐藏（`display:none !important`）。实测工具栏 rect 宽 484px → **471px**，三点按钮右侧不再有竖线；组间仅保留 askAi 后的正常分隔线。
+- **3) 统一划词栏 title 样式并移除括号描述、补全缺失项**：
+  - `translateEditorLabel` 统一清理所有翻译后的标题：`加粗 (⌘+B)` → `加粗`、`斜体 (⌘+I)` → `斜体`、`删除线 (⌘+⇧+M)` → `删除线`、`行内代码 (⌘+E)` → `行内代码` 等，中英文括号及内容一起移除。
+  - 所有工具使用同一 `ToolbarButton/Tooltip` 体系：AI title = 询问 AI（原 AI 指令）；FontSize 整个控制组包 Tooltip（字体大小）；Bulleted/Numbered 列表外层 `ToolbarSplitButton` 增加 tooltip（无序列表/有序列表）；媒体四类外层 ToolbarSplitButton 增加 tooltip 并移除原生 `title` 属性；颜色/粗斜下划线/删除线/代码/公式/链接/待办/Emoji 等均已有统一 Tooltip。
+  - 实测 title：询问 AI、字体大小、背景颜色、斜体、更多、删除线、行内公式、无序列表、待办列表、图片、音频等均为短名、无括号、同一样式。
+- **4) 拖拽手柄悬停 title 移除**：
+  - 块拖拽手柄移除 Plate 自带 `Tooltip`（“Drag to move”）包裹及 imports；
+  - 设置页 AI 技能与划词工具栏的拖拽手柄移除 `title` 属性（保留 aria-label 供无障碍/测试）；悬停不再弹浏览器/Plate title。
+- **颜色/背景色双击退出划词栏（seq132）**：`FontColorToolbarButton` 的 `DropdownMenu` 改为 `modal={false}`；实测文字颜色按钮：点开 menu=true/toolbar=true → 再点关闭 menu=false/**toolbar=true**；背景颜色同样 menu=false/**toolbar=true**，选区保留。
+- **验证**：`typecheck:web`、`build:web`、`npm run build` 通过；溢出工具栏探针通过、`ERRORS []`；颜色双击探针通过；Emoji 面板截图确认未被遮挡；i18n / NotesPanel / Rust settings 测试沿用上轮通过结果（本轮未改键数/Rust）。
+- **发布**：Windows x64 release `23,629,312 bytes`，SHA-256 `FCBF8D1325314E231938AFD32487E548AF593AE57CF145FE1971B30BDFA7BD3D`。
+
 ### R39.34：拖拽手柄不再穿过划词工具栏、溢出面板样式精修并去掉末尾竖线
 
 - 用户反馈：下方拖拽手柄穿过划词工具栏；点击“更多”的溢出面板太丑；移除划词工具栏最后面的竖线。
