@@ -115,6 +115,7 @@ export const notesZh: Record<string, string> = {
   "notes.editor.slash.group.advanced": "高级块",
   "notes.editor.slash.group.inline": "行内元素",
   "notes.editor.slash.noResults": "无匹配结果",
+  "notes.editor.turnInto.search": "搜索类型…",
   // AI menu
   "notes.editor.ai.placeholder": "询问 AI 任何问题…",
   "notes.editor.ai.group.selection": "划词改写",
@@ -283,6 +284,7 @@ export const notesEn: Record<string, string> = {
   "notes.editor.slash.group.advanced": "Advanced blocks",
   "notes.editor.slash.group.inline": "Inline",
   "notes.editor.slash.noResults": "No results",
+  "notes.editor.turnInto.search": "Search block types…",
   "notes.editor.ai.placeholder": "Ask AI anything...",
   "notes.editor.ai.group.selection": "Selection rewrite",
   "notes.editor.ai.group.cursor": "Cursor continuation",

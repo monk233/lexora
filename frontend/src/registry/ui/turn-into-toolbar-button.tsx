@@ -19,6 +19,7 @@ import {
   ListOrderedIcon,
   PilcrowIcon,
   QuoteIcon,
+  SearchIcon,
   SquareIcon,
 } from 'lucide-react';
 import type { TElement } from 'platejs';
@@ -140,6 +141,7 @@ export function TurnIntoToolbarButton(props: DropdownMenuProps) {
   const editor = useEditorRef();
   const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
+  const [query, setQuery] = React.useState('');
 
   const value = useSelectionFragmentProp({
     defaultValue: KEYS.p,
@@ -151,9 +153,29 @@ export function TurnIntoToolbarButton(props: DropdownMenuProps) {
       turnIntoItems[0],
     [value]
   );
+  const normalizedQuery = query.trim().toLowerCase();
+  const filteredItems = React.useMemo(() => {
+    if (!normalizedQuery) return turnIntoItems;
+    return turnIntoItems.filter((item) =>
+      [
+        translateEditorLabel(t, item.label),
+        item.label,
+        ...(item.keywords || []),
+        item.value,
+      ].some((text) => String(text).toLowerCase().includes(normalizedQuery))
+    );
+  }, [normalizedQuery, t]);
 
   return (
-    <DropdownMenu modal={false} onOpenChange={setOpen} open={open} {...props}>
+    <DropdownMenu
+      modal={false}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setQuery('');
+      }}
+      open={open}
+      {...props}
+    >
       <DropdownMenuTrigger asChild>
         <ToolbarButton
           className="w-auto whitespace-nowrap !min-w-0"
@@ -167,35 +189,93 @@ export function TurnIntoToolbarButton(props: DropdownMenuProps) {
 
       <DropdownMenuContent
         align="start"
-        className="ignore-click-outside/toolbar w-auto !min-w-0"
+        className="ignore-click-outside/toolbar w-auto !min-w-0 p-1"
         onCloseAutoFocus={(e) => {
           e.preventDefault();
           editor.tf.focus();
         }}
       >
-        <ToolbarMenuGroup
-          label={translateEditorLabel(t, 'Turn into')}
-          onValueChange={(type) => {
-            setBlockType(editor, type);
-          }}
-          value={value}
+        <div className="px-2 pb-1 pt-0.5 font-semibold text-muted-foreground text-xs">
+          {translateEditorLabel(t, 'Turn into')}
+        </div>
+        <div className="px-1 pb-1">
+          <div className="relative">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <input
+              autoFocus
+              type="search"
+              size={1}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t('notes.editor.turnInto.search')}
+              aria-label={t('notes.editor.turnInto.search')}
+              data-testid="turn-into-search"
+              spellCheck={false}
+              className="h-8 w-full rounded-md border border-input bg-transparent pr-2 pl-7 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
+              onKeyDown={(event) => {
+                if (event.key === 'ArrowDown') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  const content = (event.currentTarget as HTMLElement).closest(
+                    '[data-slot="dropdown-menu-content"]'
+                  );
+                  content
+                    ?.querySelector<HTMLElement>('[data-slot="dropdown-menu-radio-item"]')
+                    ?.focus();
+                  return;
+                }
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  const first = filteredItems[0];
+                  if (first) {
+                    setBlockType(editor, first.value);
+                    setQuery('');
+                    setOpen(false);
+                  }
+                  return;
+                }
+                if (event.key === 'Escape' || event.key === 'Tab') return;
+                event.stopPropagation();
+              }}
+            />
+          </div>
+        </div>
+        <div
+          className="overflow-y-auto"
+          style={{ maxHeight: 160 }}
+          data-testid="turn-into-list"
         >
-          {turnIntoItems.map(({ icon, label, value: itemValue }) => (
-            <DropdownMenuRadioItem
-              className="w-auto !min-w-0 whitespace-nowrap pl-2 pr-6 *:first:[span]:hidden"
-              key={itemValue}
-              value={itemValue}
+          {filteredItems.length > 0 ? (
+            <ToolbarMenuGroup
+              className="!my-0"
+              onValueChange={(type) => {
+                setBlockType(editor, type);
+              }}
+              value={value}
             >
-              <span className="pointer-events-none absolute right-2 flex size-3.5 items-center justify-center">
-                <DropdownMenuItemIndicator>
-                  <CheckIcon />
-                </DropdownMenuItemIndicator>
-              </span>
-              {icon}
-              {translateEditorLabel(t, label)}
-            </DropdownMenuRadioItem>
-          ))}
-        </ToolbarMenuGroup>
+              {filteredItems.map(({ icon, label, value: itemValue }) => (
+                <DropdownMenuRadioItem
+                  className="w-auto !min-w-0 whitespace-nowrap pl-2 pr-6 *:first:[span]:hidden"
+                  key={itemValue}
+                  value={itemValue}
+                >
+                  <span className="pointer-events-none absolute right-2 flex size-3.5 items-center justify-center">
+                    <DropdownMenuItemIndicator>
+                      <CheckIcon />
+                    </DropdownMenuItemIndicator>
+                  </span>
+                  {icon}
+                  {translateEditorLabel(t, label)}
+                </DropdownMenuRadioItem>
+              ))}
+            </ToolbarMenuGroup>
+          ) : (
+            <div className="px-2 py-4 text-center text-muted-foreground text-xs">
+              {t('notes.editor.slash.noResults')}
+            </div>
+          )}
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -79,37 +79,48 @@ import {
 type AIAnchorRect = { x: number; y: number; width: number; height: number };
 
 /**
- * Confirmation panels are outside the editable: arrow keys move focus between
- * accept/discard/retry and Enter activates the focused action. (Handling Enter
- * here also works for programmatic key events that do not run the browser's
- * native button click default.)
+ * Confirmation panels are outside the editable. A window-level capture
+ * listener runs before Plate's document hotkeys (which otherwise see arrow
+ * keys while focus is inside the editor subtree and can swallow/move the
+ * selection instead of letting the buttons navigate). Arrow keys cycle
+ * accept/discard/retry, Enter activates the focused action.
  */
-function moveConfirmFocus(event: React.KeyboardEvent<HTMLDivElement>) {
-  if (event.key === 'Enter') {
-    const focused = document.activeElement as HTMLButtonElement | null;
-    if (
-      focused &&
-      focused.tagName === 'BUTTON' &&
-      event.currentTarget.contains(focused) &&
-      !focused.disabled
-    ) {
+function useConfirmPanelNavigation(
+  active: boolean,
+  containerRef: React.RefObject<HTMLDivElement | null>
+) {
+  React.useEffect(() => {
+    if (!active) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const container = containerRef.current;
+      if (!container) return;
+      const focused = document.activeElement as HTMLElement | null;
+      if (!focused || !container.contains(focused)) return;
+      const buttons = Array.from(
+        container.querySelectorAll<HTMLButtonElement>('button:not([disabled])')
+      ).filter((button) => button.getBoundingClientRect().width > 0);
+      if (!buttons.length) return;
+      if (event.key === 'Enter') {
+        const button = focused.closest('button') as HTMLButtonElement | null;
+        if (!button || button.disabled || !container.contains(button)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        button.click();
+        return;
+      }
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+      const index = buttons.indexOf(focused as HTMLButtonElement);
+      if (index < 0) return;
       event.preventDefault();
       event.stopPropagation();
-      focused.click();
-    }
-    return;
-  }
-  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
-  const buttons = Array.from(
-    event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])')
-  ).filter((button) => button.getBoundingClientRect().width > 0);
-  if (!buttons.length) return;
-  const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-  if (index < 0) return;
-  event.preventDefault();
-  event.stopPropagation();
-  const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
-  buttons[(index + delta + buttons.length) % buttons.length].focus({ preventScroll: true });
+      event.stopImmediatePropagation();
+      const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+      buttons[(index + delta + buttons.length) % buttons.length].focus({ preventScroll: true });
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [active, containerRef]);
 }
 
 function getAIAnchorRect(editor: any, fallback?: HTMLElement | null): AIAnchorRect {
@@ -714,13 +725,28 @@ export function AIMenu() {
 
   React.useEffect(() => {
     if (!inlinePanelVisible || !isInlineConfirm || !panelPosition) return;
-    const panel = panelRef.current;
-    if (!panel) return;
-    const first = panel.querySelector<HTMLButtonElement>(
-      '.nt-ai-capsule-row button:not([disabled])'
-    );
-    first?.focus({ preventScroll: true });
+    const focusFirst = () => {
+      const panel = panelRef.current;
+      if (!panel) return;
+      const active = document.activeElement as HTMLElement | null;
+      if (active && panel.contains(active)) return;
+      // Re-assert only if a late stream cleanup put focus back into the
+      // editor/body; never steal it from the user's own notes UI controls.
+      if (active && active !== document.body && !active.closest('.nt-plate-content, .nt-editor')) return;
+      const first = panel.querySelector<HTMLButtonElement>(
+        '.nt-ai-capsule-row button:not([disabled])'
+      );
+      first?.focus({ preventScroll: true });
+    };
+    focusFirst();
+    const timers = [
+      window.setTimeout(focusFirst, 60),
+      window.setTimeout(focusFirst, 180),
+    ];
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [inlinePanelVisible, isInlineConfirm, panelPosition, content]);
+
+  useConfirmPanelNavigation(inlinePanelVisible && isInlineConfirm, panelRef);
 
   const acceptDockResult = () => {
     if (
@@ -775,7 +801,6 @@ export function AIMenu() {
         data-ai-dock-mode={isLoading ? 'loading' : 'confirm'}
         data-testid="ai-inline-panel"
         ref={panelRef}
-        onKeyDown={isInlineConfirm ? moveConfirmFocus : undefined}
         style={{
           top: panelPosition?.top ?? 0,
           left: panelPosition?.left ?? 0,
@@ -1434,11 +1459,24 @@ export function AILoadingBar() {
 
   React.useEffect(() => {
     if (!showSkillConfirm) return;
-    const bar = confirmBarRef.current;
-    if (!bar) return;
-    const first = bar.querySelector<HTMLButtonElement>('button:not([disabled])');
-    first?.focus({ preventScroll: true });
+    const focusFirst = () => {
+      const bar = confirmBarRef.current;
+      if (!bar) return;
+      const active = document.activeElement as HTMLElement | null;
+      if (active && bar.contains(active)) return;
+      if (active && active !== document.body && !active.closest('.nt-plate-content, .nt-editor')) return;
+      const first = bar.querySelector<HTMLButtonElement>('button:not([disabled])');
+      first?.focus({ preventScroll: true });
+    };
+    focusFirst();
+    const timers = [
+      window.setTimeout(focusFirst, 60),
+      window.setTimeout(focusFirst, 180),
+    ];
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [showSkillConfirm, content]);
+
+  useConfirmPanelNavigation(showSkillConfirm, confirmBarRef);
 
   React.useEffect(() => {
     if (!showBar) return;
@@ -1568,7 +1606,6 @@ export function AILoadingBar() {
         data-skill-run={skillRun || ''}
         data-testid="ai-skill-confirm-bar"
         ref={confirmBarRef}
-        onKeyDown={moveConfirmFocus}
         style={{
           position: 'fixed',
           left: barLeft ?? '50vw',

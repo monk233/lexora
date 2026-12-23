@@ -78,6 +78,18 @@ export function FloatingToolbar({
       if (raf) return;
       raf = window.requestAnimationFrame(() => {
         raf = 0;
+        // Dropdowns / popovers opened from the toolbar live in portals. While
+        // the user types in one (e.g. the Turn-into search box), focus leaves
+        // the editor and the DOM selection collapses; keep the toolbar
+        // mounted so its portal stays open.
+        const active = document.activeElement as HTMLElement | null;
+        if (
+          active?.closest(
+            '[data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [data-radix-popper-content-wrapper]'
+          )
+        ) {
+          return;
+        }
         const selection = window.getSelection();
         const node = selection?.anchorNode ?? null;
         const element = node instanceof Element ? node : node?.parentElement ?? null;
