@@ -34,6 +34,7 @@ import { ToolbarButton, ToolbarMenuGroup } from './toolbar';
 
 const MAX_CUSTOM_COLORS = 19;
 const HEX_COLOR_RE = /^#[\da-f]{6}$/i;
+let openColorMenuCount = 0;
 
 function normalizeColor(color: string): string {
   return color.toLowerCase();
@@ -94,6 +95,16 @@ export function FontColorToolbarButton({
   const [updatedColor, setUpdatedColor] = React.useState<string>();
   const [open, setOpen] = React.useState(false);
   const [colorsQueue, setColorsQueue] = React.useState<string[]>([]);
+  const openRef = React.useRef(false);
+  React.useEffect(
+    () => () => {
+      if (openRef.current) {
+        openRef.current = false;
+        openColorMenuCount = Math.max(0, openColorMenuCount - 1);
+      }
+    },
+    []
+  );
 
   const recordColorUsage = React.useCallback((color: string) => {
     const normalized = normalizeColor(color);
@@ -127,6 +138,11 @@ export function FontColorToolbarButton({
 
   const onToggle = React.useCallback(
     (value = !open) => {
+      const wasOpen = openRef.current;
+      if (value !== wasOpen) {
+        openRef.current = value;
+        openColorMenuCount = Math.max(0, openColorMenuCount + (value ? 1 : -1));
+      }
       setOpen(value);
 
       if (value) {
@@ -142,6 +158,7 @@ export function FontColorToolbarButton({
 
         if (editor.selection) {
           setTimeout(() => {
+            if (openColorMenuCount > 0) return;
             editor.tf.focus();
           }, 100);
         }

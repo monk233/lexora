@@ -260,6 +260,60 @@ function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectio
       []
     );
 
+    const emptyMarkCleanupTimer = useRef<number | null>(null);
+    const clearEmptyBlockMarks = useCallback(() => {
+      const markKeys = [
+        KEYS.fontSize,
+        KEYS.color,
+        KEYS.backgroundColor,
+        KEYS.bold,
+        KEYS.italic,
+        KEYS.underline,
+        KEYS.strikethrough,
+        KEYS.code,
+      ];
+      const textPaths: number[][] = [];
+      editor.children.forEach((raw, blockIndex) => {
+        const block = raw as { type?: string; listStyleType?: string; children?: unknown[] };
+        if (!block || block.type !== KEYS.p || block.listStyleType) return;
+        if (editor.api.string([blockIndex]).replace(/[\u200b\ufeff]/g, "") !== "") return;
+        if (!Array.isArray(block.children)) return;
+        block.children.forEach((rawChild, childIndex) => {
+          if (!rawChild || typeof rawChild !== "object" || !("text" in rawChild)) return;
+          const leaf = rawChild as Record<string, unknown>;
+          if (markKeys.some((key) => leaf[key] !== undefined)) {
+            textPaths.push([blockIndex, childIndex]);
+          }
+        });
+      });
+      if (!textPaths.length) return;
+      editor.tf.withoutNormalizing(() => {
+        for (const path of textPaths) {
+          try {
+            editor.tf.unsetNodes(markKeys, { at: path });
+          } catch {
+            // The block may have been replaced by a concurrent operation.
+          }
+        }
+      });
+    }, [editor]);
+    const scheduleEmptyBlockCleanup = useCallback(() => {
+      if (emptyMarkCleanupTimer.current !== null) return;
+      emptyMarkCleanupTimer.current = window.setTimeout(() => {
+        emptyMarkCleanupTimer.current = null;
+        clearEmptyBlockMarks();
+      }, 0);
+    }, [clearEmptyBlockMarks]);
+    useEffect(
+      () => () => {
+        if (emptyMarkCleanupTimer.current !== null) {
+          window.clearTimeout(emptyMarkCleanupTimer.current);
+          emptyMarkCleanupTimer.current = null;
+        }
+      },
+      []
+    );
+
     const handleChange = useCallback(() => {
       if (suppressChange.current) {
         // Document swaps and the first mount commit are not user edits; keep
@@ -269,6 +323,7 @@ function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectio
       }
       if (editor.children === handledValueRef.current) return;
       handledValueRef.current = editor.children;
+      scheduleEmptyBlockCleanup();
       const streaming = !!editor.getOption(AIChatPlugin, "streaming");
       const saving = typeof editor.api.isSaving === "function" ? editor.api.isSaving() : true;
       if (streaming || !saving) {
@@ -282,7 +337,7 @@ function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectio
         return;
       }
       onChange?.();
-    }, [editor, onChange, schedulePostAiCheck]);
+    }, [editor, onChange, schedulePostAiCheck, scheduleEmptyBlockCleanup]);
 
     // A selected image is a void block, so Enter has no text point to split.
     // Insert a fresh paragraph right after it and put the caret there so the

@@ -16,10 +16,10 @@ import {
 } from '@/registry/ui/popover';
 import { cn } from '@/lib/utils';
 
-import { ToolbarButton } from './toolbar';
+import { ToolbarButton, ToolbarTooltipContent } from './toolbar';
 import { useNotesBaseFontSize } from '@/lib/notes/notesFontSizeContext';
 import { useI18n } from '@/lib/i18n';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/registry/ui/tooltip';
+import { Tooltip, TooltipTrigger } from '@/registry/ui/tooltip';
 
 const DEFAULT_FONT_SIZE = '16';
 
@@ -168,7 +168,7 @@ export function FontSizeToolbarButton() {
           </ToolbarButton>
         </div>
       </TooltipTrigger>
-      <TooltipContent>{t('notes.editor.toolbar.fontSize')}</TooltipContent>
+      <ToolbarTooltipContent>{t('notes.editor.toolbar.fontSize')}</ToolbarTooltipContent>
     </Tooltip>
   );
 }

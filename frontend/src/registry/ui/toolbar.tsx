@@ -364,6 +364,13 @@ function TooltipContent({
   );
 }
 
+/** Shared tooltip surface used by toolbar buttons (same bg/padding as ToolbarButton). */
+export function ToolbarTooltipContent(
+  props: React.ComponentProps<typeof TooltipContent>
+) {
+  return <TooltipContent {...props} />;
+}
+
 export function ToolbarMenuGroup({
   children,
   className,
