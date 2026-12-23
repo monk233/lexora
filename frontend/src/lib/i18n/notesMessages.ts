@@ -6,6 +6,11 @@ export const notesZh: Record<string, string> = {
   "settings.notes.appearanceHint":
     "新建笔记和未单独设置外观的笔记默认使用以下样式；单篇笔记仍可在更多菜单中覆盖。",
   "settings.notes.aiSkillsTitle": "AI 技能",
+  "settings.notes.listDefaultsTitle": "列表默认样式",
+  "settings.notes.listDefaultsHint":
+    "选择“/”命令和划词工具栏一键列表按钮默认插入的有序/无序列表样式。",
+  "notes.listDefaults.ordered": "有序列表默认样式",
+  "notes.listDefaults.unordered": "无序列表默认样式",
   "settings.notes.selectionToolbarTitle": "划词工具栏",
   "settings.notes.selectionToolbarHint":
     "选择划词后显示的工具，并调整它们的排列顺序。",
@@ -144,6 +149,7 @@ export const notesZh: Record<string, string> = {
   "notes.editor.slash.group.basic": "基础块",
   "notes.editor.slash.group.advanced": "高级块",
   "notes.editor.slash.group.inline": "行内元素",
+  "notes.editor.slash.group.tools": "格式与媒体",
   "notes.editor.slash.noResults": "无匹配结果",
   "notes.editor.turnInto.search": "搜索类型…",
   // AI menu
@@ -208,6 +214,11 @@ export const notesEn: Record<string, string> = {
   "settings.notes.appearanceHint":
     "New notes and notes without individual appearance overrides use these defaults. Each note can still be overridden from its more menu.",
   "settings.notes.aiSkillsTitle": "AI skills",
+  "settings.notes.listDefaultsTitle": "Default list styles",
+  "settings.notes.listDefaultsHint":
+    "Choose the ordered / unordered style inserted by slash commands and one-click list toolbar buttons.",
+  "notes.listDefaults.ordered": "Default numbered list style",
+  "notes.listDefaults.unordered": "Default bulleted list style",
   "settings.notes.selectionToolbarTitle": "Selection toolbar",
   "settings.notes.selectionToolbarHint":
     "Choose which tools appear when text is selected and arrange their order.",
@@ -343,6 +354,7 @@ export const notesEn: Record<string, string> = {
   "notes.editor.slash.group.basic": "Basic blocks",
   "notes.editor.slash.group.advanced": "Advanced blocks",
   "notes.editor.slash.group.inline": "Inline",
+  "notes.editor.slash.group.tools": "Formatting & media",
   "notes.editor.slash.noResults": "No results",
   "notes.editor.turnInto.search": "Search block types…",
   "notes.editor.ai.placeholder": "Ask AI anything...",

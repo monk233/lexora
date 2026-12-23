@@ -26,6 +26,11 @@ import {
   normalizeNotesSelectionToolbar,
   type NotesSelectionToolbarId,
 } from "@/lib/notes/selectionToolbar";
+import {
+  DEFAULT_NOTES_LIST_DEFAULTS,
+  normalizeNotesListDefaults,
+  type NotesListDefaults,
+} from "@/lib/notes/listDefaults";
 import { NotesWindow } from "@/windows/NotesWindow";
 
 document.documentElement.dataset.window = "notes";
@@ -41,13 +46,24 @@ function NotesRoot() {
   const [selectionToolbar, setSelectionToolbar] = useState<NotesSelectionToolbarId[]>(() => [
     ...DEFAULT_NOTES_SELECTION_TOOLBAR,
   ]);
+  const [listDefaults, setListDefaults] = useState<NotesListDefaults>(() => ({
+    ...DEFAULT_NOTES_LIST_DEFAULTS,
+  }));
   useEffect(() => {
     let alive = true;
     const sync = async () => {
       addCrashBreadcrumb("notes.sync");
       const state = await invokeSafe<{
         locale?: string;
-        settings?: { notes?: { aiSkills?: unknown; defaultStyle?: unknown; selectionToolbar?: unknown } };
+        settings?: {
+          notes?: {
+            aiSkills?: unknown;
+            defaultStyle?: unknown;
+            selectionToolbar?: unknown;
+            orderedListStyle?: unknown;
+            unorderedListStyle?: unknown;
+          };
+        };
       }>("get_state");
       if (!alive) return;
       if (state.locale) setLocale(normalizeLocale(state.locale));
@@ -61,6 +77,14 @@ function NotesRoot() {
       }
       if (state.settings?.notes?.selectionToolbar !== undefined) {
         setSelectionToolbar(normalizeNotesSelectionToolbar(state.settings.notes.selectionToolbar));
+      }
+      if (state.settings?.notes) {
+        setListDefaults(
+          normalizeNotesListDefaults({
+            ordered: state.settings.notes.orderedListStyle,
+            unordered: state.settings.notes.unorderedListStyle,
+          })
+        );
       }
     };
     void sync();
@@ -90,6 +114,7 @@ function NotesRoot() {
           aiSkills={aiSkills}
           defaultStyle={defaultStyle}
           selectionToolbar={selectionToolbar}
+          listDefaults={listDefaults}
         />
       </NotesErrorBoundary>
     </I18nProvider>

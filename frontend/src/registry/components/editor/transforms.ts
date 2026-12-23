@@ -27,15 +27,25 @@ import {
   type TElement,
 } from 'platejs';
 import type { PlateEditor } from 'platejs/react';
+import { getActiveNotesListDefaults } from '@/lib/notes/notesListDefaultsContext';
 
 const ACTION_THREE_COLUMNS = 'action_three_columns';
 const ACTION_FOOTNOTE = 'action_footnote';
 
+/** Ordered/unordered list inserts use the user's configured default style. */
+const resolveListStyleType = (type: string) => {
+  const defaults = getActiveNotesListDefaults();
+  if (type === KEYS.ol) return defaults.ordered;
+  if (type === KEYS.ul) return defaults.unordered;
+  return type;
+};
+
 const insertList = (editor: PlateEditor, type: string) => {
+  const listStyleType = resolveListStyleType(type);
   editor.tf.insertNodes(
     editor.api.create.block({
       indent: 1,
-      listStyleType: type,
+      listStyleType,
       // A freshly inserted task item must carry the unchecked state
       // explicitly; without it Markdown serialization emits a plain "*"
       // bullet and a note switch turns the checkbox into a bullet dot.
@@ -174,10 +184,11 @@ const setList = (
   type: string,
   entry: NodeEntry<TElement>
 ) => {
+  const listStyleType = resolveListStyleType(type);
   editor.tf.setNodes(
     editor.api.create.block({
       indent: 1,
-      listStyleType: type,
+      listStyleType,
       ...(type === KEYS.listTodo ? { [KEYS.listChecked]: false } : {}),
     }),
     {

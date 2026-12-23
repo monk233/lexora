@@ -20,6 +20,9 @@ import { insertMediaFiles } from "@/components/notes/plateMediaInsert";
 import { normalizeNotesAiSkills, type NotesAiSkill } from "@/lib/notes/aiSkills";
 import { NotesAiSkillsProvider } from "@/lib/notes/notesAiSkillsContext";
 import { NotesSelectionToolbarProvider } from "@/lib/notes/notesSelectionToolbarContext";
+import { NotesListDefaultsProvider } from "@/lib/notes/notesListDefaultsContext";
+import type { NotesListDefaults } from "@/lib/notes/listDefaults";
+import { NotesSlashTools } from "@/components/notes/NotesSlashTools";
 import { setNotesAiSkillRun } from "@/lib/notes/aiSkillRun";
 import {
   normalizeNotesSelectionToolbar,
@@ -51,6 +54,7 @@ export interface NotesPlateEditorProps {
   locale?: "zh" | "en";
   aiSkills?: NotesAiSkill[];
   selectionToolbar?: NotesSelectionToolbarId[];
+  listDefaults?: Partial<NotesListDefaults> | null;
   className?: string;
   onChange?: () => void;
 }
@@ -114,7 +118,7 @@ function originalChildrenWithoutAiDraft(value: unknown): unknown {
  * bridge live here.
  */
 export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPlateEditorProps>(
-  function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectionToolbar, className, onChange }, ref) {
+function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectionToolbar, listDefaults, className, onChange }, ref) {
     const { t } = useI18n();
     const initialValue = useRef<Value | null>(null);
     if (!initialValue.current) initialValue.current = deserializeNoteMarkdown(initialMarkdown);
@@ -331,6 +335,7 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
 
     return (
       <NotesAiSkillsProvider value={skills}>
+      <NotesListDefaultsProvider value={listDefaults}>
       <NotesSelectionToolbarProvider value={toolbarItems}>
       <Plate editor={editor} readOnly={!editable} onChange={handleChange}>
         <TooltipProvider delayDuration={300}>
@@ -356,10 +361,12 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
                 wrapper supplies its own scroller/container, so mount the
                 official AI status bar here inside the Plate context. */}
             <AILoadingBar />
+            <NotesSlashTools />
           </div>
         </TooltipProvider>
       </Plate>
       </NotesSelectionToolbarProvider>
+      </NotesListDefaultsProvider>
       </NotesAiSkillsProvider>
     );
   }
@@ -373,6 +380,8 @@ export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPla
   previous.editable === next.editable &&
   previous.className === next.className &&
   previous.onChange === next.onChange &&
+  previous.listDefaults?.ordered === next.listDefaults?.ordered &&
+  previous.listDefaults?.unordered === next.listDefaults?.unordered &&
   (previous.selectionToolbar || []).join("|") === (next.selectionToolbar || []).join("|")
 );
 

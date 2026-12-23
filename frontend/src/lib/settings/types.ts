@@ -143,6 +143,8 @@ export interface NotesSettings {
   aiSkills: NotesAiSkill[];
   defaultStyle?: NoteStyle;
   selectionToolbar?: string[];
+  orderedListStyle?: string;
+  unorderedListStyle?: string;
 }
 
 export interface NotesAiSkill {

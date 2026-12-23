@@ -45,6 +45,7 @@ import { useI18n } from "@/lib/i18n";
 import { addCrashBreadcrumb } from "@/lib/crashLog";
 import type { NotesAiSkill } from "@/lib/notes/aiSkills";
 import type { NotesSelectionToolbarId } from "@/lib/notes/selectionToolbar";
+import type { NotesListDefaults } from "@/lib/notes/listDefaults";
 import { cn } from "@/lib/utils";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -95,11 +96,13 @@ export function NotesWindow({
   aiSkills,
   defaultStyle,
   selectionToolbar,
+  listDefaults,
 }: {
   api?: NotesApi;
   aiSkills?: NotesAiSkill[];
   defaultStyle?: NoteStyle;
   selectionToolbar?: NotesSelectionToolbarId[];
+  listDefaults?: Partial<NotesListDefaults> | null;
 }) {
   const { t, locale } = useI18n();
   const defaultStyleResolved = useMemo(
@@ -1628,6 +1631,7 @@ export function NotesWindow({
                   locale={locale === "en" ? "en" : "zh"}
                   aiSkills={aiSkills}
                   selectionToolbar={selectionToolbar}
+                  listDefaults={listDefaults}
                   theme={theme}
                   editable={!locked}
                   onChange={handleEditorChange}

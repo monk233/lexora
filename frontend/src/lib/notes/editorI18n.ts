@@ -43,6 +43,14 @@ const LABEL_KEYS: Record<string, string> = {
   "Keyboard input": "keyboardInput",
   Superscript: "superscript",
   Subscript: "subscript",
+  "Text color": "notes.editor.toolbar.textColor",
+  "Background color": "notes.editor.toolbar.backgroundColor",
+  "Text size": "notes.editor.toolbar.fontSize",
+  Emoji: "notes.editor.toolbar.emoji",
+  Image: "notes.editor.toolbar.image",
+  Video: "notes.editor.toolbar.video",
+  Audio: "notes.editor.toolbar.audio",
+  File: "notes.editor.toolbar.file",
 };
 
 const SLASH_GROUP_KEYS: Record<string, string> = {
@@ -50,12 +58,13 @@ const SLASH_GROUP_KEYS: Record<string, string> = {
   "Basic blocks": "basic",
   "Advanced blocks": "advanced",
   Inline: "inline",
+  Tools: "tools",
 };
 
 export function translateEditorLabel(t: TranslateFunction, label: string): string {
   const slug = LABEL_KEYS[label];
   if (!slug) return label;
-  const key = `notes.editor.label.${slug}`;
+  const key = slug.startsWith("notes.") ? slug : `notes.editor.label.${slug}`;
   const translated = t(key);
   return translated === key ? label : translated;
 }

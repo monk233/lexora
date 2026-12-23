@@ -6,7 +6,7 @@ import { InputArea, Switch } from "@rare-ui/core";
 import { ArrowDown, ArrowUp, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Field, PanelCard, SegmentedControl } from "@/components/settings/ui";
+import { Field, PanelCard, SegmentedControl, SelectControl } from "@/components/settings/ui";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useI18n } from "@/lib/i18n";
 import { normalizePrompt } from "@/lib/settings/skills";
@@ -31,6 +31,12 @@ import {
   normalizeNotesSelectionToolbar,
   type NotesSelectionToolbarId,
 } from "@/lib/notes/selectionToolbar";
+import {
+  NOTES_LIST_STYLE_LABEL_KEYS,
+  NOTES_ORDERED_LIST_STYLES,
+  NOTES_UNORDERED_LIST_STYLES,
+  normalizeNotesListDefaults,
+} from "@/lib/notes/listDefaults";
 import { cn } from "@/lib/utils";
 
 function NotesSkillRow({
@@ -255,6 +261,10 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
   };
 
   const selectionToolbar = normalizeNotesSelectionToolbar(notes.selectionToolbar);
+  const listDefaults = normalizeNotesListDefaults({
+    ordered: notes.orderedListStyle,
+    unordered: notes.unorderedListStyle,
+  });
   const saveSelectionToolbar = (next: string[]) => {
     form.save({ notes: { selectionToolbar: next } });
   };
@@ -421,6 +431,37 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
             />
           }
         />
+      </PanelCard>
+      <PanelCard
+        title={t("settings.notes.listDefaultsTitle")}
+        description={t("settings.notes.listDefaultsHint")}
+      >
+        <Field label={t("notes.listDefaults.ordered")}>
+          <SelectControl
+            id="notes-default-ordered-list"
+            data-testid="notes-default-ordered-list"
+            value={listDefaults.ordered}
+            ariaLabel={t("notes.listDefaults.ordered")}
+            options={NOTES_ORDERED_LIST_STYLES.map((style) => ({
+              value: style,
+              label: t(NOTES_LIST_STYLE_LABEL_KEYS[style]),
+            }))}
+            onChange={(value) => form.save({ notes: { orderedListStyle: value } })}
+          />
+        </Field>
+        <Field label={t("notes.listDefaults.unordered")}>
+          <SelectControl
+            id="notes-default-unordered-list"
+            data-testid="notes-default-unordered-list"
+            value={listDefaults.unordered}
+            ariaLabel={t("notes.listDefaults.unordered")}
+            options={NOTES_UNORDERED_LIST_STYLES.map((style) => ({
+              value: style,
+              label: t(NOTES_LIST_STYLE_LABEL_KEYS[style]),
+            }))}
+            onChange={(value) => form.save({ notes: { unorderedListStyle: value } })}
+          />
+        </Field>
       </PanelCard>
       <PanelCard
         title={t("settings.notes.selectionToolbarTitle")}

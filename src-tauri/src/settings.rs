@@ -17,7 +17,7 @@ use crate::notes::NoteStyle;
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 29;
+pub const SETTINGS_VERSION: u32 = 30;
 /// Tool provider ids currently implemented. The per-capability selection is
 /// stored separately so more providers can be added without reshaping the
 /// capability blocks.
@@ -605,6 +605,9 @@ pub struct NotesSettings {
     pub default_style: NoteStyle,
     /// Tools shown in the floating selection toolbar, in display order.
     pub selection_toolbar: Vec<String>,
+    /// Default style inserted by `/` commands and one-click list buttons.
+    pub ordered_list_style: String,
+    pub unordered_list_style: String,
 }
 
 impl Default for NotesSettings {
@@ -617,6 +620,8 @@ impl Default for NotesSettings {
                 ..NoteStyle::default()
             },
             selection_toolbar: default_notes_selection_toolbar(),
+            ordered_list_style: "decimal".to_string(),
+            unordered_list_style: "disc".to_string(),
         }
     }
 }
@@ -1689,6 +1694,15 @@ impl Settings {
                 }
             }
         }
+        if !matches!(
+            self.notes.ordered_list_style.as_str(),
+            "decimal" | "lower-alpha" | "upper-alpha" | "lower-roman" | "upper-roman"
+        ) {
+            self.notes.ordered_list_style = "decimal".to_string();
+        }
+        if !matches!(self.notes.unordered_list_style.as_str(), "disc" | "circle" | "square") {
+            self.notes.unordered_list_style = "disc".to_string();
+        }
         if !matches!(self.notes.default_style.font.as_str(), "default" | "sans" | "serif" | "mono" | "kai") {
             self.notes.default_style.font = "default".to_string();
         }
@@ -2643,7 +2657,7 @@ mod tests {
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 29);
+        assert_eq!(SETTINGS_VERSION, 30);
         let expected = vec![
             "translate",
             "summarize",
@@ -4242,7 +4256,7 @@ mod tests {
     #[test]
     fn schema_25_record_settings_defaults_migrate_and_serialize_camel_case() {
         let defaults = Settings::default().normalize();
-        assert_eq!(SETTINGS_VERSION, 29);
+        assert_eq!(SETTINGS_VERSION, 30);
         assert_eq!(defaults.record, RecordSettings::default());
         assert_eq!(defaults.record.hotkey, "Alt+Q");
         assert_eq!(defaults.record.source_kind, "monitor");
@@ -4274,7 +4288,7 @@ mod tests {
         }))
         .unwrap();
         let migrated = legacy.normalize();
-        assert_eq!(migrated.version, 29);
+        assert_eq!(migrated.version, 30);
         assert_eq!(migrated.record, RecordSettings::default());
         assert_eq!(migrated.capture.region_shortcut, "Ctrl+Alt+P");
         assert_eq!(migrated.app.theme, "dark");
@@ -4303,7 +4317,7 @@ mod tests {
         }))
         .unwrap();
         let migrated_v24 = legacy_v24.normalize();
-        assert_eq!(migrated_v24.version, 29);
+        assert_eq!(migrated_v24.version, 30);
         assert_eq!(migrated_v24.record.audio_mode, "mute");
         assert_eq!(migrated_v24.record.microphone_id, "mic-usb");
         assert_eq!(migrated_v24.record.fps, 60);

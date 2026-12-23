@@ -103,6 +103,27 @@ describe("NotesPanel AI skills", () => {
     });
   });
 
+  it("saves default ordered and unordered list styles", async () => {
+    const api = renderPanel("zh");
+    await screen.findByTestId("notes-default-ordered-list");
+    fireEvent.change(screen.getByTestId("notes-default-ordered-list"), {
+      target: { value: "lower-alpha" },
+    });
+    await waitFor(() => {
+      const calls = api.callsOf("update_settings");
+      const patch = calls[calls.length - 1].args?.patch as Record<string, any>;
+      expect(patch?.notes?.orderedListStyle).toBe("lower-alpha");
+    });
+    fireEvent.change(screen.getByTestId("notes-default-unordered-list"), {
+      target: { value: "square" },
+    });
+    await waitFor(() => {
+      const calls = api.callsOf("update_settings");
+      const patch = calls[calls.length - 1].args?.patch as Record<string, any>;
+      expect(patch?.notes?.unorderedListStyle).toBe("square");
+    });
+  });
+
   it("configures the selection toolbar tools and their order", async () => {
     const api = renderPanel("zh");
     await screen.findByTestId("notes-toolbar-settings");

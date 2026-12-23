@@ -22,6 +22,7 @@ import {
   ToolbarSplitButtonSecondary,
 } from './toolbar';
 import { useI18n } from '@/lib/i18n';
+import { useNotesListDefaults } from '@/lib/notes/notesListDefaultsContext';
 
 const optionClass =
   'flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent focus:bg-accent';
@@ -29,6 +30,7 @@ const optionClass =
 export function BulletedListToolbarButton() {
   const editor = useEditorRef();
   const { t } = useI18n();
+  const listDefaults = useNotesListDefaults();
   const [open, setOpen] = React.useState(false);
   const savedSelection = React.useRef(null);
   const captureSelection = () => {
@@ -68,7 +70,7 @@ export function BulletedListToolbarButton() {
         aria-label={t('notes.editor.label.bulletedList')}
         data-state={pressed ? 'on' : 'off'}
         onPointerDown={captureSelection}
-        onClick={() => applyListStyle(ListStyleType.Disc)}
+        onClick={() => applyListStyle(listDefaults.unordered)}
       >
         <List className="size-4" />
       </ToolbarSplitButtonPrimary>
@@ -115,6 +117,7 @@ export function BulletedListToolbarButton() {
 export function NumberedListToolbarButton() {
   const editor = useEditorRef();
   const { t } = useI18n();
+  const listDefaults = useNotesListDefaults();
   const [open, setOpen] = React.useState(false);
   const savedSelection = React.useRef(null);
   const captureSelection = () => {
@@ -158,7 +161,7 @@ export function NumberedListToolbarButton() {
         aria-label={t('notes.editor.label.numberedList')}
         data-state={pressed ? 'on' : 'off'}
         onPointerDown={captureSelection}
-        onClick={() => applyListStyle(ListStyleType.Decimal)}
+        onClick={() => applyListStyle(listDefaults.ordered)}
       >
         <ListOrdered className="size-4" />
       </ToolbarSplitButtonPrimary>

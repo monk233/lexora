@@ -3,25 +3,33 @@
 
 import { AIChatPlugin } from '@platejs/ai/react';
 import {
+  AudioLinesIcon,
+  BaselineIcon,
   CalendarIcon,
   ChevronRightIcon,
   Code2,
   Columns3Icon,
+  FilmIcon,
+  FileUpIcon,
   Heading1Icon,
   Heading2Icon,
   Heading3Icon,
+  ImageIcon,
   LightbulbIcon,
   ListIcon,
   ListOrdered,
+  PaintBucketIcon,
   PenToolIcon,
   PilcrowIcon,
   Quote,
   RadicalIcon,
+  SmileIcon,
   SparklesIcon,
   Square,
   SuperscriptIcon,
   Table,
   TableOfContentsIcon,
+  TypeIcon,
 } from 'lucide-react';
 import { KEYS, type TComboboxInputElement } from 'platejs';
 import type { PlateEditor, PlateElementProps } from 'platejs/react';
@@ -29,6 +37,7 @@ import { PlateElement } from 'platejs/react';
 import type * as React from 'react';
 import { useI18n } from '@/lib/i18n';
 import { translateEditorLabel, translateSlashGroup } from '@/lib/notes/editorI18n';
+import { openNotesCommandTool, type NotesCommandTool } from '@/lib/notes/notesCommandBus';
 
 import {
   insertBlock,
@@ -152,6 +161,71 @@ const groups: Group[] = [
       onSelect: (editor, value) => {
         insertBlock(editor, value, { upsert: true });
       },
+    })),
+  },
+  {
+    group: 'Tools',
+    items: (
+      [
+        {
+          tool: 'textColor',
+          icon: <BaselineIcon />,
+          keywords: ['text color', 'color', 'foreground'],
+          label: 'Text color',
+        },
+        {
+          tool: 'backgroundColor',
+          icon: <PaintBucketIcon />,
+          keywords: ['background color', 'highlight', 'background'],
+          label: 'Background color',
+        },
+        {
+          tool: 'fontSize',
+          icon: <TypeIcon />,
+          keywords: ['text size', 'font size', 'size'],
+          label: 'Text size',
+        },
+        {
+          tool: 'emoji',
+          icon: <SmileIcon />,
+          keywords: ['emoji', 'smile'],
+          label: 'Emoji',
+        },
+        {
+          tool: 'image',
+          icon: <ImageIcon />,
+          keywords: ['image', 'picture', 'photo'],
+          label: 'Image',
+        },
+        {
+          tool: 'video',
+          icon: <FilmIcon />,
+          keywords: ['video', 'movie'],
+          label: 'Video',
+        },
+        {
+          tool: 'audio',
+          icon: <AudioLinesIcon />,
+          keywords: ['audio', 'music', 'sound'],
+          label: 'Audio',
+        },
+        {
+          tool: 'file',
+          icon: <FileUpIcon />,
+          keywords: ['file', 'attachment', 'upload'],
+          label: 'File',
+        },
+      ] as {
+        tool: NotesCommandTool;
+        icon: React.ReactNode;
+        keywords: string[];
+        label: string;
+      }[]
+    ).map(({ tool, ...item }) => ({
+      ...item,
+      value: `action_tool_${tool}`,
+      focusEditor: true,
+      onSelect: () => openNotesCommandTool(tool),
     })),
   },
   {
