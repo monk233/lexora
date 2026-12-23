@@ -1835,6 +1835,116 @@ html[data-window="notes"] [data-testid="ai-skill-confirm-bar"] button:focus {
   height: 26px;
 }
 
+/* Inline AI streaming status: frameless, like Plate's busy cursor state.
+ * A soft sparkle + three bouncing dots signals thinking/writing without a
+ * card that competes with the note text; Stop stays a quiet text action. */
+.nt-ai-inline-thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 3px;
+  color: var(--lx-ink-muted);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.nt-ai-thinking-sparkle {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  color: var(--lx-accent);
+  animation: nt-ai-sparkle 1.5s ease-in-out infinite;
+}
+
+.nt-ai-thinking-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 12px;
+}
+
+.nt-ai-thinking-dots i {
+  width: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--lx-accent);
+  opacity: 0.3;
+  animation: nt-ai-dot-bounce 1.15s ease-in-out infinite;
+}
+
+.nt-ai-thinking-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.nt-ai-thinking-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+.nt-ai-thinking-stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  margin-left: 2px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--lx-ink-muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.nt-ai-thinking-stop svg {
+  width: 12px;
+  height: 12px;
+}
+
+.nt-ai-thinking-stop:hover {
+  background: color-mix(in srgb, var(--lx-ink) 7%, transparent);
+  color: var(--lx-ink);
+}
+
+@keyframes nt-ai-sparkle {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.9) rotate(-8deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08) rotate(8deg);
+  }
+}
+
+@keyframes nt-ai-dot-bounce {
+  0%,
+  70%,
+  100% {
+    opacity: 0.28;
+    transform: translateY(0);
+  }
+  35% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nt-ai-thinking-sparkle,
+  .nt-ai-thinking-dots i {
+    animation: none;
+    opacity: 0.8;
+  }
+}
+
 .nt-toc-title {
   margin-bottom: 7px;
   color: var(--lx-ink-muted);

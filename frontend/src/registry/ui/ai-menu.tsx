@@ -27,6 +27,7 @@ import {
   PauseIcon,
   PenLine,
   SmileIcon,
+  Sparkles,
   Wand,
   X,
 } from 'lucide-react';
@@ -848,18 +849,25 @@ export function AIMenu() {
         }}
       >
         {isLoading ? (
-          <div className="nt-ai-capsule nt-ai-loading-capsule">
-            <span
-              aria-hidden="true"
-              className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-muted-foreground border-t-transparent"
-            />
+          <div
+            className="nt-ai-inline-thinking"
+            data-testid="ai-inline-thinking"
+            role="status"
+            aria-label={content ? t('notes.editor.ai.writing') : t('notes.editor.ai.thinking')}
+          >
+            <Sparkles aria-hidden="true" className="nt-ai-thinking-sparkle" />
             <span className="nt-ai-loading-text">
-              {content
-                ? t('notes.editor.ai.writing')
-                : t('notes.editor.ai.thinking')}
+              {(content ? t('notes.editor.ai.writing') : t('notes.editor.ai.thinking'))
+                .replace(/[…\.。]+$/u, '')}
+            </span>
+            <span className="nt-ai-thinking-dots" aria-hidden="true">
+              <i />
+              <i />
+              <i />
             </span>
             <button
-              className="nt-ai-pill-btn"
+              className="nt-ai-thinking-stop"
+              aria-label={t('notes.editor.ai.stop')}
               onClick={() => {
                 addCrashBreadcrumb('ai.dock.stop');
                 api.aiChat.stop();
@@ -867,7 +875,7 @@ export function AIMenu() {
               type="button"
             >
               <PauseIcon />
-              {t('notes.editor.ai.stop')}
+              <span>{t('notes.editor.ai.stop')}</span>
             </button>
           </div>
         ) : (
