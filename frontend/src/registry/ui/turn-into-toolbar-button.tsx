@@ -192,7 +192,25 @@ export function TurnIntoToolbarButton(props: DropdownMenuProps) {
         className="ignore-click-outside/toolbar w-auto !min-w-0 p-1"
         onCloseAutoFocus={(e) => {
           e.preventDefault();
-          editor.tf.focus();
+          window.setTimeout(() => {
+            const popupOpen = Array.from(
+              document.querySelectorAll<HTMLElement>(
+                '[data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [data-radix-popper-content-wrapper], [role="alertdialog"]'
+              )
+            ).some((el) => {
+              const rect = el.getBoundingClientRect();
+              const style = window.getComputedStyle(el);
+              return (
+                rect.width > 0 &&
+                rect.height > 0 &&
+                style.visibility !== 'hidden' &&
+                style.display !== 'none'
+              );
+            });
+            // Switching to another toolbar popup (text/background color,
+            // emoji, font size…) must not steal focus back to the editor.
+            if (!popupOpen) editor.tf.focus();
+          }, 120);
         }}
       >
         <div className="px-2 pb-1 pt-0.5 font-semibold text-muted-foreground text-xs">

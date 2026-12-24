@@ -21,9 +21,26 @@
 
 .nt-editor-wrap .nt-editor.nt-plate-editor {
   width: min(var(--nt-measure, 1000px), 100%);
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
   margin: 0 auto;
   padding: 0 var(--nt-gutter, 56px);
   box-sizing: border-box;
+}
+
+/* Let the editable — and the Radix ContextMenuTrigger around it — cover the
+ * blank space under short notes too, so right-clicking there still opens the
+ * custom note menu instead of the browser's native menu. */
+.nt-editor.nt-plate-editor > .w-full {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.nt-editor.nt-plate-editor .slate-editor {
+  flex: 1 1 auto;
 }
 
 .nt-editor-wrap.is-serif .nt-plate-content {

@@ -2,7 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { isUrl, KEYS } from "platejs";
 import { useEditorRef } from "platejs/react";
 import { useEmojiDropdownMenuState } from "@platejs/emoji/react";
-import { X } from "lucide-react";
+import {
+  AudioLinesIcon,
+  FileUpIcon,
+  FilmIcon,
+  ImageIcon,
+  Link2,
+  UploadCloud,
+  X,
+} from "lucide-react";
 
 import { insertMediaFiles } from "@/components/notes/plateMediaInsert";
 import { useI18n } from "@/lib/i18n";
@@ -202,19 +210,18 @@ export function NotesSlashTools() {
   const media = isMediaTool(tool);
 
   if (media) {
+    const MediaIcon =
+      tool === "image"
+        ? ImageIcon
+        : tool === "video"
+          ? FilmIcon
+          : tool === "audio"
+            ? AudioLinesIcon
+            : FileUpIcon;
     return (
       <div
-        className="nt-slash-media-backdrop"
+        className="nt-media-modal"
         data-testid="notes-slash-media-dialog"
-        style={{
-          position: "fixed",
-          inset: 0,
-          zIndex: 1100,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          background: "rgba(0,0,0,0.28)",
-        }}
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) close();
         }}
@@ -223,30 +230,22 @@ export function NotesSlashTools() {
           role="dialog"
           aria-modal="true"
           aria-label={title}
-          className="nt-slash-media-card"
-          style={{
-            width: 420,
-            maxWidth: "calc(100vw - 32px)",
-            borderRadius: 14,
-            border: "1px solid var(--lx-border, #ddd)",
-            background: "var(--lx-surface, #fff)",
-            color: "var(--lx-ink, #111)",
-            boxShadow: "0 18px 50px rgba(0,0,0,0.24)",
-            padding: 18,
-            display: "flex",
-            flexDirection: "column",
-            gap: 12,
-          }}
+          className="nt-media-dialog"
         >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-            <div style={{ fontSize: 15, fontWeight: 600 }}>
-              {t("notes.editor.media.insertTitle", { type: title })}
+          <div className="nt-media-dialog-head">
+            <div className="nt-media-dialog-title-wrap">
+              <span className="nt-media-dialog-icon" aria-hidden="true">
+                <MediaIcon size={16} />
+              </span>
+              <div className="nt-media-dialog-title">
+                {t("notes.editor.media.insertTitle", { type: title })}
+              </div>
             </div>
             <button
               type="button"
+              className="nt-media-close"
               aria-label={t("notes.editor.media.cancel")}
               onClick={close}
-              style={{ display: "inline-flex", padding: 4, border: 0, background: "transparent", cursor: "pointer" }}
             >
               <X size={16} />
             </button>
@@ -254,22 +253,16 @@ export function NotesSlashTools() {
 
           <button
             type="button"
+            className="nt-media-upload"
             data-testid="notes-slash-media-upload"
             onClick={() => fileInputRef.current?.click()}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              height: 38,
-              borderRadius: 9,
-              border: "1px solid var(--lx-border, #ddd)",
-              background: "color-mix(in srgb, var(--lx-ink, #111) 5%, transparent)",
-              color: "inherit",
-              cursor: "pointer",
-              fontSize: 13,
-            }}
           >
-            {t("notes.editor.media.uploadLocal")}
+            <span className="nt-media-upload-icon" aria-hidden="true">
+              <UploadCloud size={18} />
+            </span>
+            <span className="nt-media-upload-main">
+              {t("notes.editor.media.uploadLocal")}
+            </span>
           </button>
           <input
             ref={fileInputRef}
@@ -277,85 +270,60 @@ export function NotesSlashTools() {
             type="file"
             accept={MEDIA_ACCEPT[tool]}
             multiple
-            style={{ display: "none" }}
+            hidden
             onChange={(event) => {
               uploadFiles(event.target.files);
               event.target.value = "";
             }}
           />
 
-          <div style={{ fontSize: 12, color: "var(--lx-ink-muted, #777)" }}>
+          <div className="nt-media-divider" aria-hidden="true" />
+          <div className="nt-media-link-label">
             {t("notes.editor.media.insertUrl")}
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <input
-              ref={urlInputRef}
-              data-testid="notes-slash-media-url"
-              type="url"
-              autoFocus
-              value={mediaUrl}
-              placeholder="https://"
-              onChange={(event) => {
-                setMediaUrl(event.target.value);
-                if (mediaError) setMediaError("");
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  insertUrl();
-                }
-              }}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                height: 36,
-                padding: "0 10px",
-                borderRadius: 9,
-                border: "1px solid var(--lx-border, #ddd)",
-                background: "var(--lx-surface, #fff)",
-                color: "inherit",
-                fontSize: 13,
-                outline: "none",
-              }}
-            />
+          <div className="nt-media-link-row">
+            <div className="nt-media-input-wrap">
+              <Link2 className="nt-media-input-icon" size={14} aria-hidden="true" />
+              <input
+                ref={urlInputRef}
+                className="nt-media-input"
+                data-testid="notes-slash-media-url"
+                type="url"
+                autoFocus
+                value={mediaUrl}
+                placeholder="https://"
+                onChange={(event) => {
+                  setMediaUrl(event.target.value);
+                  if (mediaError) setMediaError("");
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    insertUrl();
+                  }
+                }}
+              />
+            </div>
             <button
               type="button"
+              className="nt-media-accept"
               data-testid="notes-slash-media-accept"
               onClick={insertUrl}
-              style={{
-                height: 36,
-                padding: "0 14px",
-                borderRadius: 9,
-                border: 0,
-                background: "var(--lx-accent, #d1150a)",
-                color: "#fff",
-                cursor: "pointer",
-                fontSize: 13,
-              }}
             >
               {t("notes.editor.media.accept")}
             </button>
           </div>
           {mediaError ? (
-            <div role="alert" style={{ fontSize: 12, color: "#c62828" }}>
+            <div className="nt-media-error" role="alert">
               {mediaError}
             </div>
           ) : null}
-          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+          <div className="nt-media-footer">
             <button
               type="button"
+              className="nt-media-cancel"
               data-testid="notes-slash-media-cancel"
               onClick={close}
-              style={{
-                height: 32,
-                padding: "0 12px",
-                borderRadius: 8,
-                border: "1px solid var(--lx-border, #ddd)",
-                background: "transparent",
-                color: "inherit",
-                cursor: "pointer",
-                fontSize: 13,
-              }}
             >
               {t("notes.editor.media.cancel")}
             </button>
@@ -364,7 +332,6 @@ export function NotesSlashTools() {
       </div>
     );
   }
-
   if (tool === "emoji") {
     return (
       <>
