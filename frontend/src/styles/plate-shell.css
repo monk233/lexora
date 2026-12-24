@@ -8,6 +8,17 @@
   contain-intrinsic-block-size: var(--nt-plate-est-h, auto);
 }
 
+/* A freshly inserted empty list/pending block has no paint content yet.
+ * With content-visibility:auto Chromium skips its children until text
+ * changes, hiding the first bullet / number / checkbox. Keep list blocks and
+ * placeholder-bearing blocks fully rendered. */
+.nt-plate-content [data-nt-plate-est="1"][placeholder],
+.nt-plate-content [data-nt-plate-est="1"][role="listitem"],
+.nt-plate-content [data-nt-plate-est="1"]:has(ol, ul) {
+  content-visibility: visible !important;
+  contain-intrinsic-block-size: auto !important;
+}
+
 .nt-editor-wrap .nt-editor.nt-plate-editor {
   width: min(var(--nt-measure, 1000px), 100%);
   margin: 0 auto;
