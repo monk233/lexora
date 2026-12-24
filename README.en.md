@@ -99,6 +99,8 @@ Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING
 
 Thanks to **Taste Skill (design-taste-frontend)** for the design approach and theme system that keep Lexora's interface calm, clear and distinctive.
 
+Thanks to [DeepSeek](https://www.deepseek.com/) for the models and technical support.
+
 Thanks to these open-source projects and communities: [Tauri](https://tauri.app/), [Rust](https://www.rust-lang.org/), [React](https://react.dev/), [Vite](https://vite.dev/), [Tailwind CSS](https://tailwindcss.com/), [Rare UI](https://www.npmjs.com/package/@rare-ui/core), [Lucide](https://lucide.dev/), [llama.cpp](https://github.com/ggml-org/llama.cpp), [Qwen3.5](https://qwen.ai/), [rdev](https://github.com/Narsil/rdev), [whatlang](https://github.com/greyblake/whatlang-rs), [xcap](https://github.com/nashaofu/xcap), [screenshot-stitch](https://github.com/moorbrook/screenshot-stitch), [native-ocr](https://github.com/trypsynth/native-ocr), and everyone who contributed feedback, tests and ideas.
 
 Project links: [GitHub](https://github.com/monk233/lexora) · [Releases](https://github.com/monk233/lexora/releases) · [Issues](https://github.com/monk233/lexora/issues) · [CHANGELOG](CHANGELOG.md) · [License](LICENSE)
