@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### R39.39：修复有序/无序/待办列表首次创建时空列表标记与复选框隐藏
+
+- **现象复现**：新建空列表（有序 `1.`、无序 `-`、待办 `[]` 或斜杠/工具栏创建）在输入内容前，序号/圆点/复选框不可见；输入第一个字后才出现。
+- **根因**：`plate-shell.css` 对估算块设置 `content-visibility: auto + contain-intrinsic-block-size: var(--nt-plate-est-h)`。新建空列表块只有占位符 `::before`，Chromium 跳过其内部 `<ol>/checkbox` 的绘制与命中测试，直到内容变化；实测空待办 `button[role=checkbox]` rect 存在但 `elementFromPoint` 落在祖先 `div.w-full`，移除 `content-visibility` 后命中的是 BUTTON。
+- **修复**：为 `[data-nt-plate-est="1"][placeholder]`、`[data-nt-plate-est="1"][role="listitem"]`、`[data-nt-plate-est="1"]:has(ol, ul)` 覆盖 `content-visibility: visible !important; contain-intrinsic-block-size: auto !important`，让空列表/占位块始终完整绘制；普通段落继续使用估算优化。
+- **验证**：`build:web`、`npm run build` 通过；首次空列表探针/截图确认：无序列表立即显示圆点、有序列表立即显示 `1.`、待办列表立即显示复选框（`cbRect [297,247,16,16]` 且可命中）。
+- **发布**：Windows x64 release `23,628,800 bytes`，SHA-256 `DE0C3A1D9588F6D7393EDF4FA6DA7796BFBA9421F3E524BBF0F7A581978CD95D`。
+
 ### R39.38：AI 行内思考态改为 Plate 风格无边框加载（Sparkle + 三点跳动）
 
 - 用户反馈 R39.37 的边框加载胶囊 + 停止按钮不适合行内，要求参考 Plate.js 换效果。
