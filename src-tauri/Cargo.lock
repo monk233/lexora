@@ -2711,6 +2711,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "urlencoding",
+ "webview2-com",
  "whatlang",
  "windows",
  "winreg 0.55.0",

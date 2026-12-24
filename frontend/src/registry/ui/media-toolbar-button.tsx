@@ -278,14 +278,6 @@ function MediaUrlDialogContent({
               }}
             />
           </div>
-          <button
-            type="button"
-            className="nt-media-accept"
-            data-testid="notes-media-url-accept"
-            onClick={embedMedia}
-          >
-            {t("notes.editor.media.accept")}
-          </button>
         </div>
         {error ? (
           <div className="nt-media-error" role="alert">
@@ -299,6 +291,14 @@ function MediaUrlDialogContent({
             onClick={onClose}
           >
             {t("notes.editor.media.cancel")}
+          </button>
+          <button
+            type="button"
+            className="nt-media-accept"
+            data-testid="notes-media-url-accept"
+            onClick={embedMedia}
+          >
+            {t("notes.editor.media.accept")}
           </button>
         </div>
       </div>

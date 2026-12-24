@@ -15,6 +15,7 @@ tauri-build = { version = "2", features = [] }
 # `protocol-asset` exposes `asset_protocol_scope()` so recordings in a
 # user-chosen output directory can be played/previewed via `asset://localhost`.
 tauri = { version = "2", features = ["tray-icon", "protocol-asset"] }
+webview2-com = "0.39"
 tauri-plugin-single-instance = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-clipboard-manager = "2"

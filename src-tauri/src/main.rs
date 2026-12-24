@@ -112,6 +112,7 @@ fn main() {
             crate::chat::start_hotkey_listener(app.handle().clone());
             crate::record::start_hotkey_listener(app.handle().clone());
             crate::notes::start_hotkey_listener(app.handle().clone());
+            crate::notes::disable_native_context_menu(app.handle());
             crate::updater::start_automatic_update_checker(app.handle().clone());
 
             // The picker/settings windows are shown and hidden all the time; a

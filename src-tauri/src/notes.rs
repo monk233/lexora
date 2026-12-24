@@ -664,6 +664,29 @@ pub fn notes_reorder(
 
 /// Shows (and focuses) the notes panel. The window is hidden on close so its
 /// editor state/sidebar layout survives until the next Alt+R.
+/// Disable WebView2's built-in context menu for the notes window. The editor
+/// renders its own React/Radix context menu; this also guarantees that
+/// right-clicking any blank/title/sidebar area can never show the native menu.
+#[cfg(windows)]
+fn disable_window_native_context_menu(window: &tauri::WebviewWindow) {
+    let _ = window.with_webview(|webview| unsafe {
+        if let Ok(core) = webview.controller().CoreWebView2() {
+            if let Ok(settings) = core.Settings() {
+                let _ = settings.SetAreDefaultContextMenusEnabled(false);
+            }
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn disable_window_native_context_menu(_window: &tauri::WebviewWindow) {}
+
+pub fn disable_native_context_menu(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(NOTES_LABEL) {
+        disable_window_native_context_menu(&window);
+    }
+}
+
 pub fn show(app: &AppHandle) {
     let window = match app.get_webview_window(NOTES_LABEL) {
         Some(window) => window,
@@ -679,6 +702,7 @@ pub fn show(app: &AppHandle) {
             }
         }
     };
+    disable_window_native_context_menu(&window);
     let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();

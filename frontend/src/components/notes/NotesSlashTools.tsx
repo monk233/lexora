@@ -304,14 +304,6 @@ export function NotesSlashTools() {
                 }}
               />
             </div>
-            <button
-              type="button"
-              className="nt-media-accept"
-              data-testid="notes-slash-media-accept"
-              onClick={insertUrl}
-            >
-              {t("notes.editor.media.accept")}
-            </button>
           </div>
           {mediaError ? (
             <div className="nt-media-error" role="alert">
@@ -326,6 +318,14 @@ export function NotesSlashTools() {
               onClick={close}
             >
               {t("notes.editor.media.cancel")}
+            </button>
+            <button
+              type="button"
+              className="nt-media-accept"
+              data-testid="notes-slash-media-accept"
+              onClick={insertUrl}
+            >
+              {t("notes.editor.media.accept")}
             </button>
           </div>
         </div>

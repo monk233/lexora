@@ -37,59 +37,7 @@ import {
 import { ToolbarButton, ToolbarMenuGroup } from './toolbar';
 import { useI18n } from '@/lib/i18n';
 import { translateEditorLabel } from '@/lib/notes/editorI18n';
-
-let toolbarPointerDown = false;
-if (typeof window !== 'undefined') {
-  const markDown = () => {
-    toolbarPointerDown = true;
-  };
-  const markUp = () => {
-    toolbarPointerDown = false;
-  };
-  window.addEventListener('pointerdown', markDown, true);
-  window.addEventListener('pointerup', markUp, true);
-  window.addEventListener('pointercancel', markUp, true);
-}
-
-function hasVisibleToolbarPopup() {
-  return Array.from(
-    document.querySelectorAll<HTMLElement>(
-      '[data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [data-radix-popper-content-wrapper], [role="alertdialog"]'
-    )
-  ).some((el) => {
-    const rect = el.getBoundingClientRect();
-    const style = window.getComputedStyle(el);
-    return (
-      rect.width > 0 &&
-      rect.height > 0 &&
-      style.visibility !== 'hidden' &&
-      style.display !== 'none'
-    );
-  });
-}
-
-function restoreEditorFocusAfterTurnInto(editor: any) {
-  const attempt = () => {
-    if (hasVisibleToolbarPopup()) return;
-    if (toolbarPointerDown) {
-      let released = false;
-      const waitRelease = () => {
-        if (released) return;
-        released = true;
-        window.removeEventListener('pointerup', waitRelease, true);
-        window.removeEventListener('pointercancel', waitRelease, true);
-        // Let the pointerup's click event mount any newly selected toolbar
-        // popup before deciding whether focus should return to the editor.
-        window.setTimeout(attempt, 160);
-      };
-      window.addEventListener('pointerup', waitRelease, true);
-      window.addEventListener('pointercancel', waitRelease, true);
-      return;
-    }
-    editor.tf.focus();
-  };
-  window.setTimeout(attempt, 70);
-}
+import { restoreEditorFocusWhenPopupCloses } from '@/lib/notes/editorPopupFocus';
 
 export const turnIntoItems = [
   {
@@ -245,7 +193,7 @@ export function TurnIntoToolbarButton(props: DropdownMenuProps) {
         className="ignore-click-outside/toolbar w-auto !min-w-0 p-1"
         onCloseAutoFocus={(e) => {
           e.preventDefault();
-          restoreEditorFocusAfterTurnInto(editor);
+          restoreEditorFocusWhenPopupCloses(editor);
         }}
       >
         <div className="px-2 pb-1 pt-0.5 font-semibold text-muted-foreground text-xs">
