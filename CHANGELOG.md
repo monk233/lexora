@@ -4,6 +4,30 @@
 
 ## [Unreleased]
 
+### R39.45：右键菜单保持编辑器焦点、媒体/文件复制剪切、AI 技能配置按划词行为设计重做
+
+- **1) 自定义右键菜单打开时保持用户光标聚焦**：
+  - `NotesPlateEditor` 捕获右键时不再调用 `blockSelection.set`（避免改变选区/高亮），改为通过 `notesContextMenuTarget.ts` 仅记录被右击块的 `data-block-id`；编辑器 `selection`/caret 原样保留。
+  - `BlockContextMenu`：`ContextMenuContent` 增加 `onOpenAutoFocus preventDefault` 并在打开时 `editor.tf.focus({ preventScroll: true })`；`onPointerDown preventDefault` 阻止点击菜单项时抢焦点；`onCloseAutoFocus` 不再调用旧 `blockSelection.focus()`，非 AI 操作完成后重新 `editor.tf.focus({ preventScroll: true })`。
+  - 实测：菜单打开时 `document.activeElement` 为编辑器 textbox（非 menu）；复制/剪切媒体或文件后 active 仍为 textbox，光标位置保持。
+  - 真实 WebView2 回归（远程调试真实 notes.html）：聚焦后左键+右键 → 9 项菜单且 active 为编辑器 textbox，`focus:true`。
+- **2) 自定义右键菜单复制/剪切支持媒体与普通文件**：
+  - `block-context-menu.tsx` 递归识别右击块内的 `img/video/audio/file` 节点，媒体文本从 `name`、`caption` 或非 data URL 提取；新增 `notesMediaClipboard.ts` 保存深拷贝媒体节点与 plainText。
+  - 复制：媒体/文件节点写入内部剪贴板 + `navigator.clipboard.writeText(name/caption/url)`（不再因纯文本为空直接 return）；普通文本仍写文本并清空媒体剪贴板。剪切：先复制再从目标块路径删除节点；删除/对齐同样按右击块路径执行，不受当前 caret 所在块影响。
+  - 普通「粘贴」：若剪贴板文本仍匹配复制时的媒体 plainText，则在光标处重新插入克隆媒体节点（空段落替换原段、否则插入下一块）；「粘贴为纯文本」仍走文本。
+  - 实测：图片节点（`测试图.png`）复制 → clipboard `测试图.png`、图片保留；剪切 → 图片从文档移除且 clipboard 更新；`report.pdf` 文件节点复制 → `report.pdf`、剪切 → 文件块移除；`ERRORS []`。
+- **3) 快捷笔记 AI 技能配置按划词行为设计重做**：
+  - 新增 `components/settings/notes/NotesAiSkillsConfig.tsx`，替换旧 inline 编辑列表。布局与划词行为一致：
+    - 顶部 `.st-skill-tabs-row`：`SegmentedControl mode="tab"` 切换「划词改写 / 光标续写」（带启用数量徽标）+ 右侧「添加划词技能 / 添加光标技能」按钮（`notes-skill-tab-selection/cursor`、`notes-skill-add-${mode}`）。
+    - `.st-skill-list` + `.st-skill-item` 卡片行：拖拽手柄（`st-skill-handle`，仅启用项可拖）、模式图标、名称 + 内置/自定义徽标、提示词摘要描述、编辑按钮、自定义删除（两步确认 `useArmedConfirm`，armed 图标状态）、Switch；复用 `useDragReorder` 的 before/after 插入指示线与仅启用项内重排。
+    - 内置技能编辑：点编辑展开 `.st-skill-prompt` 内联提示词编辑区（保留 `notes-skill-prompt-${id}` / `notes-skill-reset-${id}` 与原保存/重置逻辑）。
+    - 自定义创建：点添加打开 `.st-editor` 编辑器卡片（`notes-skill-editor`）：交互分类选择、名称 Input、提示词 InputArea、说明与错误提示；空名称/提示词校验并聚焦首个错误字段；Ctrl/Cmd+Enter 保存，Esc 取消；保存后切到对应 mode 页签。
+    - 自定义编辑：行编辑按钮打开同一编辑器，带名称/提示词预填与 `data-armed` 两步删除；保存更新原 id；删除同步关闭编辑器。
+  - 新增 i18n key `settings.notes.aiSkillsEditorNew/Edit`（中英文，总键 1524）。
+  - 更新 `NotesPanel.test.tsx`：内置技能分组/提示词编辑与重置；新增测试覆盖打开 AI 技能 Tab、模式 Tab、编辑器空值校验、创建、编辑、两步删除；拖拽排序改用共享 `useDragReorder`（emojify → improve 前置）+ 拖拽测试通过。i18n 17 + NotesPanel 9 = 26 项通过。
+- **验证**：`typecheck:web`、`build:web`、`npm run build` 通过；媒体/文件复制剪切探针、常规右键探针、真实 WebView2 聚焦右键回归通过。
+- **发布**：Windows x64 release `23,636,480 bytes`，SHA-256 `EB70281F749204CBFA929771F7F7F439AC2AC2A65882C515DC93DCCE61F5D0F8`。
+
 ### R39.44：修复触摸屏 Windows 右键 Trigger 被卸载与笔记聚焦时事件被 Plate 拦截；Tab 不再吸顶
 
 - **1) 设置页 Tab 头不需要固定定位**：`settings.css` 移除 `.st-notes-tabs` 的 `position: sticky; top: 0; z-index: 4`，恢复普通文档流；保留胶囊激活态和横向换行。
