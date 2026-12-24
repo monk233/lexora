@@ -999,6 +999,211 @@ pub fn start_hotkey_listener(app: AppHandle) {
     }
 }
 
+fn clipboard_mime_extension(mime: &str) -> &'static str {
+    match mime {
+        "image/png" => "png",
+        "image/jpeg" => "jpg",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        "image/bmp" => "bmp",
+        "video/mp4" => "mp4",
+        "video/webm" => "webm",
+        "video/quicktime" => "mov",
+        "audio/mpeg" | "audio/mp3" => "mp3",
+        "audio/wav" | "audio/x-wav" => "wav",
+        "audio/ogg" => "ogg",
+        "audio/mp4" => "m4a",
+        "application/pdf" => "pdf",
+        "application/zip" => "zip",
+        "text/plain" => "txt",
+        _ => "bin",
+    }
+}
+
+fn sanitize_clipboard_filename(raw: &str, mime: &str) -> String {
+    let base = raw
+        .rsplit(|c| c == '/' || c == '\\')
+        .next()
+        .unwrap_or("")
+        .trim();
+    let cleaned: String = base
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let fallback = format!("clipboard.{}", clipboard_mime_extension(mime));
+    let mut name = if cleaned.is_empty() {
+        fallback
+    } else {
+        cleaned
+    };
+    if name.len() > 180 {
+        name.truncate(180);
+    }
+    if !name.contains('.') {
+        name.push('.');
+        name.push_str(clipboard_mime_extension(mime));
+    }
+    name
+}
+
+fn decode_media_data_url(url: &str) -> Result<(Vec<u8>, String), String> {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    let rest = url
+        .strip_prefix("data:")
+        .ok_or_else(|| "不支持的媒体地址".to_string())?;
+    let (meta, payload) = rest
+        .split_once(',')
+        .ok_or_else(|| "无效的媒体地址".to_string())?;
+    let mime = meta.split(';').next().unwrap_or("").to_ascii_lowercase();
+    if !meta.to_ascii_lowercase().contains(";base64") {
+        return Err("不支持的媒体编码".to_string());
+    }
+    let bytes = STANDARD
+        .decode(payload.trim())
+        .map_err(|error| format!("媒体解码失败: {error}"))?;
+    Ok((bytes, mime))
+}
+
+async fn download_media_url(url: &str) -> Result<(Vec<u8>, String), String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(20))
+        .build()
+        .map_err(|error| format!("无法创建下载客户端: {error}"))?;
+    let response = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|error| format!("媒体下载失败: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("媒体下载失败: HTTP {}", response.status()));
+    }
+    let mime = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("")
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|error| format!("读取媒体内容失败: {error}"))?
+        .to_vec();
+    Ok((bytes, mime))
+}
+
+/// Copy a notes media/file node to the real OS clipboard: CF_HDROP file list
+/// (for Explorer and app paste), UTF-16 filename/URL text and PNG image data
+/// when the source is an image. Uploaded files are stored as data URLs in
+/// notes, so decode to a temporary file first; http(s) URLs are downloaded.
+#[tauri::command]
+pub async fn notes_copy_media_to_clipboard(
+    name: Option<String>,
+    url: String,
+    text: Option<String>,
+) -> Result<(), String> {
+    let (bytes, mime) = if url.starts_with("data:") {
+        decode_media_data_url(&url)?
+    } else if url.starts_with("http://") || url.starts_with("https://") {
+        download_media_url(&url).await?
+    } else if let Some(path) = url.strip_prefix("file://") {
+        let path = path.replace("%20", " ");
+        let path = if path.starts_with('/') && path.len() > 2 && path.as_bytes()[2] == b':' {
+            path[1..].to_string()
+        } else {
+            path
+        };
+        let bytes = fs::read(&path).map_err(|error| format!("读取文件失败: {error}"))?;
+        (bytes, String::new())
+    } else {
+        return Err("不支持的媒体地址".to_string());
+    };
+    if bytes.is_empty() {
+        return Err("媒体内容为空".to_string());
+    }
+    let fallback_name = if url.starts_with("http://") || url.starts_with("https://") {
+        url.split('?').next().unwrap_or(&url).rsplit('/').next().unwrap_or("")
+    } else {
+        ""
+    };
+    let raw_name = name
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or(fallback_name);
+    let filename = sanitize_clipboard_filename(raw_name, &mime);
+    let display_text = text
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| name.clone())
+        .unwrap_or_else(|| filename.clone());
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir()
+        .join("lexora-clipboard")
+        .join(format!("{}-{stamp}", std::process::id()));
+    fs::create_dir_all(&dir).map_err(|error| format!("无法创建剪贴板临时目录: {error}"))?;
+    let path = dir.join(&filename);
+    fs::write(&path, &bytes).map_err(|error| format!("无法写入剪贴板文件: {error}"))?;
+
+    let (png, dib) = if mime.starts_with("image/") {
+        if let Ok(decoded) = image::load_from_memory(&bytes) {
+            let mut output = Vec::new();
+            let mut cursor = std::io::Cursor::new(&mut output);
+            let png = decoded
+                .write_to(&mut cursor, image::ImageFormat::Png)
+                .ok()
+                .map(|_| output);
+            let rgba = decoded.to_rgba8();
+            let width = rgba.width();
+            let height = rgba.height();
+            let image_size = width as usize * height as usize * 4;
+            let mut dib = Vec::with_capacity(40 + image_size);
+            dib.extend_from_slice(&40u32.to_le_bytes());
+            dib.extend_from_slice(&(width as i32).to_le_bytes());
+            dib.extend_from_slice(&(height as i32).to_le_bytes());
+            dib.extend_from_slice(&1u16.to_le_bytes());
+            dib.extend_from_slice(&32u16.to_le_bytes());
+            dib.extend_from_slice(&0u32.to_le_bytes());
+            dib.extend_from_slice(&(image_size as u32).to_le_bytes());
+            dib.extend_from_slice(&0i32.to_le_bytes());
+            dib.extend_from_slice(&0i32.to_le_bytes());
+            dib.extend_from_slice(&0u32.to_le_bytes());
+            dib.extend_from_slice(&0u32.to_le_bytes());
+            for row in rgba.rows().rev() {
+                for pixel in row {
+                    let [r, g, b, a] = pixel.0;
+                    dib.extend_from_slice(&[b, g, r, a]);
+                }
+            }
+            (png, Some(dib))
+        } else {
+            (None, None)
+        }
+    } else {
+        (None, None)
+    };
+    if crate::win32::write_clipboard_files(
+        std::slice::from_ref(&path),
+        &display_text,
+        png.as_deref(),
+        dib.as_deref(),
+    ) {
+        Ok(())
+    } else {
+        Err("无法写入系统剪贴板".to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

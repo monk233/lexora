@@ -22,6 +22,7 @@ import {
   ContextMenuTrigger,
 } from '@/registry/ui/context-menu';
 import { useI18n } from '@/lib/i18n';
+import { invokeSafe } from '@/lib/tauri';
 import { translateEditorLabel } from '@/lib/notes/editorI18n';
 import { getNotesContextMenuTarget } from '@/lib/notes/notesContextMenuTarget';
 import {
@@ -62,6 +63,19 @@ function mediaClipboardText(node: any): string {
   const url = typeof node?.url === 'string' ? node.url : '';
   if (url && !url.startsWith('data:')) return url;
   return String(node?.type || 'file');
+}
+
+function mediaFileHint(node: any): string {
+  const name = typeof node?.name === 'string' ? node.name.trim() : '';
+  if (name) return name;
+  const caption = captionText(node);
+  if (caption) return caption;
+  const url = typeof node?.url === 'string' ? node.url : '';
+  if (url && !url.startsWith('data:')) {
+    const clean = url.split('?')[0] || url;
+    return clean.split('/').pop() || '';
+  }
+  return '';
 }
 
 async function writeSystemClipboardText(text: string) {
@@ -177,7 +191,21 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
         const media = cloneClipboardValue(payload.media);
         const plainText = payload.text;
         setNotesMediaClipboard({ node: media, plainText });
-        await writeSystemClipboardText(plainText);
+        const url = typeof payload.media.url === 'string' ? payload.media.url : '';
+        let copiedToSystem = false;
+        if (url) {
+          try {
+            const result = await invokeSafe('notes_copy_media_to_clipboard', {
+              name: mediaFileHint(payload.media) || null,
+              url,
+              text: plainText,
+            });
+            copiedToSystem = result?.ok === true;
+          } catch {
+            copiedToSystem = false;
+          }
+        }
+        if (!copiedToSystem) await writeSystemClipboardText(plainText);
         return true;
       }
       setNotesMediaClipboard(null);
@@ -368,7 +396,10 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
               {t('notes.editor.blockMenu.copy')}
             </ContextMenuItem>
             <ContextMenuItem
-              disabled={readOnly || (!clipboard.text && !clipboard.html)}
+              disabled={
+                readOnly ||
+                (!clipboard.text && !clipboard.html && !getNotesMediaClipboard())
+              }
               onClick={() => pasteClipboard(false)}
             >
               {t('notes.editor.blockMenu.paste')}

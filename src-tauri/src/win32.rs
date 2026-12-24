@@ -16,12 +16,12 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
-    SetClipboardData,
+    RegisterClipboardFormatW, SetClipboardData,
 };
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetSystemMetricsForDpi, MDT_EFFECTIVE_DPI};
-use windows::Win32::UI::Shell::ExtractIconExW;
+use windows::Win32::UI::Shell::{ExtractIconExW, DROPFILES};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetDoubleClickTime, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT,
     KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_WHEEL, MOUSEINPUT,
@@ -556,6 +556,84 @@ pub fn write_clipboard_text(text: &str) -> bool {
         let _ = CloseClipboard();
     }
     written
+}
+
+unsafe fn set_clipboard_bytes(format: u32, bytes: &[u8]) -> bool {
+    let Ok(memory) = GlobalAlloc(GMEM_MOVEABLE, bytes.len()) else {
+        return false;
+    };
+    let pointer = GlobalLock(memory) as *mut u8;
+    if pointer.is_null() {
+        return false;
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), pointer, bytes.len());
+    let _ = GlobalUnlock(memory);
+    SetClipboardData(format, Some(HANDLE(memory.0))).is_ok()
+}
+
+/// Replaces the clipboard with a CF_HDROP file list plus optional UTF-16 text
+/// and PNG image data.  Used by the notes custom menu's copy/cut actions so
+/// media and ordinary files can be pasted into Explorer and other apps.
+pub fn write_clipboard_files(
+    paths: &[std::path::PathBuf],
+    text: &str,
+    png: Option<&[u8]>,
+    dib: Option<&[u8]>,
+) -> bool {
+    if paths.is_empty() || !open_clipboard() {
+        return false;
+    }
+    let mut wrote_files = false;
+    unsafe {
+        if EmptyClipboard().is_ok() {
+            let mut wide: Vec<u16> = Vec::new();
+            for path in paths {
+                wide.extend(path.as_os_str().encode_wide());
+                wide.push(0);
+            }
+            wide.push(0);
+            let header = DROPFILES {
+                pFiles: std::mem::size_of::<DROPFILES>() as u32,
+                pt: POINT { x: 0, y: 0 },
+                fNC: false.into(),
+                fWide: true.into(),
+            };
+            let header_bytes = std::slice::from_raw_parts(
+                &header as *const DROPFILES as *const u8,
+                std::mem::size_of::<DROPFILES>(),
+            );
+            let wide_bytes = std::slice::from_raw_parts(
+                wide.as_ptr() as *const u8,
+                wide.len() * std::mem::size_of::<u16>(),
+            );
+            let mut drop_bytes = Vec::with_capacity(header_bytes.len() + wide_bytes.len());
+            drop_bytes.extend_from_slice(header_bytes);
+            drop_bytes.extend_from_slice(wide_bytes);
+            wrote_files = set_clipboard_bytes(CF_HDROP, &drop_bytes);
+
+            let text_wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+            let text_bytes = std::slice::from_raw_parts(
+                text_wide.as_ptr() as *const u8,
+                text_wide.len() * std::mem::size_of::<u16>(),
+            );
+            let _ = set_clipboard_bytes(CF_UNICODETEXT, text_bytes);
+
+            if let Some(png_bytes) = png {
+                let format_name: Vec<u16> =
+                    "PNG".encode_utf16().chain(std::iter::once(0)).collect();
+                let format =
+                    RegisterClipboardFormatW(PCWSTR(format_name.as_ptr()));
+                if format != 0 {
+                    let _ = set_clipboard_bytes(format, png_bytes);
+                }
+            }
+            if let Some(dib_bytes) = dib {
+                let _ = set_clipboard_bytes(CF_DIB, dib_bytes);
+            }
+        }
+        let _ = CloseClipboard();
+    }
+    wrote_files
 }
 
 /// Empties the clipboard (restores a previously empty clipboard).

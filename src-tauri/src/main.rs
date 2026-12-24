@@ -400,6 +400,7 @@ fn main() {
             notes::notes_delete_folder,
             notes::notes_move,
             notes::notes_reorder,
+            notes::notes_copy_media_to_clipboard,
             commands::chat_open_settings,
             commands::chat_copy,
             commands::chat_save_session,
