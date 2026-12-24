@@ -4,7 +4,7 @@
 
 # 中文
 
-## [Unreleased]
+## [0.4.6] - 2026-12-24
 
 ### 新增
 
@@ -97,92 +97,92 @@
 
 # English
 
-## [Unreleased]
+### [0.4.6] - 2026-12-24
 
-### Added
+#### Added
 
 - **Quick Notes, upgraded**: a local Markdown notes workspace with WYSIWYG editing for headings, lists, to-dos, code blocks, tables, equations, colors, font sizes and image/video/audio/file uploads.
 - **A customizable typing experience**: toggle and drag-sort `/` slash commands and the selection toolbar; automatic list detection covers ordered, unordered and to-do lists, including letter and Roman-numeral markers.
 - **Notes AI and a custom right-click menu**: AI skills for selection rewrites and cursor continuation, with inline thinking/writing status and confirmation capsules that follow the cursor. The custom menu supports cut, copy, paste and alignment; media and ordinary files are copied to the real system clipboard.
 - **Refreshed UI**: Quick Notes settings now use horizontal category tabs, with cleaner, more consistent settings, upload dialogs, emoji picker and toolbar.
 
-### Fixed
+#### Fixed
 
 - Fixed native context menus taking over, lost editor focus, broken media copy/paste, initially hidden list markers and popup switching that closed the newly opened menu.
 
-## [0.4.5] - 2026-12-21
+### [0.4.5] - 2026-12-21
 
-### Added
+#### Added
 
 - **Quick Record**: press `Alt+Q` to record a display, window, browser tab or custom region with quality, frame rate, countdown, microphone and system audio controls.
 - Toggle auto-focus, click highlights, glowing border and recording status capsule; stop to preview and share immediately.
 - Detects FFmpeg automatically and offers one-click installation when it is missing.
 
-## [0.4.4] - 2026-12-20
+### [0.4.4] - 2026-12-20
 
-### Added
+#### Added
 
 - **Quick Chat**: press `Alt+Space` for a compact chat window with multiple conversations, image questions, quick instructions, web search, regenerate, branches and a chat map.
 - Added SearXNG, Wikipedia and Tavily web search plus Google Translate TTS and VoiceRSS speech options.
 - Smarter context-window budgeting for online and local models keeps long conversations reliable.
 
-## [0.4.4-rc1] - 2026-12-20
+### [0.4.4-rc1] - 2026-12-20
 
-### Added
+#### Added
 
 - Manual **CPU / GPU (Vulkan)** selection for the local engine; the default performance mode loads on demand and releases memory and VRAM when idle.
 - Loading states for start, stop, restart and idle unload; the Vulkan engine package installs inside the app.
 
-## [0.4.3] - 2026-12-19
+### [0.4.3] - 2026-12-19
 
-### Added
+#### Added
 
 - New **Taste theme library**: 76 interface styles × 64 palettes, synced instantly across settings, selection panel, translation, capture, pin and scrolling screenshot windows.
 - Redesigned settings and workspaces with cleaner spacing and a consistent Lexora taskbar icon.
 - More reliable scrolling screenshots, capture translation and pinned-image editing.
 
-## [0.4.2] - 2026-11-02
+### [0.4.2] - 2026-11-02
 
-### Added
+#### Added
 
 - **Quick Translate**: press `Alt+Space` for a two-pane translator with 38 target languages, automatic source detection, streaming results, read-aloud and searchable history with per-item deletion.
 - Local models stop automatically when idle to save memory; AI answers can be stopped while keeping the generated text.
 - Better offline language detection and cross-chunk repetition protection for model output.
 
-## [0.4.1] - 2026-10-28
+### [0.4.1] - 2026-10-28
 
-### Fixed
+#### Fixed
 
 - Fixed settings not loading on a fresh first launch; settings are persisted only after single-instance confirmation to avoid concurrent writes.
 
-## [0.4.0] - 2026-10-28
+### [0.4.0] - 2026-10-28
 
-### Added
+#### Added
 
 - Built-in **Qwen3.5 local models** (0.8B / 2B / 4B, including vision) for fully offline use.
 - Up to three suggested follow-up questions after each AI answer, with multi-turn follow-ups.
 - Automatic update checks, system notifications, model call logs and local model management.
 
-## [0.3.0] - 2026-10-27
+### [0.3.0] - 2026-10-27
 
-### Added
+#### Added
 
 - **Screenshot annotation**: rectangles, circles, lines, arrows, pen, text, step numbers and mosaic, with selection, resize, rotate, undo/redo and a color picker.
 - **Pin to desktop**: pin screenshots with annotations as always-on-top windows; drag, zoom with the wheel and edit again.
 - **Scrolling screenshots**: manually stitch long web pages or documents; cross-monitor selection, window snapping and a magnifier color picker.
 - Manage built-in and custom image skills in Settings with switches and drag sorting.
 
-## [0.2.0] - 2026-10-25
+### [0.2.0] - 2026-10-25
 
-### Added
+#### Added
 
 - **Follow-up questions** in the AI result panel, using the source text and previous answers as context.
 - Dictionary-style results for single-word translation and explanations, with clickable follow-up suggestions.
 - Resizable result panel with remembered size; parallel model downloads with individual cancellation.
 
-## [0.1.0] - 2026-10-24
+### [0.1.0] - 2026-10-24
 
-### Added
+#### Added
 
 - First public Lexora release: selection toolbar with translate, summarize, explain, polish, read-aloud, copy and search skills, plus a streaming Markdown result panel.
 - Online OpenAI-compatible models (DeepSeek, OpenAI, Moonshot, Zhipu, Ollama, LM Studio and more) and local offline models.
