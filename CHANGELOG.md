@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+### R39.40：空白处右键自定义菜单、上传弹窗样式重做、转换为与颜色/Emoji 互切保持
+
+- **1) 空白处右键仍是原生菜单**：notes 正文区短笔记下方属于 `.nt-editor-wrap` 空白，不在 Plate 的 ContextMenuTrigger 范围内。`plate-shell.css` 让 `.nt-editor.nt-plate-editor { min-height:100%; display:flex; flex-direction:column }`，其 `> .w-full` 与 `.slate-editor { flex:1 }` 填满滚动区；空白处右键事件现在由同一 Trigger 处理（原生 preventDefault + 自定义菜单）。实测右键空白处返回 9 项自定义菜单（询问 AI/剪切/复制/粘贴/粘贴为纯文本/左对齐/居中/右对齐/删除），`ERRORS []`。
+- **2) 上传类斜杠弹窗样式重做**：重写 `NotesSlashTools` 媒体弹窗为统一卡片：
+  - 420px 宽、`border-radius:16px !important`（覆盖全局 dialog 2px 圆角）、surface 底、双层柔和阴影，遮罩加 `backdrop-filter: blur(3px)`；标题左侧 accent 图标胶囊（按 image/video/audio/file 切换 icon），右上角 28px 圆角关闭按钮。
+  - 「本地上传」改为 62px 高虚线 dropzone：accent 虚线边、5% accent 底、白色图标圆片 + 文字，hover 加深；去掉原来的大灰条。
+  - 「插入链接」标签 + 带 Link2 图标的 38px 输入容器（focus-within accent 边框 + 3px 柔光环）+ 右侧 accent 紧凑「确定」按钮；错误文案 accent 色；「取消」为右下轻量次级按钮。
+  - 实测弹窗 rect `[390,219,420,282]`、radius **16px**、upload 高 62、input 高 36/容器 38、button 高 38；输入 `https://example.com/new.png` 确定后图片插入成功、弹窗关闭、`ERRORS []`；截图目视明显更规整。
+- **3) “转换为”展开后切到文字颜色/背景颜色/Emoji 立即关闭**：根因 `TurnIntoToolbarButton` 的 `DropdownMenuContent.onCloseAutoFocus` 同步 `editor.tf.focus()` 抢走新打开的颜色/Emoji 弹层焦点。改为延迟 120ms：检测可见的 `dropdown-menu-content / sub-content / popover-content / radix popper wrapper / alertdialog`，若已有新弹层打开则跳过 focus；真正关闭（Esc/再次点击）时仍恢复编辑器焦点。
+  - 实测：转换为展开 → 点文字颜色：仅 1 个菜单且为 Custom Colors，600ms 后仍打开；→ 背景颜色同样保持；→ Emoji（自定义可见工具栏）后 529 个 emoji 显示并保持打开、toolbar=true，`ERRORS []`。
+- **验证**：`typecheck:web`、`build:web`、`npm run build` 通过；右键/媒体/TurnInto 切换探针、旧四项回归 19、异步保存 19 通过。
+- **发布**：Windows x64 release `23,629,312 bytes`，SHA-256 `D1080C39ECFA40ED5FCA204B87613BA26BCD647459AC2C83DEFB62EFBD23FFF0`。
+
 ### R39.39：修复有序/无序/待办列表首次创建时空列表标记与复选框隐藏
 
 - **现象复现**：新建空列表（有序 `1.`、无序 `-`、待办 `[]` 或斜杠/工具栏创建）在输入内容前，序号/圆点/复选框不可见；输入第一个字后才出现。
