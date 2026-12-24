@@ -4337,7 +4337,7 @@ mod tests {
         }))
         .unwrap();
         let migrated = legacy.normalize();
-        assert_eq!(migrated.version, 31);
+        assert_eq!(migrated.version, SETTINGS_VERSION);
         assert_eq!(migrated.record, RecordSettings::default());
         assert_eq!(migrated.capture.region_shortcut, "Ctrl+Alt+P");
         assert_eq!(migrated.app.theme, "dark");
@@ -4366,7 +4366,7 @@ mod tests {
         }))
         .unwrap();
         let migrated_v24 = legacy_v24.normalize();
-        assert_eq!(migrated_v24.version, 31);
+        assert_eq!(migrated_v24.version, SETTINGS_VERSION);
         assert_eq!(migrated_v24.record.audio_mode, "mute");
         assert_eq!(migrated_v24.record.microphone_id, "mic-usb");
         assert_eq!(migrated_v24.record.fps, 60);
