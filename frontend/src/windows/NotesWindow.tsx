@@ -45,6 +45,7 @@ import { useI18n } from "@/lib/i18n";
 import { addCrashBreadcrumb } from "@/lib/crashLog";
 import type { NotesAiSkill } from "@/lib/notes/aiSkills";
 import type { NotesSelectionToolbarId } from "@/lib/notes/selectionToolbar";
+import type { NotesSlashCommandId } from "@/lib/notes/slashCommands";
 import type { NotesListDefaults } from "@/lib/notes/listDefaults";
 import { NOTES_FONT_SIZE_PX } from "@/lib/notes/notesFontSizeContext";
 import { cn } from "@/lib/utils";
@@ -97,12 +98,14 @@ export function NotesWindow({
   aiSkills,
   defaultStyle,
   selectionToolbar,
+  slashCommands,
   listDefaults,
 }: {
   api?: NotesApi;
   aiSkills?: NotesAiSkill[];
   defaultStyle?: NoteStyle;
   selectionToolbar?: NotesSelectionToolbarId[];
+  slashCommands?: NotesSlashCommandId[];
   listDefaults?: Partial<NotesListDefaults> | null;
 }) {
   const { t, locale } = useI18n();
@@ -1636,6 +1639,7 @@ export function NotesWindow({
                   locale={locale === "en" ? "en" : "zh"}
                   aiSkills={aiSkills}
                   selectionToolbar={selectionToolbar}
+                  slashCommands={slashCommands}
                   listDefaults={listDefaults}
                   baseFontSize={NOTES_FONT_SIZE_PX[activeStyle.fontSize]}
                   theme={theme}

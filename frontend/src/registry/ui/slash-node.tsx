@@ -35,6 +35,8 @@ import type * as React from 'react';
 import { useI18n } from '@/lib/i18n';
 import { translateEditorLabel, translateSlashGroup } from '@/lib/notes/editorI18n';
 import { openNotesCommandTool, type NotesCommandTool } from '@/lib/notes/notesCommandBus';
+import { useNotesSlashCommands } from '@/lib/notes/notesSlashCommandsContext';
+import { slashCommandIdForValue, type NotesSlashCommandId } from '@/lib/notes/slashCommands';
 
 import {
   insertBlock,
@@ -283,6 +285,32 @@ export function SlashInputElement(
 ) {
   const { editor, element } = props;
   const { t } = useI18n();
+  const enabledSlashCommands = useNotesSlashCommands();
+  const visibleGroups = (() => {
+    const byId = new Map<
+      NotesSlashCommandId,
+      { group: string; item: Group['items'][number] }
+    >();
+    for (const entry of groups) {
+      for (const item of entry.items) {
+        const id = slashCommandIdForValue(item.value);
+        if (id) byId.set(id, { group: entry.group, item });
+      }
+    }
+    const ordered = enabledSlashCommands
+      .map((id) => byId.get(id))
+      .filter((entry): entry is { group: string; item: Group['items'][number] } => Boolean(entry));
+    const groupOrder: string[] = [];
+    for (const entry of ordered) {
+      if (!groupOrder.includes(entry.group)) groupOrder.push(entry.group);
+    }
+    return groupOrder.map((group) => ({
+      group,
+      items: ordered
+        .filter((entry) => entry.group === group)
+        .map((entry) => entry.item),
+    }));
+  })();
 
   return (
     <PlateElement {...props} as="span">
@@ -292,7 +320,7 @@ export function SlashInputElement(
         <InlineComboboxContent>
           <InlineComboboxEmpty>{t('notes.editor.slash.noResults')}</InlineComboboxEmpty>
 
-          {groups.map(({ group, items }) => (
+          {visibleGroups.map(({ group, items }) => (
             <InlineComboboxGroup key={group}>
               <InlineComboboxGroupLabel>{translateSlashGroup(t, group)}</InlineComboboxGroupLabel>
 

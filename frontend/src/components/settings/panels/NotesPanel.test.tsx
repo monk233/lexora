@@ -202,4 +202,80 @@ describe("NotesPanel AI skills", () => {
       expect(skills?.[1].id).toBe("improveWriting");
     });
   });
+
+  it("shows one settings category per horizontal tab", async () => {
+    renderPanel("zh");
+    await screen.findByTestId("notes-settings-tabs");
+    const tabs = screen
+      .getByTestId("notes-settings-tabs")
+      .querySelectorAll("[role='tab']");
+    expect(Array.from(tabs).map((tab) => tab.textContent?.trim())).toEqual([
+      "默认外观",
+      "列表样式",
+      "划词工具栏",
+      "斜杠命令",
+      "AI 技能",
+    ]);
+    expect(screen.getByTestId("notes-settings-tab-appearance").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("notes-settings-panel-appearance").hidden).toBe(false);
+    expect(screen.getByTestId("notes-settings-panel-slashCommands").hidden).toBe(true);
+
+    fireEvent.click(screen.getByTestId("notes-settings-tab-slashCommands"));
+    expect(screen.getByTestId("notes-settings-tab-slashCommands").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("notes-settings-panel-appearance").hidden).toBe(true);
+    expect(screen.getByTestId("notes-settings-panel-slashCommands").hidden).toBe(false);
+    expect(screen.getByTestId("notes-settings-panel-aiSkills").hidden).toBe(true);
+  });
+
+  it("configures slash commands with switches and drag reordering", async () => {
+    const api = renderPanel("zh");
+    await screen.findByTestId("notes-settings-tab-slashCommands");
+    fireEvent.click(screen.getByTestId("notes-settings-tab-slashCommands"));
+    await screen.findByTestId("notes-slash-settings");
+    const savedCommands = () => {
+      const calls = api.callsOf("update_settings");
+      const patch = calls[calls.length - 1]?.args?.patch as Record<string, any>;
+      return patch?.notes?.slashCommands as string[] | undefined;
+    };
+    const itemOrder = () =>
+      Array.from(
+        screen.getByTestId("notes-slash-settings").querySelectorAll("[data-testid^='notes-slash-item-']")
+      ).map((el) => el.getAttribute("data-testid"));
+    expect(itemOrder().slice(0, 3)).toEqual([
+      "notes-slash-item-ai",
+      "notes-slash-item-text",
+      "notes-slash-item-heading1",
+    ]);
+
+    const dataTransfer = {
+      data: {} as Record<string, string>,
+      effectAllowed: "",
+      dropEffect: "",
+      setData(type: string, value: string) {
+        this.data[type] = value;
+      },
+      getData(type: string) {
+        return this.data[type] || "";
+      },
+      setDragImage() {},
+    };
+    fireEvent.dragStart(screen.getByTestId("notes-slash-drag-ai"), { dataTransfer });
+    fireEvent.dragOver(screen.getByTestId("notes-slash-item-text"), { dataTransfer });
+    fireEvent.drop(screen.getByTestId("notes-slash-item-text"), { dataTransfer });
+    await waitFor(() => {
+      const next = savedCommands();
+      expect(next?.slice(0, 2)).toEqual(["text", "ai"]);
+    });
+
+    fireEvent.click(document.getElementById("notes-slash-enabled-heading1")!);
+    await waitFor(() => {
+      expect(savedCommands()?.includes("heading1")).toBe(false);
+    });
+    fireEvent.click(screen.getByTestId("notes-slash-reset"));
+    await waitFor(() => {
+      const next = savedCommands();
+      expect(next?.slice(0, 3)).toEqual(["ai", "text", "heading1"]);
+      expect(next?.length).toBe(25);
+    });
+  });
 });

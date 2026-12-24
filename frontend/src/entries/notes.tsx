@@ -27,6 +27,11 @@ import {
   type NotesSelectionToolbarId,
 } from "@/lib/notes/selectionToolbar";
 import {
+  DEFAULT_NOTES_SLASH_COMMANDS,
+  normalizeNotesSlashCommands,
+  type NotesSlashCommandId,
+} from "@/lib/notes/slashCommands";
+import {
   DEFAULT_NOTES_LIST_DEFAULTS,
   normalizeNotesListDefaults,
   type NotesListDefaults,
@@ -46,6 +51,9 @@ function NotesRoot() {
   const [selectionToolbar, setSelectionToolbar] = useState<NotesSelectionToolbarId[]>(() => [
     ...DEFAULT_NOTES_SELECTION_TOOLBAR,
   ]);
+  const [slashCommands, setSlashCommands] = useState<NotesSlashCommandId[]>(() => [
+    ...DEFAULT_NOTES_SLASH_COMMANDS,
+  ]);
   const [listDefaults, setListDefaults] = useState<NotesListDefaults>(() => ({
     ...DEFAULT_NOTES_LIST_DEFAULTS,
   }));
@@ -60,6 +68,7 @@ function NotesRoot() {
             aiSkills?: unknown;
             defaultStyle?: unknown;
             selectionToolbar?: unknown;
+            slashCommands?: unknown;
             orderedListStyle?: unknown;
             unorderedListStyle?: unknown;
           };
@@ -77,6 +86,9 @@ function NotesRoot() {
       }
       if (state.settings?.notes?.selectionToolbar !== undefined) {
         setSelectionToolbar(normalizeNotesSelectionToolbar(state.settings.notes.selectionToolbar));
+      }
+      if (state.settings?.notes?.slashCommands !== undefined) {
+        setSlashCommands(normalizeNotesSlashCommands(state.settings.notes.slashCommands));
       }
       if (state.settings?.notes) {
         setListDefaults(
@@ -114,6 +126,7 @@ function NotesRoot() {
           aiSkills={aiSkills}
           defaultStyle={defaultStyle}
           selectionToolbar={selectionToolbar}
+          slashCommands={slashCommands}
           listDefaults={listDefaults}
         />
       </NotesErrorBoundary>

@@ -7,6 +7,7 @@ import {
   useRef,
   type ClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import { KEYS, type Value } from "platejs";
 import { AIChatPlugin } from "@platejs/ai/react";
@@ -29,6 +30,11 @@ import {
   normalizeNotesSelectionToolbar,
   type NotesSelectionToolbarId,
 } from "@/lib/notes/selectionToolbar";
+import {
+  normalizeNotesSlashCommands,
+  NotesSlashCommandsProvider,
+} from "@/lib/notes/notesSlashCommandsContext";
+import type { NotesSlashCommandId } from "@/lib/notes/slashCommands";
 import { addCrashBreadcrumb } from "@/lib/crashLog";
 import { Editor } from "@/registry/ui/editor";
 import { AILoadingBar } from "@/registry/ui/ai-menu";
@@ -55,6 +61,7 @@ export interface NotesPlateEditorProps {
   locale?: "zh" | "en";
   aiSkills?: NotesAiSkill[];
   selectionToolbar?: NotesSelectionToolbarId[];
+  slashCommands?: NotesSlashCommandId[];
   listDefaults?: Partial<NotesListDefaults> | null;
   baseFontSize?: number;
   className?: string;
@@ -120,7 +127,7 @@ function originalChildrenWithoutAiDraft(value: unknown): unknown {
  * bridge live here.
  */
 export const NotesPlateEditor = memo(forwardRef<NotesPlateEditorHandle, NotesPlateEditorProps>(
-function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectionToolbar, listDefaults, baseFontSize, className, onChange }, ref) {
+function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectionToolbar, slashCommands, listDefaults, baseFontSize, className, onChange }, ref) {
     const { t } = useI18n();
     const initialValue = useRef<Value | null>(null);
     if (!initialValue.current) initialValue.current = deserializeNoteMarkdown(initialMarkdown);
@@ -387,10 +394,84 @@ function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectio
       [editor, editable]
     );
 
+    // WebView2 disables its native context menu for the notes window, and in
+    // that state does not deliver a DOM contextmenu event. Recreate one from
+    // the right-button pointer sequence so the existing Radix/Plate custom
+    // menu still opens (without opening a native menu).
+    const pendingContextPointerRef = useRef<{
+      target: Element;
+      seen: boolean;
+      x: number;
+      y: number;
+      screenX: number;
+      screenY: number;
+    } | null>(null);
+
+    useEffect(() => {
+      const markSeen = () => {
+        if (pendingContextPointerRef.current) {
+          pendingContextPointerRef.current.seen = true;
+        }
+      };
+      window.addEventListener("contextmenu", markSeen, true);
+      return () => window.removeEventListener("contextmenu", markSeen, true);
+    }, []);
+
+    const handleContextPointerDownCapture = useCallback(
+      (event: ReactPointerEvent<HTMLDivElement>) => {
+        if (event.button !== 2) return;
+        const target = event.target as Element | null;
+        if (!target || typeof target.closest !== "function") return;
+        const root = event.currentTarget;
+        const menuTarget = target.closest(".slate-editor")
+          ? target
+          : root.querySelector(".w-full");
+        if (!menuTarget) return;
+        pendingContextPointerRef.current = {
+          target: menuTarget,
+          seen: false,
+          x: event.clientX,
+          y: event.clientY,
+          screenX: event.screenX,
+          screenY: event.screenY,
+        };
+      },
+      []
+    );
+
+    const handleContextPointerUpCapture = useCallback(
+      (event: ReactPointerEvent<HTMLDivElement>) => {
+        if (event.button !== 2) return;
+        const pending = pendingContextPointerRef.current;
+        pendingContextPointerRef.current = null;
+        if (!pending) return;
+        window.setTimeout(() => {
+          if (pending.seen) return;
+          if (!(pending.target instanceof Element) || !pending.target.isConnected) return;
+          pending.target.dispatchEvent(
+            new MouseEvent("contextmenu", {
+              bubbles: true,
+              cancelable: true,
+              view: window,
+              button: 2,
+              buttons: 0,
+              clientX: pending.x,
+              clientY: pending.y,
+              screenX: pending.screenX,
+              screenY: pending.screenY,
+            })
+          );
+        }, 0);
+      },
+      []
+    );
+
     const skills = normalizeNotesAiSkills(aiSkills);
-    const toolbarItems = normalizeNotesSelectionToolbar(selectionToolbar);
+  const toolbarItems = normalizeNotesSelectionToolbar(selectionToolbar);
+    const slashCommandItems = normalizeNotesSlashCommands(slashCommands);
 
     return (
+      <NotesSlashCommandsProvider value={slashCommandItems}>
       <NotesAiSkillsProvider value={skills}>
       <NotesListDefaultsProvider value={listDefaults}>
       <NotesBaseFontSizeProvider value={baseFontSize ?? 16}>
@@ -402,6 +483,8 @@ function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectio
             data-testid="notes-plate-editor"
             onPasteCapture={handleFilesPaste}
             onKeyDownCapture={handleEditorKeyDownCapture}
+            onPointerDownCapture={handleContextPointerDownCapture}
+            onPointerUpCapture={handleContextPointerUpCapture}
             onContextMenu={(event) => event.preventDefault()}
           >
             <Editor
@@ -428,6 +511,7 @@ function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectio
       </NotesBaseFontSizeProvider>
       </NotesListDefaultsProvider>
       </NotesAiSkillsProvider>
+      </NotesSlashCommandsProvider>
     );
   }
 ), (previous, next) =>
@@ -443,7 +527,8 @@ function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectio
   previous.listDefaults?.ordered === next.listDefaults?.ordered &&
   previous.listDefaults?.unordered === next.listDefaults?.unordered &&
   previous.baseFontSize === next.baseFontSize &&
-  (previous.selectionToolbar || []).join("|") === (next.selectionToolbar || []).join("|")
+  (previous.selectionToolbar || []).join("|") === (next.selectionToolbar || []).join("|") &&
+  (previous.slashCommands || []).join("|") === (next.slashCommands || []).join("|")
 );
 
 export default NotesPlateEditor;

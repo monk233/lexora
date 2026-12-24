@@ -13,24 +13,39 @@ import {
   AudioLinesIcon,
   BaselineIcon,
   BoldIcon,
+  CalendarIcon,
+  ChevronRightIcon,
   Code2Icon,
+  Columns3Icon,
   FilmIcon,
   FileUpIcon,
   GripVertical,
+  Heading1Icon,
+  Heading2Icon,
+  Heading3Icon,
   ImageIcon,
   ItalicIcon,
+  LightbulbIcon,
   LinkIcon,
   ListIcon,
   ListOrdered,
   ListTodoIcon,
+  MousePointer2,
+  Palette,
   PaintBucketIcon,
   Pencil,
+  PenToolIcon,
   PilcrowIcon,
   Plus,
+  Quote,
   RadicalIcon,
   RotateCcw,
+  Slash,
   SmileIcon,
+  SparklesIcon,
   StrikethroughIcon,
+  Table,
+  TableOfContentsIcon,
   Trash2,
   TypeIcon,
   UnderlineIcon,
@@ -41,6 +56,7 @@ import { Button } from "@/components/ui/button";
 import { Field, PanelCard, SegmentedControl, SelectControl } from "@/components/settings/ui";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useI18n } from "@/lib/i18n";
+import { translateEditorLabel } from "@/lib/notes/editorI18n";
 import { normalizePrompt } from "@/lib/settings/skills";
 import {
   getNotesAiSkillDefaultPrompt,
@@ -69,6 +85,13 @@ import {
   NOTES_UNORDERED_LIST_STYLES,
   normalizeNotesListDefaults,
 } from "@/lib/notes/listDefaults";
+import {
+  DEFAULT_NOTES_SLASH_COMMANDS,
+  NOTES_SLASH_COMMAND_IDS,
+  NOTES_SLASH_COMMAND_LABEL_KEYS,
+  normalizeNotesSlashCommands,
+  type NotesSlashCommandId,
+} from "@/lib/notes/slashCommands";
 import { cn } from "@/lib/utils";
 
 const TOOLBAR_ICONS: Record<NotesSelectionToolbarId, ReactNode> = {
@@ -93,6 +116,73 @@ const TOOLBAR_ICONS: Record<NotesSelectionToolbarId, ReactNode> = {
   audio: <AudioLinesIcon size={15} />,
   file: <FileUpIcon size={15} />,
 };
+
+const SLASH_ICONS: Record<NotesSlashCommandId, ReactNode> = {
+  ai: <SparklesIcon size={15} />,
+  text: <PilcrowIcon size={15} />,
+  heading1: <Heading1Icon size={15} />,
+  heading2: <Heading2Icon size={15} />,
+  heading3: <Heading3Icon size={15} />,
+  bulletedList: <ListIcon size={15} />,
+  numberedList: <ListOrdered size={15} />,
+  todoList: <ListTodoIcon size={15} />,
+  toggle: <ChevronRightIcon size={15} />,
+  codeBlock: <Code2Icon size={15} />,
+  table: <Table size={15} />,
+  blockquote: <Quote size={15} />,
+  callout: <LightbulbIcon size={15} />,
+  emoji: <SmileIcon size={15} />,
+  image: <ImageIcon size={15} />,
+  video: <FilmIcon size={15} />,
+  audio: <AudioLinesIcon size={15} />,
+  file: <FileUpIcon size={15} />,
+  tableOfContents: <TableOfContentsIcon size={15} />,
+  columns3: <Columns3Icon size={15} />,
+  equation: <RadicalIcon size={15} />,
+  excalidraw: <PenToolIcon size={15} />,
+  codeDrawing: <Code2Icon size={15} />,
+  date: <CalendarIcon size={15} />,
+  inlineEquation: <RadicalIcon size={15} />,
+};
+
+type NotesSettingsTab =
+  | "appearance"
+  | "listDefaults"
+  | "selectionToolbar"
+  | "slashCommands"
+  | "aiSkills";
+
+const NOTES_SETTINGS_TABS: {
+  id: NotesSettingsTab;
+  labelKey: string;
+  icon: ReactNode;
+}[] = [
+  {
+    id: "appearance",
+    labelKey: "settings.notes.tabsAppearance",
+    icon: <Palette size={15} />,
+  },
+  {
+    id: "listDefaults",
+    labelKey: "settings.notes.tabsListDefaults",
+    icon: <ListOrdered size={15} />,
+  },
+  {
+    id: "selectionToolbar",
+    labelKey: "settings.notes.tabsSelectionToolbar",
+    icon: <MousePointer2 size={15} />,
+  },
+  {
+    id: "slashCommands",
+    labelKey: "settings.notes.tabsSlashCommands",
+    icon: <Slash size={15} />,
+  },
+  {
+    id: "aiSkills",
+    labelKey: "settings.notes.tabsAiSkills",
+    icon: <SparklesIcon size={15} />,
+  },
+];
 
 function reorderByDrop<T>(
   list: T[],
@@ -351,8 +441,11 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
   const [autoOpenId, setAutoOpenId] = useState<string | null>(null);
   const draggedSkillRef = useRef<string | null>(null);
   const draggedToolbarRef = useRef<string | null>(null);
+  const draggedSlashRef = useRef<string | null>(null);
   const [draggingSkillId, setDraggingSkillId] = useState<string | null>(null);
   const [draggingToolbarId, setDraggingToolbarId] = useState<string | null>(null);
+  const [draggingSlashId, setDraggingSlashId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<NotesSettingsTab>("appearance");
   if (!notes) return null;
   const skills = normalizeNotesAiSkills(notes.aiSkills);
   const defaultStyle = normalizeNoteStyle(notes.defaultStyle);
@@ -388,6 +481,18 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
     if (dragId === targetId) return;
     saveSelectionToolbar(
       reorderByDrop(selectionToolbar, (item) => item, dragId, targetId)
+    );
+  };
+  const slashCommands = normalizeNotesSlashCommands(notes.slashCommands);
+  const saveSlashCommands = (next: string[]) => {
+    form.save({ notes: { slashCommands: next } });
+  };
+  const slashCommandName = (id: NotesSlashCommandId) =>
+    translateEditorLabel(t, t(NOTES_SLASH_COMMAND_LABEL_KEYS[id]));
+  const moveSlashCommandTo = (dragId: string, targetId: string) => {
+    if (dragId === targetId) return;
+    saveSlashCommands(
+      reorderByDrop(slashCommands, (item) => item, dragId, targetId)
     );
   };
   const moveSkillTo = (dragId: string, targetId: string) => {
@@ -518,6 +623,37 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
 
   return (
     <div className="st-panel" data-panel="notes" aria-labelledby="workspace-title" hidden={hidden}>
+      <div
+        className="st-notes-tabs"
+        role="tablist"
+        aria-label={t("settings.notes.appearanceTitle")}
+        data-testid="notes-settings-tabs"
+      >
+        {NOTES_SETTINGS_TABS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            id={`notes-settings-tab-${tab.id}`}
+            aria-selected={activeTab === tab.id}
+            aria-controls={`notes-settings-panel-${tab.id}`}
+            className={cn("st-notes-tab", activeTab === tab.id && "is-active")}
+            data-testid={`notes-settings-tab-${tab.id}`}
+            onClick={() => setActiveTab(tab.id)}
+          >
+            {tab.icon}
+            <span>{t(tab.labelKey)}</span>
+          </button>
+        ))}
+      </div>
+      <div
+        role="tabpanel"
+        id="notes-settings-panel-appearance"
+        aria-labelledby="notes-settings-tab-appearance"
+        className="st-notes-tabpanel"
+        data-testid="notes-settings-panel-appearance"
+        hidden={activeTab !== "appearance"}
+      >
       <PanelCard
         title={t("settings.notes.appearanceTitle")}
         description={t("settings.notes.appearanceHint")}
@@ -587,6 +723,15 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
           }
         />
       </PanelCard>
+      </div>
+      <div
+        role="tabpanel"
+        id="notes-settings-panel-listDefaults"
+        aria-labelledby="notes-settings-tab-listDefaults"
+        className="st-notes-tabpanel"
+        data-testid="notes-settings-panel-listDefaults"
+        hidden={activeTab !== "listDefaults"}
+      >
       <PanelCard
         title={t("settings.notes.listDefaultsTitle")}
         description={t("settings.notes.listDefaultsHint")}
@@ -618,6 +763,15 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
           />
         </Field>
       </PanelCard>
+      </div>
+      <div
+        role="tabpanel"
+        id="notes-settings-panel-selectionToolbar"
+        aria-labelledby="notes-settings-tab-selectionToolbar"
+        className="st-notes-tabpanel"
+        data-testid="notes-settings-panel-selectionToolbar"
+        hidden={activeTab !== "selectionToolbar"}
+      >
       <PanelCard
         title={t("settings.notes.selectionToolbarTitle")}
         description={t("settings.notes.selectionToolbarHint")}
@@ -785,6 +939,193 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
           </div>
         </div>
       </PanelCard>
+      </div>
+      <div
+        role="tabpanel"
+        id="notes-settings-panel-slashCommands"
+        aria-labelledby="notes-settings-tab-slashCommands"
+        className="st-notes-tabpanel"
+        data-testid="notes-settings-panel-slashCommands"
+        hidden={activeTab !== "slashCommands"}
+      >
+      <PanelCard
+        title={t("settings.notes.slashCommandsTitle")}
+        description={t("settings.notes.slashCommandsHint")}
+      >
+        <div className="st-notes-toolbar-config" data-testid="notes-slash-settings">
+          {slashCommands.map((id) => {
+            const name = slashCommandName(id);
+            return (
+              <div
+                key={id}
+                onDragOver={(event) => {
+                  const dragId = draggedSlashRef.current;
+                  if (!dragId || dragId === id) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "move";
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  const dragId = draggedSlashRef.current;
+                  if (!dragId || dragId === id) return;
+                  moveSlashCommandTo(dragId, id);
+                  draggedSlashRef.current = null;
+                  setDraggingSlashId(null);
+                }}
+              >
+                <Field
+                  label={
+                    <span
+                      className="st-notes-toolbar-label"
+                      style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                    >
+                      <span
+                        className="st-notes-drag-handle"
+                        draggable
+                        role="button"
+                        aria-label={t("settings.notes.dragToSort")}
+                        data-testid={`notes-slash-drag-${id}`}
+                        onDragStart={(event) => {
+                          draggedSlashRef.current = id;
+                          setDraggingSlashId(id);
+                          event.dataTransfer.effectAllowed = "move";
+                          event.dataTransfer.setData("text/plain", id);
+                          const row = event.currentTarget.closest(".st-field") as HTMLElement | null;
+                          if (row) {
+                            try {
+                              event.dataTransfer.setDragImage(row, 20, 18);
+                            } catch {
+                              // jsdom / environments without a drag image implementation.
+                            }
+                          }
+                        }}
+                        onDragEnd={() => {
+                          draggedSlashRef.current = null;
+                          setDraggingSlashId(null);
+                        }}
+                        onClick={(event) => event.preventDefault()}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          width: 16,
+                          height: 22,
+                          flexShrink: 0,
+                          cursor: "grab",
+                          color: "var(--lx-ink-muted)",
+                        }}
+                      >
+                        <GripVertical size={14} aria-hidden="true" />
+                      </span>
+                      <span
+                        className="st-notes-toolbar-icon"
+                        aria-hidden="true"
+                        data-testid={`notes-slash-icon-${id}`}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          width: 16,
+                          height: 16,
+                          flexShrink: 0,
+                          color: "var(--lx-ink-muted)",
+                        }}
+                      >
+                        {SLASH_ICONS[id]}
+                      </span>
+                      <span>{name}</span>
+                    </span>
+                  }
+                  className={cn(draggingSlashId === id && "is-dragging")}
+                  data-testid={`notes-slash-item-${id}`}
+                  action={
+                    <div className="st-notes-toolbar-actions">
+                      <Switch
+                        id={`notes-slash-enabled-${id}`}
+                        size="sm"
+                        checked
+                        aria-label={`${t("settings.notes.slashCommandsEnabled")} ${name}`}
+                        onCheckedChange={(checked) => {
+                          if (checked === false) {
+                            saveSlashCommands(slashCommands.filter((item) => item !== id));
+                          }
+                        }}
+                      />
+                    </div>
+                  }
+                />
+              </div>
+            );
+          })}
+          {NOTES_SLASH_COMMAND_IDS.filter((id) => !slashCommands.includes(id)).map((id) => {
+            const name = slashCommandName(id);
+            return (
+              <Field
+                key={id}
+                label={
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    <span
+                      className="st-notes-toolbar-icon"
+                      aria-hidden="true"
+                      data-testid={`notes-slash-icon-${id}`}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        width: 16,
+                        height: 16,
+                        flexShrink: 0,
+                        color: "var(--lx-ink-muted)",
+                      }}
+                    >
+                      {SLASH_ICONS[id]}
+                    </span>
+                    <span>{name}</span>
+                  </span>
+                }
+                className="is-disabled"
+                data-testid={`notes-slash-item-${id}`}
+                action={
+                  <div className="st-notes-toolbar-actions">
+                    <Switch
+                      id={`notes-slash-enabled-${id}`}
+                      size="sm"
+                      checked={false}
+                      aria-label={`${t("settings.notes.slashCommandsEnabled")} ${name}`}
+                      onCheckedChange={(checked) => {
+                        if (checked === true) {
+                          saveSlashCommands([...slashCommands, id]);
+                        }
+                      }}
+                    />
+                  </div>
+                }
+              />
+            );
+          })}
+          <div className="st-notes-toolbar-foot">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-testid="notes-slash-reset"
+              onClick={() => saveSlashCommands([...DEFAULT_NOTES_SLASH_COMMANDS])}
+            >
+              <RotateCcw size={13} aria-hidden="true" />
+              {t("settings.notes.slashCommandsReset")}
+            </Button>
+          </div>
+        </div>
+      </PanelCard>
+      </div>
+      <div
+        role="tabpanel"
+        id="notes-settings-panel-aiSkills"
+        aria-labelledby="notes-settings-tab-aiSkills"
+        className="st-notes-tabpanel"
+        data-testid="notes-settings-panel-aiSkills"
+        hidden={activeTab !== "aiSkills"}
+      >
       <PanelCard
         title={t("settings.notes.aiSkillsTitle")}
         description={t("settings.notes.aiSkillsHint")}
@@ -794,6 +1135,7 @@ export function NotesPanel({ hidden }: { hidden?: boolean }) {
           {renderGroup("cursor")}
         </div>
       </PanelCard>
+      </div>
     </div>
   );
 }

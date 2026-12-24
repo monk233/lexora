@@ -17,7 +17,7 @@ use crate::notes::NoteStyle;
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 31;
+pub const SETTINGS_VERSION: u32 = 32;
 /// Tool provider ids currently implemented. The per-capability selection is
 /// stored separately so more providers can be added without reshaping the
 /// capability blocks.
@@ -605,6 +605,8 @@ pub struct NotesSettings {
     pub default_style: NoteStyle,
     /// Tools shown in the floating selection toolbar, in display order.
     pub selection_toolbar: Vec<String>,
+    /// Commands shown in the "/" quick menu, in display order.
+    pub slash_commands: Vec<String>,
     /// Default style inserted by `/` commands and one-click list buttons.
     pub ordered_list_style: String,
     pub unordered_list_style: String,
@@ -620,6 +622,7 @@ impl Default for NotesSettings {
                 ..NoteStyle::default()
             },
             selection_toolbar: default_notes_selection_toolbar(),
+            slash_commands: default_notes_slash_commands(),
             ordered_list_style: "decimal".to_string(),
             unordered_list_style: "disc".to_string(),
         }
@@ -678,6 +681,53 @@ fn normalize_notes_selection_toolbar(raw: Vec<String>) -> Vec<String> {
     for item in raw {
         let id = item.trim();
         if NOTES_SELECTION_TOOLBAR_IDS.contains(&id) && !out.iter().any(|seen| seen == id) {
+            out.push(id.to_string());
+        }
+    }
+    out
+}
+
+/// Slash-menu command ids in their default display order.
+pub const NOTES_SLASH_COMMAND_IDS: [&str; 25] = [
+    "ai",
+    "text",
+    "heading1",
+    "heading2",
+    "heading3",
+    "bulletedList",
+    "numberedList",
+    "todoList",
+    "toggle",
+    "codeBlock",
+    "table",
+    "blockquote",
+    "callout",
+    "emoji",
+    "image",
+    "video",
+    "audio",
+    "file",
+    "tableOfContents",
+    "columns3",
+    "equation",
+    "excalidraw",
+    "codeDrawing",
+    "date",
+    "inlineEquation",
+];
+
+pub fn default_notes_slash_commands() -> Vec<String> {
+    NOTES_SLASH_COMMAND_IDS
+        .iter()
+        .map(|id| (*id).to_string())
+        .collect()
+}
+
+fn normalize_notes_slash_commands(raw: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for item in raw {
+        let id = item.trim();
+        if NOTES_SLASH_COMMAND_IDS.contains(&id) && !out.iter().any(|seen| seen == id) {
             out.push(id.to_string());
         }
     }
@@ -1682,8 +1732,10 @@ impl Settings {
         self.notes.hotkey = normalize_notes_shortcut(&self.notes.hotkey);
         let raw_notes_ai_skills = std::mem::take(&mut self.notes.ai_skills);
         self.notes.ai_skills = normalize_notes_ai_skills(raw_notes_ai_skills);
-        let raw_selection_toolbar = std::mem::take(&mut self.notes.selection_toolbar);
-        self.notes.selection_toolbar = normalize_notes_selection_toolbar(raw_selection_toolbar);
+    let raw_selection_toolbar = std::mem::take(&mut self.notes.selection_toolbar);
+    self.notes.selection_toolbar = normalize_notes_selection_toolbar(raw_selection_toolbar);
+    let raw_slash_commands = std::mem::take(&mut self.notes.slash_commands);
+    self.notes.slash_commands = normalize_notes_slash_commands(raw_slash_commands);
         if original_version < 29 {
             for id in NOTES_SELECTION_TOOLBAR_V29_ADDITIONS {
                 if !self.notes.selection_toolbar.iter().any(|seen| seen == id) {
@@ -2654,7 +2706,7 @@ mod tests {
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 31);
+        assert_eq!(SETTINGS_VERSION, 32);
         let expected = vec![
             "translate",
             "summarize",
@@ -4253,7 +4305,7 @@ mod tests {
     #[test]
     fn schema_25_record_settings_defaults_migrate_and_serialize_camel_case() {
         let defaults = Settings::default().normalize();
-        assert_eq!(SETTINGS_VERSION, 31);
+        assert_eq!(SETTINGS_VERSION, 32);
         assert_eq!(defaults.record, RecordSettings::default());
         assert_eq!(defaults.record.hotkey, "Alt+Q");
         assert_eq!(defaults.record.source_kind, "monitor");
@@ -4432,5 +4484,33 @@ mod tests {
         let reloaded = SettingsStore::load(dir.path().join("settings.json"));
         assert_eq!(reloaded.get().record, updated.record);
         assert_eq!(store.reset().record, RecordSettings::default());
+    }
+
+    #[test]
+    fn notes_slash_commands_default_migrate_and_normalize() {
+        let defaults = default_notes_slash_commands();
+        assert_eq!(defaults.len(), 25);
+        assert_eq!(defaults, NOTES_SLASH_COMMAND_IDS.map(str::to_string));
+
+        let migrated: Settings = serde_json::from_value::<Settings>(json!({ "version": 31 }))
+            .unwrap()
+            .normalize();
+        assert_eq!(migrated.notes.slash_commands, defaults);
+
+        let normalized: Settings = serde_json::from_value::<Settings>(json!({
+            "version": 32,
+            "notes": { "slashCommands": ["emoji", "bogus", "emoji", " ai "] }
+        }))
+        .unwrap()
+        .normalize();
+        assert_eq!(normalized.notes.slash_commands, vec!["emoji", "ai"]);
+
+        let all_off: Settings = serde_json::from_value::<Settings>(json!({
+            "version": 32,
+            "notes": { "slashCommands": [] }
+        }))
+        .unwrap()
+        .normalize();
+        assert!(all_off.notes.slash_commands.is_empty());
     }
 }

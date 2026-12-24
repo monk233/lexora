@@ -3035,6 +3035,68 @@ html body .st-tools-voice.is-active {
   gap: 2px;
 }
 
+/* Quick-notes settings: one configuration category per horizontal tab. */
+.st-notes-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding: 5px;
+  border: 1px solid color-mix(in srgb, var(--lx-border) 82%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--lx-surface-muted, var(--lx-bg)) 72%, var(--lx-surface, #fff));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.st-notes-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--lx-ink-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 130ms ease, background-color 130ms ease, box-shadow 130ms ease;
+}
+
+.st-notes-tab:hover {
+  color: var(--lx-ink);
+  background: color-mix(in srgb, var(--lx-ink) 6%, transparent);
+}
+
+.st-notes-tab.is-active {
+  color: var(--lx-accent);
+  background: var(--lx-surface, #fff);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--lx-accent) 24%, var(--lx-border)), 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.st-notes-tab svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+
+.st-notes-tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.st-notes-tabpanel[hidden] {
+  display: none;
+}
+
 .st-notes-toolbar-actions {
   display: flex;
   align-items: center;
