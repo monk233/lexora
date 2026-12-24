@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+### R39.44：修复触摸屏 Windows 右键 Trigger 被卸载与笔记聚焦时事件被 Plate 拦截；Tab 不再吸顶
+
+- **1) 设置页 Tab 头不需要固定定位**：`settings.css` 移除 `.st-notes-tabs` 的 `position: sticky; top: 0; z-index: 4`，恢复普通文档流；保留胶囊激活态和横向换行。
+- **2) 重启后原生右键 / 刷新后自定义菜单消失**：
+  - **根因 A（原生旧进程/设置持久性）**：R39.42 已通过 Rust `SetAreDefaultContextMenusEnabled(false)` 关闭 notes 窗口 WebView2 默认菜单；本轮用远程调试真实 WebView2 复测：全新启动后右键不再产生原生菜单 HWND。
+  - **根因 B（触摸屏 Windows 无 Trigger）**：真实 WebView2 报告 `navigator.maxTouchPoints = 10`，`BlockContextMenu` 里 `if (isTouch) return children` 直接不渲染 Radix ContextMenuTrigger；有触摸屏的笔记本鼠标右键因此永远没有自定义菜单。删除该提前返回（不再受 maxTouchPoints 影响），Trigger 始终挂载；`useIsTouchDevice` 不再参与右键菜单。
+  - **根因 C（笔记聚焦时 Plate 吞事件）**：真实 WebView2 抓事件发现 `contextmenu` 是 trusted+bubbles，但 `@platejs/selection` 的每块 `onContextMenu`（`addOnContextMenu`）在编辑器已聚焦且目标块未进入 block selection 时调用 `event.stopPropagation()`，导致事件到不了 Radix Trigger 和 React 根。
+  - **修复 C**：`NotesPlateEditor` 根增加 `onContextMenuCapture`：捕获阶段对真实 contextmenu `preventDefault` + `stopPropagation`，如未展开文本选区先选中右击块的 `data-block-id`（不破坏已有文本选区），然后在下一任务在 `.slate-editor` 上派发带 `__notesContextReplay` 标记的 bubbling `MouseEvent('contextmenu')`；重放事件不再提前 preventDefault，让 `.w-full` 上的 Radix Trigger 正常打开 9 项自定义菜单；根 bubble `onContextMenu` 仍兜底 preventDefault。gutter/根空白继续由 pointerup 合成回退（目标 `.w-full`）。
+  - **根因 D（重复合成）**：pointerup 处理原先在 `contextmenu` 到达前清空 pending ref，`markSeen` 标记不到真实事件，导致额外合成一次；改为 pending 保留到 timer 结束再清理，真实 `contextmenu` 存在时不再重复合成。
+  - **真实 WebView2 验证**：以 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223` + 临时 `LEXORA_DATA_DIR` 启动 release，CDP 连接 notes target：`maxTouchPoints=10`、`.w-full` Trigger 存在；首次展示后左键聚焦笔记区域再右键 → 菜单 9 项（询问 AI/剪切/复制/粘贴/粘贴为纯文本/左对齐/居中/右对齐/删除）；Esc 关闭后再次左键+右键 → 仍 9 项；右键过程未出现原生弹出菜单窗口。刷新后测试：窗口失焦时首次右键仅激活窗口，第二次聚焦后正常 9 项（符合真实聚焦场景）。
+  - 实验室回归：常规右键、触摸屏 `maxTouchPoints>0`、彻底屏蔽 trusted contextmenu 的合成回退三种场景均 9 项、复制/纯文本粘贴成功，`ERRORS []`。
+- **验证**：`typecheck:web`、`build:web`、`cargo check --release`、`npm run build` 通过；i18n 17 + NotesPanel 9（26 项）通过；Rust `notes_slash_commands_default_migrate_and_normalize` 通过。
+- **发布**：Windows x64 release `23,635,968 bytes`，SHA-256 `D57FBB6ADFA0E6F840211387E1DD4DFE2C302B9F174894638A10DFFABD5C89BA`。
+
 ### R39.43：WebView2 禁用后恢复自定义右键、斜杠命令配置与横向 Tab 设置页
 
 - **1) 笔记区域聚焦后自定义右键无法弹出**：
