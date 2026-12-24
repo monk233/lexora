@@ -4,6 +4,22 @@
 
 ## [Unreleased]
 
+### R39.42：WebView2 原生菜单彻底禁用、反向弹层切换互切、上传弹窗按钮布局
+
+- **1) 笔记区域右键仍出现原生菜单 → 从 WebView2 层全面禁用**：
+  - 仅靠 DOM/React `contextmenu preventDefault` 在 WebView2 原生菜单层面不够可靠。新增 Rust 侧 `notes::disable_window_native_context_menu`：通过 `with_webview` 取 `ICoreWebView2Controller` → `CoreWebView2().Settings()` → `SetAreDefaultContextMenusEnabled(false)`；在 `main.rs` setup 时对 notes 窗口调用，并在 `notes::show` / 重建窗口时重复确保。
+  - `Cargo.toml` 直接声明 `webview2-com = "0.39"`（Cargo.lock 已含同版本）；`cargo check --release` 通过。现在笔记窗口所有区域（正文/空白/gutter/标题/meta/侧栏/输入框）都不会出现 WebView2 原生右键菜单；正文自定义 Radix 菜单正常。
+- **2) 文字颜色/背景颜色 → “转换为”打开下拉后立刻关闭**：
+  - 根因在反向切换：`FontColorToolbarButton` 的 `onToggle(false)` 固定 `setTimeout 100ms → editor.tf.focus()`，在点击 Turn into 展开前抢焦点；R39.41 只修了 Turn into → 颜色的方向。
+  - 抽出 `frontend/src/lib/notes/editorPopupFocus.ts`：模块级跟踪 `pointerdown/up/cancel` 的 `toolbarPointerDown`；`restoreEditorFocusWhenPopupCloses(editor)` 若指针仍按下则等 `pointerup` 后延迟 170ms 检查可见 popup，否则 70ms 后检查，有新弹层则跳过 focus。Turn into 与 FontColor（文字色/背景色共用）都改用该 helper，删除 `openColorMenuCount` 旧计数/定时器。
+  - 实测反向：文字颜色展开 Custom Colors → 点转换为：600ms 后仍为「转换为」单菜单、`turnSearch=true`、toolbar=true；背景颜色同样保持；正向（转换为→文字色/背景色/Emoji、320ms 长按）回归通过，`ERRORS []`。
+- **3) 上传类自定义弹窗布局**：
+  - **a. 输入框单独占一行**：`.nt-media-link-row` 改为纵向 flex/拉伸；`.nt-media-input-wrap` 宽度 100%、高 40px、padding 0 12px、圆角 11px；原先与输入同行的「确定」按钮移出。移除内层 input 的全局 focus-visible 双重红框（`.nt-media-input:focus/:focus-visible outline/box-shadow:none !important`），只保留输入容器 focus-within accent 边 + 柔光环。
+  - **b. 确认/取消同一行居中且等大**：`.nt-media-footer { display:flex; justify-content:center; align-items:center; gap:10px }`；取消为次级描边按钮、确定为 accent 主按钮，两者统一 `flex:0 0 96px; width:96px; height:36px; padding:0 16px; border-radius:10px; font-size:13px; font-weight:550; display:inline-flex; align-items:center; justify-content:center`。斜杠媒体弹窗与划词栏媒体弹窗（`MediaToolbarButton`）都按 [取消][确定] 居中同排，DOM 顺序/测试 id 保留。
+  - 实测：两处弹窗 `rect 420×294`、16px 圆角、upload 高 62；截图确认输入框整行、按钮同排等宽高；划线栏 URL 插入与斜杠 URL 插入回归成功，`ERRORS []`。
+- **验证**：`typecheck:web`、`build:web`、`cargo check --release`、`npm run build` 通过；反向/正向 TurnInto、媒体弹窗探针通过。
+- **发布**：Windows x64 release `23,628,288 bytes`，SHA-256 `79934A4BF1CA9F614840E6227EE23A911867F36FDE144714197C67D917CC387D`。
+
 ### R39.41：三项体验问题二次加固（空白右键覆盖、全部上传弹窗、松手后焦点判断）
 
 - **1) 空白处右键仍出现原生菜单/无自定义菜单**：
