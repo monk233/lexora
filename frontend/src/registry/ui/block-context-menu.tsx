@@ -21,7 +21,6 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from '@/registry/ui/context-menu';
-import { useIsTouchDevice } from '@/registry/hooks/use-is-touch-device';
 import { useI18n } from '@/lib/i18n';
 import { translateEditorLabel } from '@/lib/notes/editorI18n';
 
@@ -32,7 +31,6 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
   const { api, editor } = useEditorPlugin(BlockMenuPlugin);
   const [value, setValue] = React.useState<Value>(null);
   const [clipboard, setClipboard] = React.useState({ text: '', html: '' });
-  const isTouch = useIsTouchDevice();
   const readOnly = useEditorReadOnly();
   const openId = usePluginOption(BlockMenuPlugin, 'openId');
   const isOpen = openId === BLOCK_CONTEXT_MENU_ID;
@@ -161,10 +159,6 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
     },
     [editor]
   );
-
-  if (isTouch) {
-    return children;
-  }
 
   return (
     <ContextMenu

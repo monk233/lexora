@@ -3037,9 +3037,6 @@ html body .st-tools-voice.is-active {
 
 /* Quick-notes settings: one configuration category per horizontal tab. */
 .st-notes-tabs {
-  position: sticky;
-  top: 0;
-  z-index: 4;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

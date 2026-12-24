@@ -443,9 +443,11 @@ function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectio
       (event: ReactPointerEvent<HTMLDivElement>) => {
         if (event.button !== 2) return;
         const pending = pendingContextPointerRef.current;
-        pendingContextPointerRef.current = null;
         if (!pending) return;
         window.setTimeout(() => {
+          if (pendingContextPointerRef.current === pending) {
+            pendingContextPointerRef.current = null;
+          }
           if (pending.seen) return;
           if (!(pending.target instanceof Element) || !pending.target.isConnected) return;
           pending.target.dispatchEvent(
