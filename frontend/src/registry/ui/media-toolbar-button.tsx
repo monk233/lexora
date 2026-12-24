@@ -7,24 +7,17 @@ import {
   FileUpIcon,
   FilmIcon,
   ImageIcon,
-  LinkIcon,
+  Link2,
+  UploadCloud,
+  X,
 } from 'lucide-react';
 import { isUrl, KEYS } from 'platejs';
 import { useEditorRef } from 'platejs/react';
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import { useFilePicker } from 'use-file-picker';
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/registry/ui/alert-dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,7 +25,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/registry/ui/dropdown-menu';
-import { Input } from '@/registry/ui/input';
 import { insertMediaFiles } from '@/components/notes/plateMediaInsert';
 import { useI18n } from '@/lib/i18n';
 
@@ -146,7 +138,7 @@ export function MediaToolbarButton({
                 {t('notes.editor.media.uploadLocal')}
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setDialogOpen(true)}>
-                <LinkIcon />
+                <Link2 />
                 {t('notes.editor.media.insertUrl')}
               </DropdownMenuItem>
             </DropdownMenuGroup>
@@ -154,22 +146,21 @@ export function MediaToolbarButton({
         </DropdownMenu>
       </ToolbarSplitButton>
 
-      <AlertDialog
-        onOpenChange={(value) => {
-          setDialogOpen(value);
-        }}
-        open={dialogOpen}
-      >
-        <AlertDialogContent className="ignore-click-outside/toolbar gap-6">
-          <MediaUrlDialogContent
-            currentConfig={currentConfig}
-            label={label}
-            nodeType={nodeType}
-            setOpen={setDialogOpen}
-          />
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
+      {dialogOpen
+        ? createPortal(
+            <MediaUrlDialogContent
+              currentConfig={currentConfig}
+              label={label}
+              nodeType={nodeType}
+              onClose={() => setDialogOpen(false)}
+              onUpload={() => {
+                setDialogOpen(false);
+                openFilePicker();
+              }}
+            />,
+            document.body
+          )
+        : null}    </>
   );
 }
 
@@ -177,69 +168,140 @@ function MediaUrlDialogContent({
   currentConfig,
   label,
   nodeType,
-  setOpen,
+  onClose,
+  onUpload,
 }: {
   currentConfig: (typeof MEDIA_CONFIG)[string];
   label: string;
   nodeType: string;
-  setOpen: (value: boolean) => void;
+  onClose: () => void;
+  onUpload: () => void;
 }) {
   const editor = useEditorRef();
   const { t } = useI18n();
-  const [url, setUrl] = React.useState('');
+  const [url, setUrl] = React.useState("");
+  const [error, setError] = React.useState("");
 
   const embedMedia = React.useCallback(() => {
-    if (!isUrl(url)) return toast.error(t('notes.editor.media.invalidUrl'));
+    if (!isUrl(url)) {
+      const message = t("notes.editor.media.invalidUrl");
+      setError(message);
+      toast.error(message);
+      return;
+    }
 
-    setOpen(false);
+    onClose();
     editor.tf.insertNodes({
-      children: [{ text: '' }],
-      name: nodeType === KEYS.file ? url.split('/').pop() : undefined,
+      children: [{ text: "" }],
+      name: nodeType === KEYS.file ? url.split("/").pop() : undefined,
       type: nodeType,
       url,
     });
-  }, [url, editor, nodeType, setOpen, t]);
+  }, [url, editor, nodeType, onClose, t]);
 
   return (
-    <>
-      <AlertDialogHeader>
-        <AlertDialogTitle>
-          {t('notes.editor.media.insertTitle', { type: label })}
-        </AlertDialogTitle>
-      </AlertDialogHeader>
+    <div
+      className="nt-media-modal"
+      data-testid="notes-media-url-dialog"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("notes.editor.media.insertTitle", { type: label })}
+        className="nt-media-dialog"
+      >
+        <div className="nt-media-dialog-head">
+          <div className="nt-media-dialog-title-wrap">
+            <span className="nt-media-dialog-icon" aria-hidden="true">
+              {currentConfig.icon}
+            </span>
+            <div className="nt-media-dialog-title">
+              {t("notes.editor.media.insertTitle", { type: label })}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="nt-media-close"
+            aria-label={t("notes.editor.media.cancel")}
+            onClick={onClose}
+          >
+            <X size={16} />
+          </button>
+        </div>
 
-      <AlertDialogDescription className="group relative w-full">
-        <label
-          className="absolute top-1/2 block -translate-y-1/2 cursor-text px-1 text-muted-foreground/70 text-sm transition-all group-focus-within:pointer-events-none group-focus-within:top-0 group-focus-within:cursor-default group-focus-within:font-medium group-focus-within:text-foreground group-focus-within:text-xs has-[+input:not(:placeholder-shown)]:pointer-events-none has-[+input:not(:placeholder-shown)]:top-0 has-[+input:not(:placeholder-shown)]:cursor-default has-[+input:not(:placeholder-shown)]:font-medium has-[+input:not(:placeholder-shown)]:text-foreground has-[+input:not(:placeholder-shown)]:text-xs"
-          htmlFor="url"
+        <button
+          type="button"
+          className="nt-media-upload"
+          data-testid="notes-media-url-upload"
+          onClick={onUpload}
         >
-          <span className="inline-flex bg-background px-2">URL</span>
-        </label>
-        <Input
-          autoFocus
-          className="w-full"
-          id="url"
-          onChange={(e) => setUrl(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') embedMedia();
-          }}
-          placeholder=""
-          type="url"
-          value={url}
-        />
-      </AlertDialogDescription>
+          <span className="nt-media-upload-icon" aria-hidden="true">
+            <UploadCloud size={18} />
+          </span>
+          <span className="nt-media-upload-main">
+            {t("notes.editor.media.uploadLocal")}
+          </span>
+        </button>
 
-      <AlertDialogFooter>
-        <AlertDialogCancel>{t('notes.editor.media.cancel')}</AlertDialogCancel>
-        <AlertDialogAction
-          onClick={(e) => {
-            e.preventDefault();
-            embedMedia();
-          }}
-        >
-          {t('notes.editor.media.accept')}
-        </AlertDialogAction>
-      </AlertDialogFooter>
-    </>
+        <div className="nt-media-divider" aria-hidden="true" />
+        <div className="nt-media-link-label">
+          {t("notes.editor.media.insertUrl")}
+        </div>
+        <div className="nt-media-link-row">
+          <div className="nt-media-input-wrap">
+            <Link2 className="nt-media-input-icon" size={14} aria-hidden="true" />
+            <input
+              autoFocus
+              className="nt-media-input"
+              data-testid="notes-media-url-input"
+              type="url"
+              value={url}
+              placeholder="https://"
+              onChange={(event) => {
+                setUrl(event.target.value);
+                if (error) setError("");
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  embedMedia();
+                }
+              }}
+            />
+          </div>
+          <button
+            type="button"
+            className="nt-media-accept"
+            data-testid="notes-media-url-accept"
+            onClick={embedMedia}
+          >
+            {t("notes.editor.media.accept")}
+          </button>
+        </div>
+        {error ? (
+          <div className="nt-media-error" role="alert">
+            {error}
+          </div>
+        ) : null}
+        <div className="nt-media-footer">
+          <button
+            type="button"
+            className="nt-media-cancel"
+            onClick={onClose}
+          >
+            {t("notes.editor.media.cancel")}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }

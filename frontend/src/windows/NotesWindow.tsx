@@ -1033,7 +1033,11 @@ export function NotesWindow({
   };
 
   return (
-    <div className={cn("nt-shell", !sidebarOpen && "is-sidebar-closed", maximized && "is-maximized")} data-testid="notes-window">
+    <div
+      className={cn("nt-shell", !sidebarOpen && "is-sidebar-closed", maximized && "is-maximized")}
+      data-testid="notes-window"
+      onContextMenu={(event) => event.preventDefault()}
+    >
       <header
         className="nt-titlebar"
         onMouseDown={onTitleBarMouseDown}

@@ -41,6 +41,8 @@
 
 .nt-editor.nt-plate-editor .slate-editor {
   flex: 1 1 auto;
+  padding-bottom: 70px;
+  box-sizing: border-box;
 }
 
 .nt-editor-wrap.is-serif .nt-plate-content {

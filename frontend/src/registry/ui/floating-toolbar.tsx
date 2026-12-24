@@ -79,7 +79,7 @@ export function FloatingToolbar({
 
   React.useEffect(() => {
     const popupSelector =
-      '[data-slot="notes-toolbar-overflow"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [data-radix-popper-content-wrapper], [role="alertdialog"], [data-slot="alert-dialog-content"]';
+      '[data-slot="notes-toolbar-overflow"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [data-radix-popper-content-wrapper], [role="alertdialog"], [data-slot="alert-dialog-content"], .nt-media-modal';
     const activeInToolbar = () => {
       const root = toolbarElementRef.current;
       const active = document.activeElement as HTMLElement | null;
@@ -155,7 +155,7 @@ export function FloatingToolbar({
           active &&
           (toolbarRoot.contains(active) ||
             active.closest(
-              '[data-slot="notes-toolbar-overflow"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [data-radix-popper-content-wrapper], [role="alertdialog"], [data-slot="alert-dialog-content"]'
+              '[data-slot="notes-toolbar-overflow"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [data-radix-popper-content-wrapper], [role="alertdialog"], [data-slot="alert-dialog-content"], .nt-media-modal'
             ))))
   );
   if ((hidden && !keepOpenForToolbarControl) || !rect || configuredToolbar.length === 0) return null;
@@ -169,7 +169,7 @@ export function FloatingToolbar({
       onBlurCapture={(event) => {
         const next = event.relatedTarget as Node | null;
         const nextElement = next as HTMLElement | null;
-        if (!next || (!event.currentTarget.contains(next) && !nextElement?.closest?.('[data-slot="notes-toolbar-overflow"], [data-radix-popper-content-wrapper], [data-slot="dropdown-menu-content"]'))) {
+        if (!next || (!event.currentTarget.contains(next) && !nextElement?.closest?.('[data-slot="notes-toolbar-overflow"], [data-radix-popper-content-wrapper], [data-slot="dropdown-menu-content"], .nt-media-modal'))) {
           setControlFocused(false);
         }
       }}
