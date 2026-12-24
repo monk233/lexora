@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+### R39.41：三项体验问题二次加固（空白右键覆盖、全部上传弹窗、松手后焦点判断）
+
+- **1) 空白处右键仍出现原生菜单/无自定义菜单**：
+  - 复测发现之前 `min-height:100%` 只覆盖 `.nt-editor-wrap` 的 content box，wrap 的 `padding-bottom:70px` 空白仍落在 ContextMenuTrigger 之外（y669/694 无自定义菜单），且侧栏/标题等区域未统一抑制原生菜单。
+  - `notes.css`：`.nt-editor-wrap` 改为 `padding: 4px 0 0`；`plate-shell.css` 把底部 70px 留白移到 `.nt-editor.nt-plate-editor .slate-editor { padding-bottom:70px; box-sizing:border-box }`，标题/侧栏之外整个编辑滚动区现在都在 Trigger 内。
+  - `NotesWindow.tsx` 根 `.nt-shell` 增加 `onContextMenu` preventDefault 兜底，覆盖标题、meta、侧栏、编辑区 gutter 等所有笔记窗口区域；编辑器内容/底部留白仍先走 Radix Trigger 弹出 9 项自定义菜单。
+  - 实测 y=300/669/694 及右侧空白均 9 项自定义菜单、`prevented=true`；侧栏 blank 与 x280 gutter 也 `prevented=true`。
+- **2) 上传类自定义弹窗（还有一个遗漏：划词栏媒体工具的 URL 弹窗）**：
+  - 除了 R39.40 已重做的斜杠媒体弹窗，`media-toolbar-button.tsx` 里还有一套 `AlertDialog` 样式的插入链接弹窗，且从溢出面板/菜单选择时因菜单关闭后焦点离开编辑区、工具栏卸载导致弹窗状态丢失。现两处统一为同一 `.nt-media-modal/.nt-media-dialog` 卡片：16px 圆角、surface 底 + 双层阴影、遮罩模糊、标题 icon 胶囊、虚线「本地上传」dropzone、带 Link2 的输入容器、accent 确定、右下取消；支持 Esc/点击遮罩关闭、无 URL 时内联错误 + toast，本地上传按钮调用原 file picker。
+  - `floating-toolbar.tsx` 的 `popupSelector`/keepOpen/onBlur 判断加入 `.nt-media-modal`，输入框获得焦点时工具栏保持挂载，弹窗不再被卸载。
+  - 实测：工具栏可见图片分体按钮 → 箭头菜单「插入链接」→ 弹窗 rect `[440,219,420,282]`、radius 16px、upload 高 62、输入框存在；输入 `https://example.com/toolbar.png` 确定后图片插入成功、弹窗关闭；斜杠弹窗回归：rect `[390,219,420,282]`、radius 16px、URL 插入成功。
+- **3) 转换为 → 文字颜色/背景颜色/Emoji 仍偶发关闭**：
+  - 原因是 120ms 固定 timeout 在真实慢按/长按鼠标时可能在点击打开新弹层之前就抢回编辑器焦点。改为 pointer-aware：模块级跟踪 `pointerdown/up/cancel`；关闭时若指针仍按下，等 pointerup 后再延迟 160ms 检查弹窗；关闭由键盘触发（未按下）则 70ms 后检查。新弹窗已挂载则绝不 focus 编辑器。
+  - 实测：转换为→文字颜色/背景颜色 600ms 仍为 Custom Colors 单菜单；转换为→Emoji 529 个表情保持打开；模拟按住 320ms 再松开切换 Emoji 同样保持打开、`ERRORS []`。
+- **验证**：`typecheck:web`、`build:web`、`npm run build` 通过；空白右键、媒体弹窗、TurnInto 探针、旧四项回归 19、异步保存 19 通过。
+- **发布**：Windows x64 release `23,627,776 bytes`，SHA-256 `3C929BCCC2BDC99656B1A0CF5A25CF66FAB75EAFD04B15702C83DA10F6FA43AF`。
+
 ### R39.40：空白处右键自定义菜单、上传弹窗样式重做、转换为与颜色/Emoji 互切保持
 
 - **1) 空白处右键仍是原生菜单**：notes 正文区短笔记下方属于 `.nt-editor-wrap` 空白，不在 Plate 的 ContextMenuTrigger 范围内。`plate-shell.css` 让 `.nt-editor.nt-plate-editor { min-height:100%; display:flex; flex-direction:column }`，其 `> .w-full` 与 `.slate-editor { flex:1 }` 填满滚动区；空白处右键事件现在由同一 Trigger 处理（原生 preventDefault + 自定义菜单）。实测右键空白处返回 9 项自定义菜单（询问 AI/剪切/复制/粘贴/粘贴为纯文本/左对齐/居中/右对齐/删除），`ERRORS []`。
