@@ -4,6 +4,22 @@
 
 ## [Unreleased]
 
+### R39.43：WebView2 禁用后恢复自定义右键、斜杠命令配置与横向 Tab 设置页
+
+- **1) 笔记区域聚焦后自定义右键无法弹出**：
+  - 根因：R39.42 通过 `SetAreDefaultContextMenusEnabled(false)` 关闭 WebView2 原生菜单后，WebView2 在该状态下不再向页面派发 DOM `contextmenu` 事件，Radix Trigger 收不到事件，自然无法弹自定义菜单。
+  - `NotesPlateEditor` 新增根级 `onPointerDownCapture/onPointerUpCapture`：记录右键 pointer 的 target/坐标；在 `window` capture 监听 `contextmenu` 作为「真实事件是否出现」标记；若 pointerup 后的下个任务仍没收到真实 `contextmenu`，就在原目标（gutter/根容器时回退到 `.w-full`）派发一个 `new MouseEvent('contextmenu', {bubbles:true,cancelable:true,view:window,button:2,clientX/Y,screenX/Y})`，走原有 BlockContextMenu 逻辑弹出 9 项自定义菜单。真实事件出现时不会重复合成。
+  - 实测：用探针阻止所有 `isTrusted` contextmenu（完全模拟 WebView2 关闭原生菜单后无事件），右键正文/空白仍弹出 9 项自定义菜单，复制/粘贴为纯文本正常，`ERRORS []`；常规右键回归相同。
+- **2) 快捷笔记设置页：斜杠命令栏配置 + 横向 Tab 布局**：
+  - **设置模型**：Rust `NotesSettings` 新增 `slash_commands: Vec<String>`（camelCase `slashCommands`），`SETTINGS_VERSION` 31→32；`NOTES_SLASH_COMMAND_IDS` 共 25 项：ai / text / heading1-3 / bulletedList / numberedList / todoList / toggle / codeBlock / table / blockquote / callout / emoji / image / video / audio / file / tableOfContents / columns3 / equation / excalidraw / codeDrawing / date / inlineEquation；默认全开；`normalize_notes_slash_commands` 过滤未知/重复并保留顺序（允许全关）；旧版缺失字段由 serde 默认填全量。Rust 单测 `notes_slash_commands_default_migrate_and_normalize` 通过。
+  - **前端**：新增 `lib/notes/slashCommands.ts`（ID 常量、默认值、名称 key、归一化、旧 value→ID 映射）与 `notesSlashCommandsContext.tsx`；`entries/notes.tsx` 从 `get_state` 读取 `slashCommands` 并传入 `NotesWindow → NotesPlateEditor → Provider`；`slash-node.tsx` 用配置过滤并重新生成可见分组/顺序（分组按首个启用项出现顺序，组内按配置顺序），关闭项不出现。
+  - **设置页横向 Tab**：`NotesPanel` 改为 5 个横向 `role=tablist/role=tab/role=tabpanel` 分类，每页只显示一个 `PanelCard`：默认外观、列表样式、划词工具栏、斜杠命令、AI 技能。新增 `.st-notes-tabs / .st-notes-tab / .st-notes-tabpanel` 样式（sticky 顶栏、胶囊激活态 accent 字/白底+细描边）。
+  - **斜杠命令配置页**：类似划词工具栏：每项含 GripVertical 拖拽手柄 + 图标 + 本地化名称 + Switch；开启项按保存顺序显示，关闭项列在后并可一键开启；支持 HTML5 DnD 重排、恢复默认；`data-testid`：`notes-slash-settings / notes-slash-item-${id} / notes-slash-drag-${id} / notes-slash-icon-${id} / notes-slash-reset`。
+  - **i18n**：新增 9 个中英文 key（tabs*5、slashCommandsTitle/Hint/Enabled/Reset），总键 1522；更新 `i18n.test.tsx`。
+  - **测试**：`NotesPanel.test.tsx` 新增 2 项（5 Tab 文案/切换显示、斜杠命令拖拽重排/开关/恢复默认 25 项），9 项全过；i18n 17 项通过。浏览器探针：mock `slashCommands:['emoji','ai','heading1']` 后输入 `/`，实际菜单仅显示 表情、AI、一级标题，分组顺序为 格式与媒体 → AI → 基础块，`ERRORS []`。
+- **验证**：`typecheck:web`、`build:web`、`cargo check --release`、Rust 单测、`npm run build` 通过；常规右键/合成右键/反向 TurnInto/媒体弹窗回归通过。
+- **发布**：Windows x64 release `23,635,456 bytes`，SHA-256 `FB4FB93B77BC9B8F7294944D3A5E8ECE0E85C5433BDA7A260C91347BD34DC2FC`。
+
 ### R39.42：WebView2 原生菜单彻底禁用、反向弹层切换互切、上传弹窗按钮布局
 
 - **1) 笔记区域右键仍出现原生菜单 → 从 WebView2 层全面禁用**：
