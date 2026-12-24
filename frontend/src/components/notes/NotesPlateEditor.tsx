@@ -12,7 +12,6 @@ import {
 } from "react";
 import { KEYS, type Value } from "platejs";
 import { AIChatPlugin } from "@platejs/ai/react";
-import { BlockSelectionPlugin } from "@platejs/selection/react";
 import { BlockPlaceholderPlugin, Plate, usePlateEditor } from "platejs/react";
 
 import { cn } from "@/lib/utils";
@@ -25,6 +24,7 @@ import { NotesAiSkillsProvider } from "@/lib/notes/notesAiSkillsContext";
 import { NotesSelectionToolbarProvider } from "@/lib/notes/notesSelectionToolbarContext";
 import { NotesListDefaultsProvider } from "@/lib/notes/notesListDefaultsContext";
 import { NotesBaseFontSizeProvider } from "@/lib/notes/notesFontSizeContext";
+import { setNotesContextMenuTarget } from "@/lib/notes/notesContextMenuTarget";
 import type { NotesListDefaults } from "@/lib/notes/listDefaults";
 import { NotesSlashTools } from "@/components/notes/NotesSlashTools";
 import { setNotesAiSkillRun } from "@/lib/notes/aiSkillRun";
@@ -429,6 +429,9 @@ function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectio
           ? target
           : root.querySelector(".w-full");
         if (!menuTarget) return;
+        if (!target.closest(".slate-editor")) {
+          setNotesContextMenuTarget(null);
+        }
         pendingContextPointerRef.current = {
           target: menuTarget,
           seen: false,
@@ -490,14 +493,7 @@ function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectio
         const blockElement = target.closest<HTMLElement>(
           '[data-slate-node="element"][data-block-id]'
         );
-        const blockId = blockElement?.getAttribute("data-block-id");
-        if (blockId && !editor.api.isExpanded()) {
-          try {
-            editor.getApi(BlockSelectionPlugin).blockSelection.set(blockId);
-          } catch {
-            // Keep the current selection if the block cannot be selected.
-          }
-        }
+        setNotesContextMenuTarget(blockElement?.getAttribute("data-block-id") ?? null);
         const replay = new MouseEvent("contextmenu", {
           bubbles: true,
           cancelable: true,
@@ -516,7 +512,7 @@ function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectio
           if (editable.isConnected) editable.dispatchEvent(replay);
         }, 0);
       },
-      [editor]
+      []
     );
 
     const skills = normalizeNotesAiSkills(aiSkills);

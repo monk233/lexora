@@ -31,6 +31,8 @@ afterEach(() => cleanup());
 describe("NotesPanel AI skills", () => {
   it("renders built-in skills in interaction groups following the UI locale", async () => {
     renderPanel("zh");
+    await screen.findByTestId("notes-settings-tab-aiSkills");
+    fireEvent.click(screen.getByTestId("notes-settings-tab-aiSkills"));
     await screen.findByTestId("notes-skill-row-improveWriting");
     expect(screen.getByTestId("notes-skill-list-selection").querySelectorAll("[data-testid^='notes-skill-row-']")).toHaveLength(6);
     expect(screen.getByTestId("notes-skill-list-cursor").querySelectorAll("[data-testid^='notes-skill-row-']")).toHaveLength(3);
@@ -41,6 +43,8 @@ describe("NotesPanel AI skills", () => {
 
     cleanup();
     renderPanel("en");
+    await screen.findByTestId("notes-settings-tab-aiSkills");
+    fireEvent.click(screen.getByTestId("notes-settings-tab-aiSkills"));
     await screen.findByTestId("notes-skill-row-improveWriting");
     expect(screen.getByText("Improve writing")).toBeTruthy();
     expect(screen.getByText("Selection rewrite")).toBeTruthy();
@@ -48,6 +52,8 @@ describe("NotesPanel AI skills", () => {
 
   it("edits a built-in prompt and resets it to the localized default", async () => {
     const api = renderPanel("zh");
+    await screen.findByTestId("notes-settings-tab-aiSkills");
+    fireEvent.click(screen.getByTestId("notes-settings-tab-aiSkills"));
     await screen.findByTestId("notes-skill-row-improveWriting");
     fireEvent.click(screen.getByTestId("notes-skill-edit-improveWriting"));
     const editor = (await screen.findByTestId("notes-skill-prompt-improveWriting")) as HTMLTextAreaElement;
@@ -67,18 +73,40 @@ describe("NotesPanel AI skills", () => {
     expect((screen.getByTestId("notes-skill-prompt-improveWriting") as HTMLTextAreaElement).value).toContain("clarity");
   });
 
-  it("adds a custom cursor skill and supports deleting it", async () => {
+  it("creates, edits and deletes a custom skill through the editor", async () => {
     const api = renderPanel("zh");
-    await screen.findByTestId("notes-skill-row-continueWrite");
+    await screen.findByTestId("notes-settings-tab-aiSkills");
+    fireEvent.click(screen.getByTestId("notes-settings-tab-aiSkills"));
+    await screen.findByTestId("notes-skill-tab-cursor");
+    fireEvent.click(screen.getByTestId("notes-skill-tab-cursor"));
     fireEvent.click(screen.getByTestId("notes-skill-add-cursor"));
+    const nameInput = (await screen.findByTestId("notes-skill-name-input")) as HTMLInputElement;
+    const promptInput = screen.getByTestId("notes-skill-prompt-input") as HTMLTextAreaElement;
+    fireEvent.click(screen.getByTestId("notes-skill-save"));
+    expect(screen.getByTestId("notes-skill-editor-error").hidden).toBe(false);
+    fireEvent.change(nameInput, { target: { value: "翻译成英文" } });
+    fireEvent.change(promptInput, { target: { value: "Translate: {editor}" } });
+    fireEvent.click(screen.getByTestId("notes-skill-save"));
     await waitFor(() => {
       const custom = savedSkills(api)?.find((item) => !item.builtin);
       expect(custom?.mode).toBe("cursor");
-      expect(custom?.name).toBe("新续写技能");
+      expect(custom?.name).toBe("翻译成英文");
+      expect(custom?.prompt).toBe("Translate: {editor}");
       expect(custom?.enabled).toBe(true);
     });
     const custom = savedSkills(api)!.find((item) => !item.builtin)!;
     await screen.findByTestId(`notes-skill-row-${custom.id}`);
+    fireEvent.click(screen.getByTestId(`notes-skill-edit-${custom.id}`));
+    await screen.findByTestId("notes-skill-editor");
+    expect((screen.getByTestId("notes-skill-name-input") as HTMLInputElement).value).toBe("翻译成英文");
+    fireEvent.change(screen.getByTestId("notes-skill-name-input"), {
+      target: { value: "英文翻译" },
+    });
+    fireEvent.click(screen.getByTestId("notes-skill-save"));
+    await waitFor(() => {
+      expect(savedSkills(api)?.find((item) => item.id === custom.id)?.name).toBe("英文翻译");
+    });
+    fireEvent.click(screen.getByTestId(`notes-skill-delete-${custom.id}`));
     fireEvent.click(screen.getByTestId(`notes-skill-delete-${custom.id}`));
     await waitFor(() => {
       expect(savedSkills(api)?.some((item) => item.id === custom.id)).toBe(false);
@@ -180,6 +208,8 @@ describe("NotesPanel AI skills", () => {
 
   it("drag-reorders AI skills inside their mode group", async () => {
     const api = renderPanel("zh");
+    await screen.findByTestId("notes-settings-tab-aiSkills");
+    fireEvent.click(screen.getByTestId("notes-settings-tab-aiSkills"));
     await screen.findByTestId("notes-skill-drag-improveWriting");
     const dataTransfer = {
       data: {} as Record<string, string>,
@@ -193,9 +223,9 @@ describe("NotesPanel AI skills", () => {
       },
       setDragImage() {},
     };
-    fireEvent.dragStart(screen.getByTestId("notes-skill-drag-improveWriting"), { dataTransfer });
-    fireEvent.dragOver(screen.getByTestId("notes-skill-row-emojify"), { dataTransfer });
-    fireEvent.drop(screen.getByTestId("notes-skill-row-emojify"), { dataTransfer });
+    fireEvent.dragStart(screen.getByTestId("notes-skill-drag-emojify"), { dataTransfer });
+    fireEvent.dragOver(screen.getByTestId("notes-skill-row-improveWriting"), { dataTransfer });
+    fireEvent.drop(screen.getByTestId("notes-skill-row-improveWriting"), { dataTransfer });
     await waitFor(() => {
       const skills = savedSkills(api);
       expect(skills?.[0].id).toBe("emojify");

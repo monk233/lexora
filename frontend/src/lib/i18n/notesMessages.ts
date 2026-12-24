@@ -40,6 +40,8 @@ export const notesZh: Record<string, string> = {
   "settings.notes.aiSkillsGroupHintCursor":
     "光标处或空行出现；生成结果直接在光标处流式插入，可接受或丢弃。",
   "settings.notes.aiSkillsEdit": "编辑技能",
+  "settings.notes.aiSkillsEditorNew": "新建 AI 技能",
+  "settings.notes.aiSkillsEditorEdit": "编辑 AI 技能",
   "settings.notes.aiSkillsDelete": "删除技能",
   "settings.notes.aiSkillsEnabled": "启用该技能",
   "settings.notes.aiSkillsNamePlaceholder": "技能名称",
@@ -263,6 +265,8 @@ export const notesEn: Record<string, string> = {
   "settings.notes.aiSkillsGroupHintCursor":
     "Shown at the cursor or on an empty block; the result streams inline and can be accepted or discarded.",
   "settings.notes.aiSkillsEdit": "Edit skill",
+  "settings.notes.aiSkillsEditorNew": "New AI skill",
+  "settings.notes.aiSkillsEditorEdit": "Edit AI skill",
   "settings.notes.aiSkillsDelete": "Delete skill",
   "settings.notes.aiSkillsEnabled": "Enable skill",
   "settings.notes.aiSkillsNamePlaceholder": "Skill name",
