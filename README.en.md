@@ -10,6 +10,7 @@
   <a href="LICENSE"><img alt="License: MITNC-1.0" src="https://img.shields.io/badge/License-MITNC--1.0-red.svg"></a>
   <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4">
   <a href="https://github.com/monk233/lexora/releases"><img alt="Release" src="https://img.shields.io/github/v/release/monk233/lexora?label=release"></a>
+  <a href="https://www.deepseek.com/"><img alt="DeepSeek" src="https://img.shields.io/badge/DeepSeek-AI-4D6BFE"></a>
 </p>
 
 <p align="center">
@@ -98,12 +99,6 @@ Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING
 
 Thanks to **Taste Skill (design-taste-frontend)** for the design approach and theme system that keep Lexora's interface calm, clear and distinctive.
 
-Thanks to **Tauri**, **Rust**, **React**, **Vite**, **Tailwind CSS**, **Rare UI**, **Lucide**, **llama.cpp**, **Qwen3.5**, **rdev**, **whatlang**, **xcap**, **screenshot-stitch**, **native-ocr**, and everyone who contributed feedback, tests and ideas.
+Thanks to these open-source projects and communities: [Tauri](https://tauri.app/), [Rust](https://www.rust-lang.org/), [React](https://react.dev/), [Vite](https://vite.dev/), [Tailwind CSS](https://tailwindcss.com/), [Rare UI](https://www.npmjs.com/package/@rare-ui/core), [Lucide](https://lucide.dev/), [llama.cpp](https://github.com/ggml-org/llama.cpp), [Qwen3.5](https://qwen.ai/), [rdev](https://github.com/Narsil/rdev), [whatlang](https://github.com/greyblake/whatlang-rs), [xcap](https://github.com/nashaofu/xcap), [screenshot-stitch](https://github.com/moorbrook/screenshot-stitch), [native-ocr](https://github.com/trypsynth/native-ocr), and everyone who contributed feedback, tests and ideas.
 
-## Official links
-
-- **GitHub**: <https://github.com/monk233/lexora>
-- **Releases**: <https://github.com/monk233/lexora/releases>
-- **Issues**: <https://github.com/monk233/lexora/issues>
-- **Changelog**: [CHANGELOG.md](CHANGELOG.md) (中文 / English)
-- **License**: [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)
+Project links: [GitHub](https://github.com/monk233/lexora) · [Releases](https://github.com/monk233/lexora/releases) · [Issues](https://github.com/monk233/lexora/issues) · [CHANGELOG](CHANGELOG.md) · [License](LICENSE)

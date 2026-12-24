@@ -10,6 +10,7 @@
   <a href="LICENSE"><img alt="License: MITNC-1.0" src="https://img.shields.io/badge/License-MITNC--1.0-red.svg"></a>
   <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4">
   <a href="https://github.com/monk233/lexora/releases"><img alt="Release" src="https://img.shields.io/github/v/release/monk233/lexora?label=release"></a>
+  <a href="https://www.deepseek.com/"><img alt="DeepSeek" src="https://img.shields.io/badge/DeepSeek-AI-4D6BFE"></a>
 </p>
 
 <p align="center">
@@ -98,12 +99,6 @@ cd src-tauri; cargo test # Rust 后端测试
 
 感谢 **Taste Skill（design-taste-frontend）** 提供的设计方法与主题体系，让 Lexora 的界面能保持克制、清晰而有个性。
 
-感谢这些开源项目与社区：**Tauri**、**Rust**、**React**、**Vite**、**Tailwind CSS**、**Rare UI**、**Lucide**、**llama.cpp**、**Qwen3.5**、**rdev**、**whatlang**、**xcap**、**screenshot-stitch**、**native-ocr**，以及所有提交反馈、测试和建议的贡献者。
+感谢这些开源项目与社区：[Tauri](https://tauri.app/)、[Rust](https://www.rust-lang.org/)、[React](https://react.dev/)、[Vite](https://vite.dev/)、[Tailwind CSS](https://tailwindcss.com/)、[Rare UI](https://www.npmjs.com/package/@rare-ui/core)、[Lucide](https://lucide.dev/)、[llama.cpp](https://github.com/ggml-org/llama.cpp)、[Qwen3.5](https://qwen.ai/)、[rdev](https://github.com/Narsil/rdev)、[whatlang](https://github.com/greyblake/whatlang-rs)、[xcap](https://github.com/nashaofu/xcap)、[screenshot-stitch](https://github.com/moorbrook/screenshot-stitch)、[native-ocr](https://github.com/trypsynth/native-ocr)，以及所有提交反馈、测试和建议的贡献者。
 
-## 官方链接
-
-- **GitHub**：<https://github.com/monk233/lexora>
-- **下载发布版**：<https://github.com/monk233/lexora/releases>
-- **问题反馈**：<https://github.com/monk233/lexora/issues>
-- **更新日志**：[CHANGELOG.md](CHANGELOG.md)（中文 / English）
-- **开源许可**：[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)
+项目主页：[GitHub](https://github.com/monk233/lexora) · [Releases](https://github.com/monk233/lexora/releases) · [Issues](https://github.com/monk233/lexora/issues) · [CHANGELOG](CHANGELOG.md) · [License](LICENSE)

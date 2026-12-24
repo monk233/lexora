@@ -17,7 +17,7 @@
 ### 必须保留的结构（顺序从上到下）
 
 1. Logo、项目名、一句话定位（说明是什么、给谁用、运行平台）。
-2. 状态徽章（License / 平台 / Release 等，控制在 3–4 个）与语言切换。
+2. 状态徽章（License / 平台 / Release / DeepSeek 等，控制在 3–4 个）与语言切换。
 3. **能做什么 / What it does**：两三句话 + 3 个左右核心卖点（如便携、模型自由、隐私可控）。
 4. **功能亮点 / Highlights**：用表格或短卡片。每行：**功能名 + 一句人话说明**；优先列出用户最常用、最有差异化的功能；不要写参数、接口路径、组件实现。
 5. **界面预览 / Screenshots**：最多 4 张代表截图，两列对齐并配一句说明；不要放一长串截图。
@@ -25,7 +25,7 @@
 7. **隐私与数据 / Privacy & data**：数据存放位置、笔记格式、Key 加密、请求去向。
 8. **从源码构建 / Build from source**：只放最少的构建命令和文档链接，详细流程链接到 `docs/building.md`。
 9. **参与贡献 / Contributing**：链接到 `CONTRIBUTING.md`、Issue、文档规范。
-10. **致谢 / Acknowledgements** 与 **官方链接 / Official links**：放在全文最后；列出关键开源项目、贡献者，以及 GitHub、Releases、Issues、Changelog、License 链接。
+10. **致谢 / Acknowledgements** 与项目链接：放在全文最后；列出关键开源项目、贡献者，并为每个致谢的开源项目附上其**官方链接**（官网或官方仓库）；再附 Lexora 的 GitHub、Releases、Issues、Changelog、License 链接。
 
 ### 禁止 / 避免
 
@@ -68,7 +68,7 @@
 ## 四、发布前检查清单
 
 - [ ] README 两份语言版本结构一致、无过时内容、无顶部版本长文。
-- [ ] README 功能亮点用表格/短句，无内部实现术语；末尾有致谢和官方链接。
+- [ ] README 功能亮点用表格/短句，无内部实现术语；末尾有致谢（开源项目带官方链接）和项目链接。
 - [ ] CHANGELOG 中文在上、英文在下，版本标题/日期正确，版本小节均已压缩成重点。
 - [ ] 本次变更已写入 `[Unreleased]`，英文章节同步。
 - [ ] 发布时 `scripts/release-notes.ps1 -Version X.Y.Z` 能从中文部分生成 Release Notes。
