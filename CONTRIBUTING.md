@@ -32,6 +32,14 @@ fix(engine): handle SSE chunks split inside UTF-8 sequences
 docs: update portable build guide
 ```
 
+## 文档规范
+
+`README.md` / `README.en.md` / `CHANGELOG.md` 以及每次版本说明必须遵循 [文档书写规范](docs/writing-style.md)：
+
+- README 只保留用户视角的产品定位、重点功能、截图、快速上手、隐私、构建、贡献、致谢与官方链接；不把版本长文、内部实现、schema 版本号或测试数量放进 README。
+- CHANGELOG **中文在上、English below**；每个版本只写 3–6 条用户能感知的重点，用结果描述，不写内部轮次、文件/函数/CSS 细节。
+- 中英文文档同步更新；发布前用 `scripts/release-notes.ps1` 校验版本小节可被读取。
+
 ## 提 Issue
 
 请附上：
