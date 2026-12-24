@@ -4,6 +4,22 @@
 
 ## [Unreleased]
 
+### R39.46：媒体/普通文件复制剪切真正写入系统剪贴板（CF_HDROP + PNG/DIB + 文本）
+
+- **纠正 R39.45 理解偏差**：右键媒体/普通文件的复制/剪切需要把实际文件内容写入**系统剪贴板**，而不只是文件名文本/应用内剪贴板。保留内部媒体节点以便应用内重新粘贴，同时新增真实系统剪贴板写入。
+- **Rust 新命令 `notes_copy_media_to_clipboard(name, url, text)`**（`notes.rs`，已在 `main.rs` 注册）：
+  - 输入来源：`data:` URL 解码（`base64`）、`http(s)` 下载（reqwest 20s 超时）、`file://` 读取；写临时文件到 `%TEMP%\lexora-clipboard\<pid>-<ms>\<sanitized name>`；按 MIME 自动补扩展名，过滤非法路径字符，限制 180 字符。
+  - 媒体文本确定：优先 `name`，其次 caption，再次 URL 文件名；普通文件（PDF 等）保留原文件名。
+  - 图片同时编码为 PNG 和 CF_DIB（BMP 40 字节头 + BGRA 底向上像素）；普通文件仅文件列表 + 文本。
+- **Win32 `win32.rs::write_clipboard_files`**：一次 `EmptyClipboard` 写入 `CF_HDROP`（DROPFILES + UTF-16 双 null 终止路径列表）、`CF_UNICODETEXT`（文件名/URL）、图片额外注册 `"PNG"` 格式与 `CF_DIB`；沿用 OpenClipboard 重试/CloseClipboard。
+- **前端**：`BlockContextMenu.copyPayload` 媒体/文件节点改调 `invokeSafe("notes_copy_media_to_clipboard", {name,url,text})`；成功即真实系统文件剪贴板，失败才退回 `navigator.clipboard.writeText(plainText)`；剪切仍在复制成功后删除节点。
+- **真实系统剪贴板验证**（远程调试真实 notes.html）：
+  - 右键图片 → 复制：Windows clipboard 格式含 `FileDrop, UnicodeText, PNG, DeviceIndependentBitmap, Bitmap`；`GetText()=测试图.png`；FileDrop 文件 `…\Temp\lexora-clipboard\...\测试图.png` 存在 3250 bytes；`GetImage()` 可得 `800×400` 位图。
+  - 右键 PDF 文件节点 → 复制：格式 `FileDrop, UnicodeText`；`GetText()=report.pdf`；FileDrop 文件 `…\report.pdf` 存在 31 bytes，内容为 `%PDF-1.4…%%EOF`。
+  - 菜单打开/关闭 active 仍为编辑器，`ERRORS []`。
+- **验证**：`cargo check --release`、`typecheck:web`、`npm run build` 通过。
+- **发布**：Windows x64 release `23,690,752 bytes`，SHA-256 `05720A012B43D05F18779914C46DDCD9697BF6EA3ADCDEFD2C7B53D6489D9A66`。
+
 ### R39.45：右键菜单保持编辑器焦点、媒体/文件复制剪切、AI 技能配置按划词行为设计重做
 
 - **1) 自定义右键菜单打开时保持用户光标聚焦**：
