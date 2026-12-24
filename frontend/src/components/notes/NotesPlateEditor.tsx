@@ -7,10 +7,12 @@ import {
   useRef,
   type ClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { KEYS, type Value } from "platejs";
 import { AIChatPlugin } from "@platejs/ai/react";
+import { BlockSelectionPlugin } from "@platejs/selection/react";
 import { BlockPlaceholderPlugin, Plate, usePlateEditor } from "platejs/react";
 
 import { cn } from "@/lib/utils";
@@ -468,6 +470,55 @@ function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectio
       []
     );
 
+    const handleContextMenuCapture = useCallback(
+      (event: ReactMouseEvent<HTMLDivElement>) => {
+        const native = event.nativeEvent as MouseEvent & {
+          __notesContextReplay?: boolean;
+        };
+        if (native.__notesContextReplay) return;
+        event.preventDefault();
+        const target = event.target as Element | null;
+        if (!target || typeof target.closest !== "function") return;
+        const root = event.currentTarget;
+        const editable = root.querySelector<HTMLElement>(".slate-editor");
+        if (!editable || !target.closest(".slate-editor")) return;
+        // Plate's BlockSelectionPlugin stops contextmenu propagation when the
+        // editor has focus but the right-clicked block is not yet selected.
+        // Replay the event on the editor surface so the Radix trigger opens
+        // our custom menu instead of being swallowed.
+        event.stopPropagation();
+        const blockElement = target.closest<HTMLElement>(
+          '[data-slate-node="element"][data-block-id]'
+        );
+        const blockId = blockElement?.getAttribute("data-block-id");
+        if (blockId && !editor.api.isExpanded()) {
+          try {
+            editor.getApi(BlockSelectionPlugin).blockSelection.set(blockId);
+          } catch {
+            // Keep the current selection if the block cannot be selected.
+          }
+        }
+        const replay = new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          view: window,
+          button: 2,
+          buttons: 0,
+          clientX: event.clientX,
+          clientY: event.clientY,
+          screenX: event.screenX,
+          screenY: event.screenY,
+        });
+        (replay as MouseEvent & { __notesContextReplay?: boolean }).__notesContextReplay = true;
+        // Dispatching inside React's capture handler can be swallowed by the
+        // event system's re-entrancy guard; replay in the next task instead.
+        window.setTimeout(() => {
+          if (editable.isConnected) editable.dispatchEvent(replay);
+        }, 0);
+      },
+      [editor]
+    );
+
     const skills = normalizeNotesAiSkills(aiSkills);
   const toolbarItems = normalizeNotesSelectionToolbar(selectionToolbar);
     const slashCommandItems = normalizeNotesSlashCommands(slashCommands);
@@ -487,6 +538,7 @@ function NotesPlateEditor({ initialMarkdown, editable = true, aiSkills, selectio
             onKeyDownCapture={handleEditorKeyDownCapture}
             onPointerDownCapture={handleContextPointerDownCapture}
             onPointerUpCapture={handleContextPointerUpCapture}
+            onContextMenuCapture={handleContextMenuCapture}
             onContextMenu={(event) => event.preventDefault()}
           >
             <Editor
