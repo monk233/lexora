@@ -1,6 +1,6 @@
 [package]
 name = "lexora"
-version = "0.4.6"
+version = "0.4.7"
 description = "Lexora desktop shell: selection translator for Windows"
 edition = "2021"
 license-file = "../LICENSE"

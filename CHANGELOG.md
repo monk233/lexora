@@ -4,6 +4,18 @@
 
 # 中文
 
+## [0.4.7] - 2026-12-30
+
+### 新增
+
+- **主动唤出划词工具条与快捷键开关**：新增全局快捷键 `Alt+C` 主动唤出划词工具条；所有全局快捷键均支持独立开关，并统一规范化快捷键名称。
+- **搜索技能智能识别链接**：划词内容为网址时，触发搜索技能会直接在浏览器中打开链接，而非跳转搜索引擎。
+
+### 修复
+
+- **划词触发与复制体验**：修复任意双击误弹划词工具条，以及划词后按 `Ctrl+C` 复制失败甚至误输入字符 `c` 的问题；优化划词行为中搜索配置项的展示位置。
+- **长截图滚动更完整**：修复滚动截图时漏掉部分画面的问题，优化平滑滚动、固定页眉/页脚/侧栏及超长页面下的连续拼接与自动滚动停靠体验。
+
 ## [0.4.6] - 2026-12-24
 
 ### 新增
@@ -96,6 +108,18 @@
 - 支持 38 种翻译语言、自定义技能与提示词、图标选择、拖拽排序、Markdown 流式渲染、托盘驻留、自动更新和便携单文件发布。
 
 # English
+
+### [0.4.7] - 2026-12-30
+
+#### Added
+
+- **Manual selection toolbar hotkey and per-shortcut toggles**: added a global `Alt+C` hotkey to summon the selection toolbar on demand, independent enable/disable switches for all global hotkeys, and unified shortcut labels.
+- **Smart link detection in Search**: triggering the Search skill on a URL opens the link directly in the browser instead of sending it to a search engine.
+
+#### Fixed
+
+- **Selection triggers and copying**: fixed false toolbar popups on arbitrary double-clicks and `Ctrl+C` copy races that could type `c`; moved the search engine settings directly under the Search skill.
+- **More reliable scrolling screenshots**: fixed missed/skipped content while scrolling, improving continuous stitching for smooth scrolls, fixed headers/footers/sidebars, very long pages, and auto-scroll end detection.
 
 ### [0.4.6] - 2026-12-24
 
