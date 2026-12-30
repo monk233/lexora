@@ -1,7 +1,7 @@
 [package]
 name = "lexora"
 version = "0.4.7"
-description = "Lexora desktop shell: selection translator for Windows"
+description = "Lexora desktop shell: selection translator for Windows and macOS"
 edition = "2021"
 license-file = "../LICENSE"
 # whatlang 0.18 (offline language detection) requires rustc >= 1.85; CI uses
@@ -14,8 +14,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 # `protocol-asset` exposes `asset_protocol_scope()` so recordings in a
 # user-chosen output directory can be played/previewed via `asset://localhost`.
-tauri = { version = "2", features = ["tray-icon", "protocol-asset"] }
-webview2-com = "0.39"
+tauri = { version = "2", features = ["tray-icon", "protocol-asset", "macos-private-api"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-clipboard-manager = "2"
@@ -24,7 +23,6 @@ tauri-plugin-notification = "2"
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-winreg = "0.55"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync"] }
 reqwest = { version = "0.12", features = ["json", "stream"] }
 futures-util = "0.3"
@@ -33,11 +31,6 @@ urlencoding = "2"
 rdev = "0.5"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 flate2 = "1"
-# Screenshot capture + on-device OCR + screenshot tools. `wgc` captures through
-# Windows Graphics Capture, so `WDA_EXCLUDEFROMCAPTURE` is honored (the open
-# settings/picker windows stay out of the frozen screenshot, contract §10.1) and
-# hardware-composited content is not grabbed as black.
-xcap = { version = "0.9", features = ["wgc"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 screenshot-stitch = "0.1"
 base64 = "0.22"
@@ -47,6 +40,20 @@ native-ocr = "0.2"
 # and microphones share one capture path. No GPL binary is bundled; video is
 # encoded by the user's FFmpeg (libx264/AAC).
 cpal = "0.18.2"
+# Offline source-language detection for the quick-translate panel: pure Rust,
+# no system dependencies. Fixes Latin-script languages (e.g. Swedish) being
+# reported as English by the old character-script heuristic.
+whatlang = "0.18.0"
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+winreg = "0.55"
+tauri-winrt-notification = "0.8.1"
+# Screenshot capture + on-device OCR + screenshot tools. `wgc` captures through
+# Windows Graphics Capture, so `WDA_EXCLUDEFROMCAPTURE` is honored (the open
+# settings/picker windows stay out of the frozen screenshot, contract §10.1) and
+# hardware-composited content is not grabbed as black.
+xcap = { version = "0.9", features = ["wgc"] }
 windows = { version = "0.62", features = [
   "Win32_Foundation",
   "Win32_Storage_FileSystem",
@@ -75,13 +82,16 @@ windows = { version = "0.62", features = [
   "Win32_System_Time",
   "Win32_Media"
 ] }
-# Offline source-language detection for the quick-translate panel: pure Rust,
-# no system dependencies. Fixes Latin-script languages (e.g. Swedish) being
-# reported as English by the old character-script heuristic.
-whatlang = "0.18.0"
 
-[target.'cfg(windows)'.dependencies]
-tauri-winrt-notification = "0.8.1"
+[target.'cfg(not(windows))'.dependencies]
+xcap = "0.9"
+sha2 = "0.10"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri-plugin-global-shortcut = "2"
 
 [dev-dependencies]
 tempfile = "3"

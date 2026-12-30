@@ -7,6 +7,13 @@
 
 use std::path::{Path, PathBuf};
 
+/// Binary name of the managed llama.cpp server for the current OS.
+pub const LLAMA_BINARY_NAME: &str = if cfg!(windows) {
+    "llama-server.exe"
+} else {
+    "llama-server"
+};
+
 /// Environment override for the whole data directory (tests, dev harnesses).
 pub const ENV_DATA_DIR: &str = "LEXORA_DATA_DIR";
 /// Environment override for the GGUF model directory.
@@ -70,11 +77,11 @@ impl AppPaths {
     }
 
     pub fn llama_binary(&self) -> PathBuf {
-        self.engine_dir.join("llama-server.exe")
+        self.engine_dir.join(LLAMA_BINARY_NAME)
     }
 
     pub fn gpu_llama_binary(&self) -> PathBuf {
-        self.gpu_engine_dir.join("llama-server.exe")
+        self.gpu_engine_dir.join(LLAMA_BINARY_NAME)
     }
 
     /// Directory of the installed engine package for `cpu` or `gpu`.
@@ -87,7 +94,7 @@ impl AppPaths {
     }
 
     pub fn llama_binary_for(&self, device: &str) -> PathBuf {
-        self.engine_dir_for(device).join("llama-server.exe")
+        self.engine_dir_for(device).join(LLAMA_BINARY_NAME)
     }
 
     pub fn engine_installed(&self) -> bool {
@@ -113,24 +120,49 @@ fn resolve_data_dir() -> PathBuf {
             return project_root.join("data");
         }
     }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(exe_dir) = exe.parent() {
-            let candidate = exe_dir.join("data");
-            if dir_is_writable(exe_dir) {
-                return candidate;
+    #[cfg(target_os = "macos")]
+    {
+        return appdata_dir();
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(exe_dir) = exe.parent() {
+                let candidate = exe_dir.join("data");
+                if dir_is_writable(exe_dir) {
+                    return candidate;
+                }
             }
         }
+        appdata_dir()
     }
-    appdata_dir()
 }
 
 fn appdata_dir() -> PathBuf {
+    #[cfg(windows)]
     if let Some(appdata) = std::env::var_os("APPDATA") {
         return PathBuf::from(appdata).join("Lexora");
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(home) = std::env::var_os("HOME") {
+        return PathBuf::from(home)
+            .join("Library")
+            .join("Application Support")
+            .join("Lexora");
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        if let Some(xdg) = std::env::var_os("XDG_DATA_HOME") {
+            return PathBuf::from(xdg).join("Lexora");
+        }
+        if let Some(home) = std::env::var_os("HOME") {
+            return PathBuf::from(home).join(".local").join("share").join("Lexora");
+        }
     }
     std::env::temp_dir().join("Lexora")
 }
 
+#[cfg(not(target_os = "macos"))]
 fn dir_is_writable(dir: &Path) -> bool {
     let probe = dir.join(".lexora-write-test");
     match std::fs::write(&probe, b"ok") {

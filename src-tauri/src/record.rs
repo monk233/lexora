@@ -19,6 +19,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::Write;
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -57,6 +58,7 @@ pub const EVENT_RECORD_START_OPEN: &str = "record-start-open";
 pub const EVENT_RECORD_CLICK_EFFECT: &str = "record-click-effect";
 
 /// `CREATE_NO_WINDOW` for every console child (FFmpeg invocation).
+#[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// `GetMessageW` returns 0 for `WM_QUIT`; the hotkey thread exits and
@@ -404,6 +406,7 @@ impl Drop for PipelineGuard {
 /// Associates a spawned FFmpeg process with one process-wide Job Object that
 /// kills all members when Lexora exits or crashes. The job handle is kept for
 /// the lifetime of the process by design.
+#[cfg(windows)]
 fn bind_child_to_kill_job(child: &Child) {
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
     use windows::Win32::System::JobObjects::{
@@ -442,6 +445,9 @@ fn bind_child_to_kill_job(child: &Child) {
         }
     }
 }
+
+#[cfg(not(windows))]
+fn bind_child_to_kill_job(_child: &Child) {}
 
 fn kill_child_slot(slot: &Arc<Mutex<Option<Child>>>) {
     let mut guard = lock(slot);
@@ -1214,6 +1220,7 @@ fn primary_recording_monitor() -> Result<MonitorInfo, RecordError> {
 /// set_size/set_position calls briefly painted the expanded window at the old
 /// top-left (jumping upward before the position update), which showed as a
 /// flicker every time a dropdown opened.
+#[cfg(windows)]
 fn set_hwnd_start_bounds(
     hwnd: windows::Win32::Foundation::HWND,
     x: i32,
@@ -1236,12 +1243,26 @@ fn set_hwnd_start_bounds(
     }
 }
 
+#[cfg(windows)]
 fn set_start_panel_bounds(
     window: &tauri::WebviewWindow,
     geometry: &StartPanelGeometry,
 ) -> Result<(), String> {
     let hwnd = window.hwnd().map_err(|error| error.to_string())?;
     set_hwnd_start_bounds(hwnd, geometry.x, geometry.y, geometry.width, geometry.height)
+}
+
+#[cfg(not(windows))]
+fn set_start_panel_bounds(
+    window: &tauri::WebviewWindow,
+    geometry: &StartPanelGeometry,
+) -> Result<(), String> {
+    window
+        .set_position(PhysicalPosition::new(geometry.x, geometry.y))
+        .map_err(|error| error.to_string())?;
+    window
+        .set_size(PhysicalSize::new(geometry.width.max(1), geometry.height.max(1)))
+        .map_err(|error| error.to_string())
 }
 
 fn start_panel_target_slot() -> &'static Mutex<Option<StartPanelGeometry>> {
@@ -1260,6 +1281,7 @@ fn clear_start_panel_target() {
 /// target with an ease-out cubic curve. Each new target bumps the generation
 /// counter, so rapid dropdown/tab switches retarget from the live rectangle
 /// instead of queuing or snapping.
+#[cfg(windows)]
 fn animate_start_panel_bounds(
     window: &tauri::WebviewWindow,
     from: StartPanelGeometry,
@@ -1447,7 +1469,6 @@ fn start_start_panel_hit_test(app: &AppHandle) {
     let _ = std::thread::Builder::new()
         .name("lexora-start-hit-test".to_string())
         .spawn(move || {
-            use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
             let mut ignored = false;
             loop {
                 let Some(window) = app.get_webview_window(RECORD_START_LABEL) else {
@@ -1485,9 +1506,7 @@ fn start_start_panel_hit_test(app: &AppHandle) {
                         })
                         .unwrap_or(true)
                 };
-                let left_down = unsafe {
-                    (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0
-                };
+                let left_down = crate::win32::is_primary_mouse_down();
                 let should_ignore = !inside && !left_down;
                 if should_ignore != ignored {
                     let _ = window.set_ignore_cursor_events(should_ignore);
@@ -3333,13 +3352,20 @@ pub fn abort_active(app: &AppHandle) {
 /// (also covered by the Job Object if the process crashes) and waits briefly
 /// for pipelines to remove their temporary directories.
 pub fn shutdown(app: &AppHandle) {
-    use windows::Win32::Foundation::{LPARAM, WPARAM};
-    use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_QUIT};
-    let thread_id = HOTKEY_THREAD_ID.swap(0, Ordering::SeqCst);
-    if thread_id != 0 {
-        unsafe {
-            let _ = PostThreadMessageW(thread_id, WM_QUIT, WPARAM(0), LPARAM(0));
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::{LPARAM, WPARAM};
+        use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_QUIT};
+        let thread_id = HOTKEY_THREAD_ID.swap(0, Ordering::SeqCst);
+        if thread_id != 0 {
+            unsafe {
+                let _ = PostThreadMessageW(thread_id, WM_QUIT, WPARAM(0), LPARAM(0));
+            }
         }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        crate::macos_hotkey::unregister_all(app);
     }
     let Some(state) = app.try_state::<Arc<AppState>>() else {
         return;
@@ -3462,6 +3488,7 @@ fn new_session_id() -> String {
 }
 
 /// Local-time filename component `YYYYMMDD-HHMMSS`.
+#[cfg(windows)]
 fn timestamp_now_compact() -> String {
     use windows::Win32::Foundation::SYSTEMTIME;
     use windows::Win32::System::SystemInformation::GetLocalTime;
@@ -3469,11 +3496,38 @@ fn timestamp_now_compact() -> String {
     format_compact_timestamp(&time)
 }
 
+#[cfg(windows)]
 fn format_compact_timestamp(time: &windows::Win32::Foundation::SYSTEMTIME) -> String {
     format!(
         "{:04}{:02}{:02}-{:02}{:02}{:02}",
         time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond
     )
+}
+
+#[cfg(unix)]
+fn timestamp_now_compact() -> String {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as libc::time_t)
+        .unwrap_or(0);
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    unsafe {
+        let _ = libc::localtime_r(&now, &mut tm);
+    }
+    format!(
+        "{:04}{:02}{:02}-{:02}{:02}{:02}",
+        tm.tm_year + 1900,
+        tm.tm_mon + 1,
+        tm.tm_mday,
+        tm.tm_hour,
+        tm.tm_min,
+        tm.tm_sec
+    )
+}
+
+#[cfg(not(any(windows, unix)))]
+fn timestamp_now_compact() -> String {
+    format!("{}", now_epoch_ms() / 1000)
 }
 
 /// Picks a non-existing `<stem>.<ext>`, then `<stem>-2.<ext>`, `-3`…
@@ -3915,12 +3969,14 @@ fn resolve_capture_source(settings: &RecordSettings) -> Result<ResolvedSource, R
 // Window + audio source enumeration
 // ---------------------------------------------------------------------------
 
+#[cfg(windows)]
 struct WindowEnumState {
     own_pid: u32,
     virtual_bounds: SourceBounds,
     windows: Vec<WindowInfo>,
 }
 
+#[cfg(windows)]
 unsafe extern "system" fn enum_window_proc(
     hwnd: windows::Win32::Foundation::HWND,
     lparam: windows::Win32::Foundation::LPARAM,
@@ -3936,6 +3992,7 @@ unsafe extern "system" fn enum_window_proc(
     BOOL(1)
 }
 
+#[cfg(windows)]
 fn enumerate_windows() -> Vec<WindowInfo> {
     use windows::Win32::Foundation::LPARAM;
     use windows::Win32::System::Threading::GetCurrentProcessId;
@@ -3959,6 +4016,58 @@ fn enumerate_windows() -> Vec<WindowInfo> {
     state.windows
 }
 
+#[cfg(not(windows))]
+fn enumerate_windows() -> Vec<WindowInfo> {
+    let monitors = enumerate_monitors().unwrap_or_default();
+    let Some(virtual_bounds) = monitors_union(&monitors) else {
+        return Vec::new();
+    };
+    let Ok(windows) = xcap::Window::all() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for window in windows {
+        if out.len() >= 600 || window.is_minimized().unwrap_or(true) {
+            continue;
+        }
+        let app = window.app_name().unwrap_or_default();
+        if app.is_empty() || app.eq_ignore_ascii_case("lexora") {
+            continue;
+        }
+        let title = window.title().unwrap_or_default().trim().to_string();
+        if title.is_empty() {
+            continue;
+        }
+        let raw = SourceBounds {
+            x: window.x().unwrap_or(0),
+            y: window.y().unwrap_or(0),
+            width: window.width().unwrap_or(0),
+            height: window.height().unwrap_or(0),
+        };
+        if raw.width < 64 || raw.height < 64 || raw.width > 32_768 || raw.height > 32_768 {
+            continue;
+        }
+        let Some(clipped) = intersect_bounds(raw, virtual_bounds) else {
+            continue;
+        };
+        if clipped.width < 64 || clipped.height < 64 {
+            continue;
+        }
+        out.push(WindowInfo {
+            id: window.id().unwrap_or(0).to_string(),
+            title,
+            app: app.clone(),
+            kind: window_kind_for_app(&app).to_string(),
+            x: clipped.x,
+            y: clipped.y,
+            width: clipped.width as i32,
+            height: clipped.height as i32,
+        });
+    }
+    out
+}
+
+#[cfg(windows)]
 fn inspect_candidate_window(
     hwnd: windows::Win32::Foundation::HWND,
     own_pid: u32,
@@ -4073,6 +4182,7 @@ fn inspect_candidate_window(
     })
 }
 
+#[cfg(windows)]
 fn window_process_name(pid: u32) -> String {
     use windows::core::PWSTR;
     use windows::Win32::Foundation::CloseHandle;
@@ -4252,6 +4362,7 @@ fn configured_ffmpeg(settings: &RecordSettings) -> (String, &'static str) {
 
 fn hidden_command(program: &str) -> Command {
     let mut command = Command::new(program);
+    #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
     command
 }
@@ -4298,16 +4409,22 @@ fn resolve_ffmpeg_program(program: &str) -> String {
     }
     if let Some(paths) = std::env::var_os("PATH") {
         let lower = trimmed.to_ascii_lowercase();
-        let file_name = if lower.ends_with(".exe") {
-            trimmed.to_string()
-        } else {
+        let file_name = if cfg!(windows) && !lower.ends_with(".exe") {
             format!("{trimmed}.exe")
+        } else {
+            trimmed.to_string()
         };
         for directory in std::env::split_paths(&paths) {
             let candidate = directory.join(&file_name);
             if candidate.is_file() {
                 return candidate.to_string_lossy().into_owned();
             }
+        }
+    }
+    #[cfg(target_os = "macos")]
+    for candidate in ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"] {
+        if Path::new(candidate).is_file() {
+            return candidate.to_string();
         }
     }
     trimmed.to_string()
@@ -4354,26 +4471,43 @@ fn probe_ffmpeg(settings: &RecordSettings) -> Result<FfmpegTool, RecordError> {
     })
 }
 
+#[cfg(windows)]
 const FFMPEG_DOWNLOAD_URL: &str =
     "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-win32-x64.gz";
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const FFMPEG_DOWNLOAD_URL: &str =
+    "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-darwin-arm64.gz";
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+const FFMPEG_DOWNLOAD_URL: &str =
+    "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-darwin-x64.gz";
+#[cfg(not(any(windows, target_os = "macos")))]
+const FFMPEG_DOWNLOAD_URL: &str =
+    "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-x64.gz";
+
+const FFMPEG_BIN_NAME: &str = if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" };
 
 fn extract_ffmpeg_gz(archive: &Path, bin_dir: &Path) -> Result<PathBuf, String> {
     let file = File::open(archive).map_err(|error| format!("无法打开下载的压缩包：{error}"))?;
     let mut decoder = flate2::read::GzDecoder::new(std::io::BufReader::new(file));
-    let temp = bin_dir.join("ffmpeg.exe.installing");
-    let output = bin_dir.join("ffmpeg.exe");
+    let temp = bin_dir.join(format!("{FFMPEG_BIN_NAME}.installing"));
+    let output = bin_dir.join(FFMPEG_BIN_NAME);
     let mut out = File::create(&temp)
         .map_err(|error| format!("无法写入 FFmpeg 安装目录：{error}"))?;
     std::io::copy(&mut decoder, &mut out)
-        .map_err(|error| format!("无法解压 ffmpeg.exe：{error}"))?;
+        .map_err(|error| format!("无法解压 {FFMPEG_BIN_NAME}：{error}"))?;
     out.flush()
-        .map_err(|error| format!("无法保存 ffmpeg.exe：{error}"))?;
+        .map_err(|error| format!("无法保存 {FFMPEG_BIN_NAME}：{error}"))?;
     drop(out);
     if output.exists() {
         let _ = fs::remove_file(&output);
     }
     fs::rename(&temp, &output)
-        .map_err(|error| format!("无法安装 ffmpeg.exe：{error}"))?;
+        .map_err(|error| format!("无法安装 {FFMPEG_BIN_NAME}：{error}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&output, fs::Permissions::from_mode(0o755));
+    }
     Ok(output)
 }
 
@@ -4546,36 +4680,68 @@ fn raw_capture_args(
     let target_w = output_width.max(2) & !1;
     let target_h = output_height.max(2) & !1;
     let mut args = Vec::new();
-    push_args(
-        &mut args,
-        &[
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-nostats",
-            "-y",
-            "-f",
-            "gdigrab",
-            "-framerate",
-            &fps,
-            "-draw_mouse",
-            if settings.show_cursor { "1" } else { "0" },
-            "-offset_x",
-            &bounds.x.to_string(),
-            "-offset_y",
-            &bounds.y.to_string(),
-            "-video_size",
-            &video_size,
-            "-i",
-            "desktop",
-            "-an",
-        ],
-    );
-    // Capturing at the native size needs no scaling pass: gdigrab already
-    // delivers the source frame size and libx264 can consume it directly.
-    if bounds.width != target_w || bounds.height != target_h {
-        let filter = format!("scale={target_w}:{target_h}:flags=lanczos");
+    #[cfg(target_os = "macos")]
+    {
+        let origin_x = bounds.x.max(0);
+        let origin_y = bounds.y.max(0);
+        push_args(
+            &mut args,
+            &[
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-nostats",
+                "-y",
+                "-f",
+                "avfoundation",
+                "-framerate",
+                &fps,
+                "-capture_cursor",
+                if settings.show_cursor { "1" } else { "0" },
+                "-i",
+                "Capture screen 0:none",
+                "-an",
+            ],
+        );
+        let filter = format!(
+            "crop={}:{}:{origin_x}:{origin_y},scale={target_w}:{target_h}:flags=lanczos",
+            bounds.width, bounds.height
+        );
         push_args(&mut args, &["-vf", &filter]);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        push_args(
+            &mut args,
+            &[
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-nostats",
+                "-y",
+                "-f",
+                "gdigrab",
+                "-framerate",
+                &fps,
+                "-draw_mouse",
+                if settings.show_cursor { "1" } else { "0" },
+                "-offset_x",
+                &bounds.x.to_string(),
+                "-offset_y",
+                &bounds.y.to_string(),
+                "-video_size",
+                &video_size,
+                "-i",
+                "desktop",
+                "-an",
+            ],
+        );
+        // Capturing at the native size needs no scaling pass: gdigrab already
+        // delivers the source frame size and libx264 can consume it directly.
+        if bounds.width != target_w || bounds.height != target_h {
+            let filter = format!("scale={target_w}:{target_h}:flags=lanczos");
+            push_args(&mut args, &["-vf", &filter]);
+        }
     }
     push_args(
         &mut args,
@@ -5174,6 +5340,7 @@ fn normalize_cursor(global_x: i32, global_y: i32, bounds: SourceBounds) -> (f64,
 }
 
 fn start_mouse_tracker(bounds: SourceBounds, click_overlay: Option<AppHandle>) -> MouseTracker {
+    #[cfg(windows)]
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
     let stop = Arc::new(AtomicBool::new(false));
     let thread_stop = stop.clone();
@@ -5184,12 +5351,20 @@ fn start_mouse_tracker(bounds: SourceBounds, click_overlay: Option<AppHandle>) -
             let mut points = Vec::with_capacity(2048);
             let mut previous_down = false;
             loop {
-                let state = unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) };
-                let down = (state as u16 & 0x8000) != 0;
-                let pressed_since_last = (state & 0x0001) != 0;
-                // GetAsyncKeyState's low bit latches quick clicks between polls;
-                // the rising edge covers held-button detection.
-                let click = pressed_since_last || (down && !previous_down);
+                #[cfg(windows)]
+                let (down, click) = {
+                    let state = unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) };
+                    let down = (state as u16 & 0x8000) != 0;
+                    let pressed_since_last = (state & 0x0001) != 0;
+                    // GetAsyncKeyState's low bit latches quick clicks between polls;
+                    // the rising edge covers held-button detection.
+                    (down, pressed_since_last || (down && !previous_down))
+                };
+                #[cfg(not(windows))]
+                let (down, click) = {
+                    let down = crate::win32::is_primary_mouse_down();
+                    (down, down && !previous_down)
+                };
                 previous_down = down;
                 let (global_x, global_y) = crate::win32::cursor_physical();
                 let (x, y) = normalize_cursor(global_x, global_y, bounds);
@@ -5514,6 +5689,7 @@ where
     ))
 }
 
+#[cfg(windows)]
 fn request_hotkey_command(command: HotkeyCommand) -> Result<(), RecordError> {
     use windows::Win32::Foundation::{LPARAM, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW;
@@ -5586,6 +5762,7 @@ fn persist_record_hotkey(app: &AppHandle, normalized: &str) -> HotkeyOutcome {
 
 /// `record_set_hotkey`: normalize, re-register on the message thread (rollback
 /// on conflict), persist only on success and broadcast `state-changed`.
+#[cfg(windows)]
 pub fn set_hotkey(app: &AppHandle, raw: &str) -> HotkeyOutcome {
     let hotkey_enabled = app
         .try_state::<Arc<AppState>>()
@@ -5617,6 +5794,7 @@ pub fn set_hotkey(app: &AppHandle, raw: &str) -> HotkeyOutcome {
 /// Re-synchronizes the registered shortcut after `update_settings` /
 /// `reset_settings`. Failures are logged and leave the previously registered
 /// shortcut active.
+#[cfg(windows)]
 pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
     let desired = if settings.record.hotkey_enabled {
         Some(parse_shortcut(&settings.record.hotkey).unwrap_or_else(default_record_shortcut))
@@ -5652,6 +5830,7 @@ pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
 /// Dedicated message thread for `Alt+Shift+R` (configurable, independent from
 /// the screenshot/chat/quick shortcuts). `WM_APP+3` re-registers at runtime
 /// with rollback; `WM_HOTKEY` toggles the recorder on a Tauri async task.
+#[cfg(windows)]
 pub fn start_hotkey_listener(app: AppHandle) {
     let thread_app = app.clone();
     let spawned = std::thread::Builder::new()
@@ -5797,6 +5976,83 @@ pub fn start_hotkey_listener(app: AppHandle) {
         );
     }
 }
+
+#[cfg(target_os = "macos")]
+pub fn trigger_hotkey(app: &AppHandle) {
+    let toggle_app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        hotkey_toggle(&toggle_app).await;
+    });
+}
+
+#[cfg(target_os = "macos")]
+pub fn set_hotkey(app: &AppHandle, raw: &str) -> HotkeyOutcome {
+    let hotkey_enabled = app
+        .try_state::<Arc<AppState>>()
+        .map(|state| state.settings.get().record.hotkey_enabled)
+        .unwrap_or(true);
+    let normalized = normalize_record_shortcut(raw);
+    let requested = parse_shortcut(&normalized).unwrap_or_else(default_record_shortcut);
+    if !hotkey_enabled {
+        return persist_record_hotkey(app, &normalized);
+    }
+    if let Err(error) =
+        crate::macos_hotkey::register_slot(app, crate::macos_hotkey::HotkeySlot::Record, requested)
+    {
+        let fallback = crate::macos_hotkey::current_shortcut(crate::macos_hotkey::HotkeySlot::Record)
+            .map(|shortcut| shortcut.label())
+            .unwrap_or_else(|| {
+                parse_shortcut(&normalized)
+                    .unwrap_or_else(default_record_shortcut)
+                    .label()
+            });
+        return HotkeyOutcome::Failed {
+            shortcut: fallback,
+            error: error.message,
+            hint: error.hint,
+        };
+    }
+    persist_record_hotkey(app, &normalized)
+}
+
+#[cfg(target_os = "macos")]
+pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
+    if settings.record.hotkey_enabled {
+        let shortcut = parse_shortcut(&settings.record.hotkey).unwrap_or_else(default_record_shortcut);
+        if let Err(error) = crate::macos_hotkey::register_slot(
+            app,
+            crate::macos_hotkey::HotkeySlot::Record,
+            shortcut,
+        ) {
+            record_log_warn(
+                app,
+                &format!("record hotkey sync failed: {} / {}", error.message, error.hint),
+            );
+        }
+    } else {
+        crate::macos_hotkey::unregister_slot(app, crate::macos_hotkey::HotkeySlot::Record);
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn start_hotkey_listener(app: AppHandle) {
+    let settings = app
+        .try_state::<Arc<AppState>>()
+        .map(|state| state.settings.get())
+        .unwrap_or_default();
+    sync_hotkey(&app, &settings);
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn set_hotkey(app: &AppHandle, raw: &str) -> HotkeyOutcome {
+    persist_record_hotkey(app, &normalize_record_shortcut(raw))
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn sync_hotkey(_app: &AppHandle, _settings: &Settings) {}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn start_hotkey_listener(_app: &AppHandle) {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum IdleHotkeyAction {
@@ -6123,14 +6379,23 @@ mod tests {
             height: 1080,
         };
         let raw = raw_capture_args(&bounds, 1280, 720, &settings, Path::new("C:\\tmp\\raw.mp4"));
-        assert_eq!(arg_after(&raw, "-f"), "gdigrab");
+        #[cfg(target_os = "macos")]
+        {
+            assert_eq!(arg_after(&raw, "-f"), "avfoundation");
+            assert_eq!(arg_after(&raw, "-capture_cursor"), "0");
+            assert_eq!(arg_after(&raw, "-i"), "Capture screen 0:none");
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            assert_eq!(arg_after(&raw, "-f"), "gdigrab");
+            assert_eq!(arg_after(&raw, "-draw_mouse"), "0");
+            assert_eq!(arg_after(&raw, "-offset_x"), "-120");
+            assert_eq!(arg_after(&raw, "-offset_y"), "40");
+            assert_eq!(arg_after(&raw, "-video_size"), "1920x1080");
+            assert_eq!(arg_after(&raw, "-i"), "desktop");
+            assert_eq!(arg_after(&raw, "-vf"), "scale=1280:720:flags=lanczos");
+        }
         assert_eq!(arg_after(&raw, "-framerate"), "60");
-        assert_eq!(arg_after(&raw, "-draw_mouse"), "0");
-        assert_eq!(arg_after(&raw, "-offset_x"), "-120");
-        assert_eq!(arg_after(&raw, "-offset_y"), "40");
-        assert_eq!(arg_after(&raw, "-video_size"), "1920x1080");
-        assert_eq!(arg_after(&raw, "-i"), "desktop");
-        assert_eq!(arg_after(&raw, "-vf"), "scale=1280:720:flags=lanczos");
         assert_eq!(arg_after(&raw, "-c:v"), "libx264");
         assert_eq!(arg_after(&raw, "-preset"), "veryfast");
         assert_eq!(arg_after(&raw, "-crf"), "16");
@@ -6291,16 +6556,19 @@ mod tests {
         assert_ne!(first, second);
         assert!(first.exists() && second.exists());
 
-        let time = windows::Win32::Foundation::SYSTEMTIME {
-            wYear: 2026,
-            wMonth: 12,
-            wDay: 21,
-            wHour: 5,
-            wMinute: 45,
-            wSecond: 2,
-            ..Default::default()
-        };
-        assert_eq!(format_compact_timestamp(&time), "20261221-054502");
+        #[cfg(windows)]
+        {
+            let time = windows::Win32::Foundation::SYSTEMTIME {
+                wYear: 2026,
+                wMonth: 12,
+                wDay: 21,
+                wHour: 5,
+                wMinute: 45,
+                wSecond: 2,
+                ..Default::default()
+            };
+            assert_eq!(format_compact_timestamp(&time), "20261221-054502");
+        }
 
         let stale = temp.path().join(".lexora-tmp-old");
         fs::create_dir_all(&stale).unwrap();
@@ -6752,6 +7020,7 @@ mod tests {
     /// synthetic WAV mux, the zoompan auto-focus filter, ffprobe metadata and
     /// a trim+mute edit. Run with:
     /// `cargo test real_ffmpeg_gdigrab_mux_focus_edit_smoke -- --ignored --nocapture`
+    #[cfg(windows)]
     #[test]
     #[ignore = "requires a Windows desktop and FFmpeg/ffprobe on PATH"]
     fn real_ffmpeg_gdigrab_mux_focus_edit_smoke() {

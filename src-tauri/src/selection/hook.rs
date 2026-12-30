@@ -92,17 +92,32 @@ pub(super) fn start(inner: Arc<Inner>) {
 }
 
 fn run(inner: Arc<Inner>) {
+    let mut consecutive_failures = 0u32;
     loop {
         let callback_inner = inner.clone();
         let mut state = HookState::default();
         let result = listen(move |event| on_event(&callback_inner, &mut state, event));
+        let delay = if cfg!(target_os = "macos") && consecutive_failures >= 2 {
+            Duration::from_secs(5)
+        } else {
+            Duration::from_secs(1)
+        };
         match result {
-            Ok(()) => inner.logger.warn("全局输入钩子已停止，1 秒后尝试重启"),
-            Err(error) => inner
-                .logger
-                .warn(&format!("全局输入钩子安装失败：{error:?}，1 秒后重试")),
+            Ok(()) => {
+                consecutive_failures = 0;
+                inner.logger.warn("全局输入钩子已停止，1 秒后尝试重启");
+            }
+            Err(error) => {
+                consecutive_failures = consecutive_failures.saturating_add(1);
+                if consecutive_failures <= 3 || consecutive_failures % 12 == 0 {
+                    inner.logger.warn(&format!(
+                        "全局输入钩子安装失败：{error:?}，{} 秒后重试",
+                        delay.as_secs()
+                    ));
+                }
+            }
         }
-        thread::sleep(Duration::from_secs(1));
+        thread::sleep(delay);
     }
 }
 

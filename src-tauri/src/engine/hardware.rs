@@ -135,7 +135,33 @@ fn platform_hardware() -> (u64, u64, String) {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn platform_hardware() -> (u64, u64, String) {
+    let sysctl = |key: &str| -> Option<String> {
+        let output = std::process::Command::new("/usr/sbin/sysctl")
+            .args(["-n", key])
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        (!text.is_empty()).then_some(text)
+    };
+    let memory = sysctl("hw.memsize")
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(0);
+    let name = sysctl("machdep.cpu.brand_string").unwrap_or_default();
+    // Apple Silicon shares unified memory with the GPU via Metal.
+    let vram = if cfg!(target_arch = "aarch64") {
+        memory.saturating_mul(2) / 3
+    } else {
+        0
+    };
+    (memory, vram, name)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn platform_hardware() -> (u64, u64, String) {
     (0, 0, String::new())
 }

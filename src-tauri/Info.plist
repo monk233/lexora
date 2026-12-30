@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSScreenCaptureUsageDescription</key>
+  <string>Lexora 需要屏幕录制权限以进行截图、长截图和录屏。</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Lexora 需要麦克风权限以在录屏时录制声音。</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Lexora 需要自动化权限以读取选中文本和将文件写入剪贴板。</string>
+</dict>
+</plist>

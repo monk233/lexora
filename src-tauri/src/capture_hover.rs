@@ -19,10 +19,13 @@ use std::sync::Arc;
 use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State};
+#[cfg(windows)]
 use windows::Win32::Foundation::{HWND, RECT};
+#[cfg(windows)]
 use windows::Win32::Graphics::Dwm::{
     DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
 };
+#[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClassNameW, GetDesktopWindow, GetLayeredWindowAttributes, GetTopWindow, GetWindow,
     GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
@@ -66,6 +69,7 @@ struct WindowBounds {
 }
 
 impl WindowBounds {
+    #[cfg(windows)]
     fn from_rect(rect: RECT) -> Self {
         Self {
             left: rect.left,
@@ -169,6 +173,7 @@ pub fn window_rect_at(app: &AppHandle, x: i32, y: i32) -> Option<HoverRect> {
 /// one of `excluded_prefixes`. The recording region overlay passes
 /// `["capture-", "record-"]` so its own full-desktop transparent window can
 /// never become the hover target.
+#[cfg(windows)]
 pub fn window_rect_at_excluding(
     app: &AppHandle,
     x: i32,
@@ -189,7 +194,45 @@ pub fn window_rect_at_excluding(
     unsafe { topmost_bounds_at(x, y, &own_targets) }.map(WindowBounds::to_hover_rect)
 }
 
+#[cfg(not(windows))]
+pub fn window_rect_at_excluding(
+    _app: &AppHandle,
+    x: i32,
+    y: i32,
+    _excluded_prefixes: &[&str],
+) -> Option<HoverRect> {
+    let windows = xcap::Window::all().ok()?;
+    for window in windows {
+        if window.is_minimized().unwrap_or(true) {
+            continue;
+        }
+        let app_name = window.app_name().unwrap_or_default();
+        if app_name.eq_ignore_ascii_case("lexora") {
+            continue;
+        }
+        let left = window.x().unwrap_or(0);
+        let top = window.y().unwrap_or(0);
+        let width = window.width().unwrap_or(0) as i32;
+        let height = window.height().unwrap_or(0) as i32;
+        if !is_snapable_size(width, height) {
+            continue;
+        }
+        let right = left.saturating_add(width);
+        let bottom = top.saturating_add(height);
+        if rect_contains(left, top, right, bottom, x, y) {
+            return Some(HoverRect {
+                x: left,
+                y: top,
+                width,
+                height,
+            });
+        }
+    }
+    None
+}
+
 /// Follow the desktop's explicit front-to-back z-order, never entering children.
+#[cfg(windows)]
 unsafe fn topmost_bounds_at(x: i32, y: i32, own_targets: &[HWND]) -> Option<WindowBounds> {
     let mut current = unsafe { GetTopWindow(Some(GetDesktopWindow())) }.ok();
     // Windows can be reordered/destroyed during traversal. Bound the walk and
@@ -208,6 +251,7 @@ unsafe fn topmost_bounds_at(x: i32, y: i32, own_targets: &[HWND]) -> Option<Wind
 }
 
 /// Bounds of `hwnd` when it qualifies as the snap target for `(x, y)`.
+#[cfg(windows)]
 unsafe fn snap_bounds(hwnd: HWND, x: i32, y: i32, own_targets: &[HWND]) -> Option<WindowBounds> {
     if hwnd.is_invalid() {
         return None;
@@ -257,6 +301,7 @@ unsafe fn snap_bounds(hwnd: HWND, x: i32, y: i32, own_targets: &[HWND]) -> Optio
 }
 
 /// Visible frame bounds reported by DWM, in physical pixels.
+#[cfg(windows)]
 unsafe fn extended_frame_bounds(hwnd: HWND) -> Option<WindowBounds> {
     let mut rect = RECT::default();
     let result = unsafe {
@@ -271,6 +316,7 @@ unsafe fn extended_frame_bounds(hwnd: HWND) -> Option<WindowBounds> {
 }
 
 /// Full window rectangle (`GetWindowRect`), in physical pixels.
+#[cfg(windows)]
 unsafe fn window_rect(hwnd: HWND) -> Option<WindowBounds> {
     let mut rect = RECT::default();
     unsafe { GetWindowRect(hwnd, &mut rect) }
@@ -279,6 +325,7 @@ unsafe fn window_rect(hwnd: HWND) -> Option<WindowBounds> {
 }
 
 /// `true` when DWM cloaks the window (other virtual desktop, suspended UWP).
+#[cfg(windows)]
 unsafe fn is_cloaked(hwnd: HWND) -> bool {
     let mut cloaked = 0u32;
     let result = unsafe {
@@ -293,6 +340,7 @@ unsafe fn is_cloaked(hwnd: HWND) -> bool {
 }
 
 /// Win32 class name of `hwnd` (empty string when it cannot be read).
+#[cfg(windows)]
 unsafe fn window_class(hwnd: HWND) -> String {
     let mut buffer = [0u16; 256];
     let length = unsafe { GetClassNameW(hwnd, &mut buffer) };
@@ -339,6 +387,7 @@ fn rect_contains(left: i32, top: i32, right: i32, bottom: i32, x: i32, y: i32) -
 
 /// Same-process helper windows are excluded unless explicitly registered as a
 /// non-capture webview. A title or tool-window style does not imply invisibility.
+#[cfg(windows)]
 fn is_snapable_owner(process_id: u32, hwnd: HWND, own_targets: &[HWND]) -> bool {
     process_id != 0 && (process_id != std::process::id() || own_targets.contains(&hwnd))
 }
@@ -362,9 +411,12 @@ fn is_snapable_size(width: i32, height: i32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        is_ignored_class, is_snapable_owner, is_snapable_size, is_snapable_state, rect_contains,
-        snap_bounds, HoverRect, WindowBounds,
+        is_ignored_class, is_snapable_size, is_snapable_state, rect_contains, HoverRect,
+        WindowBounds,
     };
+    #[cfg(windows)]
+    use super::{is_snapable_owner, snap_bounds};
+    #[cfg(windows)]
     use windows::Win32::Foundation::HWND;
 
     #[test]
@@ -375,6 +427,7 @@ mod tests {
         assert!(!is_snapable_state(true, false, true));
     }
 
+    #[cfg(windows)]
     #[test]
     fn visible_titled_and_untitled_tool_windows_can_snap() {
         use windows::core::w;
@@ -563,6 +616,7 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
     #[test]
     fn overlapping_windows_follow_z_order_and_skip_overlay() {
         use windows::core::w;
@@ -657,6 +711,7 @@ mod tests {
         assert!(!rect_contains(-1920, 0, 0, 1080, 0, 500));
     }
 
+    #[cfg(windows)]
     #[test]
     fn only_registered_non_capture_own_windows_are_snap_targets() {
         let panel = HWND(1usize as _);

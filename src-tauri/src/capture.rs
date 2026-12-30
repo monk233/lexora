@@ -2875,11 +2875,19 @@ fn map_ocr_error(error: native_ocr::Error) -> EngineError {
     match error {
         native_ocr::Error::NoLanguage => EngineError::new(
             "系统缺少可用的 OCR 语言包。",
-            "请在 Windows 设置 → 时间和语言 → 语言中安装对应语言包（含 OCR 组件）后重试。",
+            if cfg!(target_os = "macos") {
+                "请在 macOS 系统设置中添加相应语言后重试。"
+            } else {
+                "请在 Windows 设置 → 时间和语言 → 语言中安装对应语言包（含 OCR 组件）后重试。"
+            },
         ),
         native_ocr::Error::Unavailable => EngineError::new(
             "当前系统不支持文字识别。",
-            "请升级 Windows 后再使用文字识别，或改用图片解释功能。",
+            if cfg!(target_os = "macos") {
+                "请升级 macOS 后再使用文字识别，或改用图片解释功能。"
+            } else {
+                "请升级 Windows 后再使用文字识别，或改用图片解释功能。"
+            },
         ),
         native_ocr::Error::NotInstalled => {
             EngineError::new("文字识别组件未安装。", "请安装系统的 OCR 组件后重试。")
@@ -3465,6 +3473,7 @@ fn persist_hotkey(app: &AppHandle, shortcut: &str) -> SetHotkeyOutcome {
 
 /// Applies `capture_set_hotkey`: normalize → no-op when unchanged → re-register
 /// on the hotkey thread → persist + broadcast `state-changed` (contract §10.4).
+#[cfg(windows)]
 pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
     let state = app.try_state::<Arc<AppState>>();
     let capture_settings = state
@@ -3506,6 +3515,7 @@ pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
 }
 
 /// Keeps the screenshot hotkey registration in sync with `settings.capture`.
+#[cfg(windows)]
 pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
     let desired = if settings.capture.hotkey_enabled {
         Some(parse_shortcut(&settings.capture.region_shortcut).unwrap_or_else(default_shortcut))
@@ -3542,6 +3552,7 @@ pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
 
 /// Asks the hotkey thread to apply `command` and waits (bounded) for the
 /// result. Returns the thread's message + hint on failure.
+#[cfg(windows)]
 fn request_hotkey_command(command: HotkeyCommand) -> Result<(), EngineError> {
     use windows::Win32::Foundation::{LPARAM, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW;
@@ -3583,6 +3594,7 @@ fn request_hotkey_command(command: HotkeyCommand) -> Result<(), EngineError> {
 /// Registers a screenshot hotkey on a dedicated Windows message thread. The
 /// thread also handles `WM_APP+1` re-registration requests triggered by
 /// `capture_set_hotkey`, so changing the shortcut never restarts the app.
+#[cfg(windows)]
 pub fn start_hotkey_listener(app: AppHandle) {
     let thread_app = app.clone();
     let spawned = std::thread::Builder::new()
@@ -3750,6 +3762,95 @@ pub fn start_hotkey_listener(app: AppHandle) {
         }
     }
 }
+
+#[cfg(target_os = "macos")]
+pub fn trigger_hotkey_capture(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let Some(state) = app.try_state::<Arc<AppState>>() else {
+            return;
+        };
+        let state = state.inner().clone();
+        state
+            .log
+            .info("screenshot hotkey pressed: starting capture");
+        if let Err(error) = start_capture(&app, &state, None).await {
+            state.log.warn(&format!(
+                "hotkey screenshot failed: {} / {}",
+                error.message, error.hint
+            ));
+        }
+    });
+}
+
+#[cfg(target_os = "macos")]
+pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
+    let state = app.try_state::<Arc<AppState>>();
+    let capture_settings = state
+        .as_ref()
+        .map(|state| state.settings.get().capture)
+        .unwrap_or_default();
+    let normalized = normalize_shortcut(raw);
+    if !capture_settings.hotkey_enabled {
+        return persist_hotkey(app, &normalized);
+    }
+    let requested = parse_shortcut(&normalized).unwrap_or_else(default_shortcut);
+    if let Err(error) =
+        crate::macos_hotkey::register_slot(app, crate::macos_hotkey::HotkeySlot::Capture, requested)
+    {
+        let fallback = crate::macos_hotkey::current_shortcut(crate::macos_hotkey::HotkeySlot::Capture)
+            .map(|s| s.label())
+            .unwrap_or_else(|| normalize_shortcut(&capture_settings.region_shortcut));
+        return SetHotkeyOutcome::Failed {
+            shortcut: fallback,
+            error: error.message,
+            hint: error.hint,
+        };
+    }
+    persist_hotkey(app, &requested.label())
+}
+
+#[cfg(target_os = "macos")]
+pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
+    if settings.capture.hotkey_enabled {
+        let shortcut =
+            parse_shortcut(&settings.capture.region_shortcut).unwrap_or_else(default_shortcut);
+        if let Err(error) = crate::macos_hotkey::register_slot(
+            app,
+            crate::macos_hotkey::HotkeySlot::Capture,
+            shortcut,
+        ) {
+            if let Some(log) = log_of(app) {
+                log.warn(&format!(
+                    "screenshot hotkey sync failed: {} / {}",
+                    error.message, error.hint
+                ));
+            }
+        }
+    } else {
+        crate::macos_hotkey::unregister_slot(app, crate::macos_hotkey::HotkeySlot::Capture);
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn start_hotkey_listener(app: AppHandle) {
+    let settings = app
+        .try_state::<Arc<AppState>>()
+        .map(|state| state.settings.get())
+        .unwrap_or_default();
+    sync_hotkey(&app, &settings);
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
+    persist_hotkey(app, &normalize_shortcut(raw))
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn sync_hotkey(_app: &AppHandle, _settings: &Settings) {}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn start_hotkey_listener(_app: &AppHandle) {}
 
 #[cfg(test)]
 mod tests {

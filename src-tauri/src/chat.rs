@@ -987,6 +987,7 @@ fn persist_hotkey(app: &AppHandle, shortcut: &str) -> SetHotkeyOutcome {
     }
 }
 
+#[cfg(windows)]
 pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
     let settings = state_of(app)
         .map(|state| state.settings.get())
@@ -1013,6 +1014,7 @@ pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
 }
 
 /// Keeps the chat hotkey thread in sync after settings changes.
+#[cfg(windows)]
 pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
     let desired = if settings.chat.enabled && settings.chat.hotkey_enabled {
         Some(parse_shortcut(&settings.chat.hotkey).unwrap_or_else(default_chat_shortcut))
@@ -1052,6 +1054,7 @@ pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
     }
 }
 
+#[cfg(windows)]
 fn request_command(command: HotkeyCommand) -> Result<(), EngineError> {
     use windows::Win32::Foundation::{LPARAM, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW;
@@ -1114,6 +1117,7 @@ where
 }
 
 /// Starts the dedicated chat hotkey message thread.
+#[cfg(windows)]
 pub fn start_hotkey_listener(app: AppHandle) {
     let thread_app = app.clone();
     let spawned = std::thread::Builder::new()
@@ -1258,6 +1262,84 @@ pub fn start_hotkey_listener(app: AppHandle) {
         }
     }
 }
+
+#[cfg(target_os = "macos")]
+pub fn trigger_hotkey(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        toggle(&app);
+    });
+}
+
+#[cfg(target_os = "macos")]
+pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
+    let settings = state_of(app)
+        .map(|state| state.settings.get())
+        .unwrap_or_default();
+    let normalized = normalize_chat_shortcut(raw);
+    let requested = parse_shortcut(&normalized).unwrap_or_else(default_chat_shortcut);
+    if !settings.chat.enabled || !settings.chat.hotkey_enabled {
+        return persist_hotkey(app, &normalized);
+    }
+    if let Err(error) =
+        crate::macos_hotkey::register_slot(app, crate::macos_hotkey::HotkeySlot::Chat, requested)
+    {
+        let fallback = crate::macos_hotkey::current_shortcut(crate::macos_hotkey::HotkeySlot::Chat)
+            .map(|s| s.label())
+            .unwrap_or_else(|| normalized.clone());
+        return SetHotkeyOutcome::Failed {
+            shortcut: fallback,
+            error: error.message,
+            hint: error.hint,
+        };
+    }
+    persist_hotkey(app, &normalized)
+}
+
+#[cfg(target_os = "macos")]
+pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
+    if !settings.chat.enabled && is_visible(app) {
+        hide(app);
+    }
+    if settings.chat.enabled && settings.chat.hotkey_enabled {
+        let shortcut = parse_shortcut(&settings.chat.hotkey).unwrap_or_else(default_chat_shortcut);
+        if let Err(error) =
+            crate::macos_hotkey::register_slot(app, crate::macos_hotkey::HotkeySlot::Chat, shortcut)
+        {
+            if let Some(state) = state_of(app) {
+                state.log.warn(&format!(
+                    "chat hotkey sync failed: {} / {}",
+                    error.message, error.hint
+                ));
+            }
+        }
+    } else {
+        crate::macos_hotkey::unregister_slot(app, crate::macos_hotkey::HotkeySlot::Chat);
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn start_hotkey_listener(app: AppHandle) {
+    let settings = state_of(&app)
+        .map(|state| state.settings.get())
+        .unwrap_or_default();
+    sync_hotkey(&app, &settings);
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
+    persist_hotkey(app, &normalize_chat_shortcut(raw))
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
+    if !settings.chat.enabled && is_visible(app) {
+        hide(app);
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn start_hotkey_listener(_app: &AppHandle) {}
 
 /// Chat window helper used by tests / commands to read the persisted session.
 pub fn session_path(data_dir: &Path) -> PathBuf {

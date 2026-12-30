@@ -828,6 +828,7 @@ fn persist_hotkey(app: &AppHandle, shortcut: &str) -> SetHotkeyOutcome {
     }
 }
 
+#[cfg(windows)]
 pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
     let hotkey_enabled = state_of(app)
         .map(|state| state.settings.get().notes.hotkey_enabled)
@@ -851,6 +852,7 @@ pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
     persist_hotkey(app, &normalized)
 }
 
+#[cfg(windows)]
 pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
     let desired = if settings.notes.hotkey_enabled {
         Some(parse_shortcut(&settings.notes.hotkey).unwrap_or_else(default_notes_shortcut))
@@ -882,6 +884,7 @@ pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
     }
 }
 
+#[cfg(windows)]
 fn request_command(command: HotkeyCommand) -> Result<(), EngineError> {
     use windows::Win32::Foundation::{LPARAM, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW;
@@ -924,6 +927,7 @@ where
     ))
 }
 
+#[cfg(windows)]
 pub fn start_hotkey_listener(app: AppHandle) {
     let thread_app = app.clone();
     let spawned = std::thread::Builder::new()
@@ -1029,6 +1033,77 @@ pub fn start_hotkey_listener(app: AppHandle) {
         }
     }
 }
+
+#[cfg(target_os = "macos")]
+pub fn trigger_hotkey(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        toggle(&app);
+    });
+}
+
+#[cfg(target_os = "macos")]
+pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
+    let hotkey_enabled = state_of(app)
+        .map(|state| state.settings.get().notes.hotkey_enabled)
+        .unwrap_or(true);
+    let normalized = normalize_notes_shortcut(raw);
+    let requested = parse_shortcut(&normalized).unwrap_or_else(default_notes_shortcut);
+    if !hotkey_enabled {
+        return persist_hotkey(app, &normalized);
+    }
+    if let Err(error) =
+        crate::macos_hotkey::register_slot(app, crate::macos_hotkey::HotkeySlot::Notes, requested)
+    {
+        let fallback = crate::macos_hotkey::current_shortcut(crate::macos_hotkey::HotkeySlot::Notes)
+            .map(|s| s.label())
+            .unwrap_or(normalized);
+        return SetHotkeyOutcome::Failed {
+            shortcut: fallback,
+            error: error.message,
+            hint: error.hint,
+        };
+    }
+    persist_hotkey(app, &normalized)
+}
+
+#[cfg(target_os = "macos")]
+pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
+    if settings.notes.hotkey_enabled {
+        let shortcut = parse_shortcut(&settings.notes.hotkey).unwrap_or_else(default_notes_shortcut);
+        if let Err(error) =
+            crate::macos_hotkey::register_slot(app, crate::macos_hotkey::HotkeySlot::Notes, shortcut)
+        {
+            if let Some(state) = state_of(app) {
+                state.log.warn(&format!(
+                    "notes hotkey sync failed: {} / {}",
+                    error.message, error.hint
+                ));
+            }
+        }
+    } else {
+        crate::macos_hotkey::unregister_slot(app, crate::macos_hotkey::HotkeySlot::Notes);
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn start_hotkey_listener(app: AppHandle) {
+    let settings = state_of(app)
+        .map(|state| state.settings.get())
+        .unwrap_or_default();
+    sync_hotkey(&app, &settings);
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
+    persist_hotkey(app, &normalize_notes_shortcut(raw))
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn sync_hotkey(_app: &AppHandle, _settings: &Settings) {}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn start_hotkey_listener(_app: &AppHandle) {}
 
 fn clipboard_mime_extension(mime: &str) -> &'static str {
     match mime {

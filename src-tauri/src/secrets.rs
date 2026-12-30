@@ -185,13 +185,242 @@ fn decrypt(cipher: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 #[cfg(not(windows))]
-fn encrypt(_plain: &[u8]) -> Result<Vec<u8>, String> {
-    Err("API Key 加密存储仅支持 Windows DPAPI".to_string())
+mod unix_crypto {
+    use super::ENTROPY;
+    use sha2::{Digest, Sha256};
+    use std::path::PathBuf;
+    use std::sync::OnceLock;
+
+    const MAGIC: &[u8; 4] = b"LXS1";
+    const SALT_LEN: usize = 16;
+    const TAG_LEN: usize = 16;
+    #[cfg(target_os = "macos")]
+    const KEYCHAIN_SERVICE: &str = "io.github.monk233.lexora";
+    #[cfg(target_os = "macos")]
+    const KEYCHAIN_ACCOUNT: &str = "master-key";
+
+    fn hex_encode(bytes: &[u8]) -> String {
+        let mut out = String::with_capacity(bytes.len() * 2);
+        for byte in bytes {
+            out.push_str(&format!("{byte:02x}"));
+        }
+        out
+    }
+
+    fn hex_decode(raw: &str) -> Option<Vec<u8>> {
+        let trimmed = raw.trim();
+        if trimmed.len() % 2 != 0 {
+            return None;
+        }
+        let mut out = Vec::with_capacity(trimmed.len() / 2);
+        for chunk in trimmed.as_bytes().chunks_exact(2) {
+            let s = std::str::from_utf8(chunk).ok()?;
+            out.push(u8::from_str_radix(s, 16).ok()?);
+        }
+        Some(out)
+    }
+
+    fn random_bytes(len: usize) -> Vec<u8> {
+        use std::io::Read;
+        let mut buf = vec![0u8; len];
+        if let Ok(mut file) = std::fs::File::open("/dev/urandom") {
+            if file.read_exact(&mut buf).is_ok() {
+                return buf;
+            }
+        }
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let mut hasher = Sha256::new();
+        hasher.update(nanos.to_le_bytes());
+        hasher.update(std::process::id().to_le_bytes());
+        hasher.update(ENTROPY);
+        let digest = hasher.finalize();
+        buf.copy_from_slice(&digest[..len.min(digest.len())]);
+        buf
+    }
+
+    fn fallback_key_path() -> PathBuf {
+        #[cfg(target_os = "macos")]
+        if let Some(home) = std::env::var_os("HOME") {
+            return PathBuf::from(home)
+                .join("Library")
+                .join("Application Support")
+                .join("Lexora")
+                .join(".master.key");
+        }
+        if let Some(home) = std::env::var_os("HOME") {
+            return PathBuf::from(home)
+                .join(".config")
+                .join("lexora")
+                .join(".master.key");
+        }
+        std::env::temp_dir().join("lexora-master.key")
+    }
+
+    #[cfg(target_os = "macos")]
+    fn load_keychain_key() -> Option<[u8; 32]> {
+        let output = std::process::Command::new("/usr/bin/security")
+            .args([
+                "find-generic-password",
+                "-s",
+                KEYCHAIN_SERVICE,
+                "-a",
+                KEYCHAIN_ACCOUNT,
+                "-w",
+            ])
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let text = String::from_utf8(output.stdout).ok()?;
+        let decoded = hex_decode(&text)?;
+        decoded.try_into().ok()
+    }
+
+    #[cfg(target_os = "macos")]
+    fn save_keychain_key(key: &[u8; 32]) -> bool {
+        let hex = hex_encode(key);
+        std::process::Command::new("/usr/bin/security")
+            .args([
+                "add-generic-password",
+                "-U",
+                "-s",
+                KEYCHAIN_SERVICE,
+                "-a",
+                KEYCHAIN_ACCOUNT,
+                "-w",
+                &hex,
+            ])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+    }
+
+    fn load_file_key(path: &std::path::Path) -> Option<[u8; 32]> {
+        let text = std::fs::read_to_string(path).ok()?;
+        let decoded = hex_decode(&text)?;
+        decoded.try_into().ok()
+    }
+
+    fn save_file_key(path: &std::path::Path, key: &[u8; 32]) -> bool {
+        if let Some(parent) = path.parent() {
+            if std::fs::create_dir_all(parent).is_err() {
+                return false;
+            }
+        }
+        if std::fs::write(path, hex_encode(key)).is_err() {
+            return false;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+        }
+        true
+    }
+
+    fn master_key() -> Result<[u8; 32], String> {
+        static KEY: OnceLock<[u8; 32]> = OnceLock::new();
+        if let Some(key) = KEY.get() {
+            return Ok(*key);
+        }
+        let path = fallback_key_path();
+        #[cfg(target_os = "macos")]
+        if let Some(key) = load_keychain_key() {
+            let _ = KEY.set(key);
+            return Ok(key);
+        }
+        if let Some(key) = load_file_key(&path) {
+            let _ = KEY.set(key);
+            return Ok(key);
+        }
+        let mut generated = [0u8; 32];
+        generated.copy_from_slice(&random_bytes(32));
+        #[cfg(target_os = "macos")]
+        let stored = save_keychain_key(&generated) || save_file_key(&path, &generated);
+        #[cfg(not(target_os = "macos"))]
+        let stored = save_file_key(&path, &generated);
+        if !stored {
+            return Err("无法保存密钥加密主密钥".to_string());
+        }
+        let _ = KEY.set(generated);
+        Ok(generated)
+    }
+
+    fn xor_keystream(key: &[u8; 32], salt: &[u8], data: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(data.len());
+        let mut counter = 0u64;
+        while out.len() < data.len() {
+            let mut hasher = Sha256::new();
+            hasher.update(key);
+            hasher.update(salt);
+            hasher.update(ENTROPY);
+            hasher.update(counter.to_le_bytes());
+            let block = hasher.finalize();
+            let remaining = data.len() - out.len();
+            let take = remaining.min(block.len());
+            for i in 0..take {
+                out.push(data[out.len()] ^ block[i]);
+            }
+            counter = counter.wrapping_add(1);
+        }
+        out
+    }
+
+    fn compute_tag(key: &[u8; 32], salt: &[u8], cipher: &[u8]) -> [u8; TAG_LEN] {
+        let mut hasher = Sha256::new();
+        hasher.update(b"tag");
+        hasher.update(key);
+        hasher.update(salt);
+        hasher.update(ENTROPY);
+        hasher.update(cipher);
+        let digest = hasher.finalize();
+        let mut tag = [0u8; TAG_LEN];
+        tag.copy_from_slice(&digest[..TAG_LEN]);
+        tag
+    }
+
+    pub(super) fn encrypt(plain: &[u8]) -> Result<Vec<u8>, String> {
+        let key = master_key()?;
+        let salt = random_bytes(SALT_LEN);
+        let cipher = xor_keystream(&key, &salt, plain);
+        let tag = compute_tag(&key, &salt, &cipher);
+        let mut out = Vec::with_capacity(MAGIC.len() + SALT_LEN + cipher.len() + TAG_LEN);
+        out.extend_from_slice(MAGIC);
+        out.extend_from_slice(&salt);
+        out.extend_from_slice(&cipher);
+        out.extend_from_slice(&tag);
+        Ok(out)
+    }
+
+    pub(super) fn decrypt(payload: &[u8]) -> Result<Vec<u8>, String> {
+        if payload.len() < MAGIC.len() + SALT_LEN + TAG_LEN || &payload[..MAGIC.len()] != MAGIC {
+            return Err("密钥密文格式无效".to_string());
+        }
+        let key = master_key()?;
+        let salt = &payload[MAGIC.len()..MAGIC.len() + SALT_LEN];
+        let cipher_end = payload.len() - TAG_LEN;
+        let cipher = &payload[MAGIC.len() + SALT_LEN..cipher_end];
+        let tag = &payload[cipher_end..];
+        let expected = compute_tag(&key, salt, cipher);
+        if tag != expected {
+            return Err("密钥密文校验失败".to_string());
+        }
+        Ok(xor_keystream(&key, salt, cipher))
+    }
 }
 
 #[cfg(not(windows))]
-fn decrypt(_cipher: &[u8]) -> Result<Vec<u8>, String> {
-    Err("API Key 加密存储仅支持 Windows DPAPI".to_string())
+fn encrypt(plain: &[u8]) -> Result<Vec<u8>, String> {
+    unix_crypto::encrypt(plain)
+}
+
+#[cfg(not(windows))]
+fn decrypt(cipher: &[u8]) -> Result<Vec<u8>, String> {
+    unix_crypto::decrypt(cipher)
 }
 
 /// Stable secret ids. Model provider keys are stored per preset id so archived

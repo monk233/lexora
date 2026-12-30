@@ -586,7 +586,35 @@ fn kill_stale_process_any(pid: u32, binaries: &[&Path], logger: &Logger) -> bool
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn kill_stale_process_any(pid: u32, binaries: &[&Path], logger: &Logger) -> bool {
+    if pid == 0 {
+        return false;
+    }
+    const PROC_PIDPATHINFO_MAXSIZE: usize = 4096;
+    extern "C" {
+        fn proc_pidpath(pid: i32, buffer: *mut u8, buffersize: u32) -> i32;
+    }
+    let mut buf = vec![0u8; PROC_PIDPATHINFO_MAXSIZE];
+    let len = unsafe { proc_pidpath(pid as i32, buf.as_mut_ptr(), buf.len() as u32) };
+    if len <= 0 {
+        return false;
+    }
+    buf.truncate(len as usize);
+    let actual = PathBuf::from(String::from_utf8_lossy(&buf).into_owned());
+    if !binaries.iter().any(|binary| same_binary(&actual, binary)) {
+        return false;
+    }
+    let killed = unsafe { libc::kill(pid as i32, libc::SIGTERM) == 0 };
+    if killed {
+        logger.warn(&format!(
+            "killed stale llama-server from a previous run (pid {pid})"
+        ));
+    }
+    killed
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn kill_stale_process_any(_pid: u32, _binaries: &[&Path], _logger: &Logger) -> bool {
     false
 }

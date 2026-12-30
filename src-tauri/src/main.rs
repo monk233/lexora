@@ -19,6 +19,8 @@ mod engine;
 mod locale;
 mod logger;
 mod longshot;
+#[cfg(target_os = "macos")]
+mod macos_hotkey;
 mod notes;
 mod notification;
 mod paths;
@@ -47,6 +49,7 @@ use state::AppState;
 fn main() {
     // Establish the Shell identity before Tauri creates any windows.
     let notification_process_identity = notification::set_process_identity();
+    #[cfg(windows)]
     ensure_webview2_scheduling_args();
     let paths = paths::AppPaths::resolve();
     let log = logger::Logger::new(&paths.logs_dir, "main");
@@ -59,7 +62,7 @@ fn main() {
     ));
     log.info(&format!("data dir: {}", paths.data_dir.display()));
     let state = AppState::new(paths, log);
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         // Register command state before Tauri creates configured webviews.
         .manage(state)
         // The single-instance plugin must be registered before any other plugin.
@@ -81,7 +84,10 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_notification::init());
+    #[cfg(target_os = "macos")]
+    let builder = builder.plugin(macos_hotkey::plugin());
+    let app = builder
         .setup(move |app| {
             let state = app.state::<Arc<AppState>>().inner().clone();
             let log = state.log.clone();
@@ -450,6 +456,13 @@ fn main() {
         .expect("error while building Lexora");
 
     app.run(|app_handle, event| match event {
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen {
+            has_visible_windows: false,
+            ..
+        } => {
+            windows::show_settings(app_handle);
+        }
         RunEvent::ExitRequested { .. } => cleanup(app_handle),
         RunEvent::Exit => cleanup(app_handle),
         _ => {}
@@ -626,6 +639,7 @@ fn cleanup(app: &AppHandle) {
 /// otherwise throttles background timers and suspends occluded windows, which
 /// real-world logs showed as a 2.5 s fallback delay. The environment variable
 /// is inherited by every WebView2 instance this process creates.
+#[cfg(windows)]
 fn ensure_webview2_scheduling_args() {
     const FLAGS: [&str; 4] = [
         "--disable-background-timer-throttling",

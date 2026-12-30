@@ -19,11 +19,15 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
+#[cfg(windows)]
 use windows::core::Interface;
+#[cfg(windows)]
 use windows::Win32::Foundation::POINT;
+#[cfg(windows)]
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
 };
+#[cfg(windows)]
 use windows::Win32::UI::Accessibility::{
     CUIAutomation8, IUIAutomation, IUIAutomation2, IUIAutomationElement, IUIAutomationTextPattern,
     UIA_ButtonControlTypeId, UIA_CheckBoxControlTypeId, UIA_HeaderItemControlTypeId,
@@ -89,6 +93,7 @@ impl CaptureFailure {
 
 /// Returns `true` for interactive/chrome control types where a double click is
 /// used to activate, expand, toggle or navigate rather than select readable text.
+#[cfg(windows)]
 fn is_non_text_click_control_type(control_type: UIA_CONTROLTYPE_ID) -> bool {
     matches!(
         control_type,
@@ -161,6 +166,7 @@ pub(super) fn capture_selection(
     }
 }
 
+#[cfg(windows)]
 fn capture_on_thread(
     mouse: Option<(i32, i32)>,
     click_trigger: bool,
@@ -381,15 +387,151 @@ fn read_element_selection(
     }
 }
 
+#[cfg(target_os = "macos")]
+fn capture_on_thread(
+    _mouse: Option<(i32, i32)>,
+    _click_trigger: bool,
+) -> Result<CapturedSelection, CaptureFailure> {
+    use std::ffi::c_void;
+
+    const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
+
+    #[link(name = "ApplicationServices", kind = "framework")]
+    extern "C" {
+        fn AXUIElementCreateSystemWide() -> *mut c_void;
+        fn AXUIElementCopyAttributeValue(
+            element: *mut c_void,
+            attribute: *const c_void,
+            value: *mut *mut c_void,
+        ) -> i32;
+        fn AXUIElementGetPid(element: *mut c_void, pid: *mut i32) -> i32;
+        fn AXIsProcessTrusted() -> bool;
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFRelease(cf: *const c_void);
+        fn CFStringCreateWithBytes(
+            alloc: *const c_void,
+            bytes: *const u8,
+            num_bytes: isize,
+            encoding: u32,
+            is_external_representation: bool,
+        ) -> *const c_void;
+        fn CFStringGetTypeID() -> usize;
+        fn CFGetTypeID(cf: *const c_void) -> usize;
+        fn CFStringGetLength(s: *const c_void) -> isize;
+        fn CFStringGetMaximumSizeForEncoding(length: isize, encoding: u32) -> isize;
+        fn CFStringGetCString(
+            s: *const c_void,
+            buffer: *mut u8,
+            buffer_size: isize,
+            encoding: u32,
+        ) -> bool;
+    }
+
+    unsafe {
+        if !AXIsProcessTrusted() {
+            return Err(CaptureFailure::new(
+                CaptureFailureKind::Unavailable,
+                "未授予 macOS 辅助功能权限",
+            ));
+        }
+        let system = AXUIElementCreateSystemWide();
+        if system.is_null() {
+            return Err(CaptureFailure::new(
+                CaptureFailureKind::Unavailable,
+                "无法连接辅助功能服务",
+            ));
+        }
+        let attr_focused = CFStringCreateWithBytes(
+            std::ptr::null(),
+            b"AXFocusedUIElement".as_ptr(),
+            "AXFocusedUIElement".len() as isize,
+            K_CF_STRING_ENCODING_UTF8,
+            false,
+        );
+        let mut focused: *mut c_void = std::ptr::null_mut();
+        let err = AXUIElementCopyAttributeValue(system, attr_focused, &mut focused);
+        CFRelease(attr_focused);
+        CFRelease(system);
+        if err != 0 || focused.is_null() {
+            return Err(CaptureFailure::new(
+                CaptureFailureKind::NoTextPattern,
+                "当前焦点元素不支持辅助功能取词",
+            ));
+        }
+        let mut pid = 0i32;
+        let _ = AXUIElementGetPid(focused, &mut pid);
+        let attr_text = CFStringCreateWithBytes(
+            std::ptr::null(),
+            b"AXSelectedText".as_ptr(),
+            "AXSelectedText".len() as isize,
+            K_CF_STRING_ENCODING_UTF8,
+            false,
+        );
+        let mut value: *mut c_void = std::ptr::null_mut();
+        let text_err = AXUIElementCopyAttributeValue(focused, attr_text, &mut value);
+        CFRelease(attr_text);
+        CFRelease(focused);
+        if text_err != 0 || value.is_null() {
+            return Err(CaptureFailure::new(
+                CaptureFailureKind::NoTextPattern,
+                "当前应用未暴露选中文本",
+            ));
+        }
+        let is_string = CFGetTypeID(value) == CFStringGetTypeID();
+        let text = if is_string {
+            let len = CFStringGetLength(value);
+            let max_bytes = CFStringGetMaximumSizeForEncoding(len, K_CF_STRING_ENCODING_UTF8) + 1;
+            let mut buf = vec![0u8; max_bytes.max(1) as usize];
+            if CFStringGetCString(value, buf.as_mut_ptr(), max_bytes, K_CF_STRING_ENCODING_UTF8) {
+                let end = buf.iter().position(|b| *b == 0).unwrap_or(buf.len());
+                String::from_utf8_lossy(&buf[..end]).into_owned()
+            } else {
+                String::new()
+            }
+        } else {
+            String::new()
+        };
+        CFRelease(value);
+        if text.trim().is_empty() {
+            return Err(CaptureFailure::new(
+                CaptureFailureKind::EmptySelection,
+                "未检测到选中文本",
+            ));
+        }
+        let program_name = if pid > 0 {
+            win::process_image_name(pid as u32)
+        } else {
+            String::new()
+        };
+        Ok(CapturedSelection { text, program_name })
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn capture_on_thread(
+    _mouse: Option<(i32, i32)>,
+    _click_trigger: bool,
+) -> Result<CapturedSelection, CaptureFailure> {
+    Err(CaptureFailure::new(
+        CaptureFailureKind::Unavailable,
+        "当前平台不支持辅助功能取词",
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(windows)]
     use windows::Win32::UI::Accessibility::{
         UIA_DocumentControlTypeId, UIA_EditControlTypeId, UIA_GroupControlTypeId,
         UIA_HyperlinkControlTypeId, UIA_ListItemControlTypeId, UIA_PaneControlTypeId,
         UIA_TextControlTypeId,
     };
 
+    #[cfg(windows)]
     #[test]
     fn non_text_click_control_types_reject_chrome_and_keep_text_surfaces() {
         for control_type in [

@@ -74,3 +74,59 @@ jobs:
           path: src-tauri/target/debug/lexora.exe
           if-no-files-found: error
           retention-days: 7
+
+  macos:
+    name: macOS build & test
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          cache-on-failure: true
+
+      - name: Install npm dependencies
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - name: Build frontend assets
+        run: npm run build:web
+
+      - name: Cargo check (Apple Silicon)
+        working-directory: src-tauri
+        run: cargo check --all-targets --target aarch64-apple-darwin
+
+      - name: Cargo check (Intel x64)
+        working-directory: src-tauri
+        run: cargo check --target x86_64-apple-darwin
+
+      - name: Cargo test (Apple Silicon)
+        working-directory: src-tauri
+        run: cargo test --target aarch64-apple-darwin
+
+      - name: Build macOS DMG (Apple Silicon)
+        run: bash scripts/build-macos.sh --target aarch64-apple-darwin
+
+      - name: Upload macOS DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lexora-ci-macos-aarch64
+          path: dist/*.dmg
+          if-no-files-found: error
+          retention-days: 7

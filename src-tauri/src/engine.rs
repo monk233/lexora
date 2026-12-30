@@ -48,15 +48,29 @@ pub use prompts::{
     DEFAULT_OCR_PROMPT, DEFAULT_QUICK_TRANSLATE_PROMPT, QUICK_MAX_TEXT_CHARS,
 };
 
-/// Pinned llama.cpp release for both managed engines (CPU and Vulkan GPU).
+/// Pinned llama.cpp release for managed engines.
 pub const ENGINE_RELEASE_TAG: &str = "b13526";
-/// CPU x64 archive (~26 MB).
+/// CPU archive URL for the current platform.
+#[cfg(windows)]
 pub const ENGINE_CPU_URL: &str =
     "https://github.com/ggml-org/llama.cpp/releases/download/b13526/llama-b13526-bin-win-cpu-x64.zip";
-/// Vulkan x64 archive (~30 MB): one GPU backend covers NVIDIA, AMD and Intel
-/// graphics drivers without shipping hundreds of MB of CUDA/ROCm runtimes.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+pub const ENGINE_CPU_URL: &str =
+    "https://github.com/ggml-org/llama.cpp/releases/download/b13526/llama-b13526-bin-macos-arm64.tar.gz";
+#[cfg(not(any(windows, all(target_os = "macos", target_arch = "aarch64"))))]
+pub const ENGINE_CPU_URL: &str =
+    "https://github.com/ggml-org/llama.cpp/releases/tag/b13526";
+/// GPU archive URL for the current platform (Vulkan on Windows, Metal-enabled
+/// arm64 bundle on Apple Silicon).
+#[cfg(windows)]
 pub const ENGINE_GPU_URL: &str =
     "https://github.com/ggml-org/llama.cpp/releases/download/b13526/llama-b13526-bin-win-vulkan-x64.zip";
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+pub const ENGINE_GPU_URL: &str =
+    "https://github.com/ggml-org/llama.cpp/releases/download/b13526/llama-b13526-bin-macos-arm64.tar.gz";
+#[cfg(not(any(windows, all(target_os = "macos", target_arch = "aarch64"))))]
+pub const ENGINE_GPU_URL: &str =
+    "https://github.com/ggml-org/llama.cpp/releases/tag/b13526";
 /// Marker written into each managed engine directory after extraction.
 pub const ENGINE_TAG_FILE: &str = ".lexora-engine-tag";
 
@@ -189,7 +203,29 @@ fn read_local_clock() -> Option<LocalClock> {
             timezone: crate::locale::system_timezone_key(),
         })
     }
-    #[cfg(not(windows))]
+    #[cfg(unix)]
+    {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?
+            .as_secs() as libc::time_t;
+        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+        let ptr = unsafe { libc::localtime_r(&now, &mut tm) };
+        if ptr.is_null() {
+            return None;
+        }
+        Some(LocalClock {
+            year: (tm.tm_year + 1900) as u16,
+            month: (tm.tm_mon + 1) as u16,
+            day: tm.tm_mday as u16,
+            weekday: tm.tm_wday as u16,
+            hour: tm.tm_hour as u16,
+            minute: tm.tm_min as u16,
+            second: tm.tm_sec as u16,
+            timezone: crate::locale::system_timezone_key(),
+        })
+    }
+    #[cfg(not(any(windows, unix)))]
     {
         None
     }
@@ -2872,7 +2908,7 @@ impl EngineService {
         // A running llama-server locks llama-server.exe / DLLs; stop it before
         // overwriting the engine directory.
         self.local.stop(Some(&self.logger));
-        let extracted = extract_engine_zip(&part, &engine_dir);
+        let extracted = extract_engine_archive(&part, &engine_dir, &url);
         let _ = std::fs::remove_file(&part);
         match extracted {
             Ok(()) => {
@@ -3427,6 +3463,122 @@ fn move_file(source: &Path, target: &Path) -> std::io::Result<()> {
             Ok(())
         }
     }
+}
+
+fn extract_engine_archive(
+    archive_path: &Path,
+    engine_dir: &Path,
+    url: &str,
+) -> Result<(), EngineError> {
+    if url.to_ascii_lowercase().ends_with(".tar.gz")
+        || url.to_ascii_lowercase().ends_with(".tgz")
+    {
+        extract_engine_tar_gz(archive_path, engine_dir)
+    } else {
+        extract_engine_zip(archive_path, engine_dir)
+    }
+}
+
+#[cfg(unix)]
+fn extract_engine_tar_gz(archive_path: &Path, engine_dir: &Path) -> Result<(), EngineError> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let staging = engine_dir.with_file_name(format!(
+        "{}-staging-{}",
+        engine_dir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("engine"),
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&staging);
+    std::fs::create_dir_all(&staging).map_err(|error| {
+        EngineError::new(
+            "无法创建引擎临时目录。",
+            format!("请检查目录权限；系统错误：{error}"),
+        )
+    })?;
+    let status = std::process::Command::new("/usr/bin/tar")
+        .args(["-xzf"])
+        .arg(archive_path)
+        .args(["-C"])
+        .arg(&staging)
+        .status()
+        .map_err(|error| {
+            let _ = std::fs::remove_dir_all(&staging);
+            EngineError::new("无法解压引擎压缩包。", format!("系统错误：{error}"))
+        })?;
+    if !status.success() {
+        let _ = std::fs::remove_dir_all(&staging);
+        return Err(EngineError::new(
+            "引擎压缩包格式无效。",
+            "下载文件可能不完整，请重试。",
+        ));
+    }
+
+    fn find_binary_dir(dir: &Path, needle: &str) -> Option<std::path::PathBuf> {
+        let entries = std::fs::read_dir(dir).ok()?;
+        let mut subdirs = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file() && path.file_name().and_then(|n| n.to_str()) == Some(needle) {
+                return Some(dir.to_path_buf());
+            }
+            if path.is_dir() {
+                subdirs.push(path);
+            }
+        }
+        for sub in subdirs {
+            if let Some(found) = find_binary_dir(&sub, needle) {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    let binary_name = crate::paths::LLAMA_BINARY_NAME;
+    let Some(src_dir) = find_binary_dir(&staging, binary_name) else {
+        let _ = std::fs::remove_dir_all(&staging);
+        return Err(EngineError::new(
+            format!("引擎压缩包中未找到 {binary_name}。"),
+            "请确认下载地址是 llama.cpp 官方 macOS 压缩包；也可手动解压到 engine 目录。",
+        ));
+    };
+    std::fs::create_dir_all(engine_dir).map_err(|error| {
+        let _ = std::fs::remove_dir_all(&staging);
+        EngineError::new(
+            "无法创建引擎目录。",
+            format!("请检查目录权限；系统错误：{error}"),
+        )
+    })?;
+    if let Ok(entries) = std::fs::read_dir(&src_dir) {
+        for entry in entries.flatten() {
+            let src = entry.path();
+            let dst = engine_dir.join(entry.file_name());
+            if src.is_file() {
+                let _ = std::fs::copy(&src, &dst);
+                if src.file_name().and_then(|n| n.to_str()) == Some(binary_name) {
+                    let _ = std::fs::set_permissions(&dst, std::fs::Permissions::from_mode(0o755));
+                }
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&staging);
+    if !engine_dir.join(binary_name).is_file() {
+        return Err(EngineError::new(
+            format!("引擎解压后缺少 {binary_name}。"),
+            "压缩包结构可能已变化：请手动下载并解压到 engine 目录。",
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn extract_engine_tar_gz(_archive_path: &Path, _engine_dir: &Path) -> Result<(), EngineError> {
+    Err(EngineError::new(
+        "当前平台不支持解压 tar.gz 引擎包。",
+        "请手动下载并解压到 engine 目录。",
+    ))
 }
 
 /// Extracts the directory containing `llama-server.exe` from the official

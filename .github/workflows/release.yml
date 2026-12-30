@@ -12,46 +12,17 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  portable:
-    name: Build portable exe and publish release
-    runs-on: windows-latest
-    timeout-minutes: 90
-
+  meta:
+    name: Resolve release version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      base: ${{ steps.meta.outputs.base }}
+      tag: ${{ steps.meta.outputs.tag }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          # Full history + tags: the release notes fallback groups commits since
-          # the previous tag.
-          fetch-depth: 0
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Rust cache
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: './src-tauri -> target'
-          cache-on-failure: true
-
-      - name: Install npm dependencies
-        shell: pwsh
-        run: |
-          if (Test-Path package-lock.json) { npm ci } else { npm install }
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Build frontend assets
-        run: npm run build:web
-
-      - name: Test
-        working-directory: src-tauri
-        run: cargo test
 
       - name: Resolve version
         id: meta
@@ -84,63 +55,210 @@ jobs:
           }
           $releaseVersion = if ($isPreview) { "$version-rc$count" } else { $version }
           $expectedTag = "v$releaseVersion"
-          if ($isPreview) {
-            Write-Host "Preview release: base=$version count=$count version=$releaseVersion"
-            # Build the preview binary with the preview version embedded so the
-            # updater's current version and GitHub release tag match (-rcN).
-            $cargoPath = 'src-tauri/Cargo.toml'
-            $cargo = Get-Content $cargoPath -Raw -Encoding UTF8
-            $cargo = $cargo -replace '(?m)^version\s*=\s*"[^"]+"', "version = `"$releaseVersion`""
-            Set-Content -Path $cargoPath -Value $cargo -Encoding UTF8 -NoNewline
-            $lockPath = 'src-tauri/Cargo.lock'
-            $lock = Get-Content $lockPath -Raw -Encoding UTF8
-            $lock = $lock -replace '(?ms)(name = "lexora"\r?\nversion = ")[^"]+(")', "`${1}$releaseVersion`${2}"
-            Set-Content -Path $lockPath -Value $lock -Encoding UTF8 -NoNewline
-            $confPath = 'src-tauri/tauri.conf.json'
-            $conf = Get-Content $confPath -Raw -Encoding UTF8
-            $conf = $conf -replace '("version"\s*:\s*")[^"]+(")', "`${1}$releaseVersion`${2}"
-            Set-Content -Path $confPath -Value $conf -Encoding UTF8 -NoNewline
-          }
           Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$releaseVersion"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "base=$version"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "tag=$expectedTag"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "prerelease=$($isPreview.ToString().ToLowerInvariant())"
 
+  windows:
+    name: Build Windows portable exe
+    needs: meta
+    runs-on: windows-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          cache-on-failure: true
+
+      - name: Install npm dependencies
+        shell: pwsh
+        run: |
+          if (Test-Path package-lock.json) { npm ci } else { npm install }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Stamp preview version
+        if: needs.meta.outputs.prerelease == 'true'
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          $releaseVersion = $env:RELEASE_VERSION
+          $cargoPath = 'src-tauri/Cargo.toml'
+          $cargo = Get-Content $cargoPath -Raw -Encoding UTF8
+          $cargo = $cargo -replace '(?m)^version\s*=\s*"[^"]+"', "version = `"$releaseVersion`""
+          Set-Content -Path $cargoPath -Value $cargo -Encoding UTF8 -NoNewline
+          $lockPath = 'src-tauri/Cargo.lock'
+          $lock = Get-Content $lockPath -Raw -Encoding UTF8
+          $lock = $lock -replace '(?ms)(name = "lexora"\r?\nversion = ")[^"]+(")', "`${1}$releaseVersion`${2}"
+          Set-Content -Path $lockPath -Value $lock -Encoding UTF8 -NoNewline
+          $confPath = 'src-tauri/tauri.conf.json'
+          $conf = Get-Content $confPath -Raw -Encoding UTF8
+          $conf = $conf -replace '("version"\s*:\s*")[^"]+(")', "`${1}$releaseVersion`${2}"
+          Set-Content -Path $confPath -Value $conf -Encoding UTF8 -NoNewline
+
+      - name: Build frontend assets
+        run: npm run build:web
+
+      - name: Test
+        working-directory: src-tauri
+        run: cargo test
+
       - name: Build portable exe
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-portable.ps1
 
-      - name: Show artifacts
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist/Lexora-*-win-x64.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  macos:
+    name: Build macOS DMG (${{ matrix.arch }})
+    needs: meta
+    runs-on: macos-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            arch: aarch64
+            run_tests: true
+          - target: x86_64-apple-darwin
+            arch: x64
+            run_tests: false
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          key: macos-${{ matrix.target }}
+          cache-on-failure: true
+
+      - name: Install npm dependencies
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - name: Stamp preview version
+        if: needs.meta.outputs.prerelease == 'true'
         shell: pwsh
-        run: Get-ChildItem dist | Format-Table Name, Length
+        env:
+          RELEASE_VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          $releaseVersion = $env:RELEASE_VERSION
+          $cargoPath = 'src-tauri/Cargo.toml'
+          $cargo = Get-Content $cargoPath -Raw -Encoding UTF8
+          $cargo = $cargo -replace '(?m)^version\s*=\s*"[^"]+"', "version = `"$releaseVersion`""
+          Set-Content -Path $cargoPath -Value $cargo -Encoding UTF8 -NoNewline
+          $lockPath = 'src-tauri/Cargo.lock'
+          $lock = Get-Content $lockPath -Raw -Encoding UTF8
+          $lock = $lock -replace '(?ms)(name = "lexora"\r?\nversion = ")[^"]+(")', "`${1}$releaseVersion`${2}"
+          Set-Content -Path $lockPath -Value $lock -Encoding UTF8 -NoNewline
+          $confPath = 'src-tauri/tauri.conf.json'
+          $conf = Get-Content $confPath -Raw -Encoding UTF8
+          $conf = $conf -replace '("version"\s*:\s*")[^"]+(")', "`${1}$releaseVersion`${2}"
+          Set-Content -Path $confPath -Value $conf -Encoding UTF8 -NoNewline
+
+      - name: Build frontend assets
+        run: npm run build:web
+
+      - name: Test
+        if: matrix.run_tests
+        working-directory: src-tauri
+        run: cargo test --target ${{ matrix.target }}
+
+      - name: Check target
+        if: "!matrix.run_tests"
+        working-directory: src-tauri
+        run: cargo check --target ${{ matrix.target }}
+
+      - name: Build macOS DMG
+        run: bash scripts/build-macos.sh --target ${{ matrix.target }}
+
+      - name: Upload macOS DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos-${{ matrix.arch }}
+          path: dist/Lexora-*-macos-${{ matrix.arch }}.dmg
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish GitHub Release
+    needs: [meta, windows, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # Full history + tags: the release notes fallback groups commits since
+          # the previous tag.
+          fetch-depth: 0
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Show artifacts
+        run: ls -lh dist
 
       - name: Generate release notes
         shell: pwsh
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release-notes.ps1 -Version "${{ steps.meta.outputs.version }}" -OutputPath dist/RELEASE_NOTES.md
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/release-notes.ps1 -Version "${{ needs.meta.outputs.version }}" -OutputPath dist/RELEASE_NOTES.md
 
       - name: Show release notes
         shell: pwsh
         run: Get-Content dist/RELEASE_NOTES.md -Raw -Encoding UTF8
 
-      - name: Upload exe to GitHub Release
+      - name: Upload artifacts to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: Lexora ${{ steps.meta.outputs.version }}
-          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Lexora ${{ needs.meta.outputs.version }}
+          tag_name: ${{ needs.meta.outputs.tag }}
           body_path: dist/RELEASE_NOTES.md
-          files: dist/*.exe
+          files: |
+            dist/*.exe
+            dist/*.dmg
           fail_on_unmatched_files: true
-          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
-          make_latest: ${{ steps.meta.outputs.prerelease == 'true' && 'false' || 'true' }}
+          prerelease: ${{ needs.meta.outputs.prerelease == 'true' }}
+          make_latest: ${{ needs.meta.outputs.prerelease == 'true' && 'false' || 'true' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: lexora-portable-exe
-          path: dist/*.exe
-          if-no-files-found: error
-          retention-days: 14

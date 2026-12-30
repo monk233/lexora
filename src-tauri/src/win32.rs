@@ -5,23 +5,35 @@
 //! pixels, so callers divide by the monitor scale factor.
 
 use std::time::Duration;
+#[cfg(windows)]
 use std::os::windows::ffi::OsStrExt;
 
+#[cfg(windows)]
 use windows::core::PCWSTR;
+#[cfg(windows)]
 use windows::Win32::Foundation::POINT;
+#[cfg(windows)]
 use windows::Win32::Foundation::{HANDLE, HGLOBAL, LPARAM, WPARAM};
+#[cfg(windows)]
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
+#[cfg(windows)]
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromPoint, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST,
 };
+#[cfg(windows)]
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardSequenceNumber,
     IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
 };
+#[cfg(windows)]
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+#[cfg(windows)]
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId};
+#[cfg(windows)]
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetSystemMetricsForDpi, MDT_EFFECTIVE_DPI};
+#[cfg(windows)]
 use windows::Win32::UI::Shell::{ExtractIconExW, DROPFILES};
+#[cfg(windows)]
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetDoubleClickTime, MapVirtualKeyW, SendInput, INPUT, INPUT_0,
     INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
@@ -29,6 +41,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_CONTROL, VK_LBUTTON, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RBUTTON,
     VK_RCONTROL, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT,
 };
+#[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, GetAncestor, GetCursorInfo, GetCursorPos, GetForegroundWindow,
     GetSystemMetrics, GetTopWindow, GetWindow, GetWindowLongPtrW, GetWindowRect,
@@ -57,6 +70,10 @@ impl WorkArea {
         self.bottom - self.top
     }
 }
+
+#[cfg(windows)]
+mod platform_windows {
+    use super::*;
 
 pub fn cursor_physical() -> (i32, i32) {
     let mut point = POINT::default();
@@ -342,24 +359,6 @@ pub fn focus_window_at(x: i32, y: i32) -> bool {
     }
 }
 
-/// Clamps a window's physical top-left position so a `width`×`height` window
-/// stays fully inside `work` (pure, shared by the picker and pin window drags).
-pub fn clamp_to_work_area(x: i32, y: i32, width: i32, height: i32, work: &WorkArea) -> (i32, i32) {
-    let max_x = work.right - width.max(1);
-    let x = if max_x >= work.left {
-        x.clamp(work.left, max_x)
-    } else {
-        work.left
-    };
-    let max_y = work.bottom - height.max(1);
-    let y = if max_y >= work.top {
-        y.clamp(work.top, max_y)
-    } else {
-        work.top
-    };
-    (x, y)
-}
-
 /// Bounding box of the whole virtual desktop in **physical** pixels, i.e. every
 /// monitor combined. The origin is negative when a monitor sits left of / above
 /// the primary one. Used to let panels and pinned windows travel between
@@ -387,13 +386,6 @@ pub fn virtual_screen_bounds() -> WorkArea {
             }
         }
     }
-}
-
-/// Clamps a window position so the whole window stays inside the **virtual
-/// desktop** (all monitors). Unlike `clamp_to_work_area` this does not lock a
-/// panel to one monitor, so it can be dragged across monitors (user request).
-pub fn clamp_to_virtual_screen(x: i32, y: i32, width: i32, height: i32) -> (i32, i32) {
-    clamp_to_work_area(x, y, width, height, &virtual_screen_bounds())
 }
 
 /// Maximum interval between two clicks of a double click (system setting).
@@ -749,6 +741,482 @@ pub fn send_copy_shortcut(shift: bool) -> bool {
     }
     inputs.push(key(VK_LCONTROL, true));
     unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) == inputs.len() as u32 }
+}
+
+pub fn is_primary_mouse_down() -> bool {
+    unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 }
+}
+
+} // mod platform_windows
+
+#[cfg(windows)]
+pub use platform_windows::*;
+
+#[cfg(target_os = "macos")]
+mod platform_macos {
+    use super::{Duration, WorkArea};
+    use std::ffi::c_void;
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct CGPoint {
+        x: f64,
+        y: f64,
+    }
+
+    const K_CG_EVENT_SOURCE_STATE_COMBINED: i32 = 0;
+    const K_CG_HID_EVENT_TAP: u32 = 0;
+    const K_CG_SCROLL_EVENT_UNIT_LINE: u32 = 1;
+    const K_CG_EVENT_FLAG_MASK_COMMAND: u64 = 0x0010_0000;
+    const K_VK_ESCAPE: u16 = 53;
+    const K_VK_ANSI_C: u16 = 8;
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGEventCreate(source: *const c_void) -> *mut c_void;
+        fn CGEventGetLocation(event: *const c_void) -> CGPoint;
+        fn CGWarpMouseCursorPosition(new_cursor_position: CGPoint) -> i32;
+        fn CGEventCreateScrollWheelEvent(
+            source: *const c_void,
+            units: u32,
+            wheel_count: u32,
+            wheel1: i32,
+            ...
+        ) -> *mut c_void;
+        fn CGEventCreateKeyboardEvent(
+            source: *const c_void,
+            virtual_key: u16,
+            key_down: bool,
+        ) -> *mut c_void;
+        fn CGEventSetFlags(event: *mut c_void, flags: u64);
+        fn CGEventPost(tap: u32, event: *mut c_void);
+        fn CGEventSourceKeyState(state_id: i32, key: u16) -> bool;
+        fn CGEventSourceButtonState(state_id: i32, button: u32) -> bool;
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFRelease(cf: *const c_void);
+    }
+
+    #[link(name = "objc", kind = "dylib")]
+    extern "C" {
+        fn objc_getClass(name: *const std::os::raw::c_char) -> *mut c_void;
+        fn sel_registerName(name: *const std::os::raw::c_char) -> *mut c_void;
+        fn objc_msgSend();
+    }
+
+    pub fn cursor_physical() -> (i32, i32) {
+        unsafe {
+            let event = CGEventCreate(std::ptr::null());
+            if event.is_null() {
+                return (0, 0);
+            }
+            let loc = CGEventGetLocation(event);
+            CFRelease(event);
+            (loc.x.round() as i32, loc.y.round() as i32)
+        }
+    }
+
+    pub fn is_ibeam_cursor() -> bool {
+        true
+    }
+
+    pub fn apply_brand_icons(_app: &tauri::AppHandle) {}
+
+    pub fn set_capture_excluded(window: &tauri::WebviewWindow, excluded: bool) -> bool {
+        window.set_content_protected(excluded).is_ok()
+    }
+
+    pub fn set_cursor_position(x: i32, y: i32) {
+        unsafe {
+            let _ = CGWarpMouseCursorPosition(CGPoint {
+                x: x as f64,
+                y: y as f64,
+            });
+        }
+    }
+
+    pub fn scroll_wheel_notches(notches: i32) -> bool {
+        if notches == 0 {
+            return true;
+        }
+        let lines = -(notches * 3);
+        unsafe {
+            let event = CGEventCreateScrollWheelEvent(
+                std::ptr::null(),
+                K_CG_SCROLL_EVENT_UNIT_LINE,
+                1,
+                lines,
+            );
+            if event.is_null() {
+                return false;
+            }
+            CGEventPost(K_CG_HID_EVENT_TAP, event);
+            CFRelease(event);
+            true
+        }
+    }
+
+    pub fn scroll_wheel_horizontal(notches: i32) -> bool {
+        if notches == 0 {
+            return true;
+        }
+        let lines = -(notches * 3);
+        unsafe {
+            let event = CGEventCreateScrollWheelEvent(
+                std::ptr::null(),
+                K_CG_SCROLL_EVENT_UNIT_LINE,
+                2,
+                0,
+                lines,
+            );
+            if event.is_null() {
+                return false;
+            }
+            CGEventPost(K_CG_HID_EVENT_TAP, event);
+            CFRelease(event);
+            true
+        }
+    }
+
+    pub fn escape_pressed() -> bool {
+        unsafe { CGEventSourceKeyState(K_CG_EVENT_SOURCE_STATE_COMBINED, K_VK_ESCAPE) }
+    }
+
+    pub fn cursor_inside(left: i32, top: i32, width: i32, height: i32) -> bool {
+        let (x, y) = cursor_physical();
+        x >= left && x < left.saturating_add(width) && y >= top && y < top.saturating_add(height)
+    }
+
+    pub fn disable_transitions(_window: &tauri::WebviewWindow) -> bool {
+        true
+    }
+
+    pub fn set_no_activate(_window: &tauri::WebviewWindow) -> bool {
+        true
+    }
+
+    pub fn focus_window_at(_x: i32, _y: i32) -> bool {
+        true
+    }
+
+    pub fn virtual_screen_bounds() -> WorkArea {
+        if let Ok(monitors) = xcap::Monitor::all() {
+            if !monitors.is_empty() {
+                let mut left = i32::MAX;
+                let mut top = i32::MAX;
+                let mut right = i32::MIN;
+                let mut bottom = i32::MIN;
+                for monitor in monitors {
+                    let x = monitor.x().unwrap_or(0);
+                    let y = monitor.y().unwrap_or(0);
+                    let w = monitor.width().unwrap_or(0) as i32;
+                    let h = monitor.height().unwrap_or(0) as i32;
+                    left = left.min(x);
+                    top = top.min(y);
+                    right = right.max(x.saturating_add(w));
+                    bottom = bottom.max(y.saturating_add(h));
+                }
+                if right > left && bottom > top {
+                    return WorkArea {
+                        left,
+                        top,
+                        right,
+                        bottom,
+                    };
+                }
+            }
+        }
+        WorkArea {
+            left: 0,
+            top: 0,
+            right: 1440,
+            bottom: 900,
+        }
+    }
+
+    pub fn double_click_time() -> Duration {
+        Duration::from_millis(500)
+    }
+
+    pub fn work_area_physical(x: i32, y: i32) -> WorkArea {
+        if let Ok(monitor) = xcap::Monitor::from_point(x, y) {
+            let left = monitor.x().unwrap_or(0);
+            let top = monitor.y().unwrap_or(0);
+            let width = monitor.width().unwrap_or(1440) as i32;
+            let height = monitor.height().unwrap_or(900) as i32;
+            return WorkArea {
+                left,
+                top,
+                right: left.saturating_add(width),
+                bottom: top.saturating_add(height),
+            };
+        }
+        virtual_screen_bounds()
+    }
+
+    pub fn monitor_scale_factor(x: i32, y: i32) -> f64 {
+        xcap::Monitor::from_point(x, y)
+            .ok()
+            .and_then(|m| m.scale_factor().ok())
+            .map(|s| s as f64)
+            .filter(|s| s.is_finite() && *s > 0.1)
+            .unwrap_or(1.0)
+    }
+
+    pub fn drag_threshold_physical(x: i32, y: i32) -> f64 {
+        (4.0 * monitor_scale_factor(x, y)).clamp(2.0, 64.0)
+    }
+
+    pub fn double_click_slop_physical(x: i32, y: i32) -> f64 {
+        (4.0 * monitor_scale_factor(x, y)).clamp(2.0, 64.0)
+    }
+
+    pub fn clipboard_has_non_text_content() -> bool {
+        false
+    }
+
+    pub fn read_clipboard_text() -> Option<String> {
+        let output = Command::new("/usr/bin/pbpaste").output().ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        String::from_utf8(output.stdout).ok()
+    }
+
+    pub fn write_clipboard_text(text: &str) -> bool {
+        let Ok(mut child) = Command::new("/usr/bin/pbcopy")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        else {
+            return false;
+        };
+        if let Some(mut stdin) = child.stdin.take() {
+            if stdin.write_all(text.as_bytes()).is_err() {
+                return false;
+            }
+        }
+        child.wait().map(|s| s.success()).unwrap_or(false)
+    }
+
+    pub fn write_clipboard_files(
+        paths: &[std::path::PathBuf],
+        _text: &str,
+        _png: Option<&[u8]>,
+        _dib: Option<&[u8]>,
+    ) -> bool {
+        let Some(first) = paths.first() else {
+            return false;
+        };
+        let escaped = first.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+        let script = format!("set the clipboard to (POSIX file \"{escaped}\")");
+        Command::new("/usr/bin/osascript")
+            .args(["-e", &script])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+    }
+
+    pub fn clear_clipboard() -> bool {
+        write_clipboard_text("")
+    }
+
+    pub fn any_modifier_or_mouse_down() -> bool {
+        const KEYS: [u16; 8] = [54, 55, 56, 60, 58, 61, 59, 62];
+        unsafe {
+            KEYS.iter()
+                .any(|&k| CGEventSourceKeyState(K_CG_EVENT_SOURCE_STATE_COMBINED, k))
+                || CGEventSourceButtonState(K_CG_EVENT_SOURCE_STATE_COMBINED, 0)
+                || CGEventSourceButtonState(K_CG_EVENT_SOURCE_STATE_COMBINED, 1)
+                || CGEventSourceButtonState(K_CG_EVENT_SOURCE_STATE_COMBINED, 2)
+        }
+    }
+
+    pub fn is_primary_mouse_down() -> bool {
+        unsafe { CGEventSourceButtonState(K_CG_EVENT_SOURCE_STATE_COMBINED, 0) }
+    }
+
+    pub fn clipboard_sequence_number() -> u32 {
+        unsafe {
+            let class = objc_getClass(b"NSPasteboard\0".as_ptr().cast());
+            if class.is_null() {
+                return 0;
+            }
+            let sel_general = sel_registerName(b"generalPasteboard\0".as_ptr().cast());
+            let sel_count = sel_registerName(b"changeCount\0".as_ptr().cast());
+            let msg_send_id: unsafe extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void =
+                std::mem::transmute(objc_msgSend as *const ());
+            let msg_send_isize: unsafe extern "C" fn(*mut c_void, *mut c_void) -> isize =
+                std::mem::transmute(objc_msgSend as *const ());
+            let pb = msg_send_id(class, sel_general);
+            if pb.is_null() {
+                return 0;
+            }
+            msg_send_isize(pb, sel_count) as u32
+        }
+    }
+
+    pub fn clipboard_has_file_drop() -> bool {
+        false
+    }
+
+    pub fn send_copy_shortcut(_shift: bool) -> bool {
+        if any_modifier_or_mouse_down() {
+            return false;
+        }
+        unsafe {
+            let down = CGEventCreateKeyboardEvent(std::ptr::null(), K_VK_ANSI_C, true);
+            let up = CGEventCreateKeyboardEvent(std::ptr::null(), K_VK_ANSI_C, false);
+            if down.is_null() || up.is_null() {
+                if !down.is_null() {
+                    CFRelease(down);
+                }
+                if !up.is_null() {
+                    CFRelease(up);
+                }
+                return false;
+            }
+            CGEventSetFlags(down, K_CG_EVENT_FLAG_MASK_COMMAND);
+            CGEventSetFlags(up, K_CG_EVENT_FLAG_MASK_COMMAND);
+            CGEventPost(K_CG_HID_EVENT_TAP, down);
+            CGEventPost(K_CG_HID_EVENT_TAP, up);
+            CFRelease(down);
+            CFRelease(up);
+            true
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub use platform_macos::*;
+
+#[cfg(not(any(windows, target_os = "macos")))]
+mod platform_fallback {
+    use super::{Duration, WorkArea};
+
+    pub fn cursor_physical() -> (i32, i32) {
+        (0, 0)
+    }
+    pub fn is_ibeam_cursor() -> bool {
+        true
+    }
+    pub fn apply_brand_icons(_app: &tauri::AppHandle) {}
+    pub fn set_capture_excluded(window: &tauri::WebviewWindow, excluded: bool) -> bool {
+        window.set_content_protected(excluded).is_ok()
+    }
+    pub fn set_cursor_position(_x: i32, _y: i32) {}
+    pub fn scroll_wheel_notches(_notches: i32) -> bool {
+        false
+    }
+    pub fn scroll_wheel_horizontal(_notches: i32) -> bool {
+        false
+    }
+    pub fn escape_pressed() -> bool {
+        false
+    }
+    pub fn cursor_inside(_left: i32, _top: i32, _width: i32, _height: i32) -> bool {
+        false
+    }
+    pub fn disable_transitions(_window: &tauri::WebviewWindow) -> bool {
+        true
+    }
+    pub fn set_no_activate(_window: &tauri::WebviewWindow) -> bool {
+        true
+    }
+    pub fn focus_window_at(_x: i32, _y: i32) -> bool {
+        false
+    }
+    pub fn virtual_screen_bounds() -> WorkArea {
+        WorkArea {
+            left: 0,
+            top: 0,
+            right: 1920,
+            bottom: 1080,
+        }
+    }
+    pub fn double_click_time() -> Duration {
+        Duration::from_millis(500)
+    }
+    pub fn work_area_physical(_x: i32, _y: i32) -> WorkArea {
+        virtual_screen_bounds()
+    }
+    pub fn monitor_scale_factor(_x: i32, _y: i32) -> f64 {
+        1.0
+    }
+    pub fn drag_threshold_physical(_x: i32, _y: i32) -> f64 {
+        4.0
+    }
+    pub fn double_click_slop_physical(_x: i32, _y: i32) -> f64 {
+        4.0
+    }
+    pub fn clipboard_has_non_text_content() -> bool {
+        false
+    }
+    pub fn read_clipboard_text() -> Option<String> {
+        None
+    }
+    pub fn write_clipboard_text(_text: &str) -> bool {
+        false
+    }
+    pub fn write_clipboard_files(
+        _paths: &[std::path::PathBuf],
+        _text: &str,
+        _png: Option<&[u8]>,
+        _dib: Option<&[u8]>,
+    ) -> bool {
+        false
+    }
+    pub fn clear_clipboard() -> bool {
+        false
+    }
+    pub fn any_modifier_or_mouse_down() -> bool {
+        false
+    }
+    pub fn is_primary_mouse_down() -> bool {
+        false
+    }
+    pub fn clipboard_sequence_number() -> u32 {
+        0
+    }
+    pub fn clipboard_has_file_drop() -> bool {
+        false
+    }
+    pub fn send_copy_shortcut(_shift: bool) -> bool {
+        false
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub use platform_fallback::*;
+
+/// Clamps a window's physical top-left position so a `width`×`height` window
+/// stays fully inside `work` (pure, shared by the picker and pin window drags).
+pub fn clamp_to_work_area(x: i32, y: i32, width: i32, height: i32, work: &WorkArea) -> (i32, i32) {
+    let max_x = work.right - width.max(1);
+    let x = if max_x >= work.left {
+        x.clamp(work.left, max_x)
+    } else {
+        work.left
+    };
+    let max_y = work.bottom - height.max(1);
+    let y = if max_y >= work.top {
+        y.clamp(work.top, max_y)
+    } else {
+        work.top
+    };
+    (x, y)
+}
+
+/// Clamps a window position so the whole window stays inside the **virtual
+/// desktop** (all monitors). Unlike `clamp_to_work_area` this does not lock a
+/// panel to one monitor, so it can be dragged across monitors (user request).
+pub fn clamp_to_virtual_screen(x: i32, y: i32, width: i32, height: i32) -> (i32, i32) {
+    clamp_to_work_area(x, y, width, height, &virtual_screen_bounds())
 }
 
 #[cfg(test)]

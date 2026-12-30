@@ -294,16 +294,26 @@ fn releases_hint() -> String {
     format!("请稍后重试，或到 https://github.com/{UPDATE_REPO}/releases 页面手动下载。")
 }
 
-/// First asset that looks like the portable Windows build:
-/// `Lexora-*.exe` whose name contains `win-x64`.
-fn release_asset(assets: Option<&Value>) -> Option<ReleaseAsset> {
+fn release_asset_for(assets: Option<&Value>, os: &str, arch: &str) -> Option<ReleaseAsset> {
     for asset in assets?.as_array()? {
         let name = asset
             .get("name")
             .and_then(Value::as_str)
             .unwrap_or("")
             .trim();
-        if !name.starts_with("Lexora-") || !name.contains("win-x64") || !name.ends_with(".exe") {
+        let matches = if os == "windows" {
+            name.starts_with("Lexora-") && name.contains("win-x64") && name.ends_with(".exe")
+        } else if os == "macos" {
+            let arch_tag = if arch == "aarch64" {
+                "macos-aarch64"
+            } else {
+                "macos-x64"
+            };
+            name.starts_with("Lexora-") && name.contains(arch_tag) && name.ends_with(".dmg")
+        } else {
+            false
+        };
+        if !matches {
             continue;
         }
         let url = asset
@@ -322,6 +332,11 @@ fn release_asset(assets: Option<&Value>) -> Option<ReleaseAsset> {
         });
     }
     None
+}
+
+/// First asset matching the current OS and CPU architecture.
+fn release_asset(assets: Option<&Value>) -> Option<ReleaseAsset> {
+    release_asset_for(assets, std::env::consts::OS, std::env::consts::ARCH)
 }
 
 /// Parses one GitHub release JSON object into [`UpdateInfo`].
@@ -358,7 +373,12 @@ fn parse_release(release: &Value, current_version: &str) -> Result<UpdateInfo, U
     // "already up to date" answer must not fail because of their assets.
     let asset = if has_update {
         Some(release_asset(release.get("assets")).ok_or_else(|| {
-            UpdateError::new("最新版本没有可用的 Windows 安装包。", releases_hint())
+            let message = if cfg!(target_os = "macos") {
+                "最新版本没有可用的 macOS 安装包（DMG）。"
+            } else {
+                "最新版本没有可用的 Windows 安装包。"
+            };
+            UpdateError::new(message, releases_hint())
         })?)
     } else {
         None
@@ -998,6 +1018,7 @@ async fn download_update(
 ///
 /// Returns as soon as the helper is running; the app exits after
 /// [`START_DELAY`] so the script can swap the portable exe and restart it.
+#[cfg(windows)]
 pub async fn install_update(
     app: &tauri::AppHandle,
     channel: UpdateChannel,
@@ -1063,6 +1084,263 @@ pub async fn install_update(
     Ok(info)
 }
 
+/// Single-quotes a POSIX shell literal; `'` becomes `'\''`.
+fn sh_single_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+/// Resolves `<Name>.app` from an executable path `<Name>.app/Contents/MacOS/<bin>`.
+fn macos_app_bundle_path(exe_path: &Path) -> Option<PathBuf> {
+    let macos_dir = exe_path.parent()?;
+    if macos_dir.file_name()?.to_str()? != "MacOS" {
+        return None;
+    }
+    let contents_dir = macos_dir.parent()?;
+    if contents_dir.file_name()?.to_str()? != "Contents" {
+        return None;
+    }
+    let app_bundle = contents_dir.parent()?;
+    let name = app_bundle.file_name()?.to_str()?;
+    if name.ends_with(".app") {
+        Some(app_bundle.to_path_buf())
+    } else {
+        None
+    }
+}
+
+const MACOS_SCRIPT_TEMPLATE: &str = r#"#!/bin/sh
+TARGET=@TARGET@
+OLD=@OLD@
+DMG=@DMG@
+LOG=@LOG@
+PID=@PID@
+
+i=0
+while [ "$i" -lt 600 ] && kill -0 "$PID" 2>/dev/null; do
+  sleep 0.1
+  i=$((i + 1))
+done
+
+MOUNT=$(mktemp -d "${TMPDIR:-/tmp}/lexora-dmg.XXXXXX")
+MOVED=0
+
+cleanup() {
+  if [ -n "$MOUNT" ] && [ -d "$MOUNT" ]; then
+    hdiutil detach "$MOUNT" -quiet >/dev/null 2>&1 || hdiutil detach "$MOUNT" -force -quiet >/dev/null 2>&1 || true
+    rmdir "$MOUNT" >/dev/null 2>&1 || true
+  fi
+  rm -f "$0" >/dev/null 2>&1 || true
+}
+
+fail() {
+  MSG="$1"
+  printf '%s\n' "$MSG" > "$LOG" 2>/dev/null || true
+  if [ "$MOVED" -eq 1 ] && [ -e "$OLD" ]; then
+    rm -rf "$TARGET" >/dev/null 2>&1 || true
+    mv "$OLD" "$TARGET" >/dev/null 2>&1 || true
+  fi
+  if [ -d "$TARGET" ]; then
+    open -n "$TARGET" --args --show >/dev/null 2>&1 || true
+  fi
+  cleanup
+  exit 1
+}
+
+if [ -z "$MOUNT" ]; then
+  fail "failed to create temporary mount directory"
+fi
+
+if ! hdiutil attach -nobrowse -quiet -mountpoint "$MOUNT" "$DMG" >>"$LOG" 2>&1; then
+  fail "hdiutil attach failed"
+fi
+
+SRC_APP=""
+if [ -d "$MOUNT/Lexora.app" ]; then
+  SRC_APP="$MOUNT/Lexora.app"
+else
+  for cand in "$MOUNT"/*.app; do
+    if [ -d "$cand" ]; then
+      SRC_APP="$cand"
+      break
+    fi
+  done
+fi
+
+if [ -z "$SRC_APP" ]; then
+  fail "no .app bundle found in mounted DMG"
+fi
+
+rm -rf "$OLD" >/dev/null 2>&1 || true
+if ! mv "$TARGET" "$OLD" >>"$LOG" 2>&1; then
+  fail "failed to move existing app bundle"
+fi
+MOVED=1
+
+if ! ditto "$SRC_APP" "$TARGET" >>"$LOG" 2>&1; then
+  fail "ditto copy failed"
+fi
+
+xattr -cr "$TARGET" >/dev/null 2>&1 || true
+rm -rf "$OLD" >/dev/null 2>&1 || true
+rm -f "$DMG" >/dev/null 2>&1 || true
+hdiutil detach "$MOUNT" -quiet >/dev/null 2>&1 || hdiutil detach "$MOUNT" -force -quiet >/dev/null 2>&1 || true
+rmdir "$MOUNT" >/dev/null 2>&1 || true
+MOUNT=""
+open -n "$TARGET" --args --show >/dev/null 2>&1 || true
+cleanup
+"#;
+
+/// Builds the POSIX `/bin/sh` helper that waits for `pid`, mounts `dmg_path`,
+/// replaces `app_bundle` via `ditto`, strips quarantine, rolls back on error,
+/// and relaunches the updated app.
+fn build_macos_update_script(app_bundle: &Path, dmg_path: &Path, pid: u32) -> String {
+    let target = sh_single_quote(&app_bundle.to_string_lossy());
+    let old = sh_single_quote(&format!("{}.old", app_bundle.to_string_lossy()));
+    let dmg = sh_single_quote(&dmg_path.to_string_lossy());
+    let log = sh_single_quote(
+        &std::env::temp_dir()
+            .join("lexora-update-error.log")
+            .to_string_lossy(),
+    );
+    MACOS_SCRIPT_TEMPLATE
+        .replace("@TARGET@", &target)
+        .replace("@OLD@", &old)
+        .replace("@DMG@", &dmg)
+        .replace("@LOG@", &log)
+        .replace("@PID@", &pid.to_string())
+}
+
+#[cfg(target_os = "macos")]
+fn write_macos_update_script(app_bundle: &Path, dmg_path: &Path) -> Result<PathBuf, UpdateError> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let script_path =
+        std::env::temp_dir().join(format!("lexora-update-{}.sh", std::process::id()));
+    let contents = build_macos_update_script(app_bundle, dmg_path, std::process::id());
+    std::fs::write(&script_path, contents.as_bytes()).map_err(|error| {
+        UpdateError::new(
+            "无法创建更新脚本。",
+            format!("请确认临时目录可写后重试（{error}）。"),
+        )
+    })?;
+    let _ = std::fs::set_permissions(&script_path, std::fs::Permissions::from_mode(0o700));
+    Ok(script_path)
+}
+
+#[cfg(target_os = "macos")]
+fn spawn_macos_update_helper(script: &Path) -> Result<(), UpdateError> {
+    std::process::Command::new("/bin/sh")
+        .arg(script)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| {
+            UpdateError::new(
+                "无法启动更新助手。",
+                format!("请重启程序后重试，或到 GitHub Releases 页面手动下载（{error}）。"),
+            )
+        })
+}
+
+/// Checks, downloads and installs the update on macOS.
+///
+/// When running from a writable `.app` bundle (e.g. `/Applications/Lexora.app`),
+/// downloads the DMG to the temp directory, spawns a detached `/bin/sh` helper
+/// that mounts the DMG, swaps the `.app`, strips quarantine, cleans up and
+/// relaunches the app, matching Windows automatic updates. Otherwise downloads
+/// and opens the DMG in Finder with a clear manual-drag message.
+#[cfg(target_os = "macos")]
+pub async fn install_update(
+    app: &tauri::AppHandle,
+    channel: UpdateChannel,
+) -> Result<UpdateInfo, UpdateError> {
+    let info = check_update(channel).await?;
+    if !info.has_update {
+        return Err(UpdateError::new(
+            "当前已是最新版本。",
+            format!("已安装 {}，无需更新。", info.current_version),
+        ));
+    }
+    validate_asset_url(&info.asset_url, update_override_active())?;
+
+    let writable_bundle = std::env::current_exe()
+        .ok()
+        .and_then(|exe| macos_app_bundle_path(&exe))
+        .filter(|bundle| bundle.parent().is_some_and(|dir| ensure_dir_writable(dir).is_ok()));
+
+    if let Some(app_bundle) = writable_bundle {
+        let download_path = std::env::temp_dir().join(format!(
+            "lexora-update-{}.dmg",
+            sanitize_file_version(&info.latest_version)
+        ));
+        if let Err(error) = download_update(app, &info, &download_path).await {
+            let _ = std::fs::remove_file(&download_path);
+            return Err(error);
+        }
+        let file_size = std::fs::metadata(&download_path)
+            .map(|m| m.len())
+            .unwrap_or(0);
+        if file_size <= MIN_UPDATE_BYTES {
+            let _ = std::fs::remove_file(&download_path);
+            return Err(UpdateError::new("下载的更新包无效。", releases_hint()));
+        }
+        let script_path = match write_macos_update_script(&app_bundle, &download_path) {
+            Ok(path) => path,
+            Err(error) => {
+                let _ = std::fs::remove_file(&download_path);
+                return Err(error);
+            }
+        };
+        if let Err(error) = spawn_macos_update_helper(&script_path) {
+            let _ = std::fs::remove_file(&download_path);
+            let _ = std::fs::remove_file(&script_path);
+            return Err(error);
+        }
+        let size = info.size_bytes.max(file_size);
+        emit_progress(app, "ready", size, size);
+        let handle = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(START_DELAY).await;
+            handle.exit(0);
+        });
+        return Ok(info);
+    }
+
+    let downloads_dir = std::env::var_os("HOME")
+        .map(|home| PathBuf::from(home).join("Downloads"))
+        .filter(|path| path.is_dir())
+        .unwrap_or_else(std::env::temp_dir);
+    let download_path = downloads_dir.join(&info.asset_name);
+    if let Err(error) = download_update(app, &info, &download_path).await {
+        let _ = std::fs::remove_file(&download_path);
+        return Err(error);
+    }
+    let file_size = std::fs::metadata(&download_path)
+        .map(|m| m.len())
+        .unwrap_or(0);
+    if file_size <= MIN_UPDATE_BYTES {
+        let _ = std::fs::remove_file(&download_path);
+        return Err(UpdateError::new("下载的更新包无效。", releases_hint()));
+    }
+    let _ = std::process::Command::new("/usr/bin/open")
+        .arg(&download_path)
+        .spawn();
+    Err(UpdateError::new(
+        "已下载并打开更新镜像（DMG）。",
+        "当前应用目录不可写，请在打开的窗口中将 Lexora 拖入「应用程序」覆盖安装。",
+    ))
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub async fn install_update(
+    _app: &tauri::AppHandle,
+    _channel: UpdateChannel,
+) -> Result<UpdateInfo, UpdateError> {
+    Err(UpdateError::new("当前平台不支持自动更新。", releases_hint()))
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -1074,6 +1352,45 @@ mod tests {
         assert!(!recorded.get());
         super::record_notification_success(Ok(()), || recorded.set(true)).unwrap();
         assert!(recorded.get());
+    }
+
+    #[test]
+    fn release_asset_selects_windows_and_macos_architectures() {
+        let assets = json!([
+            {
+                "name": "Lexora-0.5.0-win-x64.exe",
+                "browser_download_url": "https://example.com/win.exe",
+                "size": 100
+            },
+            {
+                "name": "Lexora-0.5.0-macos-aarch64.dmg",
+                "browser_download_url": "https://example.com/arm.dmg",
+                "size": 200
+            },
+            {
+                "name": "Lexora-0.5.0-macos-x64.dmg",
+                "browser_download_url": "https://example.com/x64.dmg",
+                "size": 300
+            }
+        ]);
+        assert_eq!(
+            super::release_asset_for(Some(&assets), "windows", "x86_64")
+                .unwrap()
+                .name,
+            "Lexora-0.5.0-win-x64.exe"
+        );
+        assert_eq!(
+            super::release_asset_for(Some(&assets), "macos", "aarch64")
+                .unwrap()
+                .name,
+            "Lexora-0.5.0-macos-aarch64.dmg"
+        );
+        assert_eq!(
+            super::release_asset_for(Some(&assets), "macos", "x86_64")
+                .unwrap()
+                .name,
+            "Lexora-0.5.0-macos-x64.dmg"
+        );
     }
 
     use super::*;
@@ -1164,15 +1481,25 @@ mod tests {
         assert!(!version_is_newer("1.0.0-alpha", "1.0.0-beta"));
     }
 
+    fn current_platform_asset_name(version: &str) -> String {
+        if cfg!(windows) {
+            format!("Lexora-{version}-win-x64.exe")
+        } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+            format!("Lexora-{version}-macos-aarch64.dmg")
+        } else {
+            format!("Lexora-{version}-macos-x64.dmg")
+        }
+    }
+
     fn tagged_release(tag: &str, prerelease: bool, draft: bool) -> Value {
-        let asset = format!("Lexora-{}-win-x64.exe", normalize_tag(tag));
+        let asset = current_platform_asset_name(&normalize_tag(tag));
         json!({
             "tag_name": tag,
             "draft": draft,
             "prerelease": prerelease,
             "body": format!("Notes for {tag}"),
             "published_at": "2026-12-19T10:00:00Z",
-            "assets": [windows_asset(&asset, "https://example.com/Lexora.exe", 9_500_000)],
+            "assets": [windows_asset(&asset, "https://example.com/Lexora-artifact", 9_500_000)],
         })
     }
 
@@ -1191,7 +1518,7 @@ mod tests {
         let stable = select_release(&releases, "0.4.2", UpdateChannel::Stable).unwrap();
         assert_eq!(stable.latest_version, "0.4.3");
         assert!(stable.has_update);
-        assert_eq!(stable.asset_name, "Lexora-0.4.3-win-x64.exe");
+        assert_eq!(stable.asset_name, current_platform_asset_name("0.4.3"));
         assert!(!select_release(&releases, "0.4.3", UpdateChannel::Stable)
             .unwrap()
             .has_update);
@@ -1273,6 +1600,10 @@ mod tests {
 
     #[test]
     fn parse_release_selects_the_windows_exe_asset() {
+        let expected_asset = current_platform_asset_name("0.2.0");
+        let expected_url = format!(
+            "https://github.com/monk233/lexora/releases/download/v0.2.0/{expected_asset}"
+        );
         let release = release_json(json!([
             windows_asset(
                 "Lexora-0.2.0-win-x64.zip",
@@ -1280,11 +1611,7 @@ mod tests {
                 5_000_000
             ),
             windows_asset("notes.txt", "https://example.com/notes.txt", 100),
-            windows_asset(
-                "Lexora-0.2.0-win-x64.exe",
-                "https://github.com/monk233/lexora/releases/download/v0.2.0/Lexora-0.2.0-win-x64.exe",
-                9_500_000
-            ),
+            windows_asset(&expected_asset, &expected_url, 9_500_000),
             windows_asset(
                 "Lexora-0.2.0-win-arm64.exe",
                 "https://example.com/arm.exe",
@@ -1295,8 +1622,8 @@ mod tests {
         assert_eq!(info.current_version, "0.1.0");
         assert_eq!(info.latest_version, "0.2.0");
         assert!(info.has_update);
-        assert_eq!(info.asset_name, "Lexora-0.2.0-win-x64.exe");
-        assert!(info.asset_url.ends_with("Lexora-0.2.0-win-x64.exe"));
+        assert_eq!(info.asset_name, expected_asset);
+        assert!(info.asset_url.ends_with(&expected_asset));
         assert_eq!(info.size_bytes, 9_500_000);
         assert_eq!(info.published_at, "2026-10-24T12:00:00Z");
         assert_eq!(info.notes, "Lexora 0.2.0 release notes.\n\n- fixed things");
@@ -1304,11 +1631,9 @@ mod tests {
 
     #[test]
     fn parse_release_reports_same_or_older_versions() {
-        let release = release_json(json!([windows_asset(
-            "Lexora-0.2.0-win-x64.exe",
-            "https://example.com/Lexora-0.2.0-win-x64.exe",
-            9_500_000
-        )]));
+        let asset = current_platform_asset_name("0.2.0");
+        let url = format!("https://example.com/{asset}");
+        let release = release_json(json!([windows_asset(&asset, &url, 9_500_000)]));
         assert!(!parse_release(&release, "0.2.0").unwrap().has_update);
         assert!(!parse_release(&release, "0.3.0").unwrap().has_update);
         assert!(parse_release(&release, "0.1.9").unwrap().has_update);
@@ -1353,7 +1678,7 @@ mod tests {
         )]));
         let error = parse_release(&release, "0.1.0").unwrap_err();
         assert!(
-            error.message.contains("最新版本没有可用的 Windows 安装包"),
+            error.message.contains("最新版本没有可用的") && error.message.contains("安装包"),
             "message: {}",
             error.message
         );
@@ -1370,7 +1695,7 @@ mod tests {
         );
         // A response without an assets array behaves like "no asset".
         let error = parse_release(&json!({"tag_name": "v0.2.0"}), "0.1.0").unwrap_err();
-        assert!(error.message.contains("Windows 安装包"));
+        assert!(error.message.contains("安装包"));
         // Completely wrong JSON yields a readable error instead of a panic.
         let error = parse_release(&json!("nope"), "0.1.0").unwrap_err();
         assert!(error.message.contains("版本号"));
@@ -1379,12 +1704,13 @@ mod tests {
     #[test]
     fn parse_release_truncates_notes_to_4000_chars() {
         let notes = "说".repeat(NOTES_MAX_CHARS + 500);
+        let asset = current_platform_asset_name("0.2.0");
         let release = json!({
             "tag_name": "v0.2.0",
             "body": notes,
             "assets": [windows_asset(
-                "Lexora-0.2.0-win-x64.exe",
-                "https://example.com/update.exe",
+                &asset,
+                "https://example.com/update-artifact",
                 1
             )],
         });
@@ -1515,6 +1841,44 @@ mod tests {
         let script = build_update_script(&exe, Path::new(r"D:\我的程序\new.exe"), 1);
         assert!(script.contains(r"'D:\我的程序\lexora.exe'"));
         assert!(script.contains(r"'D:\我的程序\update-error.log'"));
+    }
+
+    #[test]
+    fn macos_app_bundle_path_detects_standard_bundle_only() {
+        assert_eq!(
+            macos_app_bundle_path(Path::new("/Applications/Lexora.app/Contents/MacOS/Lexora")),
+            Some(PathBuf::from("/Applications/Lexora.app"))
+        );
+        assert_eq!(
+            macos_app_bundle_path(Path::new(
+                "/Users/test/My Apps/Lexora.app/Contents/MacOS/lexora"
+            )),
+            Some(PathBuf::from("/Users/test/My Apps/Lexora.app"))
+        );
+        assert_eq!(macos_app_bundle_path(Path::new("/tmp/lexora")), None);
+        assert_eq!(
+            macos_app_bundle_path(Path::new("/Applications/Lexora/Contents/MacOS/Lexora")),
+            None
+        );
+    }
+
+    #[test]
+    fn macos_update_script_quotes_paths_and_has_rollback_and_relaunch() {
+        let bundle = Path::new("/Users/a'b/我的应用/Lexora.app");
+        let dmg = Path::new("/tmp/lexora update 0.5.0.dmg");
+        let script = build_macos_update_script(bundle, dmg, 4242);
+        assert!(script.starts_with("#!/bin/sh\n"));
+        assert!(script.contains("PID=4242"));
+        assert!(script.contains("'/Users/a'\\''b/我的应用/Lexora.app'"));
+        assert!(script.contains("'/Users/a'\\''b/我的应用/Lexora.app.old'"));
+        assert!(script.contains("'/tmp/lexora update 0.5.0.dmg'"));
+        assert!(script.contains("hdiutil attach -nobrowse -quiet -mountpoint"));
+        assert!(script.contains("hdiutil detach"));
+        assert!(script.contains("ditto \"$SRC_APP\" \"$TARGET\""));
+        assert!(script.contains("xattr -cr \"$TARGET\""));
+        assert!(script.contains("mv \"$OLD\" \"$TARGET\""));
+        assert!(script.contains("open -n \"$TARGET\" --args --show"));
+        assert!(script.contains("rm -f \"$0\""));
     }
 
     /// Optional smoke test (not run by default): runs the generated PowerShell

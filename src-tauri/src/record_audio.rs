@@ -591,6 +591,7 @@ mod tests {
     /// 48 kHz stereo WAV contains captured frames. (Silent WASAPI output can
     /// suppress loopback callbacks entirely, so an active test tone is needed.)
     /// `cargo test real_audio_loopback_capture_smoke -- --ignored --nocapture`
+    #[cfg(windows)]
     #[test]
     #[ignore = "requires a Windows audio output device"]
     fn real_audio_loopback_capture_smoke() {

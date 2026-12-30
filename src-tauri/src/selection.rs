@@ -495,6 +495,15 @@ impl SelectionService {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub fn trigger_hotkey_capture(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    if let Some(state) = app.try_state::<Arc<crate::state::AppState>>() {
+        state.log.info("picker hotkey pressed: triggering capture");
+        state.selection.trigger_hotkey();
+    }
+}
+
 fn capture_worker(inner: Arc<Inner>, receiver: Receiver<CaptureRequest>) {
     while let Ok(mut request) = receiver.recv() {
         // Only the newest trigger matters: drop anything the user superseded

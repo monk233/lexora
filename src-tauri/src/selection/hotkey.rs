@@ -100,6 +100,7 @@ fn persist_hotkey(app: &AppHandle, shortcut: &str) -> SetHotkeyOutcome {
 
 /// Applies `picker_set_hotkey`: normalize → re-register when enabled (with
 /// rollback on failure) → persist + broadcast.
+#[cfg(windows)]
 pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
     let settings = state_of(app)
         .map(|state| state.settings.get())
@@ -127,6 +128,7 @@ pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
 }
 
 /// Keeps the registered picker shortcut in sync with `settings.picker`.
+#[cfg(windows)]
 pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
     let desired = if settings.picker.hotkey_enabled {
         Some(parse_shortcut(&settings.picker.hotkey).unwrap_or_else(default_picker_shortcut))
@@ -163,6 +165,7 @@ pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
     }
 }
 
+#[cfg(windows)]
 fn request_command(command: HotkeyCommand) -> Result<(), EngineError> {
     use windows::Win32::Foundation::{LPARAM, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW;
@@ -225,6 +228,7 @@ where
 }
 
 /// Starts the dedicated Win32 message thread for the picker hotkey.
+#[cfg(windows)]
 pub fn start_hotkey_listener(app: AppHandle) {
     let thread_app = app.clone();
     let spawned = std::thread::Builder::new()
@@ -365,3 +369,63 @@ pub fn start_hotkey_listener(app: AppHandle) {
         }
     }
 }
+
+#[cfg(target_os = "macos")]
+pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
+    let settings = state_of(app)
+        .map(|state| state.settings.get())
+        .unwrap_or_default();
+    let normalized = normalize_picker_shortcut(raw);
+    let requested = parse_shortcut(&normalized).unwrap_or_else(default_picker_shortcut);
+    if !settings.picker.hotkey_enabled {
+        return persist_hotkey(app, &normalized);
+    }
+    if let Err(error) =
+        crate::macos_hotkey::register_slot(app, crate::macos_hotkey::HotkeySlot::Picker, requested)
+    {
+        let fallback = crate::macos_hotkey::current_shortcut(crate::macos_hotkey::HotkeySlot::Picker)
+            .map(|s| s.label())
+            .unwrap_or_else(|| normalized.clone());
+        return SetHotkeyOutcome::Failed {
+            shortcut: fallback,
+            error: error.message,
+            hint: error.hint,
+        };
+    }
+    persist_hotkey(app, &normalized)
+}
+
+#[cfg(target_os = "macos")]
+pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
+    if settings.picker.hotkey_enabled {
+        let shortcut = parse_shortcut(&settings.picker.hotkey).unwrap_or_else(default_picker_shortcut);
+        if let Err(error) =
+            crate::macos_hotkey::register_slot(app, crate::macos_hotkey::HotkeySlot::Picker, shortcut)
+        {
+            if let Some(log) = log_of(app) {
+                log.warn(&format!("picker hotkey sync failed: {} / {}", error.message, error.hint));
+            }
+        }
+    } else {
+        crate::macos_hotkey::unregister_slot(app, crate::macos_hotkey::HotkeySlot::Picker);
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn start_hotkey_listener(app: AppHandle) {
+    let settings = state_of(&app)
+        .map(|state| state.settings.get())
+        .unwrap_or_default();
+    sync_hotkey(&app, &settings);
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
+    persist_hotkey(app, &normalize_picker_shortcut(raw))
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn sync_hotkey(_app: &AppHandle, _settings: &Settings) {}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn start_hotkey_listener(_app: AppHandle) {}

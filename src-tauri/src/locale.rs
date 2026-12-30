@@ -55,7 +55,7 @@ pub fn resolve_language(region: Option<&str>, timezone: Option<&str>) -> &'stati
         .unwrap_or("en")
 }
 
-/// Current Windows user locale, e.g. `zh-CN` / `en-US`; `None` when unavailable.
+/// Current OS user locale, e.g. `zh-CN` / `en-US`; `None` when unavailable.
 pub fn system_region() -> Option<String> {
     #[cfg(windows)]
     {
@@ -70,13 +70,36 @@ pub fn system_region() -> Option<String> {
         }
         None
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        for key in ["LC_ALL", "LANG"] {
+            if let Ok(value) = std::env::var(key) {
+                let cleaned = value.trim();
+                if !cleaned.is_empty() && cleaned != "C" && cleaned != "POSIX" {
+                    return Some(cleaned.replace('_', "-"));
+                }
+            }
+        }
+        if let Ok(output) = std::process::Command::new("/usr/bin/defaults")
+            .args(["read", "-g", "AppleLocale"])
+            .output()
+        {
+            if output.status.success() {
+                let text = String::from_utf8_lossy(&output.stdout).trim().replace('_', "-");
+                if !text.is_empty() {
+                    return Some(text);
+                }
+            }
+        }
+        None
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         None
     }
 }
 
-/// Windows time-zone key name, e.g. `China Standard Time`.
+/// Time-zone key name, e.g. `China Standard Time`.
 pub fn system_timezone_key() -> Option<String> {
     #[cfg(windows)]
     {
@@ -91,7 +114,38 @@ pub fn system_timezone_key() -> Option<String> {
         }
         Some(String::from_utf16_lossy(&name[..length]))
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        let target = std::fs::read_link("/etc/localtime").ok()?;
+        let path = target.to_string_lossy();
+        let zone = path
+            .split("zoneinfo/")
+            .nth(1)
+            .unwrap_or(&path)
+            .to_ascii_lowercase();
+        if zone.contains("shanghai")
+            || zone.contains("chongqing")
+            || zone.contains("urumqi")
+            || zone.contains("harbin")
+        {
+            Some("China Standard Time".to_string())
+        } else if zone.contains("taipei") {
+            Some("Taipei Standard Time".to_string())
+        } else if zone.contains("hong_kong") {
+            Some("Hong Kong Standard Time".to_string())
+        } else if zone.contains("singapore") {
+            Some("Singapore Standard Time".to_string())
+        } else if zone.contains("tokyo") {
+            Some("Tokyo Standard Time".to_string())
+        } else if zone.contains("seoul") {
+            Some("Korea Standard Time".to_string())
+        } else if zone.contains("utc") || zone.contains("gmt") {
+            Some("UTC".to_string())
+        } else {
+            None
+        }
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         None
     }
