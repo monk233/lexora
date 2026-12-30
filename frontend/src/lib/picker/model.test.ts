@@ -11,6 +11,7 @@ import {
   normalizeTargetLang,
   parseCustomSkills,
   parseSkills,
+  resolveDirectLink,
   resolveTargetLang,
   validPanelSize,
   type RepetitionTarget,
@@ -221,6 +222,40 @@ describe("config normalization", () => {
     expect(validPanelSize(0, 360)).toBeNull();
     expect(validPanelSize(NaN, 360)).toBeNull();
     expect(validPanelSize(1000, 2000)).toEqual({ width: 1000, height: 2000 });
+  });
+
+  it("detects direct web links and rejects plain words, emails, files and unsafe schemes", () => {
+    expect(resolveDirectLink("https://github.com/monk233/lexora")).toBe(
+      "https://github.com/monk233/lexora"
+    );
+    expect(resolveDirectLink("http://example.com/a?b=1#c")).toBe(
+      "http://example.com/a?b=1#c"
+    );
+    expect(resolveDirectLink("<https://example.com>")).toBe("https://example.com");
+    expect(resolveDirectLink("https://example.com/docs。")).toBe("https://example.com/docs");
+    expect(resolveDirectLink("www.example.com")).toBe("https://www.example.com");
+    expect(resolveDirectLink("github.com/monk233/lexora")).toBe(
+      "https://github.com/monk233/lexora"
+    );
+    expect(resolveDirectLink("docs.rs/tokio")).toBe("https://docs.rs/tokio");
+    expect(resolveDirectLink("notion.so/my-page")).toBe("https://notion.so/my-page");
+    expect(resolveDirectLink("localhost:3000")).toBe("http://localhost:3000");
+    expect(resolveDirectLink("localhost/api")).toBe("http://localhost/api");
+    expect(resolveDirectLink("127.0.0.1:8080/health")).toBe("http://127.0.0.1:8080/health");
+    expect(resolveDirectLink("192.168.1.1")).toBe("http://192.168.1.1");
+
+    expect(resolveDirectLink("搜索 词")).toBeNull();
+    expect(resolveDirectLink("hello world")).toBeNull();
+    expect(resolveDirectLink("monk@worldteam.com")).toBeNull();
+    expect(resolveDirectLink("main.rs")).toBeNull();
+    expect(resolveDirectLink("README.md")).toBeNull();
+    expect(resolveDirectLink("package.json")).toBeNull();
+    expect(resolveDirectLink("console.log")).toBeNull();
+    expect(resolveDirectLink("1.2.3.4")).toBeNull();
+    expect(resolveDirectLink("javascript:alert(1)")).toBeNull();
+    expect(resolveDirectLink("file:///C:/Windows/System32")).toBeNull();
+    expect(resolveDirectLink("mailto:test@example.com")).toBeNull();
+    expect(resolveDirectLink("localhost")).toBeNull();
   });
 
   it("auto target follows interface language: foreign → UI language, UI language → English", () => {

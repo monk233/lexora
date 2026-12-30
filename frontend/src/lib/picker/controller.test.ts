@@ -1214,6 +1214,19 @@ describe("PickerController: toolbar, surface split and window commands", () => {
       "https://www.google.com/search?q=" + encodeURIComponent("搜索 词"),
     ]);
     expect(h.api.close).toHaveBeenCalled();
+
+    // direct links open directly instead of going through the search engine
+    for (const [selected, expected] of [
+      ["https://github.com/monk233/lexora", "https://github.com/monk233/lexora"],
+      ["example.com/guide", "https://example.com/guide"],
+      ["localhost:5173", "http://localhost:5173"],
+    ] as const) {
+      h.state.text = selected;
+      h.controller.runSkill("search");
+      await flushMicrotasks();
+      expect(h.callsOf("openExternal").at(-1)?.args).toEqual([expected]);
+    }
+    h.state.text = "搜索 词";
     // copy result and open settings
     h.controller.runSkill("translate");
     await flushMicrotasks();

@@ -247,6 +247,8 @@ describe("picker panel: selection behavior", () => {
     fireEvent.click(configButton);
     expect(configButton).toHaveAttribute("aria-expanded", "true");
     const panel = screen.getByTestId("search-engine-panel");
+    const searchRow = screen.getByTestId("skill-row-text-search");
+    expect(searchRow).toContainElement(panel);
     expect(panel).toHaveTextContent(zh("settings.hint.searchEngine"));
     const radios = within(panel).getAllByRole("radio");
     expect(radios.map((radio) => radio.getAttribute("data-search-engine"))).toEqual([

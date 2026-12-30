@@ -358,6 +358,139 @@ export function normalizeSearchEngine(value: unknown): string {
   return defaultSearchEngine();
 }
 
+const DIRECT_LINK_COMMON_TLDS = new Set([
+  "com", "org", "net", "edu", "gov", "mil", "int", "io", "ai", "dev", "app",
+  "cn", "uk", "jp", "de", "fr", "ca", "au", "ru", "kr", "tw", "hk", "sg",
+  "me", "tv", "info", "biz", "co", "xyz", "top", "site", "online", "store",
+  "tech", "cloud", "club", "vip", "wang", "shop", "pro", "fun", "icu", "link",
+  "live", "news", "wiki", "page", "run", "gg", "fm", "ly", "im", "is", "eu",
+  "nl", "se", "ch", "es", "it", "br", "in", "mx", "pl", "tr", "id", "vn",
+  "th", "ph", "my", "us",
+]);
+
+const DIRECT_LINK_PATH_TLDS = new Set(["rs", "so", "sh", "to", "cc"]);
+
+const DNS_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
+
+function isValidIpv4Host(host: string): { valid: boolean; localOrPrivate: boolean } {
+  const parts = host.split(".");
+  if (parts.length !== 4) return { valid: false, localOrPrivate: false };
+  const nums: number[] = [];
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return { valid: false, localOrPrivate: false };
+    const value = Number(part);
+    if (value < 0 || value > 255) return { valid: false, localOrPrivate: false };
+    nums.push(value);
+  }
+  const [a, b] = nums;
+  const localOrPrivate =
+    a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+  return { valid: true, localOrPrivate };
+}
+
+function isValidPort(port: string): boolean {
+  if (!/^\d{1,5}$/.test(port)) return false;
+  const num = Number(port);
+  return num >= 1 && num <= 65535;
+}
+
+/**
+ * Returns a normalized `http://` or `https://` URL when `raw` looks like a
+ * direct web link, or `null` when it should be sent to the search engine.
+ */
+export function resolveDirectLink(raw: string): string | null {
+  let cleaned = String(raw ?? "").trim();
+  if (!cleaned || /\s/.test(cleaned)) return null;
+
+  // Strip a single matching pair of wrapper characters.
+  const pairs: Array<[string, string]> = [
+    ["<", ">"],
+    ['"', '"'],
+    ["'", "'"],
+    ["(", ")"],
+    ["（", "）"],
+  ];
+  for (const [open, close] of pairs) {
+    if (cleaned.length >= 2 && cleaned.startsWith(open) && cleaned.endsWith(close)) {
+      cleaned = cleaned.slice(open.length, cleaned.length - close.length).trim();
+      break;
+    }
+  }
+  cleaned = cleaned.replace(/[。，；：！？、]+$/u, "").trim();
+  if (!cleaned || /\s/.test(cleaned)) return null;
+
+  // Explicit http(s) URL.
+  if (/^https?:\/\//i.test(cleaned)) {
+    try {
+      const parsed = new URL(cleaned);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+      const host = parsed.hostname.toLowerCase();
+      if (!host) return null;
+      if (host !== "localhost" && !host.includes(".") && !host.startsWith("[")) return null;
+      return cleaned;
+    } catch {
+      return null;
+    }
+  }
+
+  // Reject non-http(s) URI schemes while allowing `host:port` shorthand.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(cleaned)) {
+    if (!/^(localhost|\d{1,3}(?:\.\d{1,3}){3}|[a-z0-9.-]+\.[a-z]{2,}):\d{1,5}(?:[/?#].*)?$/i.test(cleaned)) {
+      return null;
+    }
+  }
+
+  const authorityEnd = cleaned.search(/[/?#]/);
+  const authority = authorityEnd >= 0 ? cleaned.slice(0, authorityEnd) : cleaned;
+  const hasPath = authorityEnd >= 0;
+  if (!authority || authority.includes("@")) return null;
+
+  const portMatch = /^(.*):(\d+)$/.exec(authority);
+  const host = portMatch ? portMatch[1] : authority;
+  const port = portMatch ? portMatch[2] : "";
+  if (port && !isValidPort(port)) return null;
+
+  const lowerHost = host.toLowerCase();
+  let candidate: string | null = null;
+
+  if (lowerHost === "localhost") {
+    if (port || hasPath) {
+      candidate = `http://${cleaned}`;
+    }
+  } else {
+    const ipv4 = isValidIpv4Host(lowerHost);
+    if (ipv4.valid) {
+      if (port || hasPath || ipv4.localOrPrivate) {
+        candidate = `http://${cleaned}`;
+      }
+    } else if (lowerHost.includes(".")) {
+      const labels = lowerHost.split(".");
+      if (labels.every((label) => DNS_LABEL_RE.test(label))) {
+        const tld = labels[labels.length - 1];
+        if (/^[a-z]{2,}$/.test(tld)) {
+          const isWww = lowerHost.startsWith("www.");
+          if (
+            isWww ||
+            DIRECT_LINK_COMMON_TLDS.has(tld) ||
+            (hasPath && DIRECT_LINK_PATH_TLDS.has(tld))
+          ) {
+            candidate = `https://${cleaned}`;
+          }
+        }
+      }
+    }
+  }
+
+  if (!candidate) return null;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return candidate;
+  } catch {
+    return null;
+  }
+}
+
 export function parseCustomSkills(raw: unknown): Record<string, PickerCustomSkill> {
   const result: Record<string, PickerCustomSkill> = {};
   for (const entry of Array.isArray(raw) ? raw : []) {

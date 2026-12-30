@@ -36,7 +36,7 @@ export interface SkillRowProps {
   promptOpen?: boolean;
   onPromptToggle?: () => void;
   promptNode?: ReactNode;
-  searchConfig?: { open: boolean; onToggle: () => void };
+  searchConfig?: { open: boolean; onToggle: () => void; panel?: ReactNode };
   onEdit?: () => void;
   onDelete?: () => void;
   editing?: boolean;
@@ -212,6 +212,10 @@ export function SkillRow({
 
       {promptOpen && promptNode ? (
         <div className="st-skill-prompt">{promptNode}</div>
+      ) : null}
+
+      {searchConfig?.open && searchConfig.panel ? (
+        <div className="st-skill-prompt">{searchConfig.panel}</div>
       ) : null}
     </li>
   );

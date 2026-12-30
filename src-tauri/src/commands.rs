@@ -703,11 +703,24 @@ pub fn open_dir(
     Ok(json!({ "ok": true }))
 }
 
+fn is_allowed_external_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    for scheme in ["https://", "http://"] {
+        if let Some(rest) = lower.strip_prefix(scheme) {
+            return !rest.is_empty()
+                && !rest.starts_with(['/', '?', '#'])
+                && !rest.chars().any(char::is_whitespace);
+        }
+    }
+    false
+}
+
 #[tauri::command]
 pub fn open_external(app: AppHandle, url: String) -> Result<Value, String> {
     let url = url.trim().to_string();
-    if !url.to_ascii_lowercase().starts_with("https://") {
-        return Err("仅允许打开 https 链接。".to_string());
+    if !is_allowed_external_url(&url) {
+        return Err("仅允许打开 http 或 https 链接。".to_string());
     }
     app.opener()
         .open_url(url, None::<&str>)
@@ -3270,5 +3283,19 @@ mod tests {
         assert_eq!(saved_online_key_for(&runtime, "https://evil.example/v1"), "");
         runtime.provider.online.base_url.clear();
         assert_eq!(saved_online_key_for(&runtime, ""), "");
+    }
+
+    #[test]
+    fn allowed_external_urls_accept_http_and_https_only() {
+        use super::is_allowed_external_url;
+        assert!(is_allowed_external_url("https://example.com/path"));
+        assert!(is_allowed_external_url("http://localhost:3000"));
+        assert!(is_allowed_external_url("HTTP://192.168.1.1:8080"));
+        assert!(!is_allowed_external_url("https://"));
+        assert!(!is_allowed_external_url("http:///invalid"));
+        assert!(!is_allowed_external_url("https://example.com/bad path"));
+        assert!(!is_allowed_external_url("javascript:alert(1)"));
+        assert!(!is_allowed_external_url("file:///C:/Windows"));
+        assert!(!is_allowed_external_url("mailto:test@example.com"));
     }
 }

@@ -284,7 +284,16 @@ export function SkillList({
             promptNode={promptOpen && matchedMeta ? renderPromptNode(matchedMeta) : undefined}
             searchConfig={
               isSearch
-                ? { open: searchOpen, onToggle: () => setSearchOpen((previous) => !previous) }
+                ? {
+                    open: searchOpen,
+                    onToggle: () => setSearchOpen((previous) => !previous),
+                    panel: searchOpen ? (
+                      <SearchEnginePanel
+                        value={picker.searchEngine}
+                        onChange={(engine) => form.save({ picker: { searchEngine: engine } })}
+                      />
+                    ) : undefined,
+                  }
                 : undefined
             }
             onEdit={matchedCustom ? () => onEditCustom(id) : undefined}
@@ -303,14 +312,6 @@ export function SkillList({
           />
         );
       })}
-      {!isImage && searchOpen ? (
-        <li className="st-skill-extra">
-          <SearchEnginePanel
-            value={picker.searchEngine}
-            onChange={(engine) => form.save({ picker: { searchEngine: engine } })}
-          />
-        </li>
-      ) : null}
     </ul>
   );
 }

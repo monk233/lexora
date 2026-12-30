@@ -50,6 +50,7 @@ import {
   parseCaptureSkills,
   parseSkills,
   requestFailureTitle,
+  resolveDirectLink,
   resolveTargetLang,
   savePanelSize,
   SEARCH_ENGINE_MAP,
@@ -2766,18 +2767,24 @@ export class PickerController {
       this.showToast(this.t("picker.toast.noSearchText"));
       return;
     }
-    const engines = SEARCH_ENGINE_MAP;
-    const engine = hasOwn(engines, state.searchEngine) ? engines[state.searchEngine] : null;
-    const prefix = engine && engine.url ? String(engine.url) : "";
-    if (!/^https?:\/\//i.test(prefix)) {
-      this.showToast(this.t("picker.toast.searchNoEngine"));
-      return;
-    }
     if (!this.api || typeof this.api.openExternal !== "function") {
       this.showToast(this.t("picker.toast.searchUnsupported"));
       return;
     }
-    const url = prefix + encodeURIComponent(text);
+    const directUrl = resolveDirectLink(text);
+    let url: string;
+    if (directUrl) {
+      url = directUrl;
+    } else {
+      const engines = SEARCH_ENGINE_MAP;
+      const engine = hasOwn(engines, state.searchEngine) ? engines[state.searchEngine] : null;
+      const prefix = engine && engine.url ? String(engine.url) : "";
+      if (!/^https?:\/\//i.test(prefix)) {
+        this.showToast(this.t("picker.toast.searchNoEngine"));
+        return;
+      }
+      url = prefix + encodeURIComponent(text);
+    }
     Promise.resolve(this.api.openExternal(url)).then(
       (response) => {
         if (response && response.ok === false) {
