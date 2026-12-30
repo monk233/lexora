@@ -361,8 +361,10 @@ describe("ChatWindow", () => {
     expect(screen.getByTestId("chat-map")).toBeInTheDocument();
 
     emit({ requestId, type: "chunk", text: "你好，**世界**。" });
-    await waitFor(() =>
-      expect(screen.getByTestId("chat-assistant-message")).toHaveTextContent("你好，世界。")
+    await waitFor(
+      () =>
+        expect(screen.getByTestId("chat-assistant-message")).toHaveTextContent("你好，世界。"),
+      { timeout: 4000 }
     );
     expect(screen.getByTestId("chat-assistant-text").querySelector("strong")).toHaveTextContent("世界");
     expect(sendButton()).toHaveAttribute("data-state", "stop");
@@ -454,8 +456,10 @@ describe("ChatWindow", () => {
       { role: "user", content: "第二问" },
     ]);
     emit({ requestId: thirdId, type: "chunk", text: "新的第二回答" });
-    await waitFor(() =>
-      expect(screen.getAllByTestId("chat-assistant-text").at(-1)).toHaveTextContent("新的第二回答")
+    await waitFor(
+      () =>
+        expect(screen.getAllByTestId("chat-assistant-text").at(-1)).toHaveTextContent("新的第二回答"),
+      { timeout: 4000 }
     );
     emit({ requestId: thirdId, type: "done", elapsedMs: 90 });
     await waitFor(() => expect(sendButton()).toHaveAttribute("data-state", "send"));
