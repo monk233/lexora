@@ -1088,7 +1088,7 @@ pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
 
 #[cfg(target_os = "macos")]
 pub fn start_hotkey_listener(app: AppHandle) {
-    let settings = state_of(app)
+    let settings = state_of(&app)
         .map(|state| state.settings.get())
         .unwrap_or_default();
     sync_hotkey(&app, &settings);

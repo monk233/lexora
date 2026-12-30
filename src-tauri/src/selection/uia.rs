@@ -188,6 +188,7 @@ fn capture_on_thread(
     result
 }
 
+#[cfg(windows)]
 fn capture_with_automation(
     mouse: Option<(i32, i32)>,
     click_trigger: bool,
@@ -264,6 +265,7 @@ fn capture_with_automation(
     Err(last_error)
 }
 
+#[cfg(windows)]
 fn read_focused_selection(
     automation: &IUIAutomation,
     required_point: Option<(i32, i32)>,
@@ -279,6 +281,7 @@ fn read_focused_selection(
     }
 }
 
+#[cfg(windows)]
 fn read_point_selection(
     automation: &IUIAutomation,
     x: i32,
@@ -311,6 +314,7 @@ fn read_point_selection(
 }
 
 /// Reads the selection of one element through `UIA_TextPatternId`.
+#[cfg(windows)]
 fn read_element_selection(
     element: &IUIAutomationElement,
     required_point: Option<(i32, i32)>,

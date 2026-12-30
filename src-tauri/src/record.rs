@@ -460,10 +460,20 @@ fn kill_child_slot(slot: &Arc<Mutex<Option<Child>>>) {
 /// Shows the theme-accent recording boundary exactly over the selected
 /// monitor/window/region. The window is click-through and excluded from
 /// capture so it is never baked into the recording.
+#[cfg(windows)]
 fn position_record_frame(window: &tauri::WebviewWindow, bounds: SourceBounds) {
     if let Ok(hwnd) = window.hwnd() {
         let _ = set_hwnd_start_bounds(hwnd, bounds.x, bounds.y, bounds.width, bounds.height);
     }
+}
+
+#[cfg(not(windows))]
+fn position_record_frame(window: &tauri::WebviewWindow, bounds: SourceBounds) {
+    let _ = window.set_position(PhysicalPosition::new(bounds.x, bounds.y));
+    let _ = window.set_size(PhysicalSize::new(
+        bounds.width.max(1),
+        bounds.height.max(1),
+    ));
 }
 
 fn show_record_frame(app: &AppHandle, bounds: &SourceBounds) {

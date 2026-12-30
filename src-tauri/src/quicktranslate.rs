@@ -1124,7 +1124,7 @@ pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
 
 #[cfg(target_os = "macos")]
 pub fn start_hotkey_listener(app: AppHandle) {
-    let settings = state_of(app)
+    let settings = state_of(&app)
         .map(|state| state.settings.get())
         .unwrap_or_default();
     sync_hotkey(&app, &settings);
@@ -1377,7 +1377,8 @@ pub fn new_entry_id() -> String {
     format!("{year:04}{month:02}{day:02}-{hour:02}{minute:02}{second:02}-{suffix:06x}")
 }
 
-/// Local wall-clock parts via `GetLocalTime` (no time-zone crate needed).
+/// Local wall-clock parts via `GetLocalTime` on Windows and `localtime_r` on Unix.
+#[cfg(windows)]
 fn local_time_parts() -> (u16, u16, u16, u16, u16, u16) {
     let time = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
     (
@@ -1388,6 +1389,32 @@ fn local_time_parts() -> (u16, u16, u16, u16, u16, u16) {
         time.wMinute,
         time.wSecond,
     )
+}
+
+#[cfg(unix)]
+fn local_time_parts() -> (u16, u16, u16, u16, u16, u16) {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs() as libc::time_t)
+        .unwrap_or(0);
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    let ptr = unsafe { libc::localtime_r(&now, &mut tm) };
+    if ptr.is_null() {
+        return (1970, 1, 1, 0, 0, 0);
+    }
+    (
+        (tm.tm_year + 1900) as u16,
+        (tm.tm_mon + 1) as u16,
+        tm.tm_mday as u16,
+        tm.tm_hour as u16,
+        tm.tm_min as u16,
+        tm.tm_sec as u16,
+    )
+}
+
+#[cfg(not(any(windows, unix)))]
+fn local_time_parts() -> (u16, u16, u16, u16, u16, u16) {
+    (1970, 1, 1, 0, 0, 0)
 }
 
 #[cfg(test)]
