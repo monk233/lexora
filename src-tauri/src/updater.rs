@@ -1754,8 +1754,11 @@ mod tests {
 
     #[test]
     fn update_file_name_uses_exe_stem_and_sanitized_version() {
-        let exe = PathBuf::from(r"C:\Users\测试 用户\Downloads\lexora.exe");
-        assert_eq!(update_file_name(&exe, "0.2.0"), "lexora-update-0.2.0.exe");
+        #[cfg(windows)]
+        {
+            let exe = PathBuf::from(r"C:\Users\测试 用户\Downloads\lexora.exe");
+            assert_eq!(update_file_name(&exe, "0.2.0"), "lexora-update-0.2.0.exe");
+        }
         assert_eq!(
             update_file_name(Path::new("/tmp/lexora.exe"), "v0.2.0"),
             "lexora-update-v0.2.0.exe"
@@ -1813,6 +1816,7 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
     #[test]
     fn update_script_waits_for_pid_and_has_a_rollback() {
         let exe = PathBuf::from(r"C:\Program Files\Lexora\lexora.exe");
@@ -1835,6 +1839,7 @@ mod tests {
         assert!(script.contains("Remove-Item -LiteralPath $PSCommandPath"));
     }
 
+    #[cfg(windows)]
     #[test]
     fn update_script_quotes_chinese_paths() {
         let exe = PathBuf::from(r"D:\我的程序\lexora.exe");

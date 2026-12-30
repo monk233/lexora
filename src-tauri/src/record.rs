@@ -6468,7 +6468,8 @@ mod tests {
             "24"
         );
 
-        // Native-size capture skips the identity scale filter.
+        // Native-size capture skips the identity scale filter on gdigrab;
+        // avfoundation captures the full display and always applies a crop filter.
         let native = raw_capture_args(
             &SourceBounds { x: 0, y: 0, width: 1920, height: 1080 },
             1920,
@@ -6476,7 +6477,10 @@ mod tests {
             &settings,
             Path::new("C:\\tmp\\native.mp4"),
         );
+        #[cfg(not(target_os = "macos"))]
         assert!(!native.contains(&"-vf".to_string()));
+        #[cfg(target_os = "macos")]
+        assert!(arg_after(&native, "-vf").starts_with("crop=1920:1080:0:0,"));
 
         let edit = edit_args(
             Path::new("source.mp4"),
