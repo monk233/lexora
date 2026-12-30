@@ -993,7 +993,7 @@ pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
         .unwrap_or_default();
     let normalized = normalize_chat_shortcut(raw);
     let requested = parse_shortcut(&normalized).unwrap_or_else(default_chat_shortcut);
-    if !settings.chat.enabled {
+    if !settings.chat.enabled || !settings.chat.hotkey_enabled {
         return persist_hotkey(app, &normalized);
     }
     let current = registered_shortcut();
@@ -1014,7 +1014,7 @@ pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
 
 /// Keeps the chat hotkey thread in sync after settings changes.
 pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
-    let desired = if settings.chat.enabled {
+    let desired = if settings.chat.enabled && settings.chat.hotkey_enabled {
         Some(parse_shortcut(&settings.chat.hotkey).unwrap_or_else(default_chat_shortcut))
     } else {
         None
@@ -1144,7 +1144,7 @@ pub fn start_hotkey_listener(app: AppHandle) {
                 .try_state::<Arc<AppState>>()
                 .map(|state| state.settings.get().chat);
             let initial = match chat {
-                Some(chat) if chat.enabled => Some(
+                Some(chat) if chat.enabled && chat.hotkey_enabled => Some(
                     parse_shortcut(&chat.hotkey).unwrap_or_else(default_chat_shortcut),
                 ),
                 Some(_) => None,

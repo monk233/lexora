@@ -229,6 +229,7 @@ export interface RegionSelectionInfo {
 /** Mirrors the Rust `Settings.record` defaults. */
 export const DEFAULT_RECORD_SETTINGS: RecordSettings = {
   hotkey: RECORD_FALLBACK,
+  hotkeyEnabled: true,
   sourceKind: "monitor",
   sourceId: "",
   sourceLabel: "",
@@ -265,6 +266,7 @@ export function resolveRecordSettings(value: unknown): RecordSettings {
     return typeof raw === "boolean" ? raw : fallback;
   };
   merged.hotkey = str("hotkey", DEFAULT_RECORD_SETTINGS.hotkey).trim() || RECORD_FALLBACK;
+  merged.hotkeyEnabled = bool("hotkeyEnabled", DEFAULT_RECORD_SETTINGS.hotkeyEnabled);
   merged.sourceKind = asSourceKind(source.sourceKind, DEFAULT_RECORD_SETTINGS.sourceKind);
   merged.sourceId = str("sourceId", DEFAULT_RECORD_SETTINGS.sourceId);
   merged.sourceLabel = str("sourceLabel", DEFAULT_RECORD_SETTINGS.sourceLabel);

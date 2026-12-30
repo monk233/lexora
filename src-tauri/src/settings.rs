@@ -17,7 +17,7 @@ use crate::notes::NoteStyle;
 
 /// Version of the on-disk settings schema. Bumped whenever defaults or fields
 /// change so [`Settings::normalize`] can migrate an older file in place.
-pub const SETTINGS_VERSION: u32 = 32;
+pub const SETTINGS_VERSION: u32 = 33;
 /// Tool provider ids currently implemented. The per-capability selection is
 /// stored separately so more providers can be added without reshaping the
 /// capability blocks.
@@ -46,6 +46,36 @@ pub const DEFAULT_QUICK_SHORTCUT: &str = "Alt+X";
 pub const DEFAULT_RECORD_SHORTCUT: &str = "Alt+Q";
 /// Default global shortcut that toggles the quick-notes panel.
 pub const DEFAULT_NOTES_SHORTCUT: &str = "Alt+R";
+/// Default global shortcut that explicitly captures the selection and shows
+/// the picker toolbar (independent of automatic mouse selection).
+pub const DEFAULT_PICKER_SHORTCUT: &str = "Alt+C";
+/// Default process names where automatic mouse drag selection uses UIA only
+/// (never synthesizes `Ctrl+C`). The explicit `Alt+C` shortcut still captures.
+pub const DEFAULT_UIA_ONLY_APPS: [&str; 12] = [
+    "explorer",
+    "pycharm64",
+    "idea64",
+    "webstorm64",
+    "clion64",
+    "goland64",
+    "rider64",
+    "phpstorm64",
+    "datagrip64",
+    "studio64",
+    "devenv",
+    "excel",
+];
+
+fn default_picker_shortcut() -> String {
+    DEFAULT_PICKER_SHORTCUT.to_string()
+}
+
+fn default_uia_only_apps() -> Vec<String> {
+    DEFAULT_UIA_ONLY_APPS
+        .iter()
+        .map(|name| name.to_string())
+        .collect()
+}
 /// Target language used by the quick panel when the stored value is missing,
 /// unknown or `auto` (the panel always translates into one concrete language).
 pub const DEFAULT_QUICK_TARGET_LANG: &str = "auto";
@@ -435,12 +465,15 @@ impl Default for TtsToolsSettings {
 #[serde(default, rename_all = "camelCase")]
 pub struct CaptureSettings {
     pub region_shortcut: String,
+    #[serde(default = "default_true")]
+    pub hotkey_enabled: bool,
 }
 
 impl Default for CaptureSettings {
     fn default() -> Self {
         Self {
             region_shortcut: DEFAULT_REGION_SHORTCUT.to_string(),
+            hotkey_enabled: true,
         }
     }
 }
@@ -457,6 +490,10 @@ pub struct QuickSettings {
     pub enabled: bool,
     /// Canonical shortcut, e.g. `Alt+Space`.
     pub hotkey: String,
+    /// Independent global hotkey switch; turning this off unregisters the
+    /// shortcut without hiding the panel.
+    #[serde(default = "default_true")]
+    pub hotkey_enabled: bool,
     /// Remembered translation target of the panel.
     pub target_lang: String,
     /// Remembered source language of the panel; `auto` detects per request.
@@ -474,6 +511,7 @@ impl Default for QuickSettings {
         Self {
             enabled: true,
             hotkey: DEFAULT_QUICK_SHORTCUT.to_string(),
+            hotkey_enabled: true,
             target_lang: DEFAULT_QUICK_TARGET_LANG.to_string(),
             source_lang: DEFAULT_QUICK_SOURCE_LANG.to_string(),
             prompt: String::new(),
@@ -490,6 +528,8 @@ impl Default for QuickSettings {
 pub struct ChatSettings {
     pub enabled: bool,
     pub hotkey: String,
+    #[serde(default = "default_true")]
+    pub hotkey_enabled: bool,
     /// Optional system prompt override; empty uses the built-in assistant prompt.
     pub system_prompt: String,
     /// Remembered "always on top" state of the mini window.
@@ -504,6 +544,7 @@ impl Default for ChatSettings {
         Self {
             enabled: true,
             hotkey: DEFAULT_CHAT_SHORTCUT.to_string(),
+            hotkey_enabled: true,
             system_prompt: String::new(),
             pinned: true,
             instructions: default_chat_instructions(),
@@ -518,6 +559,8 @@ impl Default for ChatSettings {
 pub struct RecordSettings {
     /// Canonical global recording shortcut, e.g. `Alt+Shift+R`.
     pub hotkey: String,
+    #[serde(default = "default_true")]
+    pub hotkey_enabled: bool,
     /// `monitor`, `window` or `region`.
     pub source_kind: String,
     /// `monitor-<index>`, a decimal HWND, or `x,y,w,h` for a region.
@@ -569,6 +612,7 @@ impl Default for RecordSettings {
     fn default() -> Self {
         Self {
             hotkey: DEFAULT_RECORD_SHORTCUT.to_string(),
+            hotkey_enabled: true,
             source_kind: "monitor".to_string(),
             source_id: String::new(),
             source_label: String::new(),
@@ -597,6 +641,8 @@ impl Default for RecordSettings {
 #[serde(default, rename_all = "camelCase")]
 pub struct NotesSettings {
     pub hotkey: String,
+    #[serde(default = "default_true")]
+    pub hotkey_enabled: bool,
     /// User-configurable Ask AI skills (built-in presets + custom). Built-in
     /// display names/prompts live in the UI catalogs; `prompt` stores only an
     /// optional override.
@@ -616,6 +662,7 @@ impl Default for NotesSettings {
     fn default() -> Self {
         Self {
             hotkey: DEFAULT_NOTES_SHORTCUT.to_string(),
+            hotkey_enabled: true,
             ai_skills: default_notes_ai_skills(),
             default_style: NoteStyle {
                 font_size: "md".to_string(),
@@ -967,6 +1014,15 @@ pub struct PickerSettings {
     /// apps otherwise never show the picker at all.
     #[serde(default = "default_true")]
     pub clipboard_fallback: bool,
+    /// Global shortcut that explicitly triggers selection capture (default `Alt+C`).
+    #[serde(default = "default_picker_shortcut")]
+    pub hotkey: String,
+    #[serde(default = "default_true")]
+    pub hotkey_enabled: bool,
+    /// Process names where automatic mouse drag selection reads UIA only and
+    /// never synthesizes `Ctrl+C` (the explicit hotkey still captures).
+    #[serde(default = "default_uia_only_apps")]
+    pub uia_only_apps: Vec<String>,
     /// Screenshot toolbar entries in toolbar order: the local/AI tools
     /// ([`CAPTURE_SKILLS`], v6: pin + annotation tools + ocr/translate/explain +
     /// longshot) and enabled custom `kind=image` skill ids. `copy` is not a
@@ -1175,6 +1231,9 @@ impl Default for PickerSettings {
             panel_pinned: false,
             panel_mode: default_panel_mode(),
             clipboard_fallback: true,
+            hotkey: default_picker_shortcut(),
+            hotkey_enabled: true,
+            uia_only_apps: default_uia_only_apps(),
             capture_skills: default_capture_skills(),
             capture_prompts: CapturePrompts::default(),
             prompts: PromptSettings::default(),
@@ -1477,23 +1536,9 @@ impl Settings {
                 "auto".to_string()
             }
         };
-        let mut blacklist: Vec<String> = Vec::new();
-        for entry in &self.picker.blacklist {
-            let entry = truncate(entry, 120);
-            if entry.is_empty() {
-                continue;
-            }
-            if !blacklist
-                .iter()
-                .any(|existing| normalize_app_name(existing) == normalize_app_name(&entry))
-            {
-                blacklist.push(entry);
-            }
-            if blacklist.len() >= 200 {
-                break;
-            }
-        }
-        self.picker.blacklist = blacklist;
+        self.picker.blacklist = normalize_process_list(&self.picker.blacklist);
+        self.picker.uia_only_apps = normalize_process_list(&self.picker.uia_only_apps);
+        self.picker.hotkey = normalize_picker_shortcut(&self.picker.hotkey);
         self.picker.max_chars = self.picker.max_chars.clamp(100, 20_000);
         self.picker.search_engine = {
             let value = self.picker.search_engine.trim().to_ascii_lowercase();
@@ -2075,6 +2120,34 @@ pub fn normalize_record_shortcut(raw: &str) -> String {
     parse_shortcut(raw)
         .map(|shortcut| shortcut.label())
         .unwrap_or_else(|| DEFAULT_RECORD_SHORTCUT.to_string())
+}
+
+fn normalize_process_list(entries: &[String]) -> Vec<String> {
+    let mut result: Vec<String> = Vec::new();
+    for entry in entries {
+        let entry = truncate(entry, 120);
+        if entry.is_empty() {
+            continue;
+        }
+        if !result
+            .iter()
+            .any(|existing| normalize_app_name(existing) == normalize_app_name(&entry))
+        {
+            result.push(entry);
+        }
+        if result.len() >= 200 {
+            break;
+        }
+    }
+    result
+}
+
+/// Normalizes the explicit selection-capture hotkey; invalid values fall back
+/// to [`DEFAULT_PICKER_SHORTCUT`] (`Alt+C`).
+pub fn normalize_picker_shortcut(raw: &str) -> String {
+    parse_shortcut(raw)
+        .map(|shortcut| shortcut.label())
+        .unwrap_or_else(|| DEFAULT_PICKER_SHORTCUT.to_string())
 }
 
 /// Normalizes the quick-notes hotkey; invalid values fall back to `Alt+R`.
@@ -2706,7 +2779,7 @@ mod tests {
     fn defaults_are_normalized() {
         let settings = Settings::default().normalize();
         assert_eq!(settings.version, SETTINGS_VERSION);
-        assert_eq!(SETTINGS_VERSION, 32);
+        assert_eq!(SETTINGS_VERSION, 33);
         let expected = vec![
             "translate",
             "summarize",
@@ -2869,6 +2942,63 @@ mod tests {
             .update_json(json!({ "picker": { "clipboardFallback": false } }))
             .unwrap();
         assert!(!updated.picker.clipboard_fallback);
+    }
+
+    #[test]
+    fn v33_hotkey_toggles_and_uia_only_apps_defaults_and_migration() {
+        let defaults = Settings::default().normalize();
+        assert_eq!(defaults.picker.hotkey, DEFAULT_PICKER_SHORTCUT);
+        assert!(defaults.picker.hotkey_enabled);
+        assert!(defaults.capture.hotkey_enabled);
+        assert!(defaults.quick.hotkey_enabled);
+        assert!(defaults.chat.hotkey_enabled);
+        assert!(defaults.record.hotkey_enabled);
+        assert!(defaults.notes.hotkey_enabled);
+        for app in ["explorer", "pycharm64", "idea64", "excel"] {
+            assert!(
+                defaults.picker.uia_only_apps.iter().any(|item| item == app),
+                "expected {app} in default uia_only_apps"
+            );
+        }
+
+        // Legacy v32 files missing the new fields migrate with defaults enabled.
+        let migrated: Settings = serde_json::from_value(json!({
+            "version": 32,
+            "picker": {},
+            "capture": { "regionShortcut": "Win+Shift+X" },
+            "quick": { "enabled": true, "hotkey": "Alt+X" },
+            "chat": { "enabled": true, "hotkey": "Alt+Space" },
+            "record": { "hotkey": "Alt+Q" },
+            "notes": { "hotkey": "Alt+R" }
+        }))
+        .unwrap();
+        let migrated = migrated.normalize();
+        assert_eq!(migrated.version, SETTINGS_VERSION);
+        assert_eq!(migrated.picker.hotkey, "Alt+C");
+        assert!(migrated.picker.hotkey_enabled);
+        assert!(migrated.capture.hotkey_enabled);
+        assert!(migrated.quick.hotkey_enabled);
+        assert!(migrated.chat.hotkey_enabled);
+        assert!(migrated.record.hotkey_enabled);
+        assert!(migrated.notes.hotkey_enabled);
+        assert!(!migrated.picker.uia_only_apps.is_empty());
+
+        // Clearing uia_only_apps stays empty instead of re-inserting defaults.
+        let cleared: Settings = serde_json::from_value(json!({
+            "version": 33,
+            "picker": { "uiaOnlyApps": [] }
+        }))
+        .unwrap();
+        assert!(cleared.normalize().picker.uia_only_apps.is_empty());
+
+        // Deduplicates case-insensitively and ignores trailing `.exe`.
+        let deduped: Settings = serde_json::from_value(json!({
+            "version": 33,
+            "picker": { "uiaOnlyApps": ["Code.EXE", "code", "  Explorer.exe "] }
+        }))
+        .unwrap();
+        let deduped = deduped.normalize();
+        assert_eq!(deduped.picker.uia_only_apps, vec!["Code.EXE", "Explorer.exe"]);
     }
 
     #[test]
@@ -4026,6 +4156,7 @@ mod tests {
             json!({
                 "enabled": true,
                 "hotkey": "Alt+X",
+                "hotkeyEnabled": true,
                 "targetLang": "auto",
                 "sourceLang": "auto",
                 "prompt": "",
@@ -4305,7 +4436,7 @@ mod tests {
     #[test]
     fn schema_25_record_settings_defaults_migrate_and_serialize_camel_case() {
         let defaults = Settings::default().normalize();
-        assert_eq!(SETTINGS_VERSION, 32);
+        assert_eq!(SETTINGS_VERSION, 33);
         assert_eq!(defaults.record, RecordSettings::default());
         assert_eq!(defaults.record.hotkey, "Alt+Q");
         assert_eq!(defaults.record.source_kind, "monitor");
@@ -4397,6 +4528,7 @@ mod tests {
         let mut settings = Settings::default();
         settings.record = RecordSettings {
             hotkey: "not-a-shortcut".to_string(),
+            hotkey_enabled: true,
             source_kind: " WINDOW ".to_string(),
             source_id: " 12345 ".to_string(),
             source_label: "  Demo window  ".to_string(),

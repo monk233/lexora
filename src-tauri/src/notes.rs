@@ -829,8 +829,14 @@ fn persist_hotkey(app: &AppHandle, shortcut: &str) -> SetHotkeyOutcome {
 }
 
 pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
+    let hotkey_enabled = state_of(app)
+        .map(|state| state.settings.get().notes.hotkey_enabled)
+        .unwrap_or(true);
     let normalized = normalize_notes_shortcut(raw);
     let requested = parse_shortcut(&normalized).unwrap_or_else(default_notes_shortcut);
+    if !hotkey_enabled {
+        return persist_hotkey(app, &normalized);
+    }
     let current = registered_shortcut();
     if current == Some(requested) {
         return persist_hotkey(app, &normalized);
@@ -846,14 +852,26 @@ pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
 }
 
 pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
-    let desired = parse_shortcut(&settings.notes.hotkey).unwrap_or_else(default_notes_shortcut);
-    if registered_shortcut() == Some(desired) {
+    let desired = if settings.notes.hotkey_enabled {
+        Some(parse_shortcut(&settings.notes.hotkey).unwrap_or_else(default_notes_shortcut))
+    } else {
+        None
+    };
+    if registered_shortcut() == desired {
         return;
     }
-    match request_command(HotkeyCommand::Register(desired)) {
+    let command = match desired {
+        Some(shortcut) => HotkeyCommand::Register(shortcut),
+        None => HotkeyCommand::Unregister,
+    };
+    match request_command(command) {
         Ok(()) => {
             if let Some(state) = state_of(app) {
-                state.log.info(&format!("notes hotkey synchronized: {}", desired.label()));
+                let description = match desired {
+                    Some(shortcut) => format!("registered {}", shortcut.label()),
+                    None => "unregistered (disabled)".to_string(),
+                };
+                state.log.info(&format!("notes hotkey synchronized: {description}"));
             }
         }
         Err(error) => {
@@ -925,21 +943,34 @@ pub fn start_hotkey_listener(app: AppHandle) {
             let thread_id = unsafe { GetCurrentThreadId() };
             let mut queue_message = MSG::default();
             unsafe { let _ = PeekMessageW(&mut queue_message, None, 0, 0, PM_NOREMOVE); }
-            let initial = thread_app
+            let notes = thread_app
                 .try_state::<Arc<AppState>>()
-                .map(|state| parse_shortcut(&state.settings.get().notes.hotkey).unwrap_or_else(default_notes_shortcut))
-                .unwrap_or_else(default_notes_shortcut);
-            match register(initial) {
-                Ok(()) => {
-                    *lock(&CURRENT_HOTKEY) = Some(initial);
-                    if let Some(state) = state_of(&thread_app) {
-                        state.log.info(&format!("notes hotkey registered: {}", initial.label()));
-                    }
+                .map(|state| state.settings.get().notes);
+            let initial = match notes {
+                Some(notes) if notes.hotkey_enabled => {
+                    Some(parse_shortcut(&notes.hotkey).unwrap_or_else(default_notes_shortcut))
                 }
-                Err(error) => {
-                    *lock(&CURRENT_HOTKEY) = None;
+                Some(_) => None,
+                None => Some(default_notes_shortcut()),
+            };
+            match initial {
+                Some(shortcut) => match register(shortcut) {
+                    Ok(()) => {
+                        *lock(&CURRENT_HOTKEY) = Some(shortcut);
+                        if let Some(state) = state_of(&thread_app) {
+                            state.log.info(&format!("notes hotkey registered: {}", shortcut.label()));
+                        }
+                    }
+                    Err(error) => {
+                        *lock(&CURRENT_HOTKEY) = None;
+                        if let Some(state) = state_of(&thread_app) {
+                            state.log.warn(&format!("notes hotkey {} registration failed: {error:?}", shortcut.label()));
+                        }
+                    }
+                },
+                None => {
                     if let Some(state) = state_of(&thread_app) {
-                        state.log.warn(&format!("notes hotkey {} registration failed: {error:?}", initial.label()));
+                        state.log.info("notes hotkey not registered: disabled");
                     }
                 }
             }

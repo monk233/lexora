@@ -765,7 +765,7 @@ pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
     let normalized = normalize_quick_shortcut(raw);
     let requested = parse_shortcut(&normalized).unwrap_or_else(default_quick_shortcut);
 
-    if !settings.quick.enabled {
+    if !settings.quick.enabled || !settings.quick.hotkey_enabled {
         return persist_hotkey(app, &normalized);
     }
     let current = registered_shortcut();
@@ -794,7 +794,7 @@ pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
 /// whenever nothing changed; failures are only logged (a conflicting shortcut
 /// must never block saving settings).
 pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
-    let desired = if settings.quick.enabled {
+    let desired = if settings.quick.enabled && settings.quick.hotkey_enabled {
         Some(parse_shortcut(&settings.quick.hotkey).unwrap_or_else(default_quick_shortcut))
     } else {
         None
@@ -936,7 +936,7 @@ pub fn start_hotkey_listener(app: AppHandle) {
                 .try_state::<Arc<AppState>>()
                 .map(|state| state.settings.get().quick);
             let initial = match quick {
-                Some(quick) if quick.enabled => {
+                Some(quick) if quick.enabled && quick.hotkey_enabled => {
                     Some(parse_shortcut(&quick.hotkey).unwrap_or_else(default_quick_shortcut))
                 }
                 Some(_) => None,

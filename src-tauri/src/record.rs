@@ -5448,8 +5448,14 @@ fn build_focus_filter(
 // Independent recording hotkey (Win32 RegisterHotKey message thread)
 // ---------------------------------------------------------------------------
 
+#[derive(Debug, Clone, Copy)]
+enum HotkeyCommand {
+    Register(Shortcut),
+    Unregister,
+}
+
 struct HotkeyRequest {
-    shortcut: Shortcut,
+    command: HotkeyCommand,
     reply: mpsc::Sender<Result<(), RecordError>>,
 }
 
@@ -5508,7 +5514,7 @@ where
     ))
 }
 
-fn request_hotkey_change(shortcut: Shortcut) -> Result<(), RecordError> {
+fn request_hotkey_command(command: HotkeyCommand) -> Result<(), RecordError> {
     use windows::Win32::Foundation::{LPARAM, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW;
     let thread_id = HOTKEY_THREAD_ID.load(Ordering::SeqCst);
@@ -5520,7 +5526,7 @@ fn request_hotkey_change(shortcut: Shortcut) -> Result<(), RecordError> {
     }
     let (sender, receiver) = mpsc::channel();
     *lock(&PENDING_HOTKEY) = Some(HotkeyRequest {
-        shortcut,
+        command,
         reply: sender,
     });
     let posted =
@@ -5581,13 +5587,20 @@ fn persist_record_hotkey(app: &AppHandle, normalized: &str) -> HotkeyOutcome {
 /// `record_set_hotkey`: normalize, re-register on the message thread (rollback
 /// on conflict), persist only on success and broadcast `state-changed`.
 pub fn set_hotkey(app: &AppHandle, raw: &str) -> HotkeyOutcome {
+    let hotkey_enabled = app
+        .try_state::<Arc<AppState>>()
+        .map(|state| state.settings.get().record.hotkey_enabled)
+        .unwrap_or(true);
     let normalized = normalize_record_shortcut(raw);
     let requested = parse_shortcut(&normalized).unwrap_or_else(default_record_shortcut);
+    if !hotkey_enabled {
+        return persist_record_hotkey(app, &normalized);
+    }
     let current = registered_shortcut();
     if current == Some(requested) {
         return persist_record_hotkey(app, &normalized);
     }
-    if let Err(error) = request_hotkey_change(requested) {
+    if let Err(error) = request_hotkey_command(HotkeyCommand::Register(requested)) {
         return HotkeyOutcome::Failed {
             shortcut: current.map(|shortcut| shortcut.label()).unwrap_or_else(|| {
                 parse_shortcut(&normalized)
@@ -5605,15 +5618,26 @@ pub fn set_hotkey(app: &AppHandle, raw: &str) -> HotkeyOutcome {
 /// `reset_settings`. Failures are logged and leave the previously registered
 /// shortcut active.
 pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
-    let desired = parse_shortcut(&settings.record.hotkey).unwrap_or_else(default_record_shortcut);
-    if registered_shortcut() == Some(desired) {
+    let desired = if settings.record.hotkey_enabled {
+        Some(parse_shortcut(&settings.record.hotkey).unwrap_or_else(default_record_shortcut))
+    } else {
+        None
+    };
+    if registered_shortcut() == desired {
         return;
     }
-    match request_hotkey_change(desired) {
-        Ok(()) => record_log_info(
-            app,
-            &format!("record hotkey synchronized: registered {}", desired.label()),
-        ),
+    let command = match desired {
+        Some(shortcut) => HotkeyCommand::Register(shortcut),
+        None => HotkeyCommand::Unregister,
+    };
+    match request_hotkey_command(command) {
+        Ok(()) => {
+            let description = match desired {
+                Some(shortcut) => format!("registered {}", shortcut.label()),
+                None => "unregistered (disabled)".to_string(),
+            };
+            record_log_info(app, &format!("record hotkey synchronized: {description}"));
+        }
         Err(error) => record_log_warn(
             app,
             &format!(
@@ -5659,29 +5683,37 @@ pub fn start_hotkey_listener(app: AppHandle) {
                 let _ = PeekMessageW(&mut queue_message, None, 0, 0, PM_NOREMOVE);
             }
 
-            let initial = thread_app
+            let record = thread_app
                 .try_state::<Arc<AppState>>()
-                .map(|state| state.settings.get().record.hotkey.clone())
-                .and_then(|value| parse_shortcut(&value))
-                .unwrap_or_else(default_record_shortcut);
-            match register(initial) {
-                Ok(()) => {
-                    *lock(&CURRENT_HOTKEY) = Some(initial);
-                    record_log_info(
-                        &thread_app,
-                        &format!("record hotkey registered: {}", initial.label()),
-                    );
+                .map(|state| state.settings.get().record);
+            let initial = match record {
+                Some(record) if record.hotkey_enabled => {
+                    Some(parse_shortcut(&record.hotkey).unwrap_or_else(default_record_shortcut))
                 }
-                Err(error) => {
-                    *lock(&CURRENT_HOTKEY) = None;
-                    record_log_warn(
-                        &thread_app,
-                        &format!(
-                            "record hotkey {} registration failed: {error:?}",
-                            initial.label()
-                        ),
-                    );
-                }
+                Some(_) => None,
+                None => Some(default_record_shortcut()),
+            };
+            match initial {
+                Some(shortcut) => match register(shortcut) {
+                    Ok(()) => {
+                        *lock(&CURRENT_HOTKEY) = Some(shortcut);
+                        record_log_info(
+                            &thread_app,
+                            &format!("record hotkey registered: {}", shortcut.label()),
+                        );
+                    }
+                    Err(error) => {
+                        *lock(&CURRENT_HOTKEY) = None;
+                        record_log_warn(
+                            &thread_app,
+                            &format!(
+                                "record hotkey {} registration failed: {error:?}",
+                                shortcut.label()
+                            ),
+                        );
+                    }
+                },
+                None => record_log_info(&thread_app, "record hotkey not registered: disabled"),
             }
             HOTKEY_THREAD_ID.store(thread_id, Ordering::SeqCst);
 
@@ -5695,34 +5727,46 @@ pub fn start_hotkey_listener(app: AppHandle) {
                     let Some(request) = lock(&PENDING_HOTKEY).take() else {
                         continue;
                     };
-                    let previous = registered_shortcut();
-                    let outcome = swap_hotkey(
-                        || unsafe {
-                            let _ = UnregisterHotKey(None, RECORD_HOTKEY_ID);
-                        },
-                        previous,
-                        request.shortcut,
-                        |shortcut| register(shortcut).is_ok(),
-                    );
-                    match outcome {
-                        Ok(()) => {
-                            *lock(&CURRENT_HOTKEY) = Some(request.shortcut);
-                            record_log_info(
-                                &thread_app,
-                                &format!("record hotkey registered: {}", request.shortcut.label()),
+                    match request.command {
+                        HotkeyCommand::Register(shortcut) => {
+                            let previous = registered_shortcut();
+                            let outcome = swap_hotkey(
+                                || unsafe {
+                                    let _ = UnregisterHotKey(None, RECORD_HOTKEY_ID);
+                                },
+                                previous,
+                                shortcut,
+                                |shortcut| register(shortcut).is_ok(),
                             );
-                            let _ = request.reply.send(Ok(()));
+                            match outcome {
+                                Ok(()) => {
+                                    *lock(&CURRENT_HOTKEY) = Some(shortcut);
+                                    record_log_info(
+                                        &thread_app,
+                                        &format!("record hotkey registered: {}", shortcut.label()),
+                                    );
+                                    let _ = request.reply.send(Ok(()));
+                                }
+                                Err(error) => {
+                                    record_log_warn(
+                                        &thread_app,
+                                        &format!(
+                                            "record hotkey {} rejected: {}",
+                                            shortcut.label(),
+                                            error.error
+                                        ),
+                                    );
+                                    let _ = request.reply.send(Err(error));
+                                }
+                            }
                         }
-                        Err(error) => {
-                            record_log_warn(
-                                &thread_app,
-                                &format!(
-                                    "record hotkey {} rejected: {}",
-                                    request.shortcut.label(),
-                                    error.error
-                                ),
-                            );
-                            let _ = request.reply.send(Err(error));
+                        HotkeyCommand::Unregister => {
+                            unsafe {
+                                let _ = UnregisterHotKey(None, RECORD_HOTKEY_ID);
+                            }
+                            *lock(&CURRENT_HOTKEY) = None;
+                            record_log_info(&thread_app, "record hotkey unregistered: disabled");
+                            let _ = request.reply.send(Ok(()));
                         }
                     }
                     continue;

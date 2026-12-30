@@ -188,6 +188,7 @@ pub fn update_settings(
     let mut patch = patch;
     archive_online_before_patch(&mut patch, &previous);
     let previous_shortcut = previous.capture.region_shortcut;
+    let previous_capture_hotkey_enabled = previous.capture.hotkey_enabled;
     let previous_device = previous.provider.local.device.clone();
     let settings = state.settings.update_json(patch)?;
     if settings.app.animations != previous.app.animations {
@@ -195,7 +196,14 @@ pub fn update_settings(
     }
     state.selection.apply_settings(&settings);
     state.abort_translate();
-    if settings.capture.region_shortcut != previous_shortcut {
+    if settings.picker.hotkey != previous.picker.hotkey
+        || settings.picker.hotkey_enabled != previous.picker.hotkey_enabled
+    {
+        crate::selection::sync_hotkey(&app, &settings);
+    }
+    if settings.capture.region_shortcut != previous_shortcut
+        || settings.capture.hotkey_enabled != previous_capture_hotkey_enabled
+    {
         sync_capture_hotkey(&app, &state, &settings);
     }
     // Contract §3: a generic patch (settings page switch / recorded shortcut)
@@ -203,11 +211,13 @@ pub fn update_settings(
     // `quick_set_hotkey` does.
     if settings.quick.hotkey != previous.quick.hotkey
         || settings.quick.enabled != previous.quick.enabled
+        || settings.quick.hotkey_enabled != previous.quick.hotkey_enabled
     {
         sync_quick_hotkey(&app, &settings);
     }
     if settings.chat.hotkey != previous.chat.hotkey
         || settings.chat.enabled != previous.chat.enabled
+        || settings.chat.hotkey_enabled != previous.chat.hotkey_enabled
     {
         crate::chat::sync_hotkey(&app, &settings);
     }
@@ -216,7 +226,9 @@ pub fn update_settings(
     if settings.record != previous.record {
         crate::record::sync_hotkey(&app, &settings);
     }
-    if settings.notes.hotkey != previous.notes.hotkey {
+    if settings.notes.hotkey != previous.notes.hotkey
+        || settings.notes.hotkey_enabled != previous.notes.hotkey_enabled
+    {
         crate::notes::sync_hotkey(&app, &settings);
     }
     // The panel lives outside the settings window: push the resolved language
@@ -270,6 +282,7 @@ pub fn reset_settings(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result
     let previous = state.settings.get();
     let previous_language = previous.effective_language();
     let previous_shortcut = previous.capture.region_shortcut;
+    let previous_capture_hotkey_enabled = previous.capture.hotkey_enabled;
     // Resetting settings aborts any in-flight countdown/recording/processing
     // (and kills its FFmpeg child); completed files on disk are untouched.
     crate::record::abort_active(&app);
@@ -283,24 +296,35 @@ pub fn reset_settings(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result
         crate::autostart::set_enabled,
     );
     state.selection.apply_settings(&settings);
-    if settings.capture.region_shortcut != previous_shortcut {
+    if settings.picker.hotkey != previous.picker.hotkey
+        || settings.picker.hotkey_enabled != previous.picker.hotkey_enabled
+    {
+        crate::selection::sync_hotkey(&app, &settings);
+    }
+    if settings.capture.region_shortcut != previous_shortcut
+        || settings.capture.hotkey_enabled != previous_capture_hotkey_enabled
+    {
         sync_capture_hotkey(&app, &state, &settings);
     }
     // A reset also restores the default quick hotkey/enabled state.
     if settings.quick.hotkey != previous.quick.hotkey
         || settings.quick.enabled != previous.quick.enabled
+        || settings.quick.hotkey_enabled != previous.quick.hotkey_enabled
     {
         sync_quick_hotkey(&app, &settings);
     }
     if settings.chat.hotkey != previous.chat.hotkey
         || settings.chat.enabled != previous.chat.enabled
+        || settings.chat.hotkey_enabled != previous.chat.hotkey_enabled
     {
         crate::chat::sync_hotkey(&app, &settings);
     }
     if settings.record != previous.record {
         crate::record::sync_hotkey(&app, &settings);
     }
-    if settings.notes.hotkey != previous.notes.hotkey {
+    if settings.notes.hotkey != previous.notes.hotkey
+        || settings.notes.hotkey_enabled != previous.notes.hotkey_enabled
+    {
         crate::notes::sync_hotkey(&app, &settings);
     }
     if previous_language != settings.effective_language() {
@@ -330,21 +354,10 @@ fn sync_reset_autostart(
 /// cheap no-op whenever the shortcut did not change.
 fn sync_capture_hotkey(
     app: &AppHandle,
-    state: &Arc<AppState>,
+    _state: &Arc<AppState>,
     settings: &crate::settings::Settings,
 ) {
-    match crate::capture::set_hotkey(app, &settings.capture.region_shortcut) {
-        crate::capture::SetHotkeyOutcome::Applied {
-            warning: Some(warning),
-            ..
-        } => state.log.warn(&warning),
-        crate::capture::SetHotkeyOutcome::Failed { error, hint, .. } => {
-            state
-                .log
-                .warn(&format!("screenshot hotkey sync failed: {error} / {hint}"));
-        }
-        _ => {}
-    }
+    crate::capture::sync_hotkey(app, settings);
 }
 
 /// Keeps the quick-translate hotkey in sync when a generic settings patch (or a
@@ -2061,6 +2074,26 @@ pub fn chat_set_hotkey(app: AppHandle, shortcut: String) -> Value {
             None => json!({ "ok": true, "shortcut": shortcut }),
         },
         crate::chat::SetHotkeyOutcome::Failed {
+            shortcut,
+            error,
+            hint,
+        } => json!({
+            "ok": false,
+            "shortcut": shortcut,
+            "error": error,
+            "hint": hint,
+        }),
+    }
+}
+
+#[tauri::command]
+pub fn picker_set_hotkey(app: AppHandle, shortcut: String) -> Value {
+    match crate::selection::set_hotkey(&app, &shortcut) {
+        crate::selection::SetHotkeyOutcome::Applied { shortcut, warning } => match warning {
+            Some(warning) => json!({ "ok": true, "shortcut": shortcut, "hint": warning }),
+            None => json!({ "ok": true, "shortcut": shortcut }),
+        },
+        crate::selection::SetHotkeyOutcome::Failed {
             shortcut,
             error,
             hint,

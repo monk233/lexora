@@ -3209,10 +3209,16 @@ pub enum SetHotkeyOutcome {
     },
 }
 
-/// A re-registration request handed to the hotkey thread. The reply channel
-/// returns the registration result (`Err` carries message + hint).
+#[derive(Debug, Clone, Copy)]
+enum HotkeyCommand {
+    Register(Shortcut),
+    Unregister,
+}
+
+/// A re-registration/unregistration request handed to the hotkey thread. The
+/// reply channel returns the registration result (`Err` carries message + hint).
 struct HotkeyRequest {
-    shortcut: Shortcut,
+    command: HotkeyCommand,
     reply: mpsc::Sender<Result<(), EngineError>>,
 }
 
@@ -3334,14 +3340,54 @@ where
     ))
 }
 
+fn persist_hotkey(app: &AppHandle, shortcut: &str) -> SetHotkeyOutcome {
+    let Some(state) = app.try_state::<Arc<AppState>>() else {
+        return SetHotkeyOutcome::Applied {
+            shortcut: shortcut.to_string(),
+            warning: Some("快捷键已生效，但应用状态不可用，未能保存设置。".to_string()),
+        };
+    };
+    match state
+        .settings
+        .update_json(json!({ "capture": { "regionShortcut": shortcut } }))
+    {
+        Ok(_) => {
+            if let Some(log) = log_of(app) {
+                log.info(&format!("screenshot hotkey updated to {shortcut}"));
+            }
+            crate::commands::broadcast_state(app, &state);
+            SetHotkeyOutcome::Applied {
+                shortcut: shortcut.to_string(),
+                warning: None,
+            }
+        }
+        Err(error) => {
+            if let Some(log) = log_of(app) {
+                log.warn(&format!(
+                    "screenshot hotkey {shortcut} applied but not persisted: {error}"
+                ));
+            }
+            SetHotkeyOutcome::Applied {
+                shortcut: shortcut.to_string(),
+                warning: Some(format!("快捷键已生效，但保存设置失败：{error}")),
+            }
+        }
+    }
+}
+
 /// Applies `capture_set_hotkey`: normalize → no-op when unchanged → re-register
 /// on the hotkey thread → persist + broadcast `state-changed` (contract §10.4).
 pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
     let state = app.try_state::<Arc<AppState>>();
-    let settings_shortcut = state
+    let capture_settings = state
         .as_ref()
-        .map(|state| state.settings.get().capture.region_shortcut.clone())
-        .unwrap_or_else(|| DEFAULT_REGION_SHORTCUT.to_string());
+        .map(|state| state.settings.get().capture)
+        .unwrap_or_default();
+    let settings_shortcut = capture_settings.region_shortcut;
+    let normalized = normalize_shortcut(raw);
+    if !capture_settings.hotkey_enabled {
+        return persist_hotkey(app, &normalized);
+    }
     // Compare against the shortcut that is actually registered, not the
     // persisted one: after a failed startup registration the two differ, and
     // re-saving the same shortcut must retry the registration (an empty value
@@ -3355,7 +3401,7 @@ pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
             warning: None,
         },
         HotkeyUpdate::Change { requested, .. } => {
-            if let Err(error) = request_hotkey_change(requested) {
+            if let Err(error) = request_hotkey_command(HotkeyCommand::Register(requested)) {
                 return SetHotkeyOutcome::Failed {
                     shortcut: if current.is_empty() {
                         normalize_shortcut(&settings_shortcut)
@@ -3366,46 +3412,49 @@ pub fn set_hotkey(app: &AppHandle, raw: &str) -> SetHotkeyOutcome {
                     hint: error.hint,
                 };
             }
-            let shortcut = requested.label();
-            let Some(state) = state else {
-                return SetHotkeyOutcome::Applied {
-                    shortcut,
-                    warning: Some("快捷键已生效，但应用状态不可用，未能保存设置。".to_string()),
+            persist_hotkey(app, &requested.label())
+        }
+    }
+}
+
+/// Keeps the screenshot hotkey registration in sync with `settings.capture`.
+pub fn sync_hotkey(app: &AppHandle, settings: &Settings) {
+    let desired = if settings.capture.hotkey_enabled {
+        Some(parse_shortcut(&settings.capture.region_shortcut).unwrap_or_else(default_shortcut))
+    } else {
+        None
+    };
+    if *lock(&CURRENT_HOTKEY) == desired {
+        return;
+    }
+    let command = match desired {
+        Some(shortcut) => HotkeyCommand::Register(shortcut),
+        None => HotkeyCommand::Unregister,
+    };
+    match request_hotkey_command(command) {
+        Ok(()) => {
+            if let Some(log) = log_of(app) {
+                let description = match desired {
+                    Some(shortcut) => format!("registered {}", shortcut.label()),
+                    None => "unregistered (disabled)".to_string(),
                 };
-            };
-            match state
-                .settings
-                .update_json(json!({ "capture": { "regionShortcut": shortcut.clone() } }))
-            {
-                Ok(_) => {
-                    if let Some(log) = log_of(app) {
-                        log.info(&format!("screenshot hotkey updated to {shortcut}"));
-                    }
-                    crate::commands::broadcast_state(app, &state);
-                    SetHotkeyOutcome::Applied {
-                        shortcut,
-                        warning: None,
-                    }
-                }
-                Err(error) => {
-                    if let Some(log) = log_of(app) {
-                        log.warn(&format!(
-                            "screenshot hotkey {shortcut} applied but not persisted: {error}"
-                        ));
-                    }
-                    SetHotkeyOutcome::Applied {
-                        shortcut,
-                        warning: Some(format!("快捷键已生效，但保存设置失败：{error}")),
-                    }
-                }
+                log.info(&format!("screenshot hotkey synchronized: {description}"));
+            }
+        }
+        Err(error) => {
+            if let Some(log) = log_of(app) {
+                log.warn(&format!(
+                    "screenshot hotkey sync failed: {} / {}",
+                    error.message, error.hint
+                ));
             }
         }
     }
 }
 
-/// Asks the hotkey thread to re-register `shortcut` and waits (bounded) for the
+/// Asks the hotkey thread to apply `command` and waits (bounded) for the
 /// result. Returns the thread's message + hint on failure.
-fn request_hotkey_change(shortcut: Shortcut) -> Result<(), EngineError> {
+fn request_hotkey_command(command: HotkeyCommand) -> Result<(), EngineError> {
     use windows::Win32::Foundation::{LPARAM, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW;
 
@@ -3418,7 +3467,7 @@ fn request_hotkey_change(shortcut: Shortcut) -> Result<(), EngineError> {
     }
     let (sender, receiver) = mpsc::channel();
     *lock(&PENDING_HOTKEY) = Some(HotkeyRequest {
-        shortcut,
+        command,
         reply: sender,
     });
     let posted =
@@ -3478,28 +3527,40 @@ pub fn start_hotkey_listener(app: AppHandle) {
 
             // Startup registration follows the persisted setting; a failure is
             // only logged so a conflicting shortcut never blocks the app.
-            let initial = thread_app
+            let capture = thread_app
                 .try_state::<Arc<AppState>>()
-                .map(|state| state.settings.get().capture.region_shortcut.clone())
-                .and_then(|value| parse_shortcut(&value))
-                .unwrap_or_else(default_shortcut);
-            match register(initial) {
-                Ok(()) => {
-                    *lock(&CURRENT_HOTKEY) = Some(initial);
-                    if let Some(log) = log_of(&thread_app) {
-                        log.info(&format!(
-                            "screenshot hotkey registered: {}",
-                            initial.label()
-                        ));
+                .map(|state| state.settings.get().capture);
+            let initial = match capture {
+                Some(capture) if capture.hotkey_enabled => Some(
+                    parse_shortcut(&capture.region_shortcut).unwrap_or_else(default_shortcut),
+                ),
+                Some(_) => None,
+                None => Some(default_shortcut()),
+            };
+            match initial {
+                Some(shortcut) => match register(shortcut) {
+                    Ok(()) => {
+                        *lock(&CURRENT_HOTKEY) = Some(shortcut);
+                        if let Some(log) = log_of(&thread_app) {
+                            log.info(&format!(
+                                "screenshot hotkey registered: {}",
+                                shortcut.label()
+                            ));
+                        }
                     }
-                }
-                Err(error) => {
-                    *lock(&CURRENT_HOTKEY) = None;
+                    Err(error) => {
+                        *lock(&CURRENT_HOTKEY) = None;
+                        if let Some(log) = log_of(&thread_app) {
+                            log.warn(&format!(
+                                "screenshot hotkey {} registration failed: {error:?}",
+                                shortcut.label()
+                            ));
+                        }
+                    }
+                },
+                None => {
                     if let Some(log) = log_of(&thread_app) {
-                        log.warn(&format!(
-                            "screenshot hotkey {} registration failed: {error:?}",
-                            initial.label()
-                        ));
+                        log.info("screenshot hotkey not registered: disabled");
                     }
                 }
             }
@@ -3515,35 +3576,49 @@ pub fn start_hotkey_listener(app: AppHandle) {
                     let Some(request) = lock(&PENDING_HOTKEY).take() else {
                         continue;
                     };
-                    let previous = *lock(&CURRENT_HOTKEY);
-                    let outcome = swap_hotkey(
-                        || unsafe {
-                            let _ = UnregisterHotKey(None, HOTKEY_ID);
-                        },
-                        previous,
-                        request.shortcut,
-                        |shortcut| register(shortcut).is_ok(),
-                    );
-                    match outcome {
-                        Ok(()) => {
-                            *lock(&CURRENT_HOTKEY) = Some(request.shortcut);
+                    match request.command {
+                        HotkeyCommand::Register(shortcut) => {
+                            let previous = *lock(&CURRENT_HOTKEY);
+                            let outcome = swap_hotkey(
+                                || unsafe {
+                                    let _ = UnregisterHotKey(None, HOTKEY_ID);
+                                },
+                                previous,
+                                shortcut,
+                                |shortcut| register(shortcut).is_ok(),
+                            );
+                            match outcome {
+                                Ok(()) => {
+                                    *lock(&CURRENT_HOTKEY) = Some(shortcut);
+                                    if let Some(log) = log_of(&thread_app) {
+                                        log.info(&format!(
+                                            "screenshot hotkey registered: {}",
+                                            shortcut.label()
+                                        ));
+                                    }
+                                    let _ = request.reply.send(Ok(()));
+                                }
+                                Err(error) => {
+                                    if let Some(log) = log_of(&thread_app) {
+                                        log.warn(&format!(
+                                            "screenshot hotkey {} rejected: {}",
+                                            shortcut.label(),
+                                            error.message
+                                        ));
+                                    }
+                                    let _ = request.reply.send(Err(error));
+                                }
+                            }
+                        }
+                        HotkeyCommand::Unregister => {
+                            unsafe {
+                                let _ = UnregisterHotKey(None, HOTKEY_ID);
+                            }
+                            *lock(&CURRENT_HOTKEY) = None;
                             if let Some(log) = log_of(&thread_app) {
-                                log.info(&format!(
-                                    "screenshot hotkey registered: {}",
-                                    request.shortcut.label()
-                                ));
+                                log.info("screenshot hotkey unregistered: disabled");
                             }
                             let _ = request.reply.send(Ok(()));
-                        }
-                        Err(error) => {
-                            if let Some(log) = log_of(&thread_app) {
-                                log.warn(&format!(
-                                    "screenshot hotkey {} rejected: {}",
-                                    request.shortcut.label(),
-                                    error.message
-                                ));
-                            }
-                            let _ = request.reply.send(Err(error));
                         }
                     }
                     continue;

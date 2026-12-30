@@ -69,6 +69,9 @@ export interface PickerSettings {
   panelPinned: boolean;
   panelMode: "auto" | "scroll";
   clipboardFallback: boolean;
+  hotkey: string;
+  hotkeyEnabled: boolean;
+  uiaOnlyApps: string[];
   captureSkills: string[];
   capturePrompts: CapturePrompts;
   prompts: PromptSettings;
@@ -123,6 +126,7 @@ export interface AppSettings {
 export interface QuickSettings {
   enabled: boolean;
   hotkey: string;
+  hotkeyEnabled: boolean;
   targetLang: string;
   sourceLang: string;
   prompt: string;
@@ -133,6 +137,7 @@ export interface QuickSettings {
 export interface ChatSettings {
   enabled: boolean;
   hotkey: string;
+  hotkeyEnabled: boolean;
   systemPrompt: string;
   pinned: boolean;
   instructions: ChatInstruction[];
@@ -140,6 +145,7 @@ export interface ChatSettings {
 
 export interface NotesSettings {
   hotkey: string;
+  hotkeyEnabled: boolean;
   aiSkills: NotesAiSkill[];
   defaultStyle?: NoteStyle;
   selectionToolbar?: string[];
@@ -171,6 +177,7 @@ export interface ChatInstruction {
  * camelCase and mirrors the Rust `Settings.record` struct. */
 export interface RecordSettings {
   hotkey: string;
+  hotkeyEnabled: boolean;
   sourceKind: "monitor" | "window" | "region";
   sourceId: string;
   sourceLabel: string;
@@ -204,7 +211,7 @@ export interface Settings {
     local: LocalSettings;
   };
   app: AppSettings;
-  capture: { regionShortcut: string };
+  capture: { regionShortcut: string; hotkeyEnabled: boolean };
   quick: QuickSettings;
   chat: ChatSettings;
   tools?: ToolsSettings;

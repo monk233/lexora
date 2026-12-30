@@ -899,4 +899,75 @@ describe("hotkey panel", () => {
     expect(byId("capture-hotkey-error")).toHaveAttribute("hidden");
     expect(byId("quick-hotkey")).toHaveTextContent("Alt + X");
   });
+
+  it("shows picker Alt+C hotkey and toggles all six global shortcuts independently", async () => {
+    const { api } = await renderSettings();
+    go("hotkey");
+
+    expect(byId("picker-hotkey")).toHaveTextContent("Alt + C");
+
+    const toggleSpecs: Array<{
+      id: string;
+      buttonId: string;
+      restoreId: string;
+      section: "picker" | "capture" | "quick" | "record" | "chat" | "notes";
+    }> = [
+      { id: "picker-hotkey-enabled", buttonId: "picker-hotkey", restoreId: "picker-hotkey-restore", section: "picker" },
+      { id: "capture-hotkey-enabled", buttonId: "capture-hotkey", restoreId: "capture-hotkey-restore", section: "capture" },
+      { id: "quick-hotkey-enabled", buttonId: "quick-hotkey", restoreId: "quick-hotkey-restore", section: "quick" },
+      { id: "record-hotkey-enabled", buttonId: "record-hotkey", restoreId: "record-hotkey-restore", section: "record" },
+      { id: "chat-hotkey-enabled", buttonId: "chat-hotkey", restoreId: "chat-hotkey-restore", section: "chat" },
+      { id: "notes-hotkey-enabled", buttonId: "notes-hotkey", restoreId: "notes-hotkey-restore", section: "notes" },
+    ];
+
+    for (const spec of toggleSpecs) {
+      const sw = byId<HTMLButtonElement>(spec.id);
+      const btn = byId<HTMLButtonElement>(spec.buttonId);
+      const restore = byId<HTMLButtonElement>(spec.restoreId);
+      expect(sw).toHaveAttribute("aria-checked", "true");
+      expect(btn).toBeEnabled();
+      expect(restore).toBeEnabled();
+
+      fireEvent.click(sw);
+      await waitFor(() =>
+        expect(api.state.settings[spec.section]?.hotkeyEnabled).toBe(false)
+      );
+      expect(sw).toHaveAttribute("aria-checked", "false");
+      expect(btn).toBeDisabled();
+      expect(restore).toBeDisabled();
+
+      fireEvent.click(sw);
+      await waitFor(() =>
+        expect(api.state.settings[spec.section]?.hotkeyEnabled).toBe(true)
+      );
+      expect(btn).toBeEnabled();
+      expect(restore).toBeEnabled();
+    }
+  });
+
+  it("manages UIA-only apps chips with case/exe deduplication", async () => {
+    const { api } = await renderSettings();
+    go("picker");
+
+    const input = byId<HTMLInputElement>("uia-only-apps-input");
+    fireEvent.change(input, { target: { value: "Code.exe" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() =>
+      expect(api.state.settings.picker.uiaOnlyApps).toContain("Code.exe")
+    );
+
+    const beforeCount = api.state.settings.picker.uiaOnlyApps.length;
+    fireEvent.change(input, { target: { value: "code" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(api.state.settings.picker.uiaOnlyApps).toHaveLength(beforeCount);
+
+    const removeBtn = document.querySelector<HTMLButtonElement>(
+      '[data-uia-only-entry="Code.exe"]'
+    );
+    expect(removeBtn).not.toBeNull();
+    fireEvent.click(removeBtn!);
+    await waitFor(() =>
+      expect(api.state.settings.picker.uiaOnlyApps).not.toContain("Code.exe")
+    );
+  });
 });

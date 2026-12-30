@@ -47,6 +47,7 @@ export const HOTKEY_MODIFIER_KEYS: Record<string, true> = {
   AltGraph: true,
 };
 
+export const PICKER_FALLBACK = "Alt+C";
 export const CAPTURE_FALLBACK = "Win+Shift+X";
 export const QUICK_FALLBACK = "Alt+X";
 export const CHAT_FALLBACK = "Alt+Space";

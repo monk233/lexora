@@ -15,27 +15,30 @@ use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromPoint, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST,
 };
 use windows::Win32::System::DataExchange::{
-    CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
-    RegisterClipboardFormatW, SetClipboardData,
+    CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardSequenceNumber,
+    IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
 };
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetSystemMetricsForDpi, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::{ExtractIconExW, DROPFILES};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetDoubleClickTime, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT,
-    KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_WHEEL, MOUSEINPUT,
-    VIRTUAL_KEY, VK_C, VK_CONTROL, VK_SHIFT,
+    GetAsyncKeyState, GetDoubleClickTime, MapVirtualKeyW, SendInput, INPUT, INPUT_0,
+    INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
+    MAPVK_VK_TO_VSC, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_WHEEL, MOUSEINPUT, VIRTUAL_KEY, VK_C,
+    VK_CONTROL, VK_LBUTTON, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RBUTTON,
+    VK_RCONTROL, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    BringWindowToTop, GetAncestor, GetCursorPos, GetForegroundWindow, GetSystemMetrics,
-    GetTopWindow, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId,
-    IsWindowVisible, SetCursorPos, SetForegroundWindow, SendMessageW, SetWindowLongPtrW,
-    SetWindowDisplayAffinity, SetWindowPos, WindowFromPoint, GA_ROOT, GWL_EXSTYLE, GW_HWNDNEXT,
-    HWND_TOP, ICON_BIG, ICON_SMALL, WM_SETICON, WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
-    SM_CXDOUBLECLK, SM_CXDRAG, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
-    SM_YVIRTUALSCREEN, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    SYSTEM_METRICS_INDEX, WHEEL_DELTA, WS_EX_NOACTIVATE,
+    BringWindowToTop, GetAncestor, GetCursorInfo, GetCursorPos, GetForegroundWindow,
+    GetSystemMetrics, GetTopWindow, GetWindow, GetWindowLongPtrW, GetWindowRect,
+    GetWindowThreadProcessId, IsWindowVisible, LoadCursorW, SetCursorPos, SetForegroundWindow,
+    SendMessageW, SetWindowLongPtrW, SetWindowDisplayAffinity, SetWindowPos, WindowFromPoint,
+    CURSORINFO, CURSOR_SHOWING, GA_ROOT, GWL_EXSTYLE, GW_HWNDNEXT, HWND_TOP, ICON_BIG, ICON_SMALL,
+    IDC_IBEAM, WM_SETICON, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, SM_CXDOUBLECLK, SM_CXDRAG,
+    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SYSTEM_METRICS_INDEX, WHEEL_DELTA,
+    WS_EX_NOACTIVATE,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -61,6 +64,27 @@ pub fn cursor_physical() -> (i32, i32) {
         let _ = GetCursorPos(&mut point);
     }
     (point.x, point.y)
+}
+
+/// Returns `true` when the system cursor is currently visible and using the
+/// standard text-selection I-beam shape (`IDC_IBEAM`).
+pub fn is_ibeam_cursor() -> bool {
+    let mut info = CURSORINFO {
+        cbSize: std::mem::size_of::<CURSORINFO>() as u32,
+        ..Default::default()
+    };
+    unsafe {
+        if GetCursorInfo(&mut info).is_err() {
+            return false;
+        }
+        if (info.flags.0 & CURSOR_SHOWING.0) == 0 {
+            return false;
+        }
+        let Ok(ibeam) = LoadCursorW(None, IDC_IBEAM) else {
+            return false;
+        };
+        info.hCursor == ibeam
+    }
 }
 
 /// Applies the embedded vermilion brand icon as both the large (taskbar) and
@@ -649,40 +673,81 @@ pub fn clear_clipboard() -> bool {
     result
 }
 
+/// Tag attached to `SendInput` events emitted by Lexora.
+const LEXORA_SYNTHETIC_INPUT_TAG: usize = 0x4C45_584F;
+
+/// Returns `true` when any modifier key or primary mouse button is currently
+/// held down physically. Synthetic shortcuts must never fire in that state:
+/// sending a synthetic `Ctrl` release while the user holds `Ctrl` turns their
+/// subsequent `C` into a plain `c` character.
+pub fn any_modifier_or_mouse_down() -> bool {
+    const KEYS: [VIRTUAL_KEY; 13] = [
+        VK_CONTROL,
+        VK_LCONTROL,
+        VK_RCONTROL,
+        VK_SHIFT,
+        VK_LSHIFT,
+        VK_RSHIFT,
+        VK_MENU,
+        VK_LMENU,
+        VK_RMENU,
+        VK_LWIN,
+        VK_RWIN,
+        VK_LBUTTON,
+        VK_RBUTTON,
+    ];
+    KEYS.iter()
+        .any(|vk| unsafe { (GetAsyncKeyState(vk.0 as i32) as u16 & 0x8000) != 0 })
+}
+
+/// Lock-free clipboard change counter (`0` if unavailable).
+pub fn clipboard_sequence_number() -> u32 {
+    unsafe { GetClipboardSequenceNumber() }
+}
+
+/// True when the clipboard currently holds a file/folder drop list (`CF_HDROP`).
+pub fn clipboard_has_file_drop() -> bool {
+    unsafe { IsClipboardFormatAvailable(CF_HDROP).is_ok() }
+}
+
 /// Synthesizes a copy shortcut into the foreground application through
 /// `SendInput`, i.e. exactly what a real key press would do. `shift` selects
 /// `Ctrl+Shift+C`, which is what terminals (Windows Terminal, JetBrains
 /// terminals, mintty) use for copy: plain `Ctrl+C` would interrupt their
 /// running command.
 pub fn send_copy_shortcut(shift: bool) -> bool {
+    if any_modifier_or_mouse_down() {
+        return false;
+    }
     fn key(vk: VIRTUAL_KEY, released: bool) -> INPUT {
+        let scan = unsafe { MapVirtualKeyW(vk.0 as u32, MAPVK_VK_TO_VSC) } as u16;
         INPUT {
             r#type: INPUT_KEYBOARD,
             Anonymous: INPUT_0 {
                 ki: KEYBDINPUT {
                     wVk: vk,
-                    wScan: 0,
+                    wScan: scan,
                     dwFlags: if released {
                         KEYEVENTF_KEYUP
                     } else {
                         KEYBD_EVENT_FLAGS(0)
                     },
                     time: 0,
-                    dwExtraInfo: 0,
+                    dwExtraInfo: LEXORA_SYNTHETIC_INPUT_TAG,
                 },
             },
         }
     }
-    let mut inputs = vec![key(VK_CONTROL, false)];
+    let mut inputs = vec![key(VK_LCONTROL, false)];
     if shift {
-        inputs.push(key(VK_SHIFT, false));
+        inputs.push(key(VK_LSHIFT, false));
     }
     inputs.push(key(VK_C, false));
     inputs.push(key(VK_C, true));
     if shift {
-        inputs.push(key(VK_SHIFT, true));
+        inputs.push(key(VK_LSHIFT, true));
     }
-    inputs.push(key(VK_CONTROL, true));
+    inputs.push(key(VK_LCONTROL, true));
     unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) == inputs.len() as u32 }
 }
 

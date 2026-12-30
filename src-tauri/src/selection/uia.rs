@@ -26,7 +26,12 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::UI::Accessibility::{
     CUIAutomation8, IUIAutomation, IUIAutomation2, IUIAutomationElement, IUIAutomationTextPattern,
-    UIA_TextPatternId,
+    UIA_ButtonControlTypeId, UIA_CheckBoxControlTypeId, UIA_HeaderItemControlTypeId,
+    UIA_MenuBarControlTypeId, UIA_MenuItemControlTypeId, UIA_RadioButtonControlTypeId,
+    UIA_ScrollBarControlTypeId, UIA_SeparatorControlTypeId, UIA_SliderControlTypeId,
+    UIA_SplitButtonControlTypeId, UIA_TabControlTypeId, UIA_TabItemControlTypeId,
+    UIA_TextPatternId, UIA_ThumbControlTypeId, UIA_TitleBarControlTypeId,
+    UIA_ToolBarControlTypeId, UIA_TreeItemControlTypeId, UIA_CONTROLTYPE_ID,
 };
 
 use super::win;
@@ -82,19 +87,54 @@ impl CaptureFailure {
     }
 }
 
+/// Returns `true` for interactive/chrome control types where a double click is
+/// used to activate, expand, toggle or navigate rather than select readable text.
+fn is_non_text_click_control_type(control_type: UIA_CONTROLTYPE_ID) -> bool {
+    matches!(
+        control_type,
+        UIA_TitleBarControlTypeId
+            | UIA_ButtonControlTypeId
+            | UIA_CheckBoxControlTypeId
+            | UIA_RadioButtonControlTypeId
+            | UIA_ScrollBarControlTypeId
+            | UIA_SliderControlTypeId
+            | UIA_TabControlTypeId
+            | UIA_TabItemControlTypeId
+            | UIA_ToolBarControlTypeId
+            | UIA_TreeItemControlTypeId
+            | UIA_ThumbControlTypeId
+            | UIA_SplitButtonControlTypeId
+            | UIA_HeaderItemControlTypeId
+            | UIA_SeparatorControlTypeId
+            | UIA_MenuBarControlTypeId
+            | UIA_MenuItemControlTypeId
+    )
+}
+
+/// Returns `true` when `(x, y)` falls inside the bounding rectangle, or when the
+/// provider reports an empty/invalid rectangle (avoiding false rejections).
+fn rect_contains_point(left: i32, top: i32, right: i32, bottom: i32, x: i32, y: i32) -> bool {
+    if right <= left || bottom <= top {
+        return true;
+    }
+    x >= left && x <= right && y >= top && y <= bottom
+}
+
 /// Reads the current text selection of the foreground application.
 ///
 /// `mouse` is the physical cursor position used by the `ElementFromPoint`
-/// fallback. Returns a user-facing failure message on timeout / unsupported
-/// applications; never blocks longer than [`CAPTURE_TIMEOUT`].
+/// fallback (and chrome/bounds checks when `click_trigger` is `true`). Returns
+/// a user-facing failure message on timeout / unsupported applications; never
+/// blocks longer than [`CAPTURE_TIMEOUT`].
 pub(super) fn capture_selection(
     mouse: Option<(i32, i32)>,
+    click_trigger: bool,
 ) -> Result<CapturedSelection, CaptureFailure> {
     let (sender, receiver) = mpsc::sync_channel(1);
     let spawned = thread::Builder::new()
         .name("lexora-uia".to_string())
         .spawn(move || {
-            let result = capture_on_thread(mouse);
+            let result = capture_on_thread(mouse, click_trigger);
             // The receiver is gone when the watchdog already gave up.
             let _ = sender.send(result);
         });
@@ -121,7 +161,10 @@ pub(super) fn capture_selection(
     }
 }
 
-fn capture_on_thread(mouse: Option<(i32, i32)>) -> Result<CapturedSelection, CaptureFailure> {
+fn capture_on_thread(
+    mouse: Option<(i32, i32)>,
+    click_trigger: bool,
+) -> Result<CapturedSelection, CaptureFailure> {
     unsafe {
         CoInitializeEx(None, COINIT_MULTITHREADED)
             .ok()
@@ -132,14 +175,17 @@ fn capture_on_thread(mouse: Option<(i32, i32)>) -> Result<CapturedSelection, Cap
                 )
             })?;
     }
-    let result = capture_with_automation(mouse);
+    let result = capture_with_automation(mouse, click_trigger);
     unsafe {
         CoUninitialize();
     }
     result
 }
 
-fn capture_with_automation(mouse: Option<(i32, i32)>) -> Result<CapturedSelection, CaptureFailure> {
+fn capture_with_automation(
+    mouse: Option<(i32, i32)>,
+    click_trigger: bool,
+) -> Result<CapturedSelection, CaptureFailure> {
     let automation: IUIAutomation = unsafe { CoCreateInstance(&CUIAutomation8, None, CLSCTX_ALL) }
         .map_err(|error| {
             CaptureFailure::new(
@@ -155,9 +201,28 @@ fn capture_with_automation(mouse: Option<(i32, i32)>) -> Result<CapturedSelectio
         }
     }
 
+    // For multi-click triggers, reject chrome/navigation controls under the
+    // cursor before touching the focused element so double-clicking a tab,
+    // tree node, button, title bar or scrollbar never captures stale text.
+    if click_trigger {
+        if let Some((x, y)) = mouse {
+            if let Ok(element) = unsafe { automation.ElementFromPoint(POINT { x, y }) } {
+                if let Ok(control_type) = unsafe { element.CurrentControlType() } {
+                    if is_non_text_click_control_type(control_type) {
+                        return Err(CaptureFailure::new(
+                            CaptureFailureKind::NoTextPattern,
+                            "点击位置为非文本控件",
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    let required_point = if click_trigger { mouse } else { None };
     let mut last_error = CaptureFailure::new(CaptureFailureKind::Unavailable, "未获取到选中文本");
     for attempt in 0..ATTEMPTS {
-        match read_focused_selection(&automation) {
+        match read_focused_selection(&automation, required_point) {
             Ok(selection) => return Ok(selection),
             Err(failure) => {
                 // A missing text pattern will not appear by waiting; only an
@@ -193,7 +258,10 @@ fn capture_with_automation(mouse: Option<(i32, i32)>) -> Result<CapturedSelectio
     Err(last_error)
 }
 
-fn read_focused_selection(automation: &IUIAutomation) -> Result<CapturedSelection, CaptureFailure> {
+fn read_focused_selection(
+    automation: &IUIAutomation,
+    required_point: Option<(i32, i32)>,
+) -> Result<CapturedSelection, CaptureFailure> {
     unsafe {
         let element = automation.GetFocusedElement().map_err(|error| {
             CaptureFailure::new(
@@ -201,7 +269,7 @@ fn read_focused_selection(automation: &IUIAutomation) -> Result<CapturedSelectio
                 format!("无法获取焦点控件：{error}"),
             )
         })?;
-        read_element_selection(&element)
+        read_element_selection(&element, required_point)
     }
 }
 
@@ -221,7 +289,7 @@ fn read_point_selection(
             })?;
         let walker = automation.ControlViewWalker().ok();
         for _ in 0..MAX_PARENT_HOPS {
-            if let Ok(selection) = read_element_selection(&element) {
+            if let Ok(selection) = read_element_selection(&element, None) {
                 return Ok(Some(selection));
             }
             let Some(walker) = walker.as_ref() else {
@@ -239,6 +307,7 @@ fn read_point_selection(
 /// Reads the selection of one element through `UIA_TextPatternId`.
 fn read_element_selection(
     element: &IUIAutomationElement,
+    required_point: Option<(i32, i32)>,
 ) -> Result<CapturedSelection, CaptureFailure> {
     unsafe {
         let pattern: IUIAutomationTextPattern = element
@@ -266,6 +335,17 @@ fn read_element_selection(
                 CaptureFailureKind::EmptySelection,
                 "没有选中文本",
             ));
+        }
+
+        if let Some((x, y)) = required_point {
+            if let Ok(rect) = element.CurrentBoundingRectangle() {
+                if !rect_contains_point(rect.left, rect.top, rect.right, rect.bottom, x, y) {
+                    return Err(CaptureFailure::new(
+                        CaptureFailureKind::EmptySelection,
+                        "选区不在双击位置",
+                    ));
+                }
+            }
         }
 
         let mut text = String::new();
@@ -298,5 +378,70 @@ fn read_element_selection(
             text,
             program_name: win::process_image_name(pid),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::UI::Accessibility::{
+        UIA_DocumentControlTypeId, UIA_EditControlTypeId, UIA_GroupControlTypeId,
+        UIA_HyperlinkControlTypeId, UIA_ListItemControlTypeId, UIA_PaneControlTypeId,
+        UIA_TextControlTypeId,
+    };
+
+    #[test]
+    fn non_text_click_control_types_reject_chrome_and_keep_text_surfaces() {
+        for control_type in [
+            UIA_TitleBarControlTypeId,
+            UIA_ButtonControlTypeId,
+            UIA_CheckBoxControlTypeId,
+            UIA_RadioButtonControlTypeId,
+            UIA_ScrollBarControlTypeId,
+            UIA_SliderControlTypeId,
+            UIA_TabControlTypeId,
+            UIA_TabItemControlTypeId,
+            UIA_ToolBarControlTypeId,
+            UIA_TreeItemControlTypeId,
+            UIA_ThumbControlTypeId,
+            UIA_SplitButtonControlTypeId,
+            UIA_HeaderItemControlTypeId,
+            UIA_SeparatorControlTypeId,
+            UIA_MenuBarControlTypeId,
+            UIA_MenuItemControlTypeId,
+        ] {
+            assert!(
+                is_non_text_click_control_type(control_type),
+                "{control_type:?} should be excluded for click triggers"
+            );
+        }
+
+        for control_type in [
+            UIA_TextControlTypeId,
+            UIA_EditControlTypeId,
+            UIA_DocumentControlTypeId,
+            UIA_HyperlinkControlTypeId,
+            UIA_ListItemControlTypeId,
+            UIA_PaneControlTypeId,
+            UIA_GroupControlTypeId,
+        ] {
+            assert!(
+                !is_non_text_click_control_type(control_type),
+                "{control_type:?} must remain eligible for click triggers"
+            );
+        }
+    }
+
+    #[test]
+    fn rect_contains_point_checks_bounds_and_allows_empty_rects() {
+        assert!(rect_contains_point(10, 20, 100, 80, 50, 50));
+        assert!(rect_contains_point(10, 20, 100, 80, 10, 20));
+        assert!(rect_contains_point(10, 20, 100, 80, 100, 80));
+        assert!(!rect_contains_point(10, 20, 100, 80, 9, 50));
+        assert!(!rect_contains_point(10, 20, 100, 80, 50, 81));
+        // Empty/invalid provider rectangles do not falsely reject a valid selection.
+        assert!(rect_contains_point(0, 0, 0, 0, 500, 500));
+        assert!(rect_contains_point(100, 50, 100, 80, 500, 500));
+        assert!(rect_contains_point(10, 80, 100, 20, 500, 500));
     }
 }

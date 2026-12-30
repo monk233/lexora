@@ -54,7 +54,7 @@ export interface FakeSettingsApiOptions {
     state: StatePayload
   ) => { ok: boolean; error?: string } | undefined;
   hotkeyHook?: (
-    target: "capture" | "quick" | "chat" | "record" | "notes",
+    target: "picker" | "capture" | "quick" | "chat" | "record" | "notes",
     shortcut: string
   ) => HotkeyResult | undefined;
   checkUpdateResult?: UpdateCheckResult;
@@ -215,6 +215,9 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
         panelPinned: false,
         panelMode: "auto",
         clipboardFallback: true,
+        hotkey: "Alt+C",
+        hotkeyEnabled: true,
+        uiaOnlyApps: ["explorer", "pycharm64", "idea64", "excel"],
         captureSkills: [
           "pin",
           "shape",
@@ -265,10 +268,11 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
             theme: "system",
         language: "system",
       },
-      capture: { regionShortcut: "Win+Shift+X" },
+      capture: { regionShortcut: "Win+Shift+X", hotkeyEnabled: true },
       quick: {
         enabled: true,
         hotkey: "Alt+X",
+        hotkeyEnabled: true,
         sourceLang: "auto",
         targetLang: "zh",
         prompt: "",
@@ -278,6 +282,7 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
       chat: {
         enabled: true,
         hotkey: "Alt+Space",
+        hotkeyEnabled: true,
         systemPrompt: "",
         pinned: true,
         instructions: ["translate", "polish", "summarize", "explain", "code"].map((id) => ({
@@ -291,6 +296,7 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
       record: { ...DEFAULT_RECORD_SETTINGS },
       notes: {
         hotkey: "Alt+R",
+        hotkeyEnabled: true,
         aiSkills: defaultNotesAiSkills(),
         defaultStyle: { ...DEFAULT_NOTE_STYLE },
         selectionToolbar: [...DEFAULT_NOTES_SELECTION_TOOLBAR],
@@ -564,6 +570,16 @@ export function createFakeSettingsApi(options: FakeSettingsApiOptions = {}): Fak
       return { ok: true };
     },
 
+    async setPickerHotkey(shortcut): Promise<HotkeyResult> {
+      record("picker_set_hotkey", { shortcut });
+      const hook = options.hotkeyHook?.("picker", shortcut);
+      if (hook && hook.ok === false) return hook;
+      const saved = hook?.shortcut || shortcut;
+      current.settings.picker.hotkey = saved;
+      for (const listener of Array.from(listeners.state)) listener(clone(current));
+      return { ok: true, shortcut: saved };
+    },
+
     async setCaptureHotkey(shortcut): Promise<HotkeyResult> {
       record("capture_set_hotkey", { shortcut });
       const hook = options.hotkeyHook?.("capture", shortcut);
@@ -615,6 +631,7 @@ export function createFakeSettingsApi(options: FakeSettingsApiOptions = {}): Fak
       current.settings.notes = {
         ...(current.settings.notes ?? {
           hotkey: "Alt+R",
+          hotkeyEnabled: true,
           aiSkills: defaultNotesAiSkills(),
           defaultStyle: { ...DEFAULT_NOTE_STYLE },
           selectionToolbar: [...DEFAULT_NOTES_SELECTION_TOOLBAR],

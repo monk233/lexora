@@ -59,6 +59,7 @@ export function PickerPanel({ hidden }: { hidden?: boolean }) {
   const textCount = countTextSkills(customSkills);
   const imageCount = enabledCaptureSkills(picker.captureSkills, customSkills).length;
   const blacklist = Array.isArray(picker.blacklist) ? picker.blacklist : [];
+  const uiaOnlyApps = Array.isArray(picker.uiaOnlyApps) ? picker.uiaOnlyApps : [];
 
   const openNewSkill = () => {
     const id = generateCustomSkillId(customSkills.map((skill) => skill.id));
@@ -272,6 +273,21 @@ export function PickerPanel({ hidden }: { hidden?: boolean }) {
       </PanelCard>
 
       <PanelCard>
+        <Field
+          label={t("settings.field.uiaOnlyApps")}
+          htmlFor="uia-only-apps-input"
+          hint={t("settings.hint.uiaOnlyApps")}
+        >
+          <BlacklistInput
+            idPrefix="uia-only-apps"
+            ariaLabel={t("settings.field.uiaOnlyApps")}
+            placeholder={t("settings.placeholder.uiaOnlyApps")}
+            chipDataAttr="data-uia-only-chip"
+            entryDataAttr="data-uia-only-entry"
+            entries={uiaOnlyApps}
+            onChange={(next) => form.save({ picker: { uiaOnlyApps: next } })}
+          />
+        </Field>
         <Field
           label={t("settings.field.blacklist")}
           htmlFor="blacklist-input"

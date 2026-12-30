@@ -19,15 +19,20 @@
 //! which is the only path for Firefox, WeChat/QQ, Excel and PDF viewers.
 
 mod hook;
+mod hotkey;
 mod uia;
 mod win;
 
-use std::sync::atomic::{AtomicBool, Ordering};
+pub use hotkey::{set_hotkey, start_hotkey_listener, sync_hotkey, SetHotkeyOutcome};
+
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use rdev::Key;
 use serde::Serialize;
 use tauri::Manager;
 
@@ -66,6 +71,8 @@ enum TriggerSource {
     Mouse,
     /// Multi-click (double/triple click) selection, not a drag.
     Click,
+    /// Explicit global shortcut (default `Alt+C`).
+    Hotkey,
 }
 
 impl TriggerSource {
@@ -73,6 +80,7 @@ impl TriggerSource {
         match self {
             TriggerSource::Mouse => "鼠标拖选",
             TriggerSource::Click => "鼠标多击选词",
+            TriggerSource::Hotkey => "快捷键划词",
         }
     }
 }
@@ -83,6 +91,78 @@ struct CaptureRequest {
     /// Physical anchor (release point); `None` means "current cursor position".
     anchor: Option<(i32, i32)>,
     at: Instant,
+    /// Snapshot of `Inner::user_key_seq` when the trigger fired.
+    key_seq: u64,
+    /// Snapshot of `Inner::user_mouse_seq` when the trigger fired.
+    mouse_seq: u64,
+    /// Whether the pointer showed `IDC_IBEAM` during the drag gesture.
+    cursor_is_ibeam: bool,
+}
+
+/// Expiry window for expected synthetic copy shortcut events observed by `rdev`.
+const SYNTHETIC_KEY_TTL: Duration = Duration::from_millis(200);
+
+#[derive(Default)]
+struct SyntheticKeyQueue {
+    events: VecDeque<(bool, Key)>,
+    expires_at: Option<Instant>,
+}
+
+/// Tracks the exact sequence of synthetic copy shortcut key events Lexora is
+/// about to emit so the global hook can ignore them without mistaking real user
+/// presses (such as `Ctrl` before `Ctrl+C`) for synthetic input.
+#[derive(Default)]
+struct SyntheticKeyFilter {
+    has_pending: AtomicBool,
+    queue: Mutex<SyntheticKeyQueue>,
+}
+
+impl SyntheticKeyFilter {
+    fn arm_copy_shortcut(&self, shift: bool, now: Instant) {
+        let mut queue = lock(&self.queue);
+        queue.events.clear();
+        queue.events.push_back((true, Key::ControlLeft));
+        if shift {
+            queue.events.push_back((true, Key::ShiftLeft));
+        }
+        queue.events.push_back((true, Key::KeyC));
+        queue.events.push_back((false, Key::KeyC));
+        if shift {
+            queue.events.push_back((false, Key::ShiftLeft));
+        }
+        queue.events.push_back((false, Key::ControlLeft));
+        queue.expires_at = Some(now + SYNTHETIC_KEY_TTL);
+        self.has_pending.store(true, Ordering::Release);
+    }
+
+    fn clear(&self) {
+        let mut queue = lock(&self.queue);
+        queue.events.clear();
+        queue.expires_at = None;
+        self.has_pending.store(false, Ordering::Release);
+    }
+
+    fn consume_if_synthetic(&self, is_press: bool, key: Key, now: Instant) -> bool {
+        if !self.has_pending.load(Ordering::Acquire) {
+            return false;
+        }
+        let mut queue = lock(&self.queue);
+        if queue.expires_at.map(|exp| now > exp).unwrap_or(true) {
+            queue.events.clear();
+            queue.expires_at = None;
+            self.has_pending.store(false, Ordering::Release);
+            return false;
+        }
+        if queue.events.front().copied() == Some((is_press, key)) {
+            queue.events.pop_front();
+            if queue.events.is_empty() {
+                queue.expires_at = None;
+                self.has_pending.store(false, Ordering::Release);
+            }
+            return true;
+        }
+        false
+    }
 }
 
 /// Work item handed from the hook thread to the picker action worker.
@@ -103,6 +183,8 @@ enum ActionRequest {
 struct WorkerConfig {
     /// Normalized (lower case, no `.exe`) process names.
     blacklist: Vec<String>,
+    /// Normalized process names where automatic drag capture uses UIA only.
+    uia_only_apps: Vec<String>,
     /// Read the selection through Ctrl+C + clipboard when UI Automation fails.
     clipboard_fallback: bool,
     /// `PickerData.config` as defined by contract §5.5.
@@ -113,6 +195,7 @@ impl Default for WorkerConfig {
     fn default() -> Self {
         Self {
             blacklist: Vec::new(),
+            uia_only_apps: Vec::new(),
             clipboard_fallback: true,
             picker_config: serde_json::Value::Null,
         }
@@ -154,6 +237,12 @@ struct Inner {
     last_selection: Mutex<Option<PickerPayload>>,
     dedup: Mutex<TextDedup>,
     last_error_log: Mutex<Option<Instant>>,
+    /// Monotonic counter bumped on every real (non-synthetic) user key press.
+    user_key_seq: AtomicU64,
+    /// Monotonic counter bumped on every user mouse button press or wheel event.
+    user_mouse_seq: AtomicU64,
+    /// Expected synthetic key sequence for `send_copy_shortcut`.
+    synthetic_keys: SyntheticKeyFilter,
 }
 
 impl Inner {
@@ -161,14 +250,46 @@ impl Inner {
         lock(&self.worker_config).clone()
     }
 
+    fn user_key_seq(&self) -> u64 {
+        self.user_key_seq.load(Ordering::Acquire)
+    }
+
+    fn record_user_key(&self) {
+        self.user_key_seq.fetch_add(1, Ordering::AcqRel);
+    }
+
+    fn user_mouse_seq(&self) -> u64 {
+        self.user_mouse_seq.load(Ordering::Acquire)
+    }
+
+    fn record_user_mouse(&self) {
+        self.user_mouse_seq.fetch_add(1, Ordering::AcqRel);
+    }
+
+    fn arm_synthetic_copy(&self, shift: bool) {
+        self.synthetic_keys.arm_copy_shortcut(shift, Instant::now());
+    }
+
+    fn clear_synthetic_keys(&self) {
+        self.synthetic_keys.clear();
+    }
+
+    fn consume_synthetic_key(&self, is_press: bool, key: Key) -> bool {
+        self.synthetic_keys
+            .consume_if_synthetic(is_press, key, Instant::now())
+    }
+
     /// Queues a capture request. The worker drains the channel to the newest
     /// trigger before capturing, so a slow capture can never swallow the
     /// selection the user made next.
-    fn send_capture(&self, source: TriggerSource, anchor: Option<(i32, i32)>) {
+    fn send_capture(&self, source: TriggerSource, anchor: Option<(i32, i32)>, cursor_is_ibeam: bool) {
         self.send_action(ActionRequest::Capture(CaptureRequest {
             source,
             anchor,
             at: Instant::now(),
+            key_seq: self.user_key_seq(),
+            mouse_seq: self.user_mouse_seq(),
+            cursor_is_ibeam,
         }));
     }
 
@@ -239,6 +360,9 @@ impl SelectionService {
             last_selection: Mutex::new(None),
             dedup: Mutex::new(TextDedup::default()),
             last_error_log: Mutex::new(None),
+            user_key_seq: AtomicU64::new(0),
+            user_mouse_seq: AtomicU64::new(0),
+            synthetic_keys: SyntheticKeyFilter::default(),
         });
         let service = Self { settings, inner };
         service.apply_settings(&service.settings.get());
@@ -362,6 +486,13 @@ impl SelectionService {
     pub fn is_panel_pinned(&self) -> bool {
         self.inner.panel_pinned.load(Ordering::Acquire)
     }
+
+    /// Triggers an explicit selection capture from the global hotkey (default
+    /// `Alt+C`). Works even when automatic mouse selection is turned off or the
+    /// foreground app is in `uia_only_apps`.
+    pub fn trigger_hotkey(&self) {
+        self.inner.send_capture(TriggerSource::Hotkey, None, true);
+    }
 }
 
 fn capture_worker(inner: Arc<Inner>, receiver: Receiver<CaptureRequest>) {
@@ -375,7 +506,7 @@ fn capture_worker(inner: Arc<Inner>, receiver: Receiver<CaptureRequest>) {
         if request.at.elapsed() > STALE_TRIGGER {
             continue;
         }
-        if !inner.enabled.load(Ordering::Acquire) {
+        if request.source != TriggerSource::Hotkey && !inner.enabled.load(Ordering::Acquire) {
             continue;
         }
         if inner.capturing.swap(true, Ordering::AcqRel) {
@@ -413,25 +544,55 @@ fn process_capture(inner: &Arc<Inner>, request: &CaptureRequest) -> Result<(), S
     }
 
     let config = inner.config();
-    if is_blacklisted(&foreground_program, &config.blacklist) {
+    if request.source != TriggerSource::Hotkey
+        && is_blacklisted(&foreground_program, &config.blacklist)
+    {
         inner
             .logger
             .info(&format!("忽略黑名单应用中的划词：{foreground_program}"));
         return Ok(());
     }
 
-    let captured = match uia::capture_selection(Some(anchor)) {
+    let is_hotkey = request.source == TriggerSource::Hotkey;
+    let uia_only_app = is_blacklisted(&foreground_program, &config.uia_only_apps);
+    let captured = match uia::capture_selection(Some(anchor), request.source == TriggerSource::Click)
+    {
         Ok(captured) => captured,
         Err(failure) => {
             let program = display_program(&foreground_program);
-            if !config.clipboard_fallback {
+            if !should_use_clipboard_fallback(
+                config.clipboard_fallback,
+                request.source,
+                failure.kind,
+                request.cursor_is_ibeam,
+                uia_only_app,
+            ) {
                 return Err(format!("{program}：{}", failure.detail));
             }
+            let fallback_key_seq = if is_hotkey {
+                match wait_for_modifiers_released() {
+                    Ok(()) => inner.user_key_seq(),
+                    Err(reason) => return Err(format!("{program}：{reason}")),
+                }
+            } else {
+                if !settle_before_drag_fallback(inner, request.key_seq, request.mouse_seq) {
+                    inner.logger.info(&format!(
+                        "{program}：检测到用户正在按键、移动点击或按住修饰键，已跳过剪贴板回退"
+                    ));
+                    return Ok(());
+                }
+                request.key_seq
+            };
             // Firefox, WeChat/QQ, Excel, most PDF viewers and canvas UIs expose
             // no UIA text pattern at all, so without this fallback the picker
             // simply never appears there.
             let foreground_class = win::foreground_window_class();
-            match clipboard_fallback(&foreground_program, &foreground_class) {
+            match clipboard_fallback(
+                inner,
+                fallback_key_seq,
+                &foreground_program,
+                &foreground_class,
+            ) {
                 Ok(text) => {
                     let shortcut = if is_terminal_target(&foreground_program, &foreground_class) {
                         "Ctrl+Shift+C"
@@ -458,19 +619,26 @@ fn process_capture(inner: &Arc<Inner>, request: &CaptureRequest) -> Result<(), S
         }
     };
 
+    if !is_hotkey && inner.user_key_seq() != request.key_seq {
+        inner
+            .logger
+            .info("取词期间用户已按键，跳过显示划词工具条");
+        return Ok(());
+    }
+
     // Chromium and Office may expose the text from a child process; re-check
     // the element owner against our own name and the blacklist.
     if is_own_program(&captured.program_name, &inner.own_program) {
         return Ok(());
     }
-    if is_blacklisted(&captured.program_name, &config.blacklist) {
+    if !is_hotkey && is_blacklisted(&captured.program_name, &config.blacklist) {
         inner.logger.info(&format!(
             "忽略黑名单应用中的划词：{}",
             captured.program_name
         ));
         return Ok(());
     }
-    if inner.is_duplicate(&captured.text) {
+    if !is_hotkey && inner.is_duplicate(&captured.text) {
         return Ok(());
     }
 
@@ -638,6 +806,13 @@ fn config_from_settings(settings: &Settings) -> WorkerConfig {
             .map(|entry| normalize_program_name(entry))
             .filter(|entry| !entry.is_empty())
             .collect(),
+        uia_only_apps: settings
+            .picker
+            .uia_only_apps
+            .iter()
+            .map(|entry| normalize_program_name(entry))
+            .filter(|entry| !entry.is_empty())
+            .collect(),
         clipboard_fallback: settings.picker.clipboard_fallback,
         picker_config: picker_config(settings),
     }
@@ -758,8 +933,78 @@ const TERMINAL_WINDOW_CLASSES: [&str; 3] = [
 /// How long the clipboard fallback waits for the application to publish the
 /// copied text after the synthetic Ctrl+C.
 const CLIPBOARD_WAIT: Duration = Duration::from_millis(240);
-/// Clipboard polling interval inside [`CLIPBOARD_WAIT`].
-const CLIPBOARD_POLL: Duration = Duration::from_millis(20);
+/// Clipboard polling interval inside [`CLIPBOARD_WAIT`]. Polling checks the
+/// lock-free clipboard sequence number first so it does not contend with the
+/// foreground app's clipboard lock.
+const CLIPBOARD_POLL: Duration = Duration::from_millis(10);
+
+/// Quiet settle window before a drag selection synthesizes `Ctrl+C`. A user
+/// who drags and immediately hits `Ctrl+C` usually presses `Ctrl` inside this
+/// window, so waiting briefly avoids racing with real keyboard input.
+const DRAG_FALLBACK_SETTLE: Duration = Duration::from_millis(60);
+const DRAG_FALLBACK_SETTLE_SLICE: Duration = Duration::from_millis(10);
+/// Maximum wait for modifier keys to be released after the explicit hotkey
+/// (e.g. `Alt+C`) fires, before synthesizing `Ctrl+C`.
+const HOTKEY_MODIFIER_RELEASE_WAIT: Duration = Duration::from_millis(800);
+const HOTKEY_MODIFIER_RELEASE_POLL: Duration = Duration::from_millis(15);
+
+/// Decides whether UIA failure may fall back to synthesizing a copy shortcut.
+///
+/// * `TriggerSource::Hotkey`: explicit user request (`Alt+C`), allowed unless
+///   UIA timed out (hung target window).
+/// * `TriggerSource::Click`: never synthesizes `Ctrl+C`.
+/// * `TriggerSource::Mouse`: only when clipboard fallback is enabled, the
+///   pointer showed `IDC_IBEAM`, the app is not in `uia_only_apps`, and UIA
+///   lacked a text pattern (`NoTextPattern` / `Unavailable`).
+fn should_use_clipboard_fallback(
+    enabled: bool,
+    source: TriggerSource,
+    failure_kind: uia::CaptureFailureKind,
+    cursor_is_ibeam: bool,
+    is_uia_only_app: bool,
+) -> bool {
+    match source {
+        TriggerSource::Hotkey => !matches!(failure_kind, uia::CaptureFailureKind::Timeout),
+        TriggerSource::Click => false,
+        TriggerSource::Mouse => {
+            enabled
+                && cursor_is_ibeam
+                && !is_uia_only_app
+                && matches!(
+                    failure_kind,
+                    uia::CaptureFailureKind::NoTextPattern | uia::CaptureFailureKind::Unavailable
+                )
+        }
+    }
+}
+
+fn settle_before_drag_fallback(inner: &Arc<Inner>, key_seq: u64, mouse_seq: u64) -> bool {
+    let deadline = Instant::now() + DRAG_FALLBACK_SETTLE;
+    loop {
+        if inner.user_key_seq() != key_seq
+            || inner.user_mouse_seq() != mouse_seq
+            || crate::win32::any_modifier_or_mouse_down()
+        {
+            return false;
+        }
+        let now = Instant::now();
+        if now >= deadline {
+            return true;
+        }
+        std::thread::sleep((deadline - now).min(DRAG_FALLBACK_SETTLE_SLICE));
+    }
+}
+
+fn wait_for_modifiers_released() -> Result<(), String> {
+    let deadline = Instant::now() + HOTKEY_MODIFIER_RELEASE_WAIT;
+    while crate::win32::any_modifier_or_mouse_down() {
+        if Instant::now() >= deadline {
+            return Err("快捷键或鼠标键尚未松开，已取消剪贴板取词".to_string());
+        }
+        std::thread::sleep(HOTKEY_MODIFIER_RELEASE_POLL);
+    }
+    Ok(())
+}
 
 /// User-facing program name for log lines.
 fn display_program(program: &str) -> String {
@@ -787,44 +1032,83 @@ fn is_terminal_target(program: &str, window_class: &str) -> bool {
 /// file data is still overwritten (that is the only way those applications can
 /// be read at all) but its content cannot be restored, so it is left with the
 /// copied text and a warning is logged.
-fn clipboard_fallback(program: &str, window_class: &str) -> Result<String, String> {
+fn restore_text_clipboard(previous: Option<&str>) {
+    match previous {
+        Some(text) => {
+            let _ = crate::win32::write_clipboard_text(text);
+        }
+        None => {
+            let _ = crate::win32::clear_clipboard();
+        }
+    }
+}
+
+fn clipboard_fallback(
+    inner: &Arc<Inner>,
+    initial_key_seq: u64,
+    program: &str,
+    window_class: &str,
+) -> Result<String, String> {
+    let user_intervened =
+        || inner.user_key_seq() != initial_key_seq || crate::win32::any_modifier_or_mouse_down();
+    if user_intervened() {
+        return Err("检测到用户正在按键或按住修饰键，已取消剪贴板回退".to_string());
+    }
     let terminal = is_terminal_target(program, window_class);
+    let seq_before = crate::win32::clipboard_sequence_number();
     let previous = crate::win32::read_clipboard_text();
     let rich_clipboard = crate::win32::clipboard_has_non_text_content();
+    if user_intervened() {
+        return Err("检测到用户正在按键或按住修饰键，已取消剪贴板回退".to_string());
+    }
+    inner.arm_synthetic_copy(terminal);
     if !crate::win32::send_copy_shortcut(terminal) {
+        inner.clear_synthetic_keys();
         return Err("无法发送复制快捷键".to_string());
     }
     let deadline = Instant::now() + CLIPBOARD_WAIT;
-    let mut captured = None;
+    let mut captured: Option<(String, u32)> = None;
     while Instant::now() < deadline {
         std::thread::sleep(CLIPBOARD_POLL);
+        if inner.user_key_seq() != initial_key_seq {
+            return Err("等待复制结果期间用户已按键，保留当前剪贴板".to_string());
+        }
+        let seq_now = crate::win32::clipboard_sequence_number();
+        if seq_before != 0 && seq_now == seq_before {
+            continue;
+        }
+        if crate::win32::clipboard_has_file_drop() {
+            if !rich_clipboard
+                && inner.user_key_seq() == initial_key_seq
+                && crate::win32::clipboard_sequence_number() == seq_now
+            {
+                restore_text_clipboard(previous.as_deref());
+            }
+            return Err("剪贴板为文件对象而非文本选区".to_string());
+        }
         if let Some(text) = crate::win32::read_clipboard_text() {
-            if !text.trim().is_empty() && Some(&text) != previous.as_ref() {
-                captured = Some(text.trim().to_string());
+            if !text.trim().is_empty() && (seq_before != 0 || Some(&text) != previous.as_ref()) {
+                captured = Some((text.trim().to_string(), seq_now));
+                break;
+            }
+            if seq_before != 0 {
                 break;
             }
         }
     }
-    if captured.is_some() {
-        if rich_clipboard {
-            // Nothing to restore: the previous clipboard was image/file data.
-        } else {
-            match previous.as_ref() {
-                Some(text) => {
-                    let _ = crate::win32::write_clipboard_text(text);
-                }
-                None => {
-                    let _ = crate::win32::clear_clipboard();
-                }
-            }
+    if let Some((text, seq_captured)) = captured {
+        if inner.user_key_seq() != initial_key_seq {
+            return Err("复制期间用户已按键，保留当前剪贴板".to_string());
         }
+        if !rich_clipboard && crate::win32::clipboard_sequence_number() == seq_captured {
+            restore_text_clipboard(previous.as_deref());
+        }
+        return Ok(text);
     }
-    captured.ok_or_else(|| {
-        if terminal {
-            "终端没有复制到新文本（已发 Ctrl+Shift+C）".to_string()
-        } else {
-            "剪贴板没有出现新文本".to_string()
-        }
+    Err(if terminal {
+        "终端没有复制到新文本（已发 Ctrl+Shift+C）".to_string()
+    } else {
+        "剪贴板没有出现新文本".to_string()
     })
 }
 
@@ -888,6 +1172,9 @@ mod tests {
                 source: TriggerSource::Mouse,
                 anchor: Some((40, 20)),
                 at: Instant::now(),
+                key_seq: 0,
+                mouse_seq: 0,
+                cursor_is_ibeam: true,
             }))
             .unwrap();
         drop(action_tx);
@@ -966,6 +1253,144 @@ mod tests {
     fn trigger_sources_have_log_labels() {
         assert_eq!(TriggerSource::Mouse.label(), "鼠标拖选");
         assert_eq!(TriggerSource::Click.label(), "鼠标多击选词");
+        assert_eq!(TriggerSource::Hotkey.label(), "快捷键划词");
+    }
+
+    #[test]
+    fn clipboard_fallback_respects_source_cursor_uia_only_and_failure_kind() {
+        use uia::CaptureFailureKind::{EmptySelection, NoTextPattern, Timeout, Unavailable};
+
+        // Multi-click triggers never synthesize Ctrl+C under any combination.
+        for kind in [NoTextPattern, EmptySelection, Timeout, Unavailable] {
+            for enabled in [false, true] {
+                for ibeam in [false, true] {
+                    for uia_only in [false, true] {
+                        assert!(
+                            !should_use_clipboard_fallback(
+                                enabled,
+                                TriggerSource::Click,
+                                kind,
+                                ibeam,
+                                uia_only
+                            ),
+                            "click triggers must never synthesize Ctrl+C for {kind:?}"
+                        );
+                    }
+                }
+            }
+        }
+
+        // Drag triggers require: enabled + I-beam + not UIA-only + NoTextPattern/Unavailable.
+        assert!(should_use_clipboard_fallback(
+            true,
+            TriggerSource::Mouse,
+            NoTextPattern,
+            true,
+            false
+        ));
+        assert!(should_use_clipboard_fallback(
+            true,
+            TriggerSource::Mouse,
+            Unavailable,
+            true,
+            false
+        ));
+        assert!(!should_use_clipboard_fallback(
+            false,
+            TriggerSource::Mouse,
+            NoTextPattern,
+            true,
+            false
+        ));
+        assert!(!should_use_clipboard_fallback(
+            true,
+            TriggerSource::Mouse,
+            NoTextPattern,
+            false,
+            false
+        ));
+        assert!(!should_use_clipboard_fallback(
+            true,
+            TriggerSource::Mouse,
+            NoTextPattern,
+            true,
+            true
+        ));
+        assert!(!should_use_clipboard_fallback(
+            true,
+            TriggerSource::Mouse,
+            EmptySelection,
+            true,
+            false
+        ));
+        assert!(!should_use_clipboard_fallback(
+            true,
+            TriggerSource::Mouse,
+            Timeout,
+            true,
+            false
+        ));
+
+        // Explicit hotkey bypasses clipboard_fallback switch, I-beam and UIA-only,
+        // and only avoids synthesizing on Timeout.
+        for enabled in [false, true] {
+            for ibeam in [false, true] {
+                for uia_only in [false, true] {
+                    for kind in [NoTextPattern, EmptySelection, Unavailable] {
+                        assert!(should_use_clipboard_fallback(
+                            enabled,
+                            TriggerSource::Hotkey,
+                            kind,
+                            ibeam,
+                            uia_only
+                        ));
+                    }
+                    assert!(!should_use_clipboard_fallback(
+                        enabled,
+                        TriggerSource::Hotkey,
+                        Timeout,
+                        ibeam,
+                        uia_only
+                    ));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn synthetic_key_filter_matches_copy_sequences_and_expires() {
+        let start = Instant::now();
+        let filter = SyntheticKeyFilter::default();
+
+        // Plain Ctrl+C sequence.
+        filter.arm_copy_shortcut(false, start);
+        assert!(filter.consume_if_synthetic(true, Key::ControlLeft, start));
+        // A real unrelated key pressed mid-sequence is not swallowed and does
+        // not corrupt the remaining expected synthetic events.
+        assert!(!filter.consume_if_synthetic(true, Key::KeyA, start));
+        assert!(filter.consume_if_synthetic(true, Key::KeyC, start));
+        assert!(filter.consume_if_synthetic(false, Key::KeyC, start));
+        assert!(filter.consume_if_synthetic(false, Key::ControlLeft, start));
+        assert!(!filter.consume_if_synthetic(true, Key::ControlLeft, start));
+
+        // Terminal Ctrl+Shift+C sequence.
+        filter.arm_copy_shortcut(true, start);
+        assert!(filter.consume_if_synthetic(true, Key::ControlLeft, start));
+        assert!(filter.consume_if_synthetic(true, Key::ShiftLeft, start));
+        assert!(filter.consume_if_synthetic(true, Key::KeyC, start));
+        assert!(filter.consume_if_synthetic(false, Key::KeyC, start));
+        assert!(filter.consume_if_synthetic(false, Key::ShiftLeft, start));
+        assert!(filter.consume_if_synthetic(false, Key::ControlLeft, start));
+        assert!(!filter.consume_if_synthetic(false, Key::ControlLeft, start));
+
+        // Expired entries stop suppressing real keys.
+        filter.arm_copy_shortcut(false, start);
+        assert!(!filter.consume_if_synthetic(
+            true,
+            Key::ControlLeft,
+            start + SYNTHETIC_KEY_TTL + Duration::from_millis(1)
+        ));
+        assert!(!filter.consume_if_synthetic(true, Key::KeyC, start + SYNTHETIC_KEY_TTL));
     }
 
     #[test]

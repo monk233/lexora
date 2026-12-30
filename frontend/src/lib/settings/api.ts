@@ -71,6 +71,7 @@ export interface SettingsApi {
   openDir(which: DirKind): Promise<ApiResult>;
   openExternal(url: string): Promise<ApiResult>;
   setStartAtLogin(enabled: boolean): Promise<ApiResult>;
+  setPickerHotkey(shortcut: string): Promise<HotkeyResult>;
   setCaptureHotkey(shortcut: string): Promise<HotkeyResult>;
   setQuickHotkey(shortcut: string): Promise<HotkeyResult>;
   setChatHotkey(shortcut: string): Promise<HotkeyResult>;
@@ -180,6 +181,11 @@ const api: SettingsApi = {
 
   setStartAtLogin: (enabled) =>
     invokeSafe("set_start_at_login", { enabled: !!enabled }) as Promise<ApiResult>,
+
+  setPickerHotkey: (shortcut) =>
+    invokeSafe("picker_set_hotkey", {
+      shortcut: String(shortcut ?? ""),
+    }) as Promise<HotkeyResult>,
 
   setCaptureHotkey: (shortcut) =>
     invokeSafe("capture_set_hotkey", {

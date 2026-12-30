@@ -107,6 +107,7 @@ fn main() {
             }
 
             state.selection.start(app.handle().clone());
+            crate::selection::start_hotkey_listener(app.handle().clone());
             crate::capture::start_hotkey_listener(app.handle().clone());
             crate::quicktranslate::start_hotkey_listener(app.handle().clone());
             crate::chat::start_hotkey_listener(app.handle().clone());
@@ -367,6 +368,7 @@ fn main() {
             commands::picker_status,
             commands::picker_disable_in_app,
             commands::picker_disable_tool,
+            commands::picker_set_hotkey,
             commands::quick_ready,
             commands::quick_open,
             commands::quick_hide,

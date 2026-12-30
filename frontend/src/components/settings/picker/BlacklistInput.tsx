@@ -24,9 +24,26 @@ export function normalizeProcessName(entry: string): string {
 export interface BlacklistInputProps {
   entries: string[];
   onChange: (next: string[]) => void;
+  idPrefix?: string;
+  ariaLabel?: string;
+  placeholder?: string;
+  removeAriaKey?: string;
+  fullErrorKey?: string;
+  chipDataAttr?: string;
+  entryDataAttr?: string;
 }
 
-export function BlacklistInput({ entries, onChange }: BlacklistInputProps) {
+export function BlacklistInput({
+  entries,
+  onChange,
+  idPrefix = "blacklist",
+  ariaLabel,
+  placeholder,
+  removeAriaKey = "settings.aria.removeBlacklist",
+  fullErrorKey = "settings.error.blacklistFull",
+  chipDataAttr = "data-blacklist-chip",
+  entryDataAttr = "data-blacklist-entry",
+}: BlacklistInputProps) {
   const { t } = useI18n();
   const { notify } = useSettingsForm();
   const [draft, setDraft] = useState("");
@@ -44,7 +61,7 @@ export function BlacklistInput({ entries, onChange }: BlacklistInputProps) {
       return;
     }
     if (entries.length >= BLACKLIST_MAX) {
-      notify("error", t("settings.error.blacklistFull"));
+      notify("error", t(fullErrorKey));
       return;
     }
     onChange([...entries, entry]);
@@ -63,18 +80,20 @@ export function BlacklistInput({ entries, onChange }: BlacklistInputProps) {
     }
   };
 
+  const chipsId = `${idPrefix}-chips`;
+  const inputId = `${idPrefix}-input`;
+
   return (
     <div className="st-blacklist">
-      <div className="st-chips" id="blacklist-chips" data-testid="blacklist-chips">
+      <div className="st-chips" id={chipsId} data-testid={chipsId}>
         {entries.map((entry) => (
-          <span key={entry} className="st-chip" data-blacklist-chip={entry}>
+          <span key={entry} className="st-chip" {...{ [chipDataAttr]: entry }}>
             <span className="st-chip-text">{entry}</span>
             <button
               type="button"
               className="st-chip-remove"
-              data-blacklist-entry={entry}
-              aria-label={t("settings.aria.removeBlacklist", { name: entry })}
-              
+              {...{ [entryDataAttr]: entry }}
+              aria-label={t(removeAriaKey, { name: entry })}
               onClick={() => onChange(entries.filter((item) => item !== entry))}
             >
               ×
@@ -83,11 +102,11 @@ export function BlacklistInput({ entries, onChange }: BlacklistInputProps) {
         ))}
       </div>
       <input
-        id="blacklist-input"
+        id={inputId}
         type="text"
         className="st-input"
-        aria-label={t("settings.field.blacklist")}
-        placeholder={t("settings.placeholder.blacklist")}
+        aria-label={ariaLabel ?? t("settings.field.blacklist")}
+        placeholder={placeholder ?? t("settings.placeholder.blacklist")}
         autoComplete="off"
         spellCheck={false}
         value={draft}

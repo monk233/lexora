@@ -24,7 +24,7 @@ import {
 } from "@/lib/settings/hotkeys";
 import { cn } from "@/lib/utils";
 
-export type HotkeyTarget = "capture" | "quick" | "chat" | "record" | "notes";
+export type HotkeyTarget = "picker" | "capture" | "quick" | "chat" | "record" | "notes";
 
 export interface HotkeySaveResult {
   ok: boolean;
@@ -42,6 +42,8 @@ export interface HotkeyRecorderProps {
   fallback: string;
   /** The other recorder is recording → this one cannot arm. */
   blocked: boolean;
+  /** Disables recording and restore (e.g. when this shortcut toggle is off). */
+  disabled?: boolean;
   onRecordingChange: (recording: boolean) => void;
   onSave: (shortcut: string) => Promise<HotkeySaveResult>;
   /** Successful sanitized value, so the caller can keep any other view in sync. */
@@ -74,6 +76,11 @@ export const HOTKEY_DOM_IDS: Record<
   HotkeyTarget,
   { button: string; restore: string; error: string }
 > = {
+  picker: {
+    button: "picker-hotkey",
+    restore: "picker-hotkey-restore",
+    error: "picker-hotkey-error",
+  },
   capture: {
     button: "capture-hotkey",
     restore: "capture-hotkey-restore",
@@ -107,6 +114,7 @@ export function HotkeyRecorder({
   value,
   fallback,
   blocked,
+  disabled = false,
   onRecordingChange,
   onSave,
   onSaved,
@@ -137,6 +145,16 @@ export function HotkeyRecorder({
   useEffect(() => {
     setSaved(null);
   }, [value]);
+
+  /* Cancel an in-progress recording if the shortcut switch is turned off. */
+  useEffect(() => {
+    if (disabled && recordingRef.current) {
+      setFailure(null);
+      recordingRef.current = false;
+      setRecording(false);
+      current.current.onRecordingChange(false);
+    }
+  }, [disabled]);
 
   const stopRecording = () => {
     if (!recordingRef.current) return;
@@ -173,13 +191,17 @@ export function HotkeyRecorder({
       current.current.notify(
         "success",
         current.current.t(
-          current.current.target === "quick"
-            ? "settings.toast.quickHotkeySaved"
-            : current.current.target === "chat"
-              ? "settings.toast.chatHotkeySaved"
-              : current.current.target === "record"
-                ? "settings.toast.recordHotkeySaved"
-                : "settings.toast.hotkeySaved"
+          current.current.target === "picker"
+            ? "settings.toast.pickerHotkeySaved"
+            : current.current.target === "quick"
+              ? "settings.toast.quickHotkeySaved"
+              : current.current.target === "chat"
+                ? "settings.toast.chatHotkeySaved"
+                : current.current.target === "record"
+                  ? "settings.toast.recordHotkeySaved"
+                  : current.current.target === "notes"
+                    ? "settings.toast.notesHotkeySaved"
+                    : "settings.toast.hotkeySaved"
         )
       );
       return;
@@ -241,7 +263,7 @@ export function HotkeyRecorder({
   }, [recording]);
 
   const startRecording = () => {
-    if (blocked || savingRef.current || recordingRef.current) return;
+    if (disabled || blocked || savingRef.current || recordingRef.current) return;
     setFailure(null);
     recordingRef.current = true;
     setRecording(true);
@@ -249,7 +271,7 @@ export function HotkeyRecorder({
   };
 
   const restoreDefault = () => {
-    if (recordingRef.current || savingRef.current) return;
+    if (disabled || recordingRef.current || savingRef.current) return;
     setFailure(null);
     void commit(fallback);
   };
@@ -278,7 +300,7 @@ export function HotkeyRecorder({
     : "";
 
   return (
-    <div className="st-hotkey" data-target={target}>
+    <div className={cn("st-hotkey", disabled && "st-hotkey-disabled")} data-target={target}>
       <div className="st-hotkey-row">
         <RareButton
           id={dom.button}
@@ -286,7 +308,7 @@ export function HotkeyRecorder({
           size="sm"
           data-target={target}
           data-recording={recording ? "true" : "false"}
-          disabled={blocked || saving}
+          disabled={disabled || blocked || saving}
           aria-label={ariaLabel}
           
           className={cn("st-hotkey-btn", recording && "st-hotkey-recording")}
@@ -301,7 +323,7 @@ export function HotkeyRecorder({
           type="button"
           variant="ghost"
           size="sm"
-          disabled={recording || saving}
+          disabled={disabled || recording || saving}
           onClick={restoreDefault}
         >
           {t("settings.action.restoreDefault")}

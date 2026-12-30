@@ -2104,6 +2104,10 @@ html body .st-btn-spinner {
   animation: st-breathe 1.5s ease-in-out infinite;
 }
 
+.st-hotkey-disabled {
+  opacity: 0.55;
+}
+
 .st-hotkey-error {
   white-space: pre-line;
 }

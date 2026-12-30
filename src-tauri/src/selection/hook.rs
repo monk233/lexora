@@ -26,6 +26,7 @@ const DRAG_THRESHOLD_PX: f64 = 4.0;
 struct HookState {
     mouse: Option<(f64, f64)>,
     press_origin: Option<(f64, f64)>,
+    press_is_ibeam: bool,
     clicks: ClickChain,
     /// Modifier state for the Win+Shift+X screenshot shortcut.
     meta: bool,
@@ -107,20 +108,38 @@ fn run(inner: Arc<Inner>) {
 
 fn on_event(inner: &Arc<Inner>, state: &mut HookState, event: Event) {
     match event.event_type {
-        EventType::KeyPress(key) => handle_key_press(inner, state, key),
-        EventType::KeyRelease(key) => handle_key_release(state, key),
+        EventType::KeyPress(key) => {
+            if inner.consume_synthetic_key(true, key) {
+                return;
+            }
+            inner.record_user_key();
+            handle_key_press(inner, state, key);
+        }
+        EventType::KeyRelease(key) => {
+            if inner.consume_synthetic_key(false, key) {
+                return;
+            }
+            handle_key_release(state, key);
+        }
         EventType::MouseMove { x, y } => state.mouse = Some((x, y)),
-        EventType::ButtonPress(Button::Left) => handle_left_press(inner, state),
+        EventType::ButtonPress(Button::Left) => {
+            inner.record_user_mouse();
+            handle_left_press(inner, state);
+        }
         EventType::ButtonRelease(Button::Left) => handle_left_release(inner, state),
         // Any other user input means the toolbar is in the way: hide it so the
         // application under the cursor keeps receiving normal input.
         EventType::ButtonPress(Button::Right) | EventType::ButtonPress(Button::Middle) => {
+            inner.record_user_mouse();
             dismiss_picker_on_input(inner, "鼠标按键");
         }
         // Wheel over a toolbar-only capsule dismisses it (the capsule is in the
         // way of normal scrolling). While a result panel is open the shell vetoes
         // this dismissal via `panel_open`, so long content stays scrollable.
-        EventType::Wheel { .. } => dismiss_picker_on_input(inner, "滚轮"),
+        EventType::Wheel { .. } => {
+            inner.record_user_mouse();
+            dismiss_picker_on_input(inner, "滚轮");
+        }
         _ => {}
     }
 }
@@ -206,6 +225,7 @@ fn handle_left_press(inner: &Arc<Inner>, state: &mut HookState) {
     // `ButtonRelease` carries no coordinates, so the latest `MouseMove` is the
     // drag origin. Mouse events are always delivered before the button event.
     state.press_origin = state.mouse;
+    state.press_is_ibeam = crate::win32::is_ibeam_cursor();
 
     if !inner.picker_visible.load(Ordering::Acquire)
         || inner.panel_pinned.load(Ordering::Acquire)
@@ -222,6 +242,8 @@ fn handle_left_press(inner: &Arc<Inner>, state: &mut HookState) {
 }
 
 fn handle_left_release(inner: &Arc<Inner>, state: &mut HookState) {
+    let press_is_ibeam = state.press_is_ibeam;
+    state.press_is_ibeam = false;
     let Some(origin) = state.press_origin.take() else {
         return;
     };
@@ -241,7 +263,8 @@ fn handle_left_release(inner: &Arc<Inner>, state: &mut HookState) {
         if !inner.enabled.load(Ordering::Acquire) {
             return;
         }
-        inner.send_capture(TriggerSource::Mouse, Some(anchor));
+        let cursor_is_ibeam = press_is_ibeam || crate::win32::is_ibeam_cursor();
+        inner.send_capture(TriggerSource::Mouse, Some(anchor), cursor_is_ibeam);
         return;
     }
 
@@ -252,7 +275,7 @@ fn handle_left_release(inner: &Arc<Inner>, state: &mut HookState) {
         .clicks
         .register(end, Instant::now(), crate::win32::double_click_time());
     if count >= 2 && inner.enabled.load(Ordering::Acquire) {
-        inner.send_capture(TriggerSource::Click, Some(anchor));
+        inner.send_capture(TriggerSource::Click, Some(anchor), false);
     }
 }
 
@@ -477,5 +500,48 @@ mod tests {
         for key in [Key::KeyA, Key::KeyZ, Key::Return, Key::Escape, Key::Backspace, Key::Space] {
             assert!(key_dismisses_picker(key), "{key:?} should still dismiss the picker");
         }
+    }
+
+    fn key_event(event_type: EventType) -> Event {
+        Event {
+            time: std::time::SystemTime::now(),
+            name: None,
+            event_type,
+        }
+    }
+
+    #[test]
+    fn real_ctrl_bumps_key_seq_while_armed_synthetic_copy_is_filtered() {
+        let (_dir, inner, receiver) = test_inner();
+        inner.panel_open.store(false, Ordering::Release);
+        let mut state = HookState::default();
+
+        // A real Ctrl press records user intent without hiding the toolbar.
+        assert_eq!(inner.user_key_seq(), 0);
+        on_event(&inner, &mut state, key_event(EventType::KeyPress(Key::ControlLeft)));
+        assert_eq!(inner.user_key_seq(), 1);
+        assert!(receiver.try_recv().is_err());
+
+        // Armed synthetic Ctrl+C events are swallowed: key_seq stays unchanged
+        // and no DismissOnInput is emitted.
+        inner.arm_synthetic_copy(false);
+        for ev in [
+            EventType::KeyPress(Key::ControlLeft),
+            EventType::KeyPress(Key::KeyC),
+            EventType::KeyRelease(Key::KeyC),
+            EventType::KeyRelease(Key::ControlLeft),
+        ] {
+            on_event(&inner, &mut state, key_event(ev));
+        }
+        assert_eq!(inner.user_key_seq(), 1);
+        assert!(receiver.try_recv().is_err());
+
+        // Once the synthetic sequence finishes, real keys behave normally again.
+        on_event(&inner, &mut state, key_event(EventType::KeyPress(Key::KeyC)));
+        assert_eq!(inner.user_key_seq(), 2);
+        assert!(matches!(
+            receiver.try_recv(),
+            Ok(ActionRequest::DismissOnInput { .. })
+        ));
     }
 }
