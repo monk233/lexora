@@ -112,7 +112,7 @@ const LONGSHOT_SAME_FRAME_RETRY_DELAY: Duration = Duration::from_millis(450);
 /// — the manual long screenshot grabs ~35 frames/s, so a fast flick only moves
 /// a few dozen rows between frames (contract §11.14.1).
 const LONGSHOT_MIN_OVERLAP_RATIO: f64 = 0.03;
-const LONGSHOT_MAX_OVERLAP_RATIO: f64 = 0.90;
+const LONGSHOT_MAX_OVERLAP_RATIO: f64 = 0.99;
 const LONGSHOT_ROW_DIFF_THRESHOLD: f64 = 8.0;
 const LONGSHOT_SAME_FRAME_THRESHOLD: f64 = 3.0;
 /// Maximum mean absolute RGB difference allowed for an overlap candidate. A
@@ -1621,6 +1621,86 @@ impl Stitched {
         self.height = (self.data.len() / (width as usize * 4)) as u32;
     }
 
+    /// Replaces the trailing `bottom_fixed` rows with `row_count` new body rows
+    /// copied from `image[src_start_y..src_start_y + row_count]` followed by
+    /// the bottom `bottom_fixed` rows of `image`. Keeps fixed footers from being
+    /// duplicated while appending newly scrolled content.
+    pub(crate) fn splice_append_rows(
+        &mut self,
+        image: &RgbaImage,
+        src_start_y: u32,
+        row_count: u32,
+        bottom_fixed: u32,
+    ) {
+        let width = self.width;
+        if width == 0
+            || image.width() < width
+            || row_count == 0
+            || src_start_y.saturating_add(row_count) > image.height()
+        {
+            return;
+        }
+        let footer = bottom_fixed.min(self.height).min(image.height());
+        let row_bytes = width as usize * 4;
+        let source = image.as_raw();
+        let source_stride = image.width() as usize * 4;
+        let keep_rows = self.height.saturating_sub(footer);
+        self.data.truncate(keep_rows as usize * row_bytes);
+        self.data
+            .reserve((row_count as usize + footer as usize) * row_bytes);
+        for y in src_start_y..src_start_y + row_count {
+            let start = y as usize * source_stride;
+            self.data
+                .extend_from_slice(&source[start..start + row_bytes]);
+        }
+        let footer_start = image.height() - footer;
+        for y in footer_start..image.height() {
+            let start = y as usize * source_stride;
+            self.data
+                .extend_from_slice(&source[start..start + row_bytes]);
+        }
+        self.height = (self.data.len() / row_bytes) as u32;
+    }
+
+    /// Prepends `row_count` new body rows copied from
+    /// `image[src_start_y..src_start_y + row_count]` right after the leading
+    /// `top_fixed` rows, refreshing the header from `image`. Keeps fixed
+    /// headers from being duplicated while prepending newly scrolled content.
+    pub(crate) fn splice_prepend_rows(
+        &mut self,
+        image: &RgbaImage,
+        src_start_y: u32,
+        row_count: u32,
+        top_fixed: u32,
+    ) {
+        let width = self.width;
+        if width == 0
+            || image.width() < width
+            || row_count == 0
+            || src_start_y.saturating_add(row_count) > image.height()
+        {
+            return;
+        }
+        let header = top_fixed.min(self.height).min(image.height());
+        let row_bytes = width as usize * 4;
+        let source = image.as_raw();
+        let source_stride = image.width() as usize * 4;
+        let tail_start = header as usize * row_bytes;
+        let tail_len = self.data.len().saturating_sub(tail_start);
+        let mut next = Vec::with_capacity((header as usize + row_count as usize) * row_bytes + tail_len);
+        for y in 0..header {
+            let start = y as usize * source_stride;
+            next.extend_from_slice(&source[start..start + row_bytes]);
+        }
+        for y in src_start_y..src_start_y + row_count {
+            let start = y as usize * source_stride;
+            next.extend_from_slice(&source[start..start + row_bytes]);
+        }
+        next.extend_from_slice(&self.data[tail_start..]);
+        self.data = next;
+        self.height = (self.data.len() / row_bytes) as u32;
+    }
+
     /// Copy of the stitched image (keeps the buffer usable for more frames).
     pub(crate) fn to_image(&self) -> RgbaImage {
         RgbaImage::from_raw(self.width.max(1), self.height.max(1), self.data.clone())
@@ -2815,8 +2895,11 @@ fn map_ocr_error(error: native_ocr::Error) -> EngineError {
 
 /// Clamps a physical-pixel hit rect to `image`, rounding the edges. Returns
 /// `None` when the rectangle does not cover any pixel.
-pub(crate) fn clamp_rect(image: &RgbaImage, rect: &HitRect) -> Option<(u32, u32, u32, u32)> {
-    let (image_width, image_height) = image.dimensions();
+pub(crate) fn clamp_dimensions(
+    image_width: u32,
+    image_height: u32,
+    rect: &HitRect,
+) -> Option<(u32, u32, u32, u32)> {
     if image_width == 0 || image_height == 0 {
         return None;
     }
@@ -2836,6 +2919,11 @@ pub(crate) fn clamp_rect(image: &RgbaImage, rect: &HitRect) -> Option<(u32, u32,
         return None;
     }
     Some((left as u32, top as u32, width, height))
+}
+
+pub(crate) fn clamp_rect(image: &RgbaImage, rect: &HitRect) -> Option<(u32, u32, u32, u32)> {
+    let (image_width, image_height) = image.dimensions();
+    clamp_dimensions(image_width, image_height, rect)
 }
 
 fn crop_image(image: &RgbaImage, rect: &HitRect) -> Result<RgbaImage, EngineError> {
